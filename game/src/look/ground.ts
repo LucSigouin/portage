@@ -3,7 +3,7 @@
  *
  * The tiles know nothing of islands, valleys or lakes. They cover a box, 200 m a tile. Every tile has a
  * far drawing (a 14.3 m cell, built at the start) and, once the eye has come near, a near one (a 3.57 m
- * cell, for every tile within the fine range). Ground that lies wholly under opaque water is not built.
+ * cell, for every tile within the fine range, with a few more kept ready). Ground that lies wholly under opaque water is not built.
  *
  * What the ground wears (which material, how much sand) is not decided here: a `GroundCover` says, point
  * by point: the lake country's cover is in `terrain.ts`.
@@ -64,10 +64,22 @@ export function tilesInReach(range: number): number {
 }
 
 /**
- * Near drawings kept at once: every tile the fine range can hold, so on a mainland (where all of them are
- * land) none within the range is left coarse. The oldest goes first.
+ * Near drawings shown at once: every tile the fine range can hold, so on a mainland (where all of them are
+ * land) none within the range is left coarse.
+ *
+ * Read from the range, this cap cuts nothing: no eye has more tiles within the range's outer edge. So two tiles
+ * the same distance off cannot trade places at it, as they did when the islands' cap was 16 and 22 asked. If the
+ * cap is ever set under the range again, they will: a tile that holds a place must then count as nearer by the
+ * range's gap (commit e48a444).
  */
-export const NEAR_TILES_KEPT = tilesInReach(FINE_GROUND[1]);
+export const NEAR_TILES_SHOWN = tilesInReach(FINE_GROUND[1]);
+/**
+ * Idle near drawings kept beside the shown ones, so a tile that leaves the range and comes back is not built
+ * again. With none, a canoe that turns back 300 m builds up to four again. They are not drawn. The oldest goes first.
+ */
+export const NEAR_TILES_IDLE = 4;
+/** Near drawings kept at once, shown or idle. */
+export const NEAR_TILES_KEPT = NEAR_TILES_SHOWN + NEAR_TILES_IDLE;
 /** Ground deeper than this is under opaque water and is not built. */
 export const DEEPEST_DRAWN = -1.6;
 
@@ -290,7 +302,8 @@ export function buildGround(cover: GroundCover = groundCover, height: Height = t
   let updates = 0;
   const update = (eye: { x: number; z: number }): void => {
     updates += 1;
-    // Which tiles the eye is near, nearest first, no more than are kept.
+    // Which tiles the eye is near, nearest first, no more than are shown (a cap that cuts nothing: `NEAR_TILES_SHOWN`).
+    // The range's own gap keeps a tile at its edge from going near and far as the eye steps back and forth.
     const wanted: { tile: Tile; distance: number }[] = [];
     for (const tile of tiles) {
       if (!tile) continue;
@@ -299,7 +312,7 @@ export function buildGround(cover: GroundCover = groundCover, height: Height = t
       if (tile.close) wanted.push({ tile, distance });
     }
     wanted.sort((first, second) => first.distance - second.distance);
-    const near = new Set(wanted.slice(0, NEAR_TILES_KEPT).map((entry) => entry.tile));
+    const near = new Set(wanted.slice(0, NEAR_TILES_SHOWN).map((entry) => entry.tile));
     let changed = false;
     for (const tile of tiles) {
       if (!tile) continue;
@@ -329,7 +342,7 @@ export function buildGround(cover: GroundCover = groundCover, height: Height = t
         laySide(tile.near!, index, onFarLine);
       });
     }
-    // Keep the near drawings last shown, drop the oldest of the rest.
+    // Keep the idle near drawings last shown, as many as there is room for, and drop the older ones.
     const idle = tiles.filter((tile): tile is Tile => !!tile && !!tile.near && !tile.shownNear).sort((first, second) => second.usedAt - first.usedAt);
     for (const tile of idle.slice(Math.max(0, NEAR_TILES_KEPT - near.size))) {
       disposeDrawing(tile.near);
