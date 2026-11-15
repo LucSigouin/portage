@@ -11,7 +11,7 @@ import { addPlayer, dispatch, drainEvents, selectInteractable } from '../src/sim
 import type { GameState, PlayerState } from '../src/sim/index.ts';
 import { findWildNode, wildIndex, wildNodesNear, wildNodesOn } from '../src/sim/gathering.ts';
 import type { WildNode } from '../src/sim/gathering.ts';
-import { scatterIsland } from '../src/sim/scatter.ts';
+import { ISLAND_BOULDERS, keepOutCircles, scatterIsland } from '../src/sim/scatter.ts';
 import { approachTo, bodyBlocked, dressingAnchors } from '../src/sim/solids.ts';
 import { terrainHeight } from '../src/sim/world.ts';
 import { toastForEvent } from '../src/client/viewmodels/toasts.ts';
@@ -89,8 +89,31 @@ describe('every tree and stone counts', () => {
     const counts: Record<string, number> = {};
     for (const node of wildIndex().nodes) counts[node.kind] = (counts[node.kind] ?? 0) + 1;
     // The valley as the scatter places it today: hundreds where there were 41 placed trees and outcrops.
-    expect(counts).toEqual({ spruce: 387, pine: 104, birch: 131, boulder: 297, crag: 58 });
+    // The valley had { spruce: 387, pine: 104, birch: 131, boulder: 297, crag: 58 }. On the lake country:
+    // - boulders 297, the same: each place is brought back to its island's own count (`ISLAND_BOULDERS` in
+    //   `sim/scatter.ts`; the shore ring alone found 53, and stone is what the first knife is made of);
+    // - trees 360 against 622: the scatter plants by the hectare and the 15 plans are 9.5 ha where the islands were
+    //   17.7 ha (37.9 trees a hectare, 35.1 before: `tests/look/scatter.test.ts`). The woods between the places are
+    //   stage 4's;
+    // - crags 24 against 58: a crag ring goes by the length of a tall place's rim, and the three tall plans are
+    //   0.5 to 0.95 ha where their islands were up to 5.2 ha.
+    expect(counts).toEqual({ spruce: 175, pine: 69, birch: 116, boulder: 297, crag: 24 });
     expect(NODES.filter((node) => ['spruce', 'birch', 'stone_outcrop'].includes(node.typeId))).toHaveLength(41);
+  });
+
+  it('stands each place\'s boulders where its island had them in number, clear of the camp, the way up and every spot', () => {
+    for (const island of ISLANDS) {
+      const boulders = scatterIsland(island, floraMixFor(island)).filter((placement) => placement.kind === 'boulder');
+      expect(boulders.length, island.id).toBe(ISLAND_BOULDERS[island.id]);
+      // The ground the game needs clear: the landing's beach, the way up from it, a camp's clearing, landmarks, spots.
+      const circles = keepOutCircles(island);
+      for (const boulder of boulders) {
+        // The shore ring keeps a boulder's middle out of a circle; one put back keeps a metre more.
+        expect(circles.some((circle) => Math.hypot(circle.x - boulder.x, circle.z - boulder.z) < circle.radius), `${island.id} at ${boulder.x.toFixed(1)}, ${boulder.z.toFixed(1)}`).toBe(false);
+        // Astride the waterline at the lowest, never out in the lake.
+        expect(terrainHeight(boulder.x, boulder.z), island.id).toBeGreaterThanOrEqual(-0.35);
+      }
+    }
   });
 
   it('gives each a stable id of its island and its place in the seeded scatter, never one a placed spot has', () => {
