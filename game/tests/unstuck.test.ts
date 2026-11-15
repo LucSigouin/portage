@@ -140,7 +140,10 @@ describe('waking after a fail', () => {
   it.each(camps.map((island) => island.id))('%s: washed ashore at this camp, the player wakes on clear ground', (islandId) => {
     const state = newGame(7);
     state.respawnCampIslandId = islandId;
-    floatCanoeAt(state, 200, 1300, 0);
+    // Swamped where a new game floats, at the launch. The old valley's open water at 200, 1300 is 12 m up a hill in
+    // the lake country, where a canoe full of water sinks nobody (re-pinned 2026-11-15, the check is the same).
+    expect(terrainHeight(state.canoe.position.x, state.canoe.position.z)).toBeLessThan(-1);
+    floatCanoeAt(state, state.canoe.position.x, state.canoe.position.z, 0);
     state.canoe.waterLevel = 99;
     runUntilFail(state, {}, 5);
     expect(state.statistics.fails).toBe(1);

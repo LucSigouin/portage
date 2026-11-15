@@ -69,8 +69,12 @@ describe('the places table', () => {
   it('measures the shore from outside: 0 on the island, the gap along the line to its middle off it', () => {
     const knoll = ISLANDS_BY_ID.home_knoll;
     expect(shoreDistance(knoll, knoll.center.x, knoll.center.z)).toBe(0);
-    expect(shoreDistance(knoll, knoll.center.x, knoll.center.z - knoll.radiusZ - 25)).toBeCloseTo(25, 5);
-    expect(shoreDistance(knoll, knoll.center.x + knoll.radiusX + 60, knoll.center.z)).toBeCloseTo(60, 5);
+    // Along its own axes: on its seat in the lake country Home Knoll is turned 0.03 rad, where the old island lay
+    // square to the map (re-pinned 2026-11-15: the same two gaps, measured as Pylon Line's is below).
+    const knollAlong = { x: Math.cos(knoll.rotation), z: Math.sin(knoll.rotation) };
+    const knollAcross = { x: -Math.sin(knoll.rotation), z: Math.cos(knoll.rotation) };
+    expect(shoreDistance(knoll, knoll.center.x - knollAcross.x * (knoll.radiusZ + 25), knoll.center.z - knollAcross.z * (knoll.radiusZ + 25))).toBeCloseTo(25, 5);
+    expect(shoreDistance(knoll, knoll.center.x + knollAlong.x * (knoll.radiusX + 60), knoll.center.z + knollAlong.z * (knoll.radiusX + 60))).toBeCloseTo(60, 5);
     // A turned island (Pylon Line) is measured along its own axes.
     const pylons = ISLANDS_BY_ID.pylon_line;
     const along = { x: Math.cos(pylons.rotation), z: Math.sin(pylons.rotation) };
