@@ -5,7 +5,7 @@
  * loads with the player stepped clear.
  */
 import { describe, expect, it } from 'vitest';
-import { ISLANDS, NODES, NODES_BY_ID, TUNING, spotPosition } from '../src/data/index.ts';
+import { ISLANDS, NODES, NODES_BY_ID, TUNING } from '../src/data/index.ts';
 import type { IslandDefinition } from '../src/data/index.ts';
 import { createSaveStore, deserialize, serialize } from '../src/save/index.ts';
 import {
