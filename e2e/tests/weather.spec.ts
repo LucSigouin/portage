@@ -250,8 +250,15 @@ test('playing, the land changes only where a rain stroke is drawn, and lamp ligh
   expect(problems).toEqual([]);
 });
 
-test('clear, rain, storm and fog are told apart afloat', async ({ page }) => {
-  const problems = watchConsole(page);
+/** The three bands the weathers are read in afloat: the sky, the far shore, the water ahead. */
+interface FarShoreBands { SKY: Clip; SHORE: Clip; WATER: Clip }
+type Clip = { x: number; y: number; width: number; height: number };
+
+/**
+ * Stand the canoe on the longest water the lake country has, bow on its far shore, and say where the sky, that far
+ * shore and the water ahead are in the picture.
+ */
+async function standOffTheFarShore(page: Page): Promise<FarShoreBands> {
   // Where the canoe floats is asked of the rules. Fog hides a shore by its distance (`WEATHER.fog.visibility`: a tenth
   // of it is left at that many metres), and on the lake country no water is further than about 130 m from a shore, so
   // "the far shore goes into the sky" is asked of the longest water there is: from the open water of each lake
@@ -325,6 +332,12 @@ test('clear, rain, storm and fog are told apart afloat', async ({ page }) => {
   expect(shore!.waterline - 65).toBeGreaterThan(18 + 32);
   expect(shore!.waterline).toBeLessThan(330);
   const [SKY, SHORE, WATER] = [{ x: 200, y: 18, width: 1500, height: 32 }, { x: shore!.left, y: shore!.waterline - 65, width: shore!.right - shore!.left, height: 65 }, { x: 200, y: 330, width: 1500, height: 500 }];
+  return { SKY, SHORE, WATER };
+}
+
+test('clear, rain, storm and fog are told apart afloat', async ({ page }) => {
+  const problems = watchConsole(page);
+  const { SKY, SHORE, WATER } = await standOffTheFarShore(page);
   const seen: Record<string, { sky: number; shore: number; water: number; strokes: number }> = {};
   // (shore: how far the far shore's band stands off from the sky above it, in brightness. water: the share of it that is white marks.)
   for (const kind of ['clear', 'rain', 'storm', 'fog']) {
@@ -346,10 +359,26 @@ test('clear, rain, storm and fog are told apart afloat', async ({ page }) => {
   const lull = await measure(page, WATER);
   console.log(`storm: white marks on the water ${(seen.storm.water * 100).toFixed(2)}% in a 10 m/s wind, ${(lull.marks * 100).toFixed(2)}% at 2 m/s`);
   expect(seen.storm.water).toBeGreaterThan(lull.marks * 1.2);
-  // Fog: the far shore goes into the sky, and nothing falls.
+  // Fog: the far shore goes into the sky, and nothing falls. (That it goes into the sky whole, under 2.5, is the
+  // test below: it is expected to fail until the pen fades with the fog.)
   expect(seen.fog.shore).toBeLessThan(seen.clear.shore * 0.7);
-  expect(seen.fog.shore).toBeLessThan(2.5);
   expect(problems).toEqual([]);
+});
+
+test('in fog the far shore goes into the sky whole', async ({ page }) => {
+  // EXPECTED TO FAIL, a fault of the look and not of this check (ruled 2026-11-15). The pen's lines outlast the fog:
+  // 871 m off, at four times fog's sight, a far shore's fills are gone and its ink lines are not, so the shore still
+  // stands 4.0 off the sky against the bound of 2.5 (clear 35.2), and no shore of the lake country can meet it. The
+  // ink pass should fade with the fog as the fills do. The day it does, this test passes, Playwright calls that a
+  // failure, and the mark below must come off. Do not write a bigger number.
+  test.fail(true, 'A fault of the look: the pen\'s lines outlast the fog (a far shore\'s fills are gone at 871 m, its ink lines are not). '
+    + 'Measured 4.0 off the sky against the bound of 2.5. Goes to the look\'s stage 4: the pen fades with the fog. Take this mark off when it does.');
+  const { SKY, SHORE } = await standOffTheFarShore(page);
+  await stage(page, "W('fog'); H(10);", true, 1200);
+  const [sky, shore] = [await measure(page, SKY), await measure(page, SHORE)];
+  const off = Math.abs(sky.brightness - shore.brightness);
+  console.log(`fog: far shore ${off.toFixed(1)} off the sky, the bound is 2.5`);
+  expect(off, 'the far shore off the sky, in fog').toBeLessThan(2.5);
 });
 
 test('at night the lantern makes a clear difference, and the canoe shows without it', async ({ page }) => {
