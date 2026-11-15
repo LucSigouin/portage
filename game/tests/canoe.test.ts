@@ -1,10 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import { HULL_TIERS, TUNING } from '../src/data/index.ts';
 import {
-  dispatch, selectCanoeStats, selectInteractable, terrainHeight, waterRoughnessAt, waveHeight,
+  dispatch, landingBerth, selectCanoeStats, selectInteractable, terrainHeight, waterRoughnessAt, waveHeight,
 } from '../src/sim/index.ts';
 import { sailFactor } from '../src/sim/canoe.ts';
+import { openWater } from './country-support.ts';
 import { build, floatCanoeAt, newGame, run, standOn } from './support.ts';
+
+/**
+ * Home Knoll's landing from the water: its berth for the patched hull, and a start 40 m off it, bow on the berth.
+ * In the island valley Home Knoll's beach was due south of (0, 1070); on the lake country the landing faces as the
+ * shore does, so "south" and "z" in the shoreline checks are "ahead" and "metres along the bow's line".
+ */
+function offHomeKnoll() {
+  const berth = landingBerth('home_knoll', 1);
+  const ahead = { x: Math.sin(berth.heading), z: -Math.cos(berth.heading) };
+  return { berth, ahead, start: { x: berth.x - ahead.x * 40, z: berth.z - ahead.z * 40 } };
+}
 
 /** A dry, patched canoe in open Shallows water, pointing north, with dead calm air. */
 function calmWater(heading = 0) {
@@ -151,9 +163,13 @@ describe('wind and current', () => {
   it('drifts an idle canoe south with the current in the Narrows', () => {
     const state = calmWater();
     build(state, 'outrigger_port', 'outrigger_starboard');
-    floatCanoeAt(state, 150, -650, Math.PI / 2);
+    // It was (150, -650) by the band of z. The Narrows is a lake now and its current runs along a channel inside
+    // one: on its open water the current is the region's own, whole, 0.6 m a second south (`openWater` checks it).
+    const narrows = openWater('narrows');
+    floatCanoeAt(state, narrows.x, narrows.z, Math.PI / 2);
     run(state, {}, 20);
-    expect(state.canoe.position.z).toBeCloseTo(-650 + 0.6 * 20, 0);
+    expect(state.canoe.position.z).toBeCloseTo(narrows.z + 0.6 * 20, 0);
+    expect(state.canoe.position.x).toBeCloseTo(narrows.x, 0);
   });
 
   it('pushes the bare hull a little downwind', () => {
@@ -203,21 +219,23 @@ describe('water in the hull', () => {
 
 describe('shoreline', () => {
   it('beaches when run onto a shore, and backs off again', () => {
-    const state = calmWater(Math.PI); // heading south toward Home Knoll
-    floatCanoeAt(state, 0, 1070, Math.PI);
+    const { berth, ahead, start } = offHomeKnoll();
+    const state = calmWater(berth.heading); // heading for Home Knoll's landing
+    floatCanoeAt(state, start.x, start.z, berth.heading);
     const events = run(state, { paddle: 1 }, 25);
     expect(state.canoe.beached).toBe(true);
     expect(state.canoe.speed).toBe(0);
     expect(events.filter((event) => event.type === 'canoe_beached')).toEqual([{ type: 'canoe_beached', islandId: 'home_knoll' }]);
     expect(state.canoe.lastBeached.islandId).toBe('home_knoll');
-    const bowZ = state.canoe.position.z + 2.25;
-    expect(terrainHeight(0, bowZ)).toBeGreaterThan(-0.4);
-    const stuckAt = state.canoe.position.z;
+    const bow = { x: state.canoe.position.x + ahead.x * 2.25, z: state.canoe.position.z + ahead.z * 2.25 };
+    expect(terrainHeight(bow.x, bow.z)).toBeGreaterThan(-0.4);
+    const stuckAt = { ...state.canoe.position };
+    const along = () => (state.canoe.position.x - stuckAt.x) * ahead.x + (state.canoe.position.z - stuckAt.z) * ahead.z;
     run(state, { paddle: 1 }, 3);
-    expect(state.canoe.position.z).toBeCloseTo(stuckAt, 6); // no pushing through the beach
+    expect(along()).toBeCloseTo(0, 6); // no pushing through the beach
     const launched = run(state, { paddle: -1 }, 6);
     expect(state.canoe.beached).toBe(false);
-    expect(state.canoe.position.z).toBeLessThan(stuckAt - 3);
+    expect(along()).toBeLessThan(-3);
     expect(launched.some((event) => event.type === 'canoe_launched')).toBe(true);
   });
 
@@ -225,7 +243,8 @@ describe('shoreline', () => {
     const state = calmWater();
     expect(dispatch(state, { type: 'disembark' })).toMatchObject({ ok: false, reason: 'no_shore_in_reach' });
     expect(selectInteractable(state)).toBeNull();
-    floatCanoeAt(state, 0, 1070, Math.PI);
+    const { berth, start } = offHomeKnoll();
+    floatCanoeAt(state, start.x, start.z, berth.heading);
     run(state, { paddle: 1 }, 25);
     expect(selectInteractable(state)).toMatchObject({ kind: 'land', command: { type: 'disembark' } });
     expect(dispatch(state, { type: 'disembark' }).ok).toBe(true);
