@@ -13,8 +13,8 @@ import { KIND } from './b2/detail.js';
 import { birch, spruce, whitePine } from './b2/flora.js';
 import { Builder, THIN } from './b2/geo.js';
 import { PAL, inkMaterial } from './b2/palette.js';
-import { VALLEY_NORTH_SHORE_Z, VALLEY_SOUTH_SHORE_Z } from '../data/index.ts';
-import { terrainHeight, valleyHalfWidth } from '../sim/index.ts';
+import { COUNTRY_BOX, placeAt, shoreGap } from '../sim/country.ts';
+import { terrainHeight } from '../sim/index.ts';
 import { VARIANTS, seededRandom } from './scatter.ts';
 import { FINE_TREES, watchDistance, within } from './world/distance.ts';
 import type { Watcher } from './world/distance.ts';
@@ -259,39 +259,48 @@ export function buildIslandProps(placements: readonly Placement[], seed: number)
   return { near, far, detail, counts };
 }
 
+/** The far forest stands from this far behind the waterline to this far, metres: the trees a far shore is read by. */
+export const SHORE_FOREST_BAND = { from: 6, to: 58 } as const;
+/** Metres between its trees each way, before the jitter. */
+const SHORE_FOREST_SPACING = 11;
+/** A stand is the trees of one square of this side, metres, so each can be culled by its distance. */
+const SHORE_FOREST_CHUNK = 320;
+
 /**
- * The forest on the valley walls: stands of two-stroke spruce along both
- * shores and the two ends, in chunks so each can be culled. Rules, not hand
- * placement: a tree every few metres, a few rows deep, on the wall's own ground.
+ * The forest along the shores of every lake: stands of two-stroke spruce on the first rows of ground behind the
+ * waterline, in chunks so each can be culled. Rules, not hand placement: a tree every few metres on a jittered grid,
+ * on the mainland's own ground, none on a place (a camp is a clearing, and has its own trees). It is what a far
+ * shore is read by from the water. The thick bush behind it is stage 4's: this is the cheap line in front of it.
  */
-export function buildValleyForest(): { mesh: THREE.InstancedMesh; x: number; z: number }[] {
+export function buildShoreForest(): { mesh: THREE.InstancedMesh; x: number; z: number }[] {
   const builder = new Builder(790);
   builder.cone(1.7, 4.2, PAL.pineDark, { pos: [0, 2.6, 0], kind: KIND.NEEDLE }, 7);
   builder.cone(1.1, 3.6, PAL.pine, { pos: [0, 5.6, 0], kind: KIND.NEEDLE }, 7);
   const geometry = builder.geometry();
   const random = seededRandom(4242);
   const stands: { mesh: THREE.InstancedMesh; x: number; z: number }[] = [];
-  const chunk = 320;
-  const spacing = 8;
-  const add = (pointAt: (along: number, depth: number) => { x: number; z: number }, from: number, to: number, seed: number): void => {
-    for (let start = from; start < to; start += chunk) {
+  const spacing = SHORE_FOREST_SPACING;
+  for (let chunkZ = COUNTRY_BOX.northZ; chunkZ < COUNTRY_BOX.southZ; chunkZ += SHORE_FOREST_CHUNK) {
+    for (let chunkX = COUNTRY_BOX.westX; chunkX < COUNTRY_BOX.eastX; chunkX += SHORE_FOREST_CHUNK) {
       const transforms: InstanceTransform[] = [];
-      for (let along = start; along < Math.min(to, start + chunk); along += spacing) {
-        for (let row = 0; row < 3; row += 1) {
-          const point = pointAt(along + random() * spacing, 5 + row * 16 + random() * 14);
-          const height = terrainHeight(point.x, point.z);
-          if (height > 1) transforms.push({ x: point.x, y: height - 0.3, z: point.z, yaw: random() * 6.28, scale: 1 + random() * 0.9 });
+      for (let gridZ = chunkZ; gridZ < Math.min(COUNTRY_BOX.southZ, chunkZ + SHORE_FOREST_CHUNK); gridZ += spacing) {
+        for (let gridX = chunkX; gridX < Math.min(COUNTRY_BOX.eastX, chunkX + SHORE_FOREST_CHUNK); gridX += spacing) {
+          const x = gridX + random() * spacing;
+          const z = gridZ + random() * spacing;
+          const yaw = random() * 6.28;
+          const scale = 1 + random() * 0.9;
+          const gap = shoreGap(x, z);
+          if (gap < SHORE_FOREST_BAND.from || gap > SHORE_FOREST_BAND.to || placeAt(x, z) !== null) continue;
+          const height = terrainHeight(x, z);
+          if (height > 1) transforms.push({ x, y: height - 0.3, z, yaw, scale });
         }
       }
       if (transforms.length === 0) continue;
-      const middle = pointAt(Math.min(to, start + chunk / 2), 30);
-      stands.push({ mesh: instancedMesh(geometry, transforms, seed + start), x: middle.x, z: middle.z });
+      // Culled from the middle of its own trees, not of its square: a stand may be one bank of one bay.
+      const middleX = transforms.reduce((sum, transform) => sum + transform.x, 0) / transforms.length;
+      const middleZ = transforms.reduce((sum, transform) => sum + transform.z, 0) / transforms.length;
+      stands.push({ mesh: instancedMesh(geometry, transforms, 5000 + stands.length), x: middleX, z: middleZ });
     }
-  };
-  for (const side of [-1, 1]) add((z, depth) => ({ x: side * (valleyHalfWidth(z) + depth), z }), VALLEY_NORTH_SHORE_Z, VALLEY_SOUTH_SHORE_Z, 5000 + side);
-  const halfSouth = valleyHalfWidth(VALLEY_SOUTH_SHORE_Z);
-  add((x, depth) => ({ x, z: VALLEY_SOUTH_SHORE_Z + depth }), -halfSouth, halfSouth, 6000);
-  const halfNorth = valleyHalfWidth(VALLEY_NORTH_SHORE_Z);
-  add((x, depth) => ({ x, z: VALLEY_NORTH_SHORE_Z - depth }), -halfNorth, halfNorth, 7000);
+  }
   return stands;
 }

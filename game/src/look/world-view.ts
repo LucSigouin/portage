@@ -47,7 +47,7 @@ import type { Anchor } from './marks.ts';
 import { NODE_MARK_HEIGHT, disposeNodes, nodeGeometry } from './nodes.ts';
 import { PingBeams } from './pings.ts';
 import { floraFor } from './presets.ts';
-import { buildIslandProps, buildValleyForest, disposePropLibrary, instancedMesh } from './props.ts';
+import { buildIslandProps, buildShoreForest, disposePropLibrary, instancedMesh } from './props.ts';
 import type { IslandProps } from './props.ts';
 import { RAIN_SHED_SHARE, Rain } from './rain.ts';
 import {
@@ -241,7 +241,7 @@ export class InkWashWorldView implements WorldView {
   private readonly beacon = new THREE.Group();
   private readonly matrix = new THREE.Matrix4();
   private readonly mirrorHidden: THREE.Object3D[] = [];
-  /** Stands of trees along the valley walls, each with the point they are culled from. */
+  /** Stands of trees along the lakes' shores, each with the point they are culled from. */
   private readonly forest: { mesh: THREE.InstancedMesh; x: number; z: number; shown: boolean; distance?: number }[] = [];
   private cullDue = true;
 
@@ -333,7 +333,7 @@ export class InkWashWorldView implements WorldView {
     this.ground = buildGround();
     this.scene.add(sky.mesh, water.mesh, this.ground.group, this.heroes, this.effects.group, this.beacon, this.glows.mesh);
     this.scene.add(this.beams.mesh);
-    for (const stand of buildValleyForest()) {
+    for (const stand of buildShoreForest()) {
       this.scene.add(stand.mesh);
       this.forest.push({ ...stand, shown: true });
     }
