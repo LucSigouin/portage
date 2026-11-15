@@ -425,7 +425,8 @@ placeAfloat('truss_bridge', 'wreck_buoy', 20, 40, {
   name: 'Tug wreck buoy', lootTableId: 'wreck_tackle_locker',
   description: 'Marks a tug on the bottom east of the bridge.',
 });
-placeAfloat('truss_bridge', 'wreck_buoy', 20, -40, {
+// 16 m out and 50 m west: 3.4 m of water. At 20 and 40 it stood in 2.9 m, short of the 3 m a wreck's open water has.
+placeAfloat('truss_bridge', 'wreck_buoy', 16, -50, {
   name: 'Launch wreck buoy', lootTableId: 'wreck_engine_bay',
   description: 'Marks a motor launch under the west pier.',
 });
@@ -438,7 +439,9 @@ place('quarry_face', 'stone_outcrop', -0.5, 0.0);
 place('quarry_face', 'stone_outcrop', -0.2, 0.1);
 place('quarry_face', 'stone_outcrop', 0.1, -0.1);
 place('quarry_face', 'stone_outcrop', 0.4, 0.1);
-place('quarry_face', 'clay_bank', 0.75, -0.15);
+// A step inland of the fishing spot: on the quarry's plan of 45 by 38 the two stood 2.94 m apart at 0.75, -0.15,
+// under the 3 m that tells two spots apart (the old island was longer).
+place('quarry_face', 'clay_bank', 0.72, -0.12);
 place('quarry_face', 'clay_bank', 0.7, 0.25);
 place('quarry_face', 'machinery', 0.55, 0.0, {
   name: 'Rock crusher', lootTableId: 'machinery_crusher',
