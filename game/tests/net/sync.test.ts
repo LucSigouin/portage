@@ -8,7 +8,8 @@ import { ISLANDS_BY_ID, TUNING } from '../../src/data/index.ts';
 import { GuestLink, HostLink, PROTOCOL_VERSION, STALE_INPUT_SECONDS, createLoopbackPair } from '../../src/net/index.ts';
 import { FIXED_STEP, NEUTRAL_INPUT, dispatch, drainEvents, hashState, setConnected, terrainHeight } from '../../src/sim/index.ts';
 import type { GameState } from '../../src/sim/index.ts';
-import { bedSide, countIn, newGame, standOn } from '../support.ts';
+import { openWater } from '../country-support.ts';
+import { bedSide, countIn, floatCanoeAt, newGame, standOn } from '../support.ts';
 import { calmGame, createRig, key } from './rig.ts';
 
 const v = PROTOCOL_VERSION;
@@ -58,6 +59,10 @@ describe('joining', () => {
 
   it('lets a player join a game well under way, and lands them in it as it is', () => {
     const rig = createRig();
+    // Out on open water of the Shallows first: 90 s of paddling in a slow turn needs room, and the lake country's
+    // launch has a shore 36 m ahead of it (the island valley's start had open water all round).
+    const calm = openWater('shallows');
+    floatCanoeAt(rig.game, calm.x, calm.z);
     rig.hostInput = { paddle: 1, steer: 0.2 };
     rig.run(90);
     expect(rig.game.statistics.distancePaddled).toBeGreaterThan(100);
