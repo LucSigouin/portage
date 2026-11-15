@@ -40,34 +40,47 @@ export interface Seat {
   inlandTurn?: number;
   /** The radius of dry ground the place's plan may fill around its middle, metres. Without it: the slot's own room. */
   room?: number;
+  /** The same for the plan's across radius alone, where the dry ground is longer one way than the other. Without it: `room`. */
+  roomAcross?: number;
   rise?: SeatRise;
 }
 
+const degrees = (angle: number): number => (angle * Math.PI) / 180;
+
 /**
- * The 15 places on layout C. The lore's seats (`scratch/portage/map/lore/LORE.md`, section 7) where they are on a
+ * The 15 places on layout C, each with the room it needs: a place on the mainland has land behind it, so its middle
+ * stands `inland` of its slot, far enough for a plan of its old size (cut to `room`) to lie whole on dry ground with a
+ * straight dry way up from its landing. The numbers come from a survey of the ground
+ * (`scratch/portage/map/s3b/tools/survey.ts`); `tests/seats.test.ts` holds every one of them to the ground.
+ *
+ * The lore's seats (`scratch/portage/map/lore/LORE.md`, section 7) where they are on a
  * main lake. The rest take a free seat on the main chain, in water no rougher than their old region's, so today's
  * quests can still be finished by canoe alone and in their order.
  */
 export const SEATS: Readonly<Record<IslandId, Seat>> = {
   // c-foot
-  home_knoll: { slot: 'c-01' },
-  cabin_roofs: { slot: 'c-02' },
+  home_knoll: { slot: 'c-01', inland: 52, inlandTurn: degrees(20), room: 58 },
+  cabin_roofs: { slot: 'c-02', inland: 40, room: 46 },
   // c-braid-south
-  birch_islet: { slot: 'c-06' },
-  orchard_hill: { slot: 'c-04' },
-  the_boathouse: { slot: 'c-05' },
-  silo_twins: { slot: 'c-03', finalSlot: 'none' },
-  heron_marsh: { slot: 'c-24', finalSlot: 'c-19' },
+  birch_islet: { slot: 'c-06', inland: 32, room: 42 },
+  orchard_hill: { slot: 'c-04', inland: 64, inlandTurn: degrees(-20), room: 72 },
+  the_boathouse: { slot: 'c-05', inland: 44, room: 52 },
+  // The islet c-i8 has 0.5 ha of dry ground, 56 m across at its widest: the smallest place by its old plan and its
+  // nodes takes it. The lore folds Silo Twins into another place (stage 8), so it is the one to stand small.
+  silo_twins: { slot: 'c-24', finalSlot: 'none', inland: 2, inlandTurn: degrees(-90), room: 20, roomAcross: 22 },
+  // The island c-i1 has 2.2 ha: room for the marsh and its 19 nodes.
+  heron_marsh: { slot: 'c-03', finalSlot: 'c-19', inland: 60, room: 60 },
   // c-waist
-  steeple_rock: { slot: 'c-09' },
-  scrapyard_bar: { slot: 'c-07' },
-  pylon_line: { slot: 'c-08', finalSlot: 'none' },
+  steeple_rock: { slot: 'c-09', inland: 40, inlandTurn: degrees(10), room: 46 },
+  scrapyard_bar: { slot: 'c-07', inland: 64, room: 72 },
+  // The islet c-i4 has 0.44 ha, about 36 m each way from its middle: the lore keeps the struck rock on it.
+  pylon_line: { slot: 'c-08', finalSlot: 'none', inland: 6, room: 32 },
   // c-braid-north
-  truss_bridge: { slot: 'c-13', finalSlot: 'none' },
+  truss_bridge: { slot: 'c-13', finalSlot: 'none', inland: 44, room: 52 },
   quarry_face: { slot: 'c-12', inland: 70, inlandTurn: Math.PI / 12, room: 45, rise: { height: 30, radius: 100 } },
   // The land behind c-11 is a neck between two waters: the ridge stands to the south-east of the slot, where it is widest.
   fire_tower_ridge: { slot: 'c-11', inland: 70, inlandTurn: Math.PI / 3, room: 40, rise: { height: 26, radius: 90 } },
-  dam_crest: { slot: 'c-10', finalSlot: 'none' },
+  dam_crest: { slot: 'c-10', finalSlot: 'none', inland: 64, inlandTurn: degrees(10), room: 72 },
   // c-head
   the_beacon: { slot: 'c-15', finalSlot: 'goal', inland: 80, room: 55, rise: { height: 30, radius: 100 } },
 };
@@ -93,6 +106,11 @@ export function seatCenter(placeId: IslandId): { x: number; z: number } {
 /** The radius of dry ground a place's plan may fill around its middle, metres. */
 export function seatRoom(placeId: IslandId): number {
   return SEATS[placeId].room ?? seatSlot(placeId).room;
+}
+
+/** The same for the plan's across radius: the seat's own number where its ground is longer one way. */
+export function seatRoomAcross(placeId: IslandId): number {
+  return SEATS[placeId].roomAcross ?? seatRoom(placeId);
 }
 
 /** Every rise, with its middle: what `sim/country.ts` adds to the lake ground. */

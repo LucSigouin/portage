@@ -12,7 +12,7 @@ import { LAKE_BOX } from '../src/data/lakes.ts';
 import { MAIN_QUESTS } from '../src/data/quests.ts';
 import type { IslandId } from '../src/data/types.ts';
 import { ISLANDS, ISLANDS_BY_ID, REGIONS, START, spotPosition } from '../src/data/world.ts';
-import { placeAt, placeLanding, shoreGap } from '../src/sim/country.ts';
+import { PLACE_SKIRT_METRES, placeAt, placeLanding, shoreGap } from '../src/sim/country.ts';
 import { canWalk } from '../src/sim/foot.ts';
 import { lakeGrid, landHeight, shoreDistance } from '../src/sim/lakes.ts';
 import { createGame } from '../src/sim/step.ts';
@@ -178,11 +178,80 @@ describe('the seats of the 15 places', () => {
       const at = spotPosition(definition, landmark.spot);
       expect(groundHeight(at.x, at.z), `${placeId} ${kind}`).toBeGreaterThanOrEqual(height * 0.8);
     }
-    // And no other place was lifted: a low place stays a shore.
+    // And no other place was lifted: a low place stands on the lake country's own ground. (Stage 3a pinned "under 4 m"
+    // when every low place sat on its slot at the water. A place with room stands inland, where the country's own
+    // ground is higher: 5.9 m under Cabin Roofs, 8.0 m under Orchard Hill. So the check is the true one, nothing
+    // added to the lake data's ground, and no low place higher than the old valley's tallest low island, 10 m.)
     for (const definition of ISLANDS) {
       if (SEATS[definition.id].rise) continue;
-      expect(terrainHeight(definition.center.x, definition.center.z), definition.id).toBeLessThan(4);
+      const { x, z } = definition.center;
+      expect(Math.abs(terrainHeight(x, z) - landHeight(COUNTRY, x, z)), `${definition.id}: nothing added`).toBeLessThan(0.5);
+      expect(terrainHeight(x, z), definition.id).toBeLessThan(10);
     }
+  });
+
+  it('gives every place the room it had: its old plan, cut only where its ground is an islet or a hill', () => {
+    // Half sizes along and across, metres. The old valley's rows (git show 8b59613:game/src/data/world.ts) unless a reason is given.
+    const plans: Record<IslandId, [number, number]> = {
+      home_knoll: [58, 46], cabin_roofs: [46, 36], birch_islet: [42, 40], orchard_hill: [72, 56], the_boathouse: [52, 36],
+      steeple_rock: [46, 46],
+      // Islet c-i8, 0.5 ha: 62 by 36 does not fit. The lore lets this place go.
+      silo_twins: [20, 22],
+      // Islet c-i4, 0.44 ha: its ridge was 95 long. The lore keeps the struck rock on this islet.
+      pylon_line: [32, 26],
+      // The bar was 82 long: 72 is what lies dry behind c-07 before the ground climbs.
+      scrapyard_bar: [72, 40],
+      // The marsh was 76 by 60: island c-i1 holds a round 60.
+      heron_marsh: [60, 60],
+      // A bridge deck 160 long and a dam 150 long, both let go by the lore: cut to the land behind their slots.
+      truss_bridge: [17, 52], dam_crest: [72, 15],
+      // The three tall places stand on rises that stage 3a sized: 100 by 38, 95 by 48 and 150 by 110 in the old valley.
+      quarry_face: [45, 38], fire_tower_ridge: [40, 40], the_beacon: [55, 55],
+    };
+    for (const definition of ISLANDS) {
+      expect([definition.radiusX, definition.radiusZ], definition.id).toEqual(plans[definition.id]);
+      // Never the 8 m of an islet's slot again: a plan a camp, its nodes and its trees can share.
+      expect(Math.min(definition.radiusX, definition.radiusZ), definition.id).toBeGreaterThanOrEqual(15);
+    }
+  });
+
+  it('keeps every place to its own ground: no plan runs into another, and the way up from the landing is dry', () => {
+    const beaches: string[] = [];
+    for (const definition of ISLANDS) {
+      // Every point of the plan is this place's and no other's.
+      for (let ring = 1; ring <= 10; ring += 1) {
+        for (let turn = 0; turn < 48; turn += 1) {
+          const angle = (turn / 48) * Math.PI * 2;
+          const spot = spotPosition(definition, { along: (Math.cos(angle) * ring) / 10, across: (Math.sin(angle) * ring) / 10 });
+          expect(placeAt(spot.x, spot.z), `${definition.id} at ${spot.x.toFixed(0)}, ${spot.z.toFixed(0)}`).toBe(definition.id);
+        }
+      }
+      // And the plans stand apart by more than both their skirts, so the ground between two places is neither's by a coin toss.
+      for (const other of ISLANDS) {
+        if (other.id <= definition.id) continue;
+        const apart = Math.hypot(other.center.x - definition.center.x, other.center.z - definition.center.z)
+          - Math.max(definition.radiusX, definition.radiusZ) - Math.max(other.radiusX, other.radiusZ);
+        expect(apart, `${definition.id} and ${other.id}`).toBeGreaterThan(2 * PLACE_SKIRT_METRES);
+      }
+      // The straight way from the landing's shore to the middle: dry at every metre, each step one a walker can take.
+      const shore = placeLanding(definition.id).shore;
+      const length = Math.hypot(definition.center.x - shore.x, definition.center.z - shore.z);
+      // The plan reaches to within a beach of the water: nobody walks a field to get to a camp.
+      // A tall place stands farther back: its hill must not move a shore (the quarry's plan begins 48 m from the water).
+      const beach = length - Math.max(definition.radiusX, definition.radiusZ);
+      beaches.push(`${definition.id} ${beach.toFixed(0)}`);
+      expect(beach, `${definition.id}: from the shore to the plan`).toBeLessThan(SEATS[definition.id].rise ? 60 : 25);
+      for (let travelled = 1; travelled <= length; travelled += 1) {
+        const x = shore.x + ((definition.center.x - shore.x) * travelled) / length;
+        const z = shore.z + ((definition.center.z - shore.z) * travelled) / length;
+        const before = { x: shore.x + ((definition.center.x - shore.x) * (travelled - 1)) / length, z: shore.z + ((definition.center.z - shore.z) * (travelled - 1)) / length };
+        expect(terrainHeight(x, z), `${definition.id}: the way up, ${travelled} m in`).toBeGreaterThan(0);
+        // A tall place's straight way climbs its hill and, at the quarry, meets a cut bench 57 m in: there the walk
+        // check above (a flood by the game's own step rule) is what holds that a way round exists.
+        if (!SEATS[definition.id].rise) expect(canWalk(before.x, before.z, x, z), `${definition.id}: the way up, ${travelled} m in`).toBe(true);
+      }
+    }
+    console.log(`from the landing's shore to the plan's long radius, metres (under 0: the plan reaches past the shore line's foot): ${beaches.join(', ')}`);
   });
 
   it('keeps the main line in its order, south to north', () => {
