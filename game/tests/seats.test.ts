@@ -72,8 +72,11 @@ function walkable(fromX: number, fromZ: number, reach: number, cell = 1.5): (x: 
   };
 }
 
-/** The water a canoe of the deepest draft can paddle to from the start, on a grid of 4 m over the whole box. */
-const paddled = (() => {
+/**
+ * The water a canoe of the deepest draft can paddle to from the start, on a grid of 4 m over the whole box, keeping to
+ * water no rougher than `roughest`.
+ */
+const paddledWithin = (roughest: number) => {
   const cell = 4;
   const columns = Math.round((LAKE_BOX.eastX - LAKE_BOX.westX) / cell);
   const rows = Math.round((LAKE_BOX.southZ - LAKE_BOX.northZ) / cell);
@@ -82,7 +85,11 @@ const paddled = (() => {
     const row = Math.floor((z - LAKE_BOX.northZ) / cell);
     return column < 0 || column >= columns || row < 0 || row >= rows ? -1 : row * columns + column;
   };
-  const floats = (index: number): boolean => terrainHeight(LAKE_BOX.westX + ((index % columns) + 0.5) * cell, LAKE_BOX.northZ + (Math.floor(index / columns) + 0.5) * cell) < -(DEEPEST_DRAFT + 0.1);
+  const floats = (index: number): boolean => {
+    const x = LAKE_BOX.westX + ((index % columns) + 0.5) * cell;
+    const z = LAKE_BOX.northZ + (Math.floor(index / columns) + 0.5) * cell;
+    return terrainHeight(x, z) < -(DEEPEST_DRAFT + 0.1) && baseRoughnessAt(x, z) <= roughest + 1e-6;
+  };
   const reached = new Uint8Array(columns * rows);
   const start = cellOf(START.canoe.x, START.canoe.z);
   const queue = [start];
@@ -103,7 +110,10 @@ const paddled = (() => {
     const index = cellOf(x, z);
     return index >= 0 && reached[index] === 1;
   };
-})();
+};
+
+/** Any water at all a canoe reaches from the start. */
+const paddled = paddledWithin(Infinity);
 
 describe('the seats of the 15 places', () => {
   it('seats every place on its own slot of the layout Luc picked', () => {
@@ -142,6 +152,22 @@ describe('the seats of the 15 places', () => {
       const far = Math.max(...furniture(definition.id).map((thing) => Math.hypot(thing.x - landing.shore.x, thing.z - landing.shore.z)));
       const reached = walkable(landing.shore.x, landing.shore.z, far + 40);
       for (const thing of furniture(definition.id)) expect(reached(thing.x, thing.z), thing.what).toBe(true);
+    }
+  });
+
+  it('keeps every place within reach of the hull the old valley asked for', () => {
+    // The roughest water on the way to each landing. The quests hand out steadier hulls in the old order, so a place
+    // that was reached across the Shallows (1) or the Reach (2) must not now lie behind rougher water: Truss Bridge,
+    // its south end in the Reach, holds the radio's crystal, wanted before any hull takes the Narrows (3).
+    const hulls: Record<IslandId, number> = {
+      home_knoll: 1, cabin_roofs: 1, birch_islet: 1, orchard_hill: 1, the_boathouse: 1,
+      steeple_rock: 2, silo_twins: 2, pylon_line: 2, scrapyard_bar: 2, heron_marsh: 2, truss_bridge: 2,
+      quarry_face: 3, fire_tower_ridge: 3, dam_crest: 3, the_beacon: 3,
+    };
+    const within = [1, 2, 3].map((roughest) => paddledWithin(roughest));
+    for (const definition of ISLANDS) {
+      const { approach } = placeLanding(definition.id);
+      expect(within[hulls[definition.id] - 1](approach.x, approach.z), `${definition.id}: by water no rougher than ${hulls[definition.id]}`).toBe(true);
     }
   });
 
@@ -234,7 +260,7 @@ describe('the seats of the 15 places', () => {
       // The marsh was 76 by 60: island c-i1 holds a round 60.
       heron_marsh: [60, 60],
       // A bridge deck 160 long and a dam 150 long, both let go by the lore: cut to the land behind their slots.
-      truss_bridge: [17, 52], dam_crest: [72, 15],
+      truss_bridge: [17, 60], dam_crest: [72, 15],
       // The three tall places stand on rises that stage 3a sized: 100 by 38, 95 by 48 and 150 by 110 in the old valley.
       quarry_face: [45, 38], fire_tower_ridge: [40, 40], the_beacon: [55, 55],
     };

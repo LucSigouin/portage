@@ -75,8 +75,10 @@ export const SEATS: Readonly<Record<IslandId, Seat>> = {
   scrapyard_bar: { slot: 'c-07', inland: 64, room: 72 },
   // The islet c-i4 has 0.44 ha, about 36 m each way from its middle: the lore keeps the struck rock on it.
   pylon_line: { slot: 'c-08', finalSlot: 'none', inland: 6, room: 32 },
+  // The bridge keeps its south end in the Reach, as in the old valley: the crystal for the radio is fetched from it in a
+  // hull that cannot take the Narrows yet. No slot of the waist is free, so it has a seat of our own (`OWN_SLOTS`).
+  truss_bridge: { slot: 's-01', finalSlot: 'none', inland: 54, inlandTurn: degrees(10), room: 60 },
   // c-braid-north
-  truss_bridge: { slot: 'c-13', finalSlot: 'none', inland: 44, room: 52 },
   quarry_face: { slot: 'c-12', inland: 70, inlandTurn: Math.PI / 12, room: 45, rise: { height: 30, radius: 100 } },
   // The land behind c-11 is a neck between two waters: the ridge stands to the south-east of the slot, where it is widest.
   fire_tower_ridge: { slot: 'c-11', inland: 70, inlandTurn: Math.PI / 3, room: 40, rise: { height: 26, radius: 90 } },
@@ -85,7 +87,17 @@ export const SEATS: Readonly<Record<IslandId, Seat>> = {
   the_beacon: { slot: 'c-15', finalSlot: 'goal', inland: 80, room: 55, rise: { height: 30, radius: 100 } },
 };
 
-const SLOTS_BY_ID: Readonly<Record<string, LakePlace>> = Object.fromEntries(COUNTRY.places.map((place) => [place.id, place]));
+/**
+ * Seats of our own, where the lake data has no slot to give: a spot on dry ground and its landing on the water, as the
+ * lake data writes a slot. The ten slots on water a Reach hull can cross (`c-foot`, `c-braid-south`, `c-waist`) hold
+ * ten places, and Truss Bridge is the eleventh that must be reached in such a hull.
+ * - `s-01`: the south bank of the narrows `c-n3`, 160 m from its waist end, where its water is still the Reach's.
+ */
+export const OWN_SLOTS: readonly LakePlace[] = [
+  { id: 's-01', waterId: 'c-waist', x: -242.5, z: 71.5, room: 16, landing: { x: -252.1, z: 41 } },
+];
+
+const SLOTS_BY_ID: Readonly<Record<string, LakePlace>> = Object.fromEntries([...COUNTRY.places, ...OWN_SLOTS].map((place) => [place.id, place]));
 
 /** The slot of the lake data a place stands on. */
 export function seatSlot(placeId: IslandId): LakePlace {

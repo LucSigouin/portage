@@ -421,15 +421,15 @@ place('truss_bridge', 'junk_heap', -0.1, -0.2);
 place('truss_bridge', 'crate', 0.15, 0.2);
 place('truss_bridge', 'boat_wreck', -0.15, -0.5);
 place('truss_bridge', 'driftwood_pile', -0.1, 0.75);
-placeAfloat('truss_bridge', 'wreck_buoy', 45, 50, {
+placeAfloat('truss_bridge', 'wreck_buoy', 20, 40, {
   name: 'Tug wreck buoy', lootTableId: 'wreck_tackle_locker',
   description: 'Marks a tug on the bottom east of the bridge.',
 });
-placeAfloat('truss_bridge', 'wreck_buoy', 45, -50, {
+placeAfloat('truss_bridge', 'wreck_buoy', 20, -40, {
   name: 'Launch wreck buoy', lootTableId: 'wreck_engine_bay',
   description: 'Marks a motor launch under the west pier.',
 });
-placeAfloat('truss_bridge', 'wreck_buoy', 80, 0, {
+placeAfloat('truss_bridge', 'wreck_buoy', 20, 80, {
   name: 'Houseboat wreck buoy', lootTableId: 'wreck_galley',
   description: 'Marks a houseboat that went down with its pantry full.',
 });
