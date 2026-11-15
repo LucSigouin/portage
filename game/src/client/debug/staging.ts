@@ -13,7 +13,7 @@ import {
 import type { IslandId, ItemId, QuestId, WeatherKind } from '../../data/index.ts';
 import { CHARACTER_IDS } from '../../data/cast.ts';
 import {
-  FIXED_STEP, NEUTRAL_INPUT, addPlayer, clearSpot, createGame, dispatch, drainEvents, freeSpotNear, landingBerth, setConnected, step, terrainHeight,
+  FIXED_STEP, NEUTRAL_INPUT, addPlayer, bodyBlocked, clearSpot, createGame, dispatch, drainEvents, freeSpotNear, landingBerth, setConnected, step, terrainHeight,
 } from '../../sim/index.ts';
 import type { GameState, StepInput } from '../../sim/index.ts';
 import type { OpenablePanelId } from '../intents.ts';
@@ -186,6 +186,35 @@ export function placeSight(placeId: IslandId): { x: number; z: number } {
   return { x: definition.center.x, z: definition.center.z };
 }
 
+/** How far from a solid thing a staged eye keeps, metres: a spruce's boughs reach about 3 m from its trunk. */
+export const EYE_CLEARANCE_METRES = 3.5;
+
+/**
+ * Which way round a figure a staged camera stands so no tree or rock is on it: the turn from straight behind
+ * (radians, as `yawOffset`), the smallest of 16 either way whose eye point is `EYE_CLEARANCE_METRES` from every
+ * solid thing and on dry ground or water alike, and whose line to the figure has nothing within a metre and a half
+ * past the figure's own first two metres. Straight behind when nothing is clear.
+ */
+export function clearYaw(x: number, z: number, heading: number, distance: number, pitch: number): number {
+  const flat = distance * Math.cos(pitch);
+  for (let step = 0; step <= 16; step += 1) {
+    for (const side of step === 0 ? [1] : [1, -1]) {
+      const offset = side * step * (Math.PI / 16);
+      const yaw = heading + offset;
+      const at = (metres: number): { x: number; z: number } => ({ x: x - Math.sin(yaw) * metres, z: z + Math.cos(yaw) * metres });
+      const eye = at(flat);
+      if (bodyBlocked(eye.x, eye.z, EYE_CLEARANCE_METRES)) continue;
+      let clear = true;
+      for (let metres = 2; metres < flat && clear; metres += 1) {
+        const point = at(metres);
+        clear = !bodyBlocked(point.x, point.z, 1.5);
+      }
+      if (clear) return offset;
+    }
+  }
+  return 0;
+}
+
 /** How far astern of the canoe the beacon shot's eye stands, metres. */
 export const BEACON_SHOT_BACK = 13;
 
@@ -233,7 +262,10 @@ export function stageShot(name: ShotName, seed: number = BOT_SEED, ask: ShotAsk 
         teleport(state, 'home_knoll', beside.x, beside.z);
       }
       settle(state, 0.2);
-      return game(state, null, { pitch: 0.42, distance: 8 });
+      // The eye stands where no tree does: straight behind the figure it stood inside a spruce's boughs, and the
+      // picture was green slabs from edge to edge (seen the day `&cam=` and the staged cameras were first drawn).
+      const lead = state.players[0];
+      return game(state, null, { yawOffset: clearYaw(lead.position.x, lead.position.z, lead.heading, 8, 0.42), pitch: 0.42, distance: 8 });
     }
     case 'inventory': {
       const state = gameAfterQuest(seed, 'a_proper_edge');

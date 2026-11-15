@@ -7,7 +7,7 @@ import { ChaseCamera } from '../../src/client/camera.ts';
 import type { CameraSubject } from '../../src/client/camera.ts';
 import { parseDebugParameters, SHOT_NAMES } from '../../src/client/debug/parameters.ts';
 import type { ShotName } from '../../src/client/debug/parameters.ts';
-import { BEACON_SHOT_BACK, BEACON_SHOT_BOW_OFF, PLACE_SHOT_METRES, placeSight, stageShot } from '../../src/client/debug/staging.ts';
+import { BEACON_SHOT_BACK, BEACON_SHOT_BOW_OFF, EYE_CLEARANCE_METRES, PLACE_SHOT_METRES, placeSight, stageShot } from '../../src/client/debug/staging.ts';
 import { clearOfFog, inFog, offLanding, openWater } from '../../src/client/debug/waters.ts';
 import { ISLAND_IDS, ISLANDS_BY_ID, TUNING } from '../../src/data/index.ts';
 import type { IslandId, RegionId } from '../../src/data/index.ts';
@@ -77,6 +77,20 @@ describe('the staged shots stand on the lake country', () => {
     expect(inFog('fog', eye.x, 2, eye.z)).toBe(false);
     // Near enough that a tower 60 m over the water stands a good tenth of the picture tall.
     expect(Math.hypot(middle.x - canoe.position.x, middle.z - canoe.position.z)).toBeLessThan(300);
+  });
+
+  it('the island shot\'s eye stands clear of every tree and rock (straight behind, it stood inside a spruce)', () => {
+    const shot = stageShot('island');
+    const lead = shot.state!.players[0];
+    const camera = shot.camera!;
+    const yaw = lead.heading + (camera.yawOffset ?? 0);
+    const flat = camera.distance! * Math.cos(camera.pitch!);
+    const eye = { x: lead.position.x - Math.sin(yaw) * flat, z: lead.position.z + Math.cos(yaw) * flat };
+    expect(bodyBlocked(eye.x, eye.z, EYE_CLEARANCE_METRES)).toBe(false);
+    // The fault it cures is real on this ground: straight behind the figure, something solid is within reach of the eye.
+    const behind = { x: lead.position.x - Math.sin(lead.heading) * flat, z: lead.position.z + Math.cos(lead.heading) * flat };
+    expect(bodyBlocked(behind.x, behind.z, EYE_CLEARANCE_METRES)).toBe(true);
+    expect(camera.yawOffset).not.toBe(0);
   });
 
   it.each(ASHORE)('%s is on foot on dry clear ground of %s', (name, placeId) => {
