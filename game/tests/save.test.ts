@@ -1,19 +1,38 @@
 import { describe, expect, it } from 'vitest';
 import {
-  SAVE_KEY_PREFIX, SAVE_SLOT_COUNT, SAVE_VERSION, createAutosaver, createSaveStore, deserialize, serialize,
+  LOAD_FAILURE_WORDS, SAVE_KEY_PREFIX, SAVE_SLOT_COUNT, SAVE_VERSION, createAutosaver, createSaveStore, deserialize,
+  serialize,
 } from '../src/save/index.ts';
 import type { SaveMigration, SaveStore } from '../src/save/index.ts';
-import { FIXED_STEP, NEUTRAL_INPUT, bearingDifference, dispatch, hashState, step } from '../src/sim/index.ts';
+import { FIXED_STEP, NEUTRAL_INPUT, bearingDifference, dispatch, hashState, landingBerth, step } from '../src/sim/index.ts';
 import type { GameState } from '../src/sim/index.ts';
 import { MAIN_QUESTS, TUNING } from '../src/data/index.ts';
+import { WORLD_ID } from '../src/data/country.ts';
 import { createBotDriver } from '../src/bot/bot.ts';
+import {
+  ISLAND_SAVES, ISLAND_SAVE_NAMES, LAKE_SAVES, LAKE_SAVE_NAMES, VALLEY_VERSION, loadLakeSaves, migratedToValley,
+} from './saves-support.ts';
 import { FakeStorage, give, newGame, run, standOn, teleportToBed } from './support.ts';
+
+/**
+ * The canoe brought in to Home Knoll's landing, still afloat with everyone aboard in their seats, ready to step
+ * ashore. On the island valley 32 s of paddling straight ahead from the start did this; the lake country's launch is
+ * 230 m west of Home Knoll, so the staging sets the canoe at the landing's own berth.
+ */
+function arriveAtHomeKnoll(state: GameState): void {
+  const berth = landingBerth('home_knoll', state.canoe.hullTier);
+  state.canoe.position = { x: berth.x, y: 0, z: berth.z };
+  state.canoe.heading = berth.heading;
+  state.canoe.speed = 0;
+  for (const player of state.players) if (player.mode === 'canoe') player.position = { ...state.canoe.position };
+}
 
 /** A game with some history in it. */
 function playedGame() {
   const state = newGame(11);
   run(state, { bail: true }, 20);
   run(state, { paddle: 1 }, 32);
+  arriveAtHomeKnoll(state);
   if (!dispatch(state, { type: 'disembark' }).ok) throw new Error('staging: did not reach Home Knoll');
   give(state, 'driftwood', 5);
   run(state, { moveY: 1, moveX: 0.3 }, 3);
@@ -112,20 +131,17 @@ describe('old saves', () => {
     }
   });
 
-  it('loads a solo save as a crew of one: the player becomes player 0 and keeps everything', () => {
+  it('the steps to version 4 still make a solo save a crew of one: the player becomes player 0 and keeps everything', () => {
     for (const name of ['afloat', 'ashore', 'endgame']) {
       const old = JSON.parse(fixture(name)).state;
-      const loaded = deserialize(fixture(name));
-      expect(loaded.ok, name).toBe(true);
-      if (!loaded.ok) return;
-      expect(loaded.migratedFrom).toBe(1);
-      expect(loaded.savedAt).toBe(1762819200000);
+      // The lake country refuses it (below, "saves of the island valley"). What is held here is the steps themselves.
+      const migrated = migratedToValley(fixture(name));
+      expect(migrated.from).toBe(1);
       // Through version 4 as well: its one tracked quest is on the player's card, and its islands are charted.
-      expect(loaded.state.players[0].trackedQuestIds).toEqual(old.trackedQuestId ? [old.trackedQuestId] : []);
-      expect('trackedQuestId' in loaded.state).toBe(false);
-      expect(typeof loaded.state.seen).toBe('string');
-      const state = loaded.state;
-      expect(state.version).toBe(SAVE_VERSION);
+      expect(migrated.state.players[0].trackedQuestIds).toEqual(old.trackedQuestId ? [old.trackedQuestId] : []);
+      expect('trackedQuestId' in migrated.state).toBe(false);
+      expect(typeof migrated.state.seen).toBe('string');
+      const state = migrated.state;
       expect(state.players).toHaveLength(1);
       const player = state.players[0];
       const { keyItems, tools, harvest, interactWasHeld, ...solo } = old.player;
@@ -152,37 +168,9 @@ describe('old saves', () => {
         'flags', 'discoveredIslands', 'bottlesFound', 'respawnCampIslandId', 'pendingRewards', 'statistics'] as const) {
         expect(state[key], `${name} ${key}`).toEqual(old[key]);
       }
-      // And it saves again as a current save that loads without a migration.
-      const again = deserialize(serialize(state, 7));
-      expect(again.ok && again.migratedFrom).toBeNull();
-      expect(again.ok && again.state).toEqual(state);
     }
     expect(JSON.parse(fixture('endgame')).state.player.keyItems).toEqual({ beacon_bearing: 1 });
     expect(JSON.parse(fixture('ashore')).state.player.backpack.length).toBeGreaterThan(0);
-  });
-
-  it('plays on from a migrated save', () => {
-    const afloat = deserialize(fixture('afloat'));
-    const ashore = deserialize(fixture('ashore'));
-    if (!afloat.ok || !ashore.ok) throw new Error('fixture did not load');
-    const before = { ...afloat.state.canoe.position };
-    run(afloat.state, { paddle: 1 }, 5);
-    expect(Math.hypot(afloat.state.canoe.position.x - before.x, afloat.state.canoe.position.z - before.z)).toBeGreaterThan(5);
-    expect(afloat.state.players[0].position).toEqual(afloat.state.canoe.position);
-    const walker = ashore.state.players[0];
-    const stood = { ...walker.position };
-    run(ashore.state, { moveX: 1, moveY: 1 }, 2);
-    expect(Math.hypot(walker.position.x - stood.x, walker.position.z - stood.z)).toBeGreaterThan(1);
-    expect(ashore.state.players[0].hunger).toBeLessThan(JSON.parse(fixture('ashore')).state.player.hunger);
-  });
-
-  it('opens an old save from a slot, and lists it in the lobby', () => {
-    const storage = new FakeStorage();
-    storage.setItem(`${SAVE_KEY_PREFIX}0`, fixture('ashore'));
-    const store = createSaveStore(storage, () => 1000);
-    const loaded = store.load(0);
-    expect(loaded.ok && loaded.state.tools).toEqual(['bailing_can', 'stone_knife', 'hatchet']);
-    expect(store.list()[0]).toMatchObject({ empty: false, corrupt: false, mainQuestId: 'ribs_and_rails' });
   });
 });
 
@@ -200,18 +188,23 @@ describe('saves from before the wind swung', () => {
     expect('windTurn' in old.state.weather).toBe(false);
   });
 
-  it('loads it as it was saved: only the chart and the quest card are new (version 4)', () => {
-    const loaded = deserialize(text);
-    expect(loaded.ok).toBe(true);
-    if (!loaded.ok) return;
-    expect(loaded.migratedFrom).toBe(3);
-    expect(asSavedBefore4(loaded.state)).toEqual({ ...JSON.parse(text).state, version: SAVE_VERSION });
+  it('the step to version 4 leaves it as it was saved: only the chart and the quest card are new', () => {
+    const migrated = migratedToValley(text);
+    expect(migrated.from).toBe(3);
+    expect(asSavedBefore4(migrated.state)).toEqual(JSON.parse(text).state);
   });
 
-  it('plays on: the wind holds its bearing, then swings at the next weather instead of jumping', () => {
-    const loaded = deserialize(text);
-    if (!loaded.ok) throw new Error('the version 3 save did not load');
+  it('a save with no wind turn plays on: the wind holds its bearing, then swings at the next weather instead of jumping', () => {
+    // The real save is refused now. What is still worth holding is the rules' own tolerance of a weather with no
+    // `windTurn`: a lake save put in that shape (ashore on Home Knoll, 102 seconds before the next weather, as the
+    // real one was), loaded and played.
+    const shaped = JSON.parse(LAKE_SAVES['./fixtures/lake-seed7-min012.json']!);
+    delete shaped.state.weather.windTurn;
+    shaped.state.weather.secondsRemaining = 102;
+    const loaded = deserialize(JSON.stringify(shaped));
+    if (!loaded.ok) throw new Error(`the save with no wind turn did not load: ${loaded.reason}`);
     const state = loaded.state;
+    expect('windTurn' in state.weather).toBe(false);
     const bearing = state.weather.windDirection;
     run(state, {}, 100);
     expect(state.weather.windDirection).toBe(bearing);
@@ -256,25 +249,106 @@ describe('saves made on the live site', () => {
     for (const save of saved) expect(save.state.flags.beacon_lit ?? false).toBe(false);
   });
 
-  it.each(NAMES)('%s loads with no error, as it was saved, with the chart and the quest card of version 4', (name) => {
-    const loaded = deserialize(fixture(name));
+  it.each(NAMES)('%s: the step to version 4 changes nothing but what version 4 added', (name) => {
+    const migrated = migratedToValley(fixture(name));
+    expect(migrated.from).toBe(3);
+    expect(asSavedBefore4(migrated.state)).toEqual(JSON.parse(fixture(name)).state);
+  });
+});
+
+describe('saves of the island valley', () => {
+  // Luc's ruling for the beta (2026-11-15): old saves reset. A journey saved on the islands would wake in a hillside
+  // or on a lake that is not there, so every one is refused, and the player is told why in plain words.
+  const WORDS = 'The map is new. Your old journey cannot follow.';
+
+  it('are all here to test with: three of version 1, four of version 3, none of the lake country', () => {
+    expect(Object.keys(ISLAND_SAVES).sort()).toEqual(ISLAND_SAVE_NAMES);
+    expect(ISLAND_SAVE_NAMES.map((name) => JSON.parse(ISLAND_SAVES[name]!).version)).toEqual([3, 3, 3, 1, 1, 1, 3]);
+    for (const name of ISLAND_SAVE_NAMES) expect('worldId' in JSON.parse(ISLAND_SAVES[name]!).state, name).toBe(false);
+  });
+
+  it.each(ISLAND_SAVE_NAMES)('%s is refused, never loaded, with a clear word', (name) => {
+    const refused = deserialize(ISLAND_SAVES[name]!);
+    expect(refused).toEqual({ ok: false, reason: 'no_migration' });
+    if (refused.ok) return;
+    expect(LOAD_FAILURE_WORDS[refused.reason]).toBe(WORDS);
+    // From a slot it is the same answer, and the slot is never offered as the newest save to continue.
+    const storage = new FakeStorage();
+    storage.setItem(`${SAVE_KEY_PREFIX}1`, ISLAND_SAVES[name]!);
+    const store = createSaveStore(storage, () => 1000);
+    expect(store.load(1)).toEqual({ ok: false, reason: 'no_migration' });
+    expect(store.latestSlot()).toBeNull();
+    // The lobby's list has one flag for anything stored that does not load. It does not say why: `load` does.
+    expect(store.list()[1]).toMatchObject({ empty: false, corrupt: true });
+    // Nothing is thrown away: the old journey's text is still in its slot, untouched.
+    expect(storage.getItem(`${SAVE_KEY_PREFIX}1`)).toBe(ISLAND_SAVES[name]);
+  });
+
+  it('refuses by version and by world, not by the look of the state: a good lake game stamped 4, or of another world, is refused too', () => {
+    const good = JSON.parse(serialize(playedGame(), 5));
+    expect(deserialize(JSON.stringify(good)).ok).toBe(true);
+    expect(deserialize(JSON.stringify({ ...good, version: VALLEY_VERSION }))).toEqual({ ok: false, reason: 'no_migration' });
+    for (const worldId of ['valley', 'lakes-a-1', '', undefined]) {
+      const elsewhere = { ...good, state: { ...good.state, worldId } };
+      const refused = deserialize(JSON.stringify(elsewhere));
+      expect(refused, String(worldId)).toEqual({ ok: false, reason: 'other_world' });
+      if (!refused.ok) expect(LOAD_FAILURE_WORDS[refused.reason]).toBe(WORDS);
+    }
+    expect(good.state.worldId).toBe(WORLD_ID);
+    // Every reason but the empty slot has words for the player.
+    for (const [reason, words] of Object.entries(LOAD_FAILURE_WORDS)) expect(words.length > 0, reason).toBe(reason !== 'empty');
+  });
+});
+
+describe('saves of the lake country', () => {
+  // Made by `fixtures/make-lake-saves.mjs`: the bot's own play on the lake country, saved as the game saves.
+  // Seed 3 at 8 and 30 minutes (afloat), seed 7 at 12 and 47 minutes (ashore).
+
+  it('has the four to test with, two afloat and two ashore, each of this version and this world', () => {
+    expect(Object.keys(LAKE_SAVES).sort()).toEqual(LAKE_SAVE_NAMES);
+    const saved = LAKE_SAVE_NAMES.map((name) => JSON.parse(LAKE_SAVES[name]!));
+    expect(saved.map((save) => [save.version, save.state.worldId])).toEqual(Array.from({ length: 4 }, () => [SAVE_VERSION, WORLD_ID]));
+    expect(saved.map((save) => [save.state.seed, Math.round(save.state.playedSeconds / 60), save.state.players[0].mode]))
+      .toEqual([[3, 8, 'canoe'], [3, 30, 'canoe'], [7, 12, 'foot'], [7, 47, 'foot']]);
+    for (const save of saved) expect(save.state.flags.beacon_lit ?? false).toBe(false);
+  });
+
+  it.each(LAKE_SAVE_NAMES)('%s loads as it was saved, the lobby lists it and opens it from a slot', (name) => {
+    const loaded = deserialize(LAKE_SAVES[name]!);
     expect(loaded.ok, loaded.ok ? '' : loaded.reason).toBe(true);
     if (!loaded.ok) return;
-    // The migration from 3 runs on it, and changes nothing but what version 4 added.
-    expect(loaded.migratedFrom).toBe(3);
-    expect(asSavedBefore4(loaded.state)).toEqual({ ...JSON.parse(fixture(name)).state, version: SAVE_VERSION });
-    // And the lobby lists it and opens it from a slot.
+    expect(loaded.migratedFrom).toBeNull();
+    expect(loaded.state).toEqual(JSON.parse(LAKE_SAVES[name]!).state);
     const storage = new FakeStorage();
-    storage.setItem(`${SAVE_KEY_PREFIX}1`, fixture(name));
+    storage.setItem(`${SAVE_KEY_PREFIX}1`, LAKE_SAVES[name]!);
     const store = createSaveStore(storage, () => 1000);
     expect(store.list()[1]).toMatchObject({ empty: false, corrupt: false, playedSeconds: loaded.state.playedSeconds });
     expect(store.load(1).ok).toBe(true);
+    expect(store.latestSlot()).toBe(1);
   });
 
-  it.each(NAMES)('%s plays on to the end: the bot takes it from where it was saved and lights the Beacon', (name) => {
-    const loaded = deserialize(fixture(name));
-    if (!loaded.ok) throw new Error(`${name} did not load: ${loaded.reason}`);
-    const state = loaded.state;
+  it('plays on from a loaded save: afloat it paddles, ashore it walks and gets hungry', () => {
+    const saves = Object.fromEntries(loadLakeSaves());
+    const afloat = saves['./fixtures/lake-seed3-min008.json']!;
+    const ashore = saves['./fixtures/lake-seed7-min012.json']!;
+    const before = { ...afloat.canoe.position };
+    run(afloat, { paddle: 1 }, 5);
+    expect(Math.hypot(afloat.canoe.position.x - before.x, afloat.canoe.position.z - before.z)).toBeGreaterThan(5);
+    expect(afloat.players[0].position).toEqual(afloat.canoe.position);
+    const walker = ashore.players[0];
+    const stood = { ...walker.position };
+    const hunger = walker.hunger;
+    run(ashore, { moveX: 1, moveY: 1 }, 2);
+    expect(Math.hypot(walker.position.x - stood.x, walker.position.z - stood.z)).toBeGreaterThan(1);
+    expect(walker.hunger).toBeLessThan(hunger);
+  });
+
+  // RED UNTIL THE BOT FINISHES THE MAIN LINE ON THE LAKE COUNTRY (builder 3c, `tests/bot.test.ts`). Today, from these
+  // saves, it stops at "every source of radio_crystal is out of reach or used up" after 9 of 12 quests, and from
+  // seed 7's save at 12 minutes it also takes one fail on the way. The check is the island valley's, whole: do not
+  // loosen it, make the bot arrive.
+  it.each(LAKE_SAVE_NAMES)('%s plays on to the end: the bot takes it from where it was saved and lights the Beacon', (name) => {
+    const state = Object.fromEntries(loadLakeSaves())[name]!;
     const savedAt = state.playedSeconds;
     const fails = state.statistics.fails;
     const driver = createBotDriver(state);
@@ -306,6 +380,7 @@ describe('crew saves', () => {
       .map((input) => ({ ...NEUTRAL_INPUT, ...input }));
     run(state, { bail: true }, 20);
     run(state, { paddle: 1 }, 32);
+    arriveAtHomeKnoll(state);
     expect(dispatch(state, { type: 'disembark' }, 2).ok).toBe(true);
     expect(dispatch(state, { type: 'disembark' }, 0).ok).toBe(true);
     state.players[2].backpack.push({ itemId: 'driftwood', count: 5 });
@@ -411,6 +486,7 @@ describe('autosave', () => {
 
     state.canoe.waterLevel = 0;
     run(state, { paddle: 1 }, 32);
+    arriveAtHomeKnoll(state);
     state.events = [];
     expect(dispatch(state, { type: 'disembark' }).ok).toBe(true);
     expect(autosaver.update(state, state.events, 1 / 60)).toBe('landing');

@@ -9,7 +9,7 @@ import { TAKE_BACK, addPlayer, dispatch, drainEvents, standingDrop } from '../sr
 import type { GameState } from '../src/sim/index.ts';
 import { countIn, give, newGame, run, standOn, teleport } from './support.ts';
 
-const fixtures = import.meta.glob<string>('./fixtures/save-*.json', { eager: true, query: '?raw', import: 'default' });
+import { LAKE_SAVES, loadLakeSaves } from './saves-support.ts';
 
 /** Ashore at Home Knoll beside the landed canoe. */
 function ashore(prepare: (state: GameState) => void = () => {}): GameState {
@@ -202,14 +202,19 @@ describe('take_back on the wire and in a save', () => {
 
   it('adds no field to a game until a player drops something, and every saved game loads without it', () => {
     expect('drops' in newGame().players[0]).toBe(false);
-    expect(Object.keys(fixtures).length).toBeGreaterThanOrEqual(7);
-    for (const [path, text] of Object.entries(fixtures)) {
-      const loaded = deserialize(text);
-      expect(loaded.ok, path).toBe(true);
-      if (!loaded.ok) continue;
-      expect(loaded.state.players.every((player) => player.drops === undefined), path).toBe(true);
-      expect(dispatch(loaded.state, { type: 'take_back', drop: 1 }), path).toMatchObject({ ok: false, reason: 'nothing_to_take_back' });
+    // The four lake fixtures (it was the seven island saves, none with a drop in it: those are refused now,
+    // `save.test.ts`). The lake country's bot drops what it cannot carry, so two of the four were saved with drops
+    // (seed 3 at 30 minutes, seed 7 at 47) and two with none: loading adds the field to neither kind and takes it from neither.
+    const without: string[] = [];
+    for (const [path, state] of loadLakeSaves()) {
+      const saved = JSON.parse(LAKE_SAVES[path]!).state.players as { drops?: unknown }[];
+      expect(state.players.map((player) => player.drops), path).toEqual(saved.map((player) => player.drops));
+      if (saved.some((player) => player.drops !== undefined)) continue;
+      without.push(path);
+      expect(state.players.every((player) => !('drops' in player)), path).toBe(true);
+      expect(dispatch(state, { type: 'take_back', drop: 1 }), path).toMatchObject({ ok: false, reason: 'nothing_to_take_back' });
     }
+    expect(without).toEqual(['./fixtures/lake-seed3-min008.json', './fixtures/lake-seed7-min012.json']);
   });
 
   it('a save made right after a drop loads, and the drop may still be taken back', () => {

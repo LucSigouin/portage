@@ -2,6 +2,7 @@ import { ATTACHMENTS, HULL_TIERS } from '../data/canoe.ts';
 import { TUNING } from '../data/tuning.ts';
 import { WEATHER } from '../data/weather.ts';
 import { emit, hasAttachment } from './inventory.ts';
+import { countryWayOut } from './country.ts';
 import type { GameState, PlayerState, StepInput } from './types.ts';
 import {
   bearingDifference, currentAt, hullGrounding, nearestIsland, regionAt, terrainHeight, waterRoughnessAt,
@@ -154,7 +155,9 @@ export function stepCanoe(state: GameState, crew: readonly CrewMember[], deltaSe
   const turnShare = tuning.turnAtRestShare + (1 - tuning.turnAtRestShare) * Math.min(1, Math.abs(canoe.speed) / tuning.turnFullSpeed);
   let turn = clamp(steer, -1, 1) * turnRate * turnShare * deltaSeconds;
   if (lost) {
-    const backOut = bearingDifference(Math.PI, canoe.heading);
+    // Back out by the way it came: toward the narrows that leads out of the fog's lake, wherever that lies on the map.
+    // Due south, the island valley's way out, only where a fog lake has no narrows at all.
+    const backOut = bearingDifference(countryWayOut(canoe.position.x, canoe.position.z) ?? Math.PI, canoe.heading);
     turn = clamp(backOut, -tuning.fogTurnRate * deltaSeconds, tuning.fogTurnRate * deltaSeconds);
   }
 

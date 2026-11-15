@@ -13,7 +13,7 @@ import type { Command, GameState } from '../src/sim/index.ts';
 import { createRig } from './net/rig.ts';
 import { give, newGame, standOn } from './support.ts';
 
-const liveSaves = import.meta.glob<string>('./fixtures/save-live-*.json', { eager: true, query: '?raw', import: 'default' });
+import { LAKE_SAVES, LAKE_SAVE_NAMES, loadLakeSaves } from './saves-support.ts';
 
 const recipes = (state: GameState, playerId = 0) => pinnedRecipesOf(state.players.find((player) => player.id === playerId)!);
 const pieces = (state: GameState) => pinnedBuildsOf(state).map((pin) => pin.piece);
@@ -175,26 +175,27 @@ describe('a guest\'s pins', () => {
 });
 
 describe('pins and saves', () => {
-  it('are kept in a save, and the save is still version 4', () => {
-    expect(STATE_VERSION).toBe(4);
+  it('are kept in a save, and add nothing to its version (5, the lake country)', () => {
+    // The pins were 4: pins never moved the version, and the switch to the lake country took it to 5.
+    expect(STATE_VERSION).toBe(5);
     const state = newGame();
     dispatch(state, { type: 'pin_recipe', recipeId: 'rope', pinned: true });
     dispatch(state, { type: 'pin_build', piece: 'cargo_rack', pinned: true });
     const loaded = deserialize(serialize(state, 0));
     if (!loaded.ok) throw new Error('did not load');
-    expect(loaded.state.version).toBe(4);
+    expect(loaded.state.version).toBe(5);
     expect(loaded.migratedFrom).toBeNull();
     expect(recipes(loaded.state)).toEqual(['rope']);
     expect(pieces(loaded.state)).toEqual(['cargo_rack']);
   });
 
-  it.each(Object.keys(liveSaves).sort())('%s: an old save has no pins and takes one', (name) => {
-    const old = JSON.parse(liveSaves[name]!);
+  // The four lake fixtures (it was the three saves made on the live site: island saves, refused now, `save.test.ts`).
+  // The bot pins nothing, so each is a save with no pins in it.
+  it.each(LAKE_SAVE_NAMES)('%s: a save with no pins has none when loaded, and takes one', (name) => {
+    const old = JSON.parse(LAKE_SAVES[name]!);
     expect(old.state.pinnedBuilds).toBeUndefined();
     expect(old.state.players[0].pinnedRecipeIds).toBeUndefined();
-    const result = deserialize(liveSaves[name]!);
-    if (!result.ok) throw new Error(`${name} did not load`);
-    const loaded = result.state;
+    const loaded = Object.fromEntries(loadLakeSaves())[name]!;
     expect(loaded.pinnedBuilds).toBeUndefined();
     expect(recipes(loaded)).toEqual([]);
     expect(pieces(loaded)).toEqual([]);

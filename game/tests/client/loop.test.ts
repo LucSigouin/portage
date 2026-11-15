@@ -5,6 +5,7 @@ import type { AudioEngine, CameraPose, FrameInfo, GameInterface, InterfaceModel,
 import { SCREEN_WATCH_FRAMES, createFrameLoop } from '../../src/client/loop.ts';
 import type { FrameLoop, LoopClock } from '../../src/client/loop.ts';
 import type { GameEvent } from '../../src/sim/index.ts';
+import { START } from '../../src/data/index.ts';
 import { islandLanding } from '../../src/sim/index.ts';
 import { FakeStorage } from '../support.ts';
 
@@ -400,15 +401,17 @@ describe('one frame of the app', () => {
     const pose = seen.poses.at(-1)!;
     const canoe = app.session.game!.canoe;
     expect(pose.fieldOfView).toBe(75);
-    // The new game starts with the bow pointing south: the camera is to the north of it.
-    expect(canoe.heading).toBeCloseTo(Math.PI);
-    expect(pose.position.z).toBeLessThan(canoe.position.z - 5);
-    expect(app.camera.yaw).toBeCloseTo(Math.PI);
+    // The new game starts off the launch with the bow out onto the lake (`START`; it was due south, pi, in the island
+    // valley): the camera is behind the canoe, more than 5 m astern along the bow's own line, looking the bow's way.
+    expect(canoe.heading).toBeCloseTo(START.canoe.heading);
+    const astern = (pose.position.x - canoe.position.x) * Math.sin(canoe.heading) - (pose.position.z - canoe.position.z) * Math.cos(canoe.heading);
+    expect(astern).toBeLessThan(-5);
+    expect(app.camera.yaw).toBeCloseTo(START.canoe.heading);
     // Dragging the mouse turns it; a paused game does not swing it back.
     app.session.input.pointerDown();
     app.session.input.pointerMove(200, 0);
     app.frame(1 / 60);
-    expect(app.camera.yaw).not.toBeCloseTo(Math.PI);
+    expect(app.camera.yaw).not.toBeCloseTo(START.canoe.heading);
   });
 
   it('quiets the sound and pauses when the tab is hidden', () => {

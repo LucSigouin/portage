@@ -2,14 +2,19 @@ import { describe, expect, it } from 'vitest';
 import { TUNING } from '../src/data/index.ts';
 import { dispatch, landingBerth, selectRespawnPoint, selectTimeOfDay } from '../src/sim/index.ts';
 import { distanceToHull } from '../src/sim/interact.ts';
+import { openWater } from './country-support.ts';
 import { build, countIn, floatCanoeAt, give, newGame, run, runUntilFail, standOn, teleportToBed } from './support.ts';
+
+/** Open water of the Reach and of the Narrows, asked of the lake country. They were (150, 100) and (150, -500) in the island valley: dry land now. */
+const REACH = openWater('reach');
+const NARROWS = openWater('narrows');
 
 /** Afloat in the Reach in a bare canoe, loaded, about to go under. */
 function aboutToCapsize() {
   const state = newGame();
   state.canoe.hullTier = 2;
   build(state, 'cargo_rack');
-  floatCanoeAt(state, 150, 100);
+  floatCanoeAt(state, REACH.x, REACH.z);
   state.weather.secondsRemaining = 99999;
   give(state, 'plank', 20, 'cargo');
   give(state, 'nails', 5, 'cargo');
@@ -108,7 +113,7 @@ describe('respawn point', () => {
     expect(selectTimeOfDay(state).clock).toBe('06:00');
 
     state.canoe.hullTier = 1;
-    floatCanoeAt(state, 150, 100);
+    floatCanoeAt(state, REACH.x, REACH.z);
     state.canoe.waterLevel = 99;
     runUntilFail(state, {}, 5);
     expect(state.players[0].islandId).toBe('orchard_hill');
@@ -123,7 +128,7 @@ describe('respawn point', () => {
     standOn(state, 'silo_twins');
     const beachedAt = { ...state.canoe.lastBeached };
     expect(selectRespawnPoint(state)).toMatchObject({ islandId: 'silo_twins', mobile: true });
-    floatCanoeAt(state, 150, -500); // the Narrows on one outrigger
+    floatCanoeAt(state, NARROWS.x, NARROWS.z); // the Narrows on one outrigger
     state.canoe.waterLevel = 99;
     runUntilFail(state, {}, 5);
     expect(state.statistics.fails).toBe(1);

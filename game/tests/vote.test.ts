@@ -10,7 +10,7 @@ import { VOTE, countVote, dispatch, drainEvents, hashState, openVote, setConnect
 import type { Command, GameEvent, GameState } from '../src/sim/index.ts';
 import { countIn, give, newGame, run, standOn } from './support.ts';
 
-const saves = import.meta.glob<string>('./fixtures/save-*.json', { eager: true, query: '?raw', import: 'default' });
+import { loadLakeSaves } from './saves-support.ts';
 
 const OUTRIGGER: Command = { type: 'build_attachment', attachmentId: 'outrigger_port' };
 const yes: Command = { type: 'vote_build', yes: true };
@@ -326,15 +326,13 @@ describe('a vote and the saves', () => {
     expect('vote' in loaded.state).toBe(false);
   });
 
-  it('every old save loads with no vote, and steps on unchanged', () => {
-    expect(Object.keys(saves).length).toBeGreaterThan(0);
-    for (const [name, text] of Object.entries(saves)) {
-      const loaded = deserialize(text);
-      if (!loaded.ok) throw new Error(`${name}: ${loaded.reason}`);
-      expect('vote' in loaded.state, name).toBe(false);
-      run(loaded.state, {}, 0.5);
-      expect('vote' in loaded.state, name).toBe(false);
-      expect(hashState(loaded.state)).toMatch(/^[0-9a-f]{8}$/);
+  it('every saved game loads with no vote, and steps on unchanged', () => {
+    // The four lake fixtures (it was the seven island saves: those are refused now, `save.test.ts`).
+    for (const [name, state] of loadLakeSaves()) {
+      expect('vote' in state, name).toBe(false);
+      run(state, {}, 0.5);
+      expect('vote' in state, name).toBe(false);
+      expect(hashState(state)).toMatch(/^[0-9a-f]{8}$/);
     }
   });
 });

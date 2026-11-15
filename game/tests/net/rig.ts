@@ -3,6 +3,7 @@ import { GuestLink, HostLink, createLoopbackPair } from '../../src/net/index.ts'
 import type { CommandOutcome, GuestOptions, HostOptions, LoopbackConditions, LoopbackPair } from '../../src/net/index.ts';
 import { FIXED_STEP, NEUTRAL_INPUT, drainEvents, hashState, step } from '../../src/sim/index.ts';
 import type { GameEvent, GameState, StepInput } from '../../src/sim/index.ts';
+import { longRun } from '../country-support.ts';
 import { floatCanoeAt, newGame } from '../support.ts';
 
 export interface Seat {
@@ -41,11 +42,16 @@ export interface Rig {
 
 export const key = (name: string): string => `key-${name}-0123456789`;
 
-/** A tight dry hull on calm water south of Home Knoll, under a sky that holds. */
+/**
+ * A tight dry hull on calm open water of the Shallows, bow down its longest clear run, under a sky that holds. The spot is asked of the lake country
+ * (`tests/country-support.ts`): it was 200, 1300 in the island valley, dry land now, where the canoe sat beached.
+ */
 export function calmGame(crew = 1): GameState {
   const game = newGame(7, { crew });
   game.canoe.hullTier = 1;
-  floatCanoeAt(game, 200, 1300, 0);
+  // Bow down the lake's longest clear run: the tests sail it for up to 24 s at 5 m a second on a set course.
+  const calm = longRun('shallows');
+  floatCanoeAt(game, calm.x, calm.z, calm.heading);
   for (const player of game.players) player.position = { ...game.canoe.position };
   game.weather.secondsRemaining = 99999;
   drainEvents(game);

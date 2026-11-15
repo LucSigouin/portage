@@ -1,4 +1,5 @@
 /** For the swim-out tests: a place to stand in the water. */
+import { openWater } from './country-support.ts';
 import { ISLANDS_BY_ID } from '../src/data/index.ts';
 import type { IslandId } from '../src/data/index.ts';
 import { islandAt, terrainHeight } from '../src/sim/index.ts';
@@ -19,5 +20,8 @@ export function inTheWater(islandId: IslandId, depth: number): { x: number; z: n
   throw new Error(`no water ${depth} m deep off ${islandId}`);
 }
 
-/** Calm open water south of Home Knoll, a few hundred metres off its shore: where the crewmate has taken the canoe. */
-export const OPEN_WATER = { x: 200, z: 1300 };
+/**
+ * Calm open water of the Shallows, far off Home Knoll's shore: where the crewmate has taken the canoe. Asked of the
+ * lake country (it was 200, 1300 in the island valley: dry land now, where the canoe sat beached and not afloat).
+ */
+export const OPEN_WATER: { x: number; z: number } = openWater('shallows');

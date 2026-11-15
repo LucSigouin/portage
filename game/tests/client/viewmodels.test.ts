@@ -13,9 +13,10 @@ import type { SlotSummary } from '../../src/save/index.ts';
 import { INPUT_ACTIONS, createDefaultSettings } from '../../src/settings/index.ts';
 import { buildSettingsPanel } from '../../src/client/viewmodels/settings.ts';
 import { GAME_VERSION, versionLine } from '../../src/client/version.ts';
-import { dispatch, selectInteractable } from '../../src/sim/index.ts';
+import { dispatch, selectInteractable, selectMap } from '../../src/sim/index.ts';
 import type { GameEvent, GameState, Missing } from '../../src/sim/index.ts';
 import { SETTINGS_TABS } from '../../src/client/panels.ts';
+import { openWater } from '../country-support.ts';
 import { floatCanoeAt, give, newGame, run, standOn, teleport, teleportToBed, teleportToCamp, teleportToNode } from '../support.ts';
 
 const settings = createDefaultSettings();
@@ -113,14 +114,24 @@ describe('the HUD', () => {
     const facingNorth = buildHudModel(state, settings, 0).compass;
     expect(facingNorth).toMatchObject({ headingDegrees: 0, cardinal: 'N' });
     expect(facingNorth.marks.find((mark) => mark.id === 'east')).toMatchObject({ kind: 'cardinal', relativeDegrees: 90 });
-    // Home Knoll (the first quest's landing) is due south of the start.
+    // Home Knoll (the first quest's landing) was due south of the island valley's start, so the mark read "more than
+    // 160 degrees" facing north and "under 20" facing south. On the lake country the launch lies where the lake data
+    // puts it, so the mark is held to the true bearing of the tracked target from the player, to half a degree.
     const quest = facingNorth.marks.find((mark) => mark.kind === 'quest')!;
-    expect(Math.abs(quest.relativeDegrees)).toBeGreaterThan(160);
+    const target = selectMap(state).markers.find((marker) => marker.kind === 'quest')!.position;
+    const from = state.players[0].position;
+    const bearing = (Math.atan2(target.x - from.x, -(target.z - from.z)) * 180) / Math.PI;
+    expect(Math.hypot(target.x - from.x, target.z - from.z)).toBeGreaterThan(20);
+    expect(quest.relativeDegrees).toBeCloseTo(bearing, 0);
     expect(quest.distanceText).toMatch(/^\d+ m$/);
-    // Turn the camera south and the mark is dead ahead.
+    // Turn the camera south and the mark turns with it: the same target, half a turn round.
     const facingSouth = buildHudModel(state, settings, Math.PI).compass;
     expect(facingSouth.cardinal).toBe('S');
-    expect(Math.abs(facingSouth.marks.find((mark) => mark.kind === 'quest')!.relativeDegrees)).toBeLessThan(20);
+    const turned = bearing > 0 ? bearing - 180 : bearing + 180;
+    expect(facingSouth.marks.find((mark) => mark.kind === 'quest')!.relativeDegrees).toBeCloseTo(turned, 0);
+    // Turn it onto the target and the mark is dead ahead, as "facing south" was in the valley.
+    const facingIt = buildHudModel(state, settings, (bearing * Math.PI) / 180).compass;
+    expect(Math.abs(facingIt.marks.find((mark) => mark.kind === 'quest')!.relativeDegrees)).toBeLessThan(1);
     // On foot the canoe gets a mark too.
     standOn(state, 'home_knoll');
     expect(buildHudModel(state, settings, 0).compass.marks.some((mark) => mark.kind === 'canoe')).toBe(true);
@@ -241,10 +252,13 @@ describe('the HUD', () => {
 
   it('warns about rough water with the two numbers that decide it', () => {
     const state = newGame();
-    floatCanoeAt(state, 100, 300); // the Reach: roughness 2 against stability 1
+    // It was (100, 300) and (0, 1050) by the bands of z: open water of the Reach and of the Shallows, asked of the lake country.
+    const reach = openWater('reach');
+    const shallows = openWater('shallows');
+    floatCanoeAt(state, reach.x, reach.z); // the Reach: roughness 2 against stability 1
     const lines = buildHudModel(state, settings, 0).canoeLines;
     expect(lines.find((line) => line.tone === 'danger')?.text).toBe('Rough water 2.0, stability 1');
-    floatCanoeAt(state, 0, 1050);
+    floatCanoeAt(state, shallows.x, shallows.z);
     expect(buildHudModel(state, settings, 0).canoeLines.some((line) => line.tone === 'danger')).toBe(false);
   });
 });

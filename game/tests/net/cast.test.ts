@@ -200,9 +200,11 @@ describe('the host puts the pick on the player', () => {
   });
 });
 
-describe('version 9, and a tab of another version', () => {
-  it('is version 9', () => {
-    expect(PROTOCOL_VERSION).toBe(9);
+describe('version 10, and a tab of another version', () => {
+  it('is version 10', () => {
+    // It was 9 (the pick). The lake country took it to 10 on purpose: a tab on the island valley and a tab on the
+    // lakes must never share a canoe, their ground is not the same.
+    expect(PROTOCOL_VERSION).toBe(10);
   });
 
   it('an old tab that joins is answered in its own version, the only one it reads: it is told to reload', () => {
@@ -214,10 +216,15 @@ describe('version 9, and a tab of another version', () => {
     expect(rig.game.players).toHaveLength(1);
     // The old tab shows these words for it (they were the same in versions 6, 7 and 8), and they fit: its own reload is the cure.
     expect(LEAVE_TEXT.version).toMatch(/^The host runs another version of the game\. Reload the page/);
-    // A tab from the future is answered the same way, and a version that is no number in this build's own.
+    // So is a tab of version 9, the last of the island valley.
+    const valley = rawWire(rig);
+    valley.say({ v: 9, type: 'join', name: 'Valley', key: key('Valley'), character: 'scout' });
+    expect(valley.heard).toEqual([{ v: 9, type: 'leave', reason: 'version' }]);
+    // A tab from the future is answered the same way (11: it was 10, which is this build now), and a version that is
+    // no number in this build's own.
     const next = rawWire(rig);
-    next.say({ v: 10, type: 'join', name: 'New', key: key('New'), character: 'scout' });
-    expect(next.heard).toEqual([{ v: 10, type: 'leave', reason: 'version' }]);
+    next.say({ v: 11, type: 'join', name: 'New', key: key('New'), character: 'scout' });
+    expect(next.heard).toEqual([{ v: 11, type: 'leave', reason: 'version' }]);
     const odd = rawWire(rig);
     odd.say({ v: 1e99, type: 'leave' });
     expect(odd.heard).toEqual([{ v, type: 'leave', reason: 'version' }]);

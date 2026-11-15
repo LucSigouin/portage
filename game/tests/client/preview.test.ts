@@ -12,7 +12,9 @@ import type { SaveStore } from '../../src/save/index.ts';
 import type { CanoeState, GameState } from '../../src/sim/index.ts';
 import { FakeStorage, newGame } from '../support.ts';
 
-const fixtures = import.meta.glob<string>('../fixtures/save-*.json', { eager: true, query: '?raw', import: 'default' });
+// The globs are read from this folder, so the names start `../fixtures/` here (`tests/saves-support.ts` has them from `tests/`).
+const islandSaves = import.meta.glob<string>('../fixtures/save-*.json', { eager: true, query: '?raw', import: 'default' });
+const lakeSaves = import.meta.glob<string>('../fixtures/lake-*.json', { eager: true, query: '?raw', import: 'default' });
 
 /** A store with a clock that moves a second with every save. */
 function storeOn(storage: FakeStorage): SaveStore {
@@ -82,8 +84,8 @@ describe('the canoe as saved', () => {
   });
 });
 
-describe('a save from an older build', () => {
-  const names = Object.keys(fixtures).sort();
+describe('a save of the island valley, from an older build', () => {
+  const names = Object.keys(islandSaves).sort();
 
   it('finds the fixtures: three from live builds, three of version 1, one of version 3', () => {
     expect(names).toEqual([
@@ -92,9 +94,40 @@ describe('a save from an older build', () => {
     ]);
   });
 
+  // It showed its own hull while the save loaded. The lake country refuses it (`tests/save.test.ts`), Continue does
+  // not open it, so the menu must not show a canoe nobody can go back to: the scene keeps its own.
+  for (const name of names) {
+    it(`${name.split('/').pop()} shows no saved canoe: it is refused, and nothing is thrown`, () => {
+      const text = islandSaves[name]!;
+      const storage = new FakeStorage();
+      storage.setItem(`${SAVE_KEY_PREFIX}1`, text);
+      const store = storeOn(storage);
+      expect(store.load(1)).toEqual({ ok: false, reason: 'no_migration' });
+      expect(() => dressOf(store)).not.toThrow();
+      expect(dressOf(store)).toBeNull();
+      // Even asked for that very slot.
+      expect(lastPlayedDress(1, (slot) => store.load(slot))).toBeNull();
+      // And with a lake save in an older slot beside it, that one is shown: the one Continue opens.
+      storage.setItem(`${SAVE_KEY_PREFIX}0`, lakeSaves['../fixtures/lake-seed7-min047.json']!);
+      expect(store.latestSlot()).toBe(0);
+      expect(dressOf(store)).toMatchObject({ hullTier: 2 });
+    });
+  }
+});
+
+describe('a save of the lake country', () => {
+  const names = Object.keys(lakeSaves).sort();
+
+  it('finds the four fixtures (`fixtures/make-lake-saves.mjs` makes them)', () => {
+    expect(names).toEqual([
+      '../fixtures/lake-seed3-min008.json', '../fixtures/lake-seed3-min030.json',
+      '../fixtures/lake-seed7-min012.json', '../fixtures/lake-seed7-min047.json',
+    ]);
+  });
+
   for (const name of names) {
     it(`${name.split('/').pop()} shows: its own hull and attachments, as saved`, () => {
-      const text = fixtures[name]!;
+      const text = lakeSaves[name]!;
       const saved = (JSON.parse(text) as { state: { canoe: CanoeState } }).state.canoe;
       const storage = new FakeStorage();
       storage.setItem(`${SAVE_KEY_PREFIX}1`, text);

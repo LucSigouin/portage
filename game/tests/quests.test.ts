@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { MAIN_QUESTS, NODE_IDS } from '../src/data/index.ts';
+import { NPCS } from '../src/data/dialogue.ts';
+import { ISLANDS_BY_ID, spotPosition } from '../src/data/world.ts';
+
+/**
+ * Where Odile stands, asked of the rules. It was written out as Orchard Hill's old middle and radii,
+ * (-250 + 0.18 * 72, 705 + 0.22 * 56); the place is seated on the lake country now. The tests stand 1 m south of her, as before.
+ */
+const odile = spotPosition(ISLANDS_BY_ID[NPCS.odile.islandId], NPCS.odile.spot);
 import {
   dispatch, selectActiveQuests, selectCurrentMainQuest, selectInteractable, selectQuestLog,
 } from '../src/sim/index.ts';
@@ -109,8 +117,8 @@ describe('side quests', () => {
     expect(state.quests.odile_windfall.status).toBe('available');
     expect(state.quests.odile_something_sweet.status).toBe('locked');
     expect(dispatch(state, { type: 'accept_quest', questId: 'odile_windfall' })).toMatchObject({ ok: false, reason: 'npc_out_of_reach' });
-    state.players[0].position.x = -250 + 0.18 * 72;
-    state.players[0].position.z = 705 + 0.22 * 56 + 1;
+    state.players[0].position.x = odile.x;
+    state.players[0].position.z = odile.z + 1;
     expect(dispatch(state, { type: 'accept_quest', questId: 'odile_windfall' }).ok).toBe(true);
     expect(dispatch(state, { type: 'accept_quest', questId: 'odile_windfall' })).toMatchObject({ ok: false, reason: 'quest_not_available' });
     expect(dispatch(state, { type: 'turn_in_quest', questId: 'odile_windfall' })).toMatchObject({ ok: false, reason: 'quest_not_ready' });
@@ -164,8 +172,8 @@ describe('side quests', () => {
   it('lets the tracker follow any quest', () => {
     const state = newGame();
     standOn(state, 'orchard_hill');
-    state.players[0].position.x = -250 + 0.18 * 72;
-    state.players[0].position.z = 705 + 0.22 * 56 + 1;
+    state.players[0].position.x = odile.x;
+    state.players[0].position.z = odile.z + 1;
     dispatch(state, { type: 'accept_quest', questId: 'odile_windfall' });
     // Taking a quest puts it on the card, after the main line (the card holds three).
     expect(state.players[0].trackedQuestIds).toEqual(['bail_out', 'odile_windfall']);

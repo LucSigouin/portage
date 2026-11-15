@@ -12,6 +12,7 @@ import {
   setConnected, setPlayerName, step, terrainHeight,
 } from '../src/sim/index.ts';
 import type { GameEvent, GameState, PlayerState, StepInput } from '../src/sim/index.ts';
+import { migratedToValley } from './saves-support.ts';
 import { bedSide, floatCanoeAt, newGame, standOn } from './support.ts';
 
 const DAY = TUNING.time.daySeconds;
@@ -63,8 +64,9 @@ const vitals = (player: PlayerState) => ({ hunger: player.hunger, thirst: player
 describe('a player who is away', () => {
   it('starts connected, with no name, and the state version says so', () => {
     const state = newGame(7, { crew: 3 });
-    // Version 3 brought names and who is away; version 4 the crew's chart and each player's quest card.
-    expect(STATE_VERSION).toBe(4);
+    // Version 3 brought names and who is away; version 4 the crew's chart and each player's quest card; version 5 is
+    // the lake country (the pin was 4: the switch took it to 5 on purpose, `save/index.ts`).
+    expect(STATE_VERSION).toBe(5);
     expect(state.players.map((player) => [player.connected, player.name])).toEqual([[true, ''], [true, ''], [true, '']]);
     expect(connectedPlayers(state)).toHaveLength(3);
   });
@@ -310,7 +312,7 @@ describe('names', () => {
 });
 
 describe('saves', () => {
-  it('a version 2 save loads with everyone present and unnamed', () => {
+  it('the step from version 2 leaves everyone present and unnamed, and the save itself is of the island valley: refused', () => {
     const state = newGame(7, { crew: 2 });
     const old = JSON.parse(serialize(state, 5)) as { version: number; state: { players: Record<string, unknown>[] } };
     old.version = 2;
@@ -318,12 +320,12 @@ describe('saves', () => {
       delete player.name;
       delete player.connected;
     }
-    const loaded = deserialize(JSON.stringify(old));
-    expect(loaded).toMatchObject({ ok: true, migratedFrom: 2 });
-    if (!loaded.ok) return;
-    expect(loaded.state.players.map((player) => [player.name, player.connected])).toEqual([['', true], ['', true]]);
-    // Migrated all the way: 2 to 3 here, then 3 to 4 (the chart and the cards).
-    expect(loaded.state.version).toBe(4);
+    // The steps still run, 2 to 3 here, then 3 to 4 (the chart and the cards): held as steps, as far as they go.
+    const migrated = migratedToValley(JSON.stringify(old));
+    expect(migrated.from).toBe(2);
+    expect(migrated.state.players.map((player) => [player.name, player.connected])).toEqual([['', true], ['', true]]);
+    // Nothing leads from 4 to the lake country: any save older than version 5 is refused (`save.test.ts`).
+    expect(deserialize(JSON.stringify(old))).toEqual({ ok: false, reason: 'no_migration' });
   });
 
   it('an away player is still away, and still there, after a save and a load', () => {
