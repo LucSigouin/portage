@@ -614,8 +614,9 @@ export class Session {
 
     for (const outcome of guest.takeResults()) {
       const result = outcome.result;
-      // The host would not build it: there is nothing to show.
-      if (!result.ok && isBuildCommand(outcome.command)) this.builtAsked = false;
+      // The host would not build it: there is nothing to show. Told only that a vote is open already, an ask of
+      // this player's own may be that vote: it stands.
+      if (!result.ok && result.reason !== 'vote_open' && isBuildCommand(outcome.command)) this.builtAsked = false;
       const toldByEvent = outcome.command.type === 'scavenge' && !result.ok && result.reason === 'missing_requirements';
       const partMoved = outcome.quiet ? null : partMovedText(outcome.command, result);
       if (partMoved) this.notice(partMoved, 'warning');

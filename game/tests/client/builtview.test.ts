@@ -775,6 +775,22 @@ describe('the built view and the crew\'s vote', () => {
     expect(host.app.session.builtView).toBeNull();
   });
 
+  it('a guest who presses Build again while their own vote is open is told to wait, and is still shown the piece when the vote passes', () => {
+    const { host, guest, game, samId, tick } = crewOfTwo();
+    openBuilder(guest);
+    tick(0.2);
+    askForHull(guest);
+    tick(0.5);
+    expect(game.vote).toMatchObject({ asker: samId });
+    askForHull(guest);
+    tick(0.5);
+    expect(guest.models.at(-1)!.toasts.map((toast) => toast.text)).toContain('The crew is voting already. Wait for it to end.');
+    host.app.session.dispatch({ type: 'vote_build', yes: true });
+    tick(0.5);
+    expect(game.canoe.hullTier).toBe(1);
+    expect(guest.app.session.builtView).toMatchObject({ piece: { kind: 'hull', tier: 1 }, asked: true });
+  });
+
   it('a vote that fails, the host asking: nobody is shown anything, by a no or by the clock, and a later build nobody asked them for stays off the asker\'s screen', () => {
     const { host, guest, game, tick } = crewOfTwo();
     openBuilder(host);
