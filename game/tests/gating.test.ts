@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { ATTACHMENTS, REGIONS_BY_ID, TUNING } from '../src/data/index.ts';
+import { shoreGap } from '../src/sim/country.ts';
 import { islandLanding, regionAt, selectCanoeStats } from '../src/sim/index.ts';
 import type { GameState } from '../src/sim/index.ts';
+import { regionDoors } from './country-support.ts';
 import { build, floatCanoeAt, newGame, run, teleport } from './support.ts';
 
 /** A dry, patched canoe with the weather held clear. */
@@ -157,6 +159,38 @@ describe('the fog wall', () => {
       expect(state.statistics.fails).toBe(0);
       expect(selectCanoeStats(state).canCrossFog).toBe(false);
     }
+  });
+
+  // A REAL FAULT ON THE LAKE COUNTRY, red until `sim/canoe.ts` is cured (found 2026-11-15 by builder 3d, not a pin).
+  // A canoe lost in the fog is turned to bearing pi, due south, and its paddle only drives it forward. In the island
+  // valley the Fog was everything north of one line, so due south was always the way out. Here the Fog is a lake
+  // entered through a narrows at its south-east corner: a canoe that came in heading west is turned south onto the
+  // fog lake's own south shore, 35 m on, and sits there beached, still lost, unable to steer or back off.
+  // The way out must be toward the door it came in by (the lake data knows the narrows), not a compass bearing.
+  it('turns a lost canoe back out by the way it came, from every part of the Fog\'s door, and never leaves it aground in the fog', () => {
+    const doors = regionDoors('fog');
+    expect(doors.length).toBeGreaterThan(5);
+    const stuck: string[] = [];
+    let tried = 0;
+    for (const door of doors) {
+      // 30 m inside the fog from the door, bow further in, no light and no radio. Only where that is fog with 12 m
+      // of water all round: a start on a shoal would be the staging's fault, not the rule's.
+      const start = { x: door.x + door.inX * 30, z: door.z + door.inZ * 30 };
+      if (regionAt(start.x, start.z).id !== 'fog' || -shoreGap(start.x, start.z) < 12) continue;
+      tried += 1;
+      const state = canoeAt(start.x, start.z, Math.atan2(door.inX, -door.inZ), 'outrigger_port', 'outrigger_starboard');
+      run(state, {}, 0.1);
+      expect(state.canoe.beached, `afloat at the start (${start.x}, ${start.z})`).toBe(false);
+      let out = false;
+      for (let second = 0; second < 120 && !out; second += 1) {
+        run(state, { paddle: 1 }, 1);
+        out = !state.canoe.lostInFog;
+      }
+      const { x, z } = state.canoe.position;
+      if (!out) stuck.push(`in by (${door.x}, ${door.z}) heading ${door.inX}, ${door.inZ}: after 120 s at (${x.toFixed(0)}, ${z.toFixed(0)}), speed ${state.canoe.speed.toFixed(2)}, beached ${state.canoe.beached}`);
+    }
+    expect(tried).toBeGreaterThanOrEqual(4);
+    expect(stuck).toEqual([]);
   });
 
   it('lets you through with both', () => {

@@ -41,3 +41,30 @@ export function openWater(regionId: RegionId): { x: number; z: number; room: num
   found.set(regionId, best);
   return { ...best };
 }
+
+/** A way into a region by water: a point of its water that touches another region's, and the unit step further in. */
+export interface RegionDoor { x: number; z: number; inX: number; inZ: number; from: RegionId }
+
+/** How close together the doors are looked for, metres, and how much water a door cell must have round it. */
+const DOOR_STEP = 8;
+const DOOR_ROOM = 10;
+
+/**
+ * Every door cell of a region: water of the region, at least 10 m from shore, whose neighbour 8 m east, west, south
+ * or north is water of another region. On a lake country a region is entered through a narrows, from any side.
+ */
+export function regionDoors(regionId: RegionId): RegionDoor[] {
+  const doors: RegionDoor[] = [];
+  for (let z = COUNTRY_BOX.northZ; z <= COUNTRY_BOX.southZ; z += DOOR_STEP) {
+    for (let x = COUNTRY_BOX.westX; x <= COUNTRY_BOX.eastX; x += DOOR_STEP) {
+      if (-shoreGap(x, z) < DOOR_ROOM || countryRegion(x, z) !== regionId) continue;
+      for (const [outX, outZ] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        const from = countryRegion(x + outX * DOOR_STEP, z + outZ * DOOR_STEP);
+        if (from === regionId || -shoreGap(x + outX * DOOR_STEP, z + outZ * DOOR_STEP) < DOOR_ROOM) continue;
+        doors.push({ x, z, inX: -outX, inZ: -outZ, from });
+        break;
+      }
+    }
+  }
+  return doors;
+}
