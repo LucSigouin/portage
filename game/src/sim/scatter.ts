@@ -11,7 +11,7 @@
  */
 import { NODES_BY_ISLAND, NPCS, NPC_IDS, spotPosition } from '../data/index.ts';
 import type { FloraMix, IslandDefinition, LandmarkKind } from '../data/index.ts';
-import { groundOf } from './country.ts';
+import { groundOf, landingPath } from './country.ts';
 import { terrainHeight } from './world.ts';
 
 export type { FloraMix } from '../data/index.ts';
@@ -81,10 +81,10 @@ interface Circle { x: number; z: number; radius: number }
 /** The ground the game needs clear on an island. */
 export function keepOutCircles(island: IslandDefinition): Circle[] {
   const circles: Circle[] = [];
-  const landing = spotPosition(island, island.landing);
+  const landing = landingPath(island, 1);
   // The beach, and a lane from it toward the middle of the island.
   for (const share of [1, 0.88, 0.76]) {
-    const point = spotPosition(island, { along: island.landing.along * share, across: island.landing.across * share });
+    const point = landingPath(island, share);
     circles.push({ x: point.x, z: point.z, radius: 7 });
   }
   circles.push({ x: landing.x, z: landing.z, radius: 9 });

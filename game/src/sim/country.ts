@@ -12,6 +12,7 @@
  * - `placeNear(x, z)`: the place closest to a point.
  * - `placeLanding(placeId)`: where a canoe comes in.
  * - `placeGround(placeId)`: the box a place's content lies in.
+ * - `landingPath(definition, share)`: the way up from the landing toward the middle of a place.
  * - `COUNTRY_BOX`: the edges of the whole country.
  *
  * The old names (`islandAt`, `nearestIsland`, `islandLanding` in `sim/world.ts`, `shoreDistance` in
@@ -20,7 +21,7 @@
 import { placeShoreDistance } from '../data/places.ts';
 import { TUNING } from '../data/tuning.ts';
 import type { IslandDefinition, IslandId } from '../data/types.ts';
-import { ISLANDS, ISLANDS_BY_ID } from '../data/world.ts';
+import { ISLANDS, ISLANDS_BY_ID, spotPosition } from '../data/world.ts';
 import { islandAt, islandLanding, nearestIsland } from './world.ts';
 import type { Landing } from './world.ts';
 
@@ -86,6 +87,14 @@ export function placeNear(x: number, z: number): IslandId {
 /** Where a canoe comes in at a place: the spot on its shore, the deep water straight off it, the bearing between. */
 export function placeLanding(placeId: IslandId): Landing {
   return islandLanding(placeId);
+}
+
+/**
+ * A point on the straight way between a place's middle (share 0) and its landing on the shore (share 1).
+ * Past 1 it runs on out over the water: 1.5 is the landing's deep water.
+ */
+export function landingPath(definition: IslandDefinition, share: number): { x: number; z: number } {
+  return spotPosition(definition, { along: definition.landing.along * share, across: definition.landing.across * share });
 }
 
 /**

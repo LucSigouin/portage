@@ -6,9 +6,9 @@
  * work them out in place (discovery, the surf's open water, an island's area and shoreline).
  */
 import { describe, expect, it } from 'vitest';
-import { ISLANDS, ISLANDS_BY_ID, ISLAND_ARRIVAL_METRES, PLACES_BY_ID, TUNING, islandPlaceId, shoreDistance } from '../src/data/index.ts';
+import { ISLANDS, ISLANDS_BY_ID, ISLAND_ARRIVAL_METRES, PLACES_BY_ID, TUNING, islandPlaceId, shoreDistance, spotPosition } from '../src/data/index.ts';
 import { placeShoreDistance } from '../src/data/places.ts';
-import { COUNTRY_BOX, groundOf, placeAt, placeGround, placeLanding, placeNear, placeShoreGap, shoreGap } from '../src/sim/country.ts';
+import { COUNTRY_BOX, groundOf, landingPath, placeAt, placeGround, placeLanding, placeNear, placeShoreGap, shoreGap } from '../src/sim/country.ts';
 import { islandHectares, shoreLength } from '../src/sim/scatter.ts';
 import { isAtPlace } from '../src/sim/places.ts';
 import type { PlayerState } from '../src/sim/types.ts';
@@ -61,6 +61,19 @@ describe('the country gives the island world\'s own answers', () => {
 
   it('placeLanding is islandLanding', () => {
     for (const island of ISLANDS) expect(placeLanding(island.id)).toEqual(islandLanding(island.id));
+  });
+
+  it('landingPath runs from the middle through the landing to its deep water', () => {
+    for (const island of ISLANDS) {
+      expect(landingPath(island, 0)).toEqual(island.center);
+      expect(landingPath(island, 1)).toEqual(spotPosition(island, island.landing));
+      expect(landingPath(island, 1)).toEqual(islandLanding(island.id).shore);
+      expect(landingPath(island, 1.5)).toEqual(islandLanding(island.id).approach);
+      // scatter.ts, the lane kept clear of trees: the old spots at 0.88 and 0.76 of the landing.
+      for (const share of [0.88, 0.76]) {
+        expect(landingPath(island, share)).toEqual(spotPosition(island, { along: island.landing.along * share, across: island.landing.across * share }));
+      }
+    }
   });
 
   it('the renamed placeShoreDistance is the old shoreDistance', () => {
