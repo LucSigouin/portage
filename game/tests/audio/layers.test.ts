@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ISLANDS_BY_ID, REGIONS_BY_ID, spotPosition } from '../../src/data/index.ts';
+import { ISLANDS_BY_ID, spotPosition } from '../../src/data/index.ts';
 import type { RegionId } from '../../src/data/index.ts';
 import { FIXED_STEP, NEUTRAL_INPUT, step, terrainHeight } from '../../src/sim/index.ts';
 import type { GameState } from '../../src/sim/index.ts';
@@ -10,6 +10,7 @@ import {
 import type { LayerInputs, LayerName } from '../../src/audio/layers.ts';
 import { fakeGain, fakeParam } from './fake-audio-context.ts';
 import type { Rig } from './support.ts';
+import { openWater } from '../country-support.ts';
 import { createRig, newGame, nodeOfType } from './support.ts';
 
 const CALM: LayerInputs = { ...LOBBY_INPUTS, roughness: 1, windSpeed: 2, hour: 12, openWater: 0.5 };
@@ -18,17 +19,16 @@ const level = (inputs: Partial<LayerInputs>, name: LayerName): number => compute
 /** Where a layer's gain ends up once the glide has finished. */
 const settledLayer = (rig: Rig, name: LayerName): number => fakeGain(rig.nodes.layers[name]).gain.settledValue();
 
-/** Deep water in a region, well clear of every island. */
+/**
+ * Deep water in a region, well clear of every shore. It was a search along the island valley's bands of z
+ * (`northEdgeZ`, `southEdgeZ`); a region is a lake now, so the lake country is asked (`tests/country-support.ts`).
+ */
 function openWaterIn(regionId: RegionId): { x: number; z: number } {
-  const region = REGIONS_BY_ID[regionId];
-  for (let z = region.southEdgeZ - 120; z > region.northEdgeZ + 120; z -= 40) {
-    for (let x = -400; x <= 400; x += 40) {
-      const deep = [[0, 0], [150, 0], [-150, 0], [0, 150], [0, -150]]
-        .every(([offsetX, offsetZ]) => terrainHeight(x + offsetX, z + offsetZ) < -4);
-      if (deep) return { x, z };
-    }
-  }
-  throw new Error(`No open water found in ${regionId}`);
+  const water = openWater(regionId);
+  // As deep and as clear as the old search asked: 150 m of deep water each way would not fit every lake, 100 m does.
+  expect(water.room, regionId).toBeGreaterThan(100);
+  expect(terrainHeight(water.x, water.z), regionId).toBeLessThan(-4);
+  return water;
 }
 
 /** Put the canoe afloat with the player aboard and a dry hull. */
