@@ -13,6 +13,8 @@ import {
 } from '../src/sim/index.ts';
 import type { GameState } from '../src/sim/index.ts';
 import { createRig } from './net/rig.ts';
+import { longRun } from './country-support.ts';
+import { migratedToValley } from './saves-support.ts';
 import { floatCanoeAt, newGame, run, teleport } from './support.ts';
 
 const liveSaves = import.meta.glob<string>('./fixtures/save-live-*.json', { eager: true, query: '?raw', import: 'default' });
@@ -109,25 +111,34 @@ describe('in play', () => {
 
   it('clears round the canoe as it travels, by the sight radius, and keeps what was seen behind', () => {
     const state = newGame();
-    // North up a clear lane east of Home Knoll and west of Birch Islet.
-    floatCanoeAt(state, 160, 1300, 0);
+    // It was 600 m due north up a clear lane from (160, 1300), east of Home Knoll. No lake has 600 m of calm water in
+    // a line: the Shallows' longest clear run is 410 m (`longRun`), so the canoe paddles 400 m down that, and "north
+    // of" is "further along the run than".
+    const lane = longRun('shallows');
+    expect(lane.metres).toBeGreaterThanOrEqual(400);
+    const along = { x: Math.sin(lane.heading), z: -Math.cos(lane.heading) };
+    const beside = { x: -along.z, z: along.x };
+    floatCanoeAt(state, lane.x, lane.z, lane.heading);
     state.canoe.hullTier = 1;
     state.weather.secondsRemaining = 99999;
+    state.weather.windSpeed = 0;
+    state.weather.windTarget = 0;
     const start = state.seen;
-    const ahead = { x: 160, z: 700 };
+    const ahead = { x: lane.x + along.x * 400, z: lane.z + along.z * 400 };
     expect(seenAt(state.seen, ahead.x, ahead.z)).toBe(false);
     let before = state.seen;
-    for (let second = 0; second < 300; second += 1) {
+    const travelled = () => (state.canoe.position.x - lane.x) * along.x + (state.canoe.position.z - lane.z) * along.z;
+    for (let second = 0; second < 300 && travelled() < 400; second += 1) {
       run(state, { paddle: 1 }, 1);
       expect(keepsEverything(before, state.seen)).toBe(true);
       before = state.seen;
     }
-    expect(state.canoe.position.z).toBeLessThan(ahead.z);
+    expect(travelled()).toBeGreaterThanOrEqual(400);
     expect(seenAt(state.seen, ahead.x, ahead.z)).toBe(true);
     expect(keepsEverything(start, state.seen)).toBe(true);
-    // Beside the way, within sight: seen. Further out: still fog.
-    expect(seenAt(state.seen, 160 + 150, 800)).toBe(true);
-    expect(seenAt(state.seen, 160 + 400, 800)).toBe(false);
+    // Beside the way, within sight: seen. Further out: still fog. (150 m and 400 m to one side, as before, 300 m along.)
+    expect(seenAt(state.seen, lane.x + along.x * 300 + beside.x * 150, lane.z + along.z * 300 + beside.z * 150)).toBe(true);
+    expect(seenAt(state.seen, lane.x + along.x * 300 + beside.x * 400, lane.z + along.z * 300 + beside.z * 400)).toBe(false);
   });
 
   it('clears round every crewmate, wherever each one is', () => {
@@ -267,10 +278,14 @@ describe('an old save (version 3) starts with what it knew', () => {
     const old = JSON.parse(liveSaves[name]!);
     expect(old.version).toBe(3);
     expect('seen' in old.state).toBe(false);
-    const loaded = deserialize(liveSaves[name]!);
-    if (!loaded.ok) throw new Error(`${name} did not load`);
-    const state: GameState = loaded.state;
-    expect(loaded.migratedFrom).toBe(3);
+    // An island save is refused on the lake country (`tests/save.test.ts` holds the word the player is told), so it
+    // is not loaded here: it is taken through the steps to version 4, which `deserialize` still runs before it
+    // refuses, and the step that charts the map is checked as a step (`migratedToValley` in `tests/saves-support.ts`).
+    const refused = deserialize(liveSaves[name]!);
+    expect(refused.ok).toBe(false);
+    const migrated = migratedToValley(liveSaves[name]!);
+    const state: GameState = migrated.state;
+    expect(migrated.from).toBe(3);
     expect(state.seen).toHaveLength(SEEN_LENGTH);
     // Every island it knew, its middle seen.
     for (const islandId of old.state.discoveredIslands as IslandId[]) {
