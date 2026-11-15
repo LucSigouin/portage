@@ -258,7 +258,12 @@ describe('the bot, with solids in its way', () => {
   // again in the bot's own play on the lake country. What is held here is what is true today: a corner that does hold
   // a walker (found by the rules, `tests/fixtures/make-wedged-save.mjs`) does not hold the bot, which walks on to
   // its canoe from it.
-  it('refuses the island wedge in the save\'s own word; from a roof corner that holds a walker on the lake country the bot walks on to its canoe', () => {
+  //
+  // Tried again at the review's asking (builder s3close, 2026-11-15) and still not found: 1224 starts (every free point
+  // on a 10 cm grid within 0.6 m of the fixture's corner, each at 12 headings, 5 s of the bot's own play) and 96 with
+  // the canoe moved (24 bearings, 3 to 30 m off): not one "stepping clear of a corner", not one stop
+  // (`scratch/portage/map/s3close/tools/wedge-probe.test.ts.txt`). So the count that could not fail is gone.
+  it('refuses the island wedge in the save\'s own word; from a roof corner that holds a walker on the lake country the bot walks on to its canoe (its stepping clear of a corner is UNPROVED: nothing makes it happen)', () => {
     expect(deserialize(wedged['./fixtures/wedged-cabin-roofs.json'])).toEqual({ ok: false, reason: 'no_migration' });
     const loaded = deserialize(wedged['./fixtures/wedged-lake-cabin-roofs.json']);
     expect(loaded.ok).toBe(true);
@@ -272,8 +277,7 @@ describe('the bot, with solids in its way', () => {
     const probe = structuredClone(game);
     const trail = walk(probe, { moveX: 0.71, moveY: 0.71, cameraYaw: 0 }, 1);
     expect(Math.hypot(trail.at(-1)!.x - corner.x, trail.at(-1)!.z - corner.z)).toBeLessThan(0.01);
-    const lines: string[] = [];
-    const driver = createBotDriver(game, { log: (line) => lines.push(line) });
+    const driver = createBotDriver(game);
     for (let count = 0; count < 3 * 60 * 60 && player.mode === 'foot'; count += 1) {
       const input = driver.next();
       if (!input) break;
@@ -282,8 +286,7 @@ describe('the bot, with solids in its way', () => {
     }
     expect(driver.stoppedBecause).toBeNull();
     expect(player.mode).toBe('canoe');
-    // At most once: today it is never needed here (measured 0).
-    expect(lines.filter((line) => line.includes('stepping clear of a corner')).length).toBeLessThanOrEqual(1);
+    // Nothing is asked of "stepping clear of a corner": it does not happen here, so a count of it could not fail.
   });
 
   it('wades out of the shallows it stands in (an old save left one at wading depth)', () => {
