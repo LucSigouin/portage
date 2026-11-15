@@ -9,7 +9,8 @@
  * - the screen comes back as it was: the panel where it was scrolled to, the notes, and the camera pose to the digit;
  * - any key ends it at once and does nothing else; so does a click;
  * - a build draws no puff of smoke;
- * - in a crew, the one who did not build is shown it too, with the builder's name on the slip; a key ends it for them alone and their panel comes back.
+ * - in a crew a build asks the crew first: nobody is shown anything until the vote passes, then the asker is shown it and
+ *   the one who did not build too, with the builder's name on the slip; a key ends it for them alone and their panel comes back.
  *
  * Needs the dev server (PORTAGE_URL, default http://localhost:5221).
  * To prove a check can fail, break the line it guards: the list is in scratch/portage/fix-canoe/tools/break-sets.py.
@@ -295,6 +296,10 @@ test('in a crew, the one who did not build is shown it too, by name, and a key e
   await buildButtons(host).first().click();
   // In a crew a build asks first (round 7, `sim/vote.ts`): the guest's card has Yes on Y, over their open builder.
   await expect(guest.locator('.iw-vote-card')).toBeVisible();
+  // Asked, not built: neither screen is taken yet. The view waits for the crew's yes, however long it takes.
+  expect((await see(host)).built, 'the asker is shown nothing while the crew votes').toBeNull();
+  expect((await see(guest)).built, 'nor is the voter').toBeNull();
+  expect((await see(host)).hullTier).toBe(0);
   await guest.keyboard.press('KeyY');
   await expect.poll(async () => (await see(host)).built?.piece, { timeout: 3000, intervals: [16] }).toEqual({ kind: 'hull', tier: 1 });
   await expect.poll(async () => (await see(host)).slip ?? '', { timeout: 3000, intervals: [16] }).toMatch(/^Hull rebuilt \| Patched canoe \| /);

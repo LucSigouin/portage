@@ -338,3 +338,31 @@ describe('a vote and the saves', () => {
     }
   });
 });
+
+describe('where the vote meets the pins (round 7, the merge)', () => {
+  const pinned = (game: GameState): string[] => (game.pinnedBuilds ?? []).map((pin) => pin.piece);
+
+  it('a pinned canoe piece stays pinned while the crew votes, comes down when the vote builds it, and stays up when the vote fails', () => {
+    const game = crewGame(2);
+    expect(dispatch(game, { type: 'pin_build', piece: 'outrigger_port', pinned: true }, 1).ok).toBe(true);
+    expect(dispatch(game, { type: 'pin_build', piece: 'cargo_rack', pinned: true }, 0).ok).toBe(true);
+    expect(pinned(game)).toEqual(['outrigger_port', 'cargo_rack']);
+    // Asked: nothing is built yet, so the pin holds.
+    expect(dispatch(game, OUTRIGGER, 0)).toEqual(OK);
+    expect(openVote(game)).not.toBeNull();
+    expect(built(game)).toBe(false);
+    expect(pinned(game)).toEqual(['outrigger_port', 'cargo_rack']);
+    // The crew says no: not built, still pinned.
+    expect(dispatch(game, no, 1).ok).toBe(true);
+    run(game, 0.1);
+    expect(openVote(game)).toBeNull();
+    expect(built(game)).toBe(false);
+    expect(pinned(game)).toEqual(['outrigger_port', 'cargo_rack']);
+    // Asked again, and the crew says yes: built as the asker's, and the crewmate's pin for it comes down. The other pin stays.
+    expect(dispatch(game, OUTRIGGER, 0)).toEqual(OK);
+    expect(dispatch(game, yes, 1).ok).toBe(true);
+    run(game, 0.1);
+    expect(built(game)).toBe(true);
+    expect(pinned(game)).toEqual(['cargo_rack']);
+  });
+});
