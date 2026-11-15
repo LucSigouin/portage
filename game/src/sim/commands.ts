@@ -20,6 +20,7 @@ import { setTracked } from './tracking.ts';
 import { clearPing, placePing } from './pings.ts';
 import { dropFromStacks, takeBack } from './takeback.ts';
 import { give } from './give.ts';
+import { pinBuild, pinRecipe } from './pins.ts';
 import type { Command, CommandResult, Container, GameState, PlayerId, PlayerState } from './types.ts';
 import { groundHeight, islandAt, regionAt, terrainHeight } from './world.ts';
 
@@ -310,6 +311,14 @@ export function dispatch(state: GameState, command: Command, playerId: PlayerId 
     }
     case 'track_quest': {
       const refused = setTracked(state, player, command.questId, command.tracked ?? true);
+      return refused ? failure(refused) : success();
+    }
+    case 'pin_recipe': {
+      const refused = pinRecipe(player, command.recipeId, command.pinned);
+      return refused ? failure(refused) : success();
+    }
+    case 'pin_build': {
+      const refused = pinBuild(state, player, command.piece, command.pinned);
       return refused ? failure(refused) : success();
     }
 

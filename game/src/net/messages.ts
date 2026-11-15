@@ -23,6 +23,7 @@
 import { ATTACHMENTS, ITEMS, NPCS, QUESTS, RECIPES, TOOL_IDS, isCharacterId } from '../data/index.ts';
 import type { CharacterId } from '../data/index.ts';
 import type { Command, CommandResult, GameEvent, GameState, PlayerId, StepInput } from '../sim/index.ts';
+import { isBuildPiece } from '../sim/index.ts';
 import { WALK_RUNS_SENT, readWalkRun } from './walk.ts';
 import { readCarry } from './carry.ts';
 import type { Carry } from './carry.ts';
@@ -215,6 +216,11 @@ const COMMAND_READERS: { [Type in Command['type']]: (raw: Raw) => Command | null
   // Any finite spot may be asked for: the rules say whether it is on the chart (`src/sim/pings.ts`).
   ping: (raw) => (hasOnly(raw, ['type', 'x', 'z']) && isAxis(raw.x) && isAxis(raw.z) ? { type: 'ping', x: raw.x, z: raw.z } : null),
   clear_ping: (raw) => (hasOnly(raw, ['type', 'playerId']) && isWhole(raw.playerId, 0, 3) ? { type: 'clear_ping', playerId: raw.playerId } : null),
+  // A recipe or a canoe piece by its own name and a plain yes or no: what is built already is the host's to say (`src/sim/pins.ts`).
+  pin_recipe: (raw) => (hasOnly(raw, ['type', 'recipeId', 'pinned']) && isIdOf(RECIPES, raw.recipeId) && typeof raw.pinned === 'boolean'
+    ? { type: 'pin_recipe', recipeId: raw.recipeId, pinned: raw.pinned } as Command : null),
+  pin_build: (raw) => (hasOnly(raw, ['type', 'piece', 'pinned']) && isBuildPiece(raw.piece) && typeof raw.pinned === 'boolean'
+    ? { type: 'pin_build', piece: raw.piece, pinned: raw.pinned } : null),
 };
 
 /**

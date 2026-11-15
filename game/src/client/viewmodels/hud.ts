@@ -9,6 +9,7 @@ import {
 import type { GameState, PlayerId, PlayerState, QuestView, TimeOfDay } from '../../sim/index.ts';
 import { HOST_QUIET_TEXT } from './crew.ts';
 import { atTheShore } from './shore.ts';
+import { buildPinCards } from './pins.ts';
 import { SLEEP_FROM_TEXT, bearingDegrees, cardinalName, distanceText, durationText, primaryKey } from './format.ts';
 import type {
   CompassMarkModel, CompassModel, CrewRowModel, HotbarSlotModel, HudModel, MeterModel, MinimapMarkModel, MinimapModel,
@@ -303,6 +304,7 @@ export function buildHudModel(
     hotbar: buildHotbar(state, settings, playerId),
     tracker,
     trackers,
+    pins: buildPinCards(state, playerId),
     compass: buildCompass(state, cameraYaw, tracker?.questId ?? null, playerId),
     minimap: buildMinimap(state, playerId, trackers.map((quest) => quest.questId)),
     prompt: buildPrompt(state, settings, playerId, time),

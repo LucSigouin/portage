@@ -15,6 +15,7 @@ import type { BoatTabId } from '../panels.ts';
 import { boatStationOf, boatStationsHint, buildBoatTabs, stationAbout } from './stations.ts';
 import { buildCraftDoors, buildCraftNotes, craftRestText, craftTabName, craftTabShown, handRecipesShown } from './handcraft.ts';
 import type { CraftTabId } from './handcraft.ts';
+import { buildPinToggle, pinnedRecipesFor, recipePinToggle } from './pins.ts';
 import { DEFAULT_KEY_BINDINGS } from '../../settings/index.ts';
 import type { KeyBindings } from '../../settings/index.ts';
 import { FLAG_SOURCES, capitalise, cardinalName, distanceText, itemName, needsText, primaryKey, recipeOutputText } from './format.ts';
@@ -135,6 +136,7 @@ const scoopText = (bindings: KeyBindings): string => `Scoop it at the water, fro
 /** One recipe's row, for the crafting panel and for a station's menu on the boat. */
 function recipeRow(
   entry: RecipeAvailability, inventory: InventoryView, state: GameState, wants: QuestWants, bindings: KeyBindings,
+  pinned: readonly RecipeRowModel['recipeId'][],
 ): RecipeRowModel {
   const recipe = RECIPES[entry.recipeId];
   const missingText = entry.known ? needsText(entry.missing) : 'A survivor teaches this';
@@ -160,6 +162,7 @@ function recipeRow(
     craftAll: entry.maximumCount > 1
       ? button(`Make ${entry.maximumCount}`, command({ type: 'craft', recipeId: recipe.id, count: entry.maximumCount }))
       : null,
+    pin: entry.known ? recipePinToggle(pinned, recipe.id) : null,
   };
 }
 
@@ -188,7 +191,7 @@ export function buildCraftingPanel(
     doors: buildCraftDoors(state, playerId, shown, wants),
     stations: [{
       name: STATIONS[shown].name,
-      recipes: entries.map((entry) => recipeRow(entry, inventory, state, wants, bindings)),
+      recipes: entries.map((entry) => recipeRow(entry, inventory, state, wants, bindings, pinnedRecipesFor(state, playerId))),
     }],
     elsewhere: hands ? buildCraftNotes(state, playerId, availability, STATION_ORDER, wants, bindings) : [],
     restText: hands ? craftRestText(state, playerId, entries.length, STATION_ORDER, bindings) : '',
@@ -224,6 +227,7 @@ function buildRow(
     needs: built ? [] : needChips(missing, true),
     questText: built ? '' : questText,
     build: built ? null : button('Build', intent, buildable, missingText || blockedText || null),
+    pin: built ? null : buildPinToggle(state, id),
   };
 }
 
@@ -242,7 +246,7 @@ function boatStation(
     blockedText: entry.inReach ? '' : `Walk to the canoe to use the ${name.toLowerCase()}.`,
     recipes: entry.inReach
       ? selectCraftableRecipes(state, playerId).filter((recipe) => RECIPES[recipe.recipeId].station === entry.station)
-        .map((recipe) => recipeRow(recipe, inventory, state, wants, bindings))
+        .map((recipe) => recipeRow(recipe, inventory, state, wants, bindings, pinnedRecipesFor(state, playerId)))
       : [],
   };
 }

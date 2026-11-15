@@ -14,6 +14,7 @@ import type { PanelId, ScreenId, SettingsTabId } from '../panels.ts';
 import type { BoatStationModel, BoatTabModel, CraftElsewhereModel } from './stations.ts';
 import type { CraftDoorModel } from './handcraft.ts';
 import type { ArrivalModel } from './arrival.ts';
+import type { PinCardModel, PinToggleModel } from './pins.ts';
 
 export type Tone = 'info' | 'good' | 'warning' | 'danger';
 
@@ -187,6 +188,8 @@ export interface HudModel {
   tracker: QuestTrackerModel | null;
   /** Every quest on this player's card, the first one first: the ones they follow, or the first active one. Three at most. */
   trackers: QuestTrackerModel[];
+  /** The pin cards under the quests: the crew's pinned canoe pieces, then this player's pinned recipes (`pins.ts`). */
+  pins: PinCardModel[];
   compass: CompassModel;
   minimap: MinimapModel;
   prompt: PromptModel | null;
@@ -389,6 +392,8 @@ export interface RecipeRowModel {
   craft: ButtonModel;
   /** Present when more than one can be made. */
   craftAll: ButtonModel | null;
+  /** The pin on the row (`pins.ts`). Null while the recipe is untaught. */
+  pin: PinToggleModel | null;
 }
 
 export interface BuildRowModel {
@@ -404,6 +409,8 @@ export interface BuildRowModel {
   /** "For Steady now" when an open quest of the crew's still asks for this part or hull. Empty otherwise. */
   questText: string;
   build: ButtonModel | null;
+  /** The pin on the row, the whole crew's (`pins.ts`). Null once built. */
+  pin: PinToggleModel | null;
 }
 
 export interface QuestRowModel {

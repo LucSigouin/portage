@@ -96,7 +96,8 @@ async function openBuilder(page: Page): Promise<void> {
 }
 
 /** The Build buttons that can be pressed, top to bottom. */
-const buildButtons = (page: Page) => page.locator('.iw-panel-canoe_builder .iw-entry button:not([disabled])');
+// The Build buttons alone: each row also has a pin (`button.iw-pin-btn`, round 7), which is never disabled.
+const buildButtons = (page: Page) => page.locator('.iw-panel-canoe_builder .iw-entry button.iw-btn:not([disabled])');
 
 /** Press a Build button with the pointer and wait for the view to begin. Returns what was built. */
 async function build(page: Page, index = 0): Promise<string> {

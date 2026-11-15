@@ -1,0 +1,90 @@
+/* Pins (interface/pins.ts): the cards under the quests on the field notes, and the pin on a row. Nothing here moves. */
+.iw-pin-svg {
+  width: 1em;
+  height: 1em;
+  fill: none;
+  stroke: var(--iw-ink);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.iw-pin-on .iw-pin-head {
+  fill: var(--iw-rust);
+}
+.iw-pin-mark {
+  display: inline-block;
+  vertical-align: -0.12em;
+  margin-right: 0.3rem;
+  font-size: 0.95rem;
+}
+.iw-pin-by {
+  display: block;
+  margin: -0.08rem 0 0.06rem;
+  font-family: var(--iw-hand);
+  font-size: 0.8rem;
+  color: var(--iw-ink-soft);
+}
+.iw-pin .iw-objectives li.iw-done .iw-objective-text {
+  text-decoration: none;
+}
+.iw-pin-count {
+  font-family: var(--iw-hand);
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+.iw-pin .iw-objectives li.iw-done .iw-pin-count {
+  color: var(--iw-ink-soft);
+}
+.iw-pin .iw-objectives li.iw-pin-need {
+  display: block;
+  color: var(--iw-rust);
+}
+/* The notes are full: one line a pin. The first folded pin carries the dashed rule the quests have between them. */
+.iw-pins-folded {
+  margin-top: 0.3rem;
+  padding-top: 0.25rem;
+  border-top: 0.09rem dashed var(--iw-ink-faint);
+}
+.iw-pin-folded {
+  display: grid;
+  grid-template-columns: auto auto 1fr auto;
+  align-items: baseline;
+  gap: 0.3rem;
+  font-family: var(--iw-hand);
+  font-size: 0.9rem;
+  line-height: 1.25;
+  padding: 0.05rem 0;
+}
+.iw-pin-folded .iw-pin-mark {
+  margin-right: 0;
+}
+.iw-pin-folded .iw-pin-name {
+  white-space: nowrap;
+}
+.iw-pin-folded .iw-pin-short {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--iw-ink-soft);
+}
+/* The pin on a recipe's or a canoe piece's row. */
+.iw-pin-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  padding: 0;
+  border: 0.09rem solid var(--iw-ink-faint);
+  border-radius: 0.3rem 0.24rem 0.34rem 0.2rem;
+  background: none;
+  font-size: 1.15rem;
+  cursor: pointer;
+}
+.iw-pin-btn:hover,
+.iw-pin-btn:focus-visible {
+  border-color: var(--iw-ink);
+}
+.iw-pin-btn[aria-pressed='true'] {
+  border-color: var(--iw-ink);
+}

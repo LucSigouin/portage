@@ -29,6 +29,7 @@ export * from './types.ts';
 export * from './format.ts';
 export * from './fullscreen.ts';
 export * from './hud.ts';
+export * from './pins.ts';
 export * from './shore.ts';
 export * from './toasts.ts';
 export * from './takeback.ts';

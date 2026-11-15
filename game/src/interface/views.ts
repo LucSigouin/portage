@@ -24,6 +24,7 @@ import { craftDoorsView, craftRestView } from './craftdoors.ts';
 import { NOTHING_SHOWN, inventoryBodyView, inventoryHintView, tileMenuView } from './inventoryview.ts';
 import type { InventoryShown } from './inventoryview.ts';
 import { toastActionView } from './takeback.ts';
+import { pinCardsView, pinControlView } from './pins.ts';
 import { keyFace, keyedText } from './keycaps.ts';
 import { mapHintView, markLegendRows } from './mapmarks.ts';
 
@@ -179,7 +180,8 @@ export function notesView(hud: HudModel): ViewNode[] {
     h('i.iw-tape'),
     h('div.iw-over', null, icon(hud.night ? ICON.moon : ICON.sun, 'iw-sky'), h('span', null, hud.clockText), h('span', null, hud.placeText)),
     h('div.iw-weather', { class: hud.stormWarning ? 'iw-tone-danger' : '' }, hud.weatherText),
-    hud.trackers.map((tracker, index) => trackerView(tracker, index === 0)))];
+    hud.trackers.map((tracker, index) => trackerView(tracker, index === 0)),
+    pinCardsView(hud.pins, hud.trackers.length))];
 }
 
 /**
@@ -376,7 +378,8 @@ function recipeView(recipe: RecipeRowModel): ViewNode {
       recipe.sourceText ? h('p.iw-source', null, recipe.sourceText) : null),
     h('div.iw-actions', null,
       buttonView(recipe.craft, 'button.iw-btn.iw-small', false, 'one'),
-      recipe.craftAll ? buttonView(recipe.craftAll, 'button.iw-btn.iw-small', true, 'all') : null));
+      recipe.craftAll ? buttonView(recipe.craftAll, 'button.iw-btn.iw-small', true, 'all') : null,
+      recipe.pin ? pinControlView(recipe.pin.button, recipe.pin.pinned) : null));
 }
 
 /**
@@ -405,7 +408,8 @@ function buildRowView(row: BuildRowModel): ViewNode {
       row.built ? h('span.iw-stamp', null, icon(ICON.check, 'iw-ready'), 'built') : null,
       h('small', null, row.description),
       row.built ? null : costsView(row.costs, row.needs)),
-    row.build ? h('div.iw-actions', null, buttonView(row.build, 'button.iw-btn.iw-small', false)) : null);
+    row.build ? h('div.iw-actions', null, buttonView(row.build, 'button.iw-btn.iw-small', false),
+      row.pin ? pinControlView(row.pin.button, row.pin.pinned) : null) : null);
 }
 
 /**
