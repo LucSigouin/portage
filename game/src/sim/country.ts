@@ -13,7 +13,7 @@
  *
  * - `countryHeight(x, z)`: the ground. `terrainHeight` in `sim/world.ts` is this.
  * - `shoreGap(x, z)`: metres to the nearest shore, above 0 ashore, below 0 afloat.
- * - `countryRegion`, `countryRoughness`, `countryCurrentShare`: the lake a point belongs to, and its water.
+ * - `countryRegion`, `countryRoughness`, `countryCurrent`: the lake a point belongs to, and its water.
  * - `placeShoreGap(placeId, x, z)`: metres to the rim of one place's own ground plan.
  * - `placeAt(x, z)`: the place whose ground a point is on or right beside, or null.
  * - `placeNear(x, z)`: the place closest to a point.
@@ -65,7 +65,8 @@ const LAST_Z = BLOCKS_Z * BLOCK_CELLS - 1e-6;
 const HEIGHTS: (Float32Array | undefined)[] = new Array(BLOCKS_X * BLOCKS_Z);
 const SHORES: (Float32Array | undefined)[] = new Array(BLOCKS_X * BLOCKS_Z);
 const ROUGHNESS: (Float32Array | undefined)[] = new Array(BLOCKS_X * BLOCKS_Z);
-const CURRENT_SHARES: (Float32Array | undefined)[] = new Array(BLOCKS_X * BLOCKS_Z);
+const CURRENTS_X: (Float32Array | undefined)[] = new Array(BLOCKS_X * BLOCKS_Z);
+const CURRENTS_Z: (Float32Array | undefined)[] = new Array(BLOCKS_X * BLOCKS_Z);
 const REGION_INDEXES: (Uint8Array | undefined)[] = new Array(BLOCKS_X * BLOCKS_Z);
 
 /** Each water's region, as an index into `REGIONS`, and the waters a canoe can paddle to from it through a narrows. */
@@ -80,6 +81,28 @@ const WATER_NEIGHBOURS: number[][] = COUNTRY.waters.map((water) => {
     if (index >= 0) neighbours.push(index);
   }
   return neighbours;
+});
+
+/**
+ * The channels a lake's current runs along: each piece of each narrows link that touches the lake, as its middle line
+ * and the unit bearing of the flow on it. The flow keeps the lake's own sense (a current that runs south runs toward
+ * the channel's southern end), so water comes in by one narrows and leaves by the other.
+ */
+interface Channel { ax: number; az: number; ar: number; bx: number; bz: number; br: number; flowX: number; flowZ: number }
+const WATER_CHANNELS: Channel[][] = COUNTRY.waters.map((water, index) => {
+  const current = REGIONS[WATER_REGION[index]].current;
+  const channels: Channel[] = [];
+  if (current.x === 0 && current.z === 0) return channels;
+  for (const link of COUNTRY.links) {
+    if (link.kind !== 'narrows' || (link.from !== water.id && link.to !== water.id)) continue;
+    for (const [ax, az, ar, bx, bz, br] of link.pieces) {
+      const length = Math.sqrt((bx - ax) * (bx - ax) + (bz - az) * (bz - az));
+      if (length === 0) continue;
+      const sense = (bx - ax) * current.x + (bz - az) * current.z >= 0 ? 1 : -1;
+      channels.push({ ax, az, ar, bx, bz, br, flowX: (sense * (bx - ax)) / length, flowZ: (sense * (bz - az)) / length });
+    }
+  }
+  return channels;
 });
 
 /** The ground stays the lake data's own this close to a shore, metres: a rise never moves a waterline. */
@@ -112,7 +135,8 @@ function bakeBlock(blockX: number, blockZ: number): void {
   const heights = new Float32Array(BLOCK_NODES * BLOCK_NODES);
   const shores = new Float32Array(BLOCK_NODES * BLOCK_NODES);
   const roughness = new Float32Array(WATER_NODES * WATER_NODES);
-  const shares = new Float32Array(WATER_NODES * WATER_NODES);
+  const currentsX = new Float32Array(WATER_NODES * WATER_NODES);
+  const currentsZ = new Float32Array(WATER_NODES * WATER_NODES);
   const regions = new Uint8Array(WATER_NODES * WATER_NODES);
   const blend = TUNING.world.regionBlendMetres;
   for (let row = 0; row < BLOCK_NODES; row += 1) {
@@ -148,14 +172,37 @@ function bakeBlock(blockX: number, blockZ: number): void {
         if (calmer < region.roughness) rough = Math.min(rough, calmer + (region.roughness - calmer) * into);
       }
       roughness[index] = rough;
-      shares[index] = share;
+      // The current: the lake's own, fading out along a narrows toward another region's lake. Inside a narrows
+      // channel it runs along the channel (whole on its middle line and to its banks, back to the lake's own
+      // bearing one channel width beyond them), at the lake's own speed.
+      let currentX = region.current.x * share;
+      let currentZ = region.current.z * share;
+      if (currentX !== 0 || currentZ !== 0) {
+        const speed = Math.sqrt(region.current.x * region.current.x + region.current.z * region.current.z) * share;
+        for (const channel of WATER_CHANNELS[own]) {
+          const spanX = channel.bx - channel.ax;
+          const spanZ = channel.bz - channel.az;
+          let along = ((x - channel.ax) * spanX + (z - channel.az) * spanZ) / (spanX * spanX + spanZ * spanZ);
+          if (along < 0) along = 0; else if (along > 1) along = 1;
+          const offX = x - (channel.ax + spanX * along);
+          const offZ = z - (channel.az + spanZ * along);
+          const radius = channel.ar + (channel.br - channel.ar) * along;
+          const inside = 1 - smoothstep((Math.sqrt(offX * offX + offZ * offZ) - radius) / radius);
+          if (inside <= 0) continue;
+          currentX += (channel.flowX * speed - currentX) * inside;
+          currentZ += (channel.flowZ * speed - currentZ) * inside;
+        }
+      }
+      currentsX[index] = currentX;
+      currentsZ[index] = currentZ;
     }
   }
   const slot = blockZ * BLOCKS_X + blockX;
   HEIGHTS[slot] = heights;
   SHORES[slot] = shores;
   ROUGHNESS[slot] = roughness;
-  CURRENT_SHARES[slot] = shares;
+  CURRENTS_X[slot] = currentsX;
+  CURRENTS_Z[slot] = currentsZ;
   REGION_INDEXES[slot] = regions;
 }
 
@@ -220,9 +267,12 @@ export function countryRoughness(x: number, z: number): number {
   return blendedWater(ROUGHNESS, x, z);
 }
 
-/** The share of its lake's current a point has, 0 to 1: it fades out along a narrows toward another region's lake. */
-export function countryCurrentShare(x: number, z: number): number {
-  return blendedWater(CURRENT_SHARES, x, z);
+/**
+ * The current at a point, metres a second: its lake's own, fading out along a narrows toward another region's lake,
+ * and turned to run along a narrows' channel where the point is in one.
+ */
+export function countryCurrent(x: number, z: number): { x: number; z: number } {
+  return { x: blendedWater(CURRENTS_X, x, z), z: blendedWater(CURRENTS_Z, x, z) };
 }
 
 /** The region of the lake under a point; ashore, of the nearest water. Read at the nearest of the water's nodes (16 m). */

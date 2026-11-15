@@ -16,7 +16,7 @@ import { placeAt, placeLanding, shoreGap } from '../src/sim/country.ts';
 import { canWalk } from '../src/sim/foot.ts';
 import { lakeGrid, landHeight, shoreDistance } from '../src/sim/lakes.ts';
 import { createGame } from '../src/sim/step.ts';
-import { baseRoughnessAt, groundHeight, hullGrounding, landingBerth, regionAt, terrainHeight } from '../src/sim/world.ts';
+import { baseRoughnessAt, currentAt, groundHeight, hullGrounding, landingBerth, regionAt, terrainHeight } from '../src/sim/world.ts';
 
 /** mulberry32: the same points on every machine. */
 function seeded(seed: number): () => number {
@@ -266,6 +266,51 @@ describe('the ground of the lake country', () => {
     expect(shoals).toEqual([]);
     expect(checked).toBeGreaterThan(5000);
     expect(paddled(COUNTRY.goal.landing.x, COUNTRY.goal.landing.z), 'the goal by water from the start').toBe(true);
+  });
+
+  it('runs the current of a lake along its narrows: with the channel inside one, the lake\'s own bearing in open water', () => {
+    let lakes = 0;
+    for (const water of COUNTRY.waters) {
+      const own = REGIONS.find((region) => region.id === water.regionId)!.current;
+      const speed = Math.hypot(own.x, own.z);
+      if (speed === 0) continue;
+      lakes += 1;
+      let channels = 0;
+      for (const link of COUNTRY.links) {
+        if (link.kind !== 'narrows' || (link.from !== water.id && link.to !== water.id)) continue;
+        for (const [ax, az, , bx, bz] of link.pieces) {
+          const length = Math.hypot(bx - ax, bz - az);
+          const axis = { x: (bx - ax) / length, z: (bz - az) / length };
+          let running = 0;
+          for (let step = 0; step <= 40; step += 1) {
+            const x = ax + ((bx - ax) * step) / 40;
+            const z = az + ((bz - az) * step) / 40;
+            const current = currentAt(x, z);
+            const here = Math.hypot(current.x, current.z);
+            expect(here, `${link.id} at ${x.toFixed(0)}, ${z.toFixed(0)}`).toBeLessThanOrEqual(speed + 1e-6);
+            if (here < speed * 0.5) continue;
+            running += 1;
+            // Along the channel, not across it, and with the lake's own sense.
+            expect(Math.abs(current.x * axis.z - current.z * axis.x) / here, `${link.id} at ${x.toFixed(0)}, ${z.toFixed(0)}: across the channel`).toBeLessThan(0.2);
+            expect(current.x * own.x + current.z * own.z, `${link.id}: with the lake's sense`).toBeGreaterThanOrEqual(0);
+          }
+          expect(running, `${link.id}: points of its middle line where the current runs`).toBeGreaterThan(3);
+          channels += 1;
+        }
+      }
+      // A side lake is reached on foot: no narrows, so its current is its region's own everywhere.
+      if (water.kind === 'main') expect(channels, `${water.id}: narrows with water of their own`).toBeGreaterThan(0);
+    }
+    expect(lakes).toBeGreaterThan(0);
+    // Open water of the fast lake, far from both narrows, keeps the region's own current; a calm lake has none.
+    const dam = ISLANDS_BY_ID.dam_crest.center;
+    const berth = landingBerth('dam_crest', 0);
+    const open = currentAt(berth.x, berth.z);
+    const narrows = REGIONS.find((region) => region.id === 'narrows')!.current;
+    expect(regionAt(dam.x, dam.z).id).toBe('narrows');
+    expect(open.x).toBeCloseTo(narrows.x, 2);
+    expect(open.z).toBeCloseTo(narrows.z, 2);
+    expect(currentAt(START.canoe.x, START.canoe.z)).toEqual({ x: 0, z: 0 });
   });
 
   it('starts a new game afloat at the launch, in the leaky canoe, in calm water', () => {

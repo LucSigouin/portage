@@ -6,7 +6,7 @@ import type { IslandId, RegionDefinition } from '../data/types.ts';
 import { HULL_TIERS } from '../data/canoe.ts';
 import { TUNING } from '../data/tuning.ts';
 import { ISLANDS, QUARRY_BENCHES, REGIONS_BY_ID, VALLEY_HALF_WIDTH, WAVE_TABLE, spotPosition } from '../data/world.ts';
-import { countryCurrentShare, countryHeight, countryRegion, countryRoughness, placeAt, placeLanding, placeNear } from './country.ts';
+import { countryCurrent, countryHeight, countryRegion, countryRoughness, placeAt, placeLanding, placeNear } from './country.ts';
 import type { Vector3 } from './types.ts';
 
 const smoothstep = (value: number): number => {
@@ -78,10 +78,7 @@ export function waterRoughnessAt(x: number, z: number, stormLevel: number): numb
 
 /** Water current at a point, metres per second: its lake's, fading out along a narrows toward another region's lake. */
 export function currentAt(x: number, z: number): { x: number; z: number } {
-  const region = regionAt(x, z);
-  if (region.current.x === 0 && region.current.z === 0) return { x: 0, z: 0 };
-  const share = countryCurrentShare(x, z);
-  return { x: region.current.x * share, z: region.current.z * share };
+  return countryCurrent(x, z);
 }
 
 // --- Terrain ----------------------------------------------------------------
