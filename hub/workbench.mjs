@@ -6,6 +6,9 @@
 //   Public:  node hub/workbench.mjs --out <folder> --public
 //            The copy for sigouin.net/portage/workbench (deploy/deploy.sh builds it into the game's folder).
 //            It keeps only links that leave the folder: the reports and the hub stay on the home network.
+//   Words:   node hub/workbench.mjs --words <file> --out <folder>
+//            Another page in the same shape, from its own words file. The beta's page at sigouin.net/portage-beta/workbench
+//            is hub/workbench-beta.json (deploy/deploy-beta.sh builds it). Without --words: hub/workbench.json.
 //
 // KEEPING IT CURRENT
 //   Edit hub/workbench.json only: the words and the numbers. Its "_how" lines explain the shape. Then rebuild.
@@ -345,9 +348,11 @@ export function buildWorkbench(out, { words = JSON.parse(read(join(HUB, 'workben
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const flag = process.argv.indexOf('--out');
-  if (flag < 0 || !process.argv[flag + 1]) {
-    console.error('Say where to build: node hub/workbench.mjs --out <folder> [--public]');
+  const wordsFlag = process.argv.indexOf('--words');
+  if (flag < 0 || !process.argv[flag + 1] || (wordsFlag >= 0 && !process.argv[wordsFlag + 1])) {
+    console.error('Say where to build: node hub/workbench.mjs --out <folder> [--public] [--words <file>]');
     process.exit(1);
   }
-  buildWorkbench(process.argv[flag + 1], { publicCopy: process.argv.includes('--public') });
+  const wordsFile = wordsFlag >= 0 ? resolve(process.argv[wordsFlag + 1]) : join(HUB, 'workbench.json');
+  buildWorkbench(process.argv[flag + 1], { words: JSON.parse(read(wordsFile)), publicCopy: process.argv.includes('--public') });
 }
