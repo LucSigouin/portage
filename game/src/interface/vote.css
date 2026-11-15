@@ -111,3 +111,67 @@
   font-size: 0.98rem;
   line-height: 1.25;
 }
+
+/* With a sheet open the slip must lie on none of the sheet's boxes or buttons.
+
+   Every sheet but the pack is 60 rem wide or less (theme.css, .iw-panel) and stands in the middle: the slip keeps
+   its place on the right edge, a little narrower, in the strip the sheet leaves free. Those sheets are tall (the
+   builder and the map reach down past the tool belt), so there is no room under them.
+
+   The pack is 77 rem wide and short (inventoryview.css): nothing is free beside it. There the slip is drawn slim,
+   in one row in the strip under the sheet, right of the tool belt, the way the health card stands small on the
+   left (edgecards.css). Same words, same buttons, same keys. Drawn slim or full, never between. */
+.iw.iw-sheet-open > .iw-vote {
+  width: 14rem;
+}
+.iw:has(.iw-panel-inventory) > .iw-vote {
+  top: auto;
+  bottom: 1.5rem;
+  width: auto;
+  max-width: 34rem;
+}
+.iw:has(.iw-panel-inventory) .iw-vote-card {
+  grid-template-columns: auto auto auto;
+  grid-template-areas: 'top cost act' 'piece count act';
+  align-items: center;
+  column-gap: 0.9rem;
+  row-gap: 0;
+  padding: 0.3rem 0.7rem 0.28rem;
+}
+.iw:has(.iw-panel-inventory) .iw-vote-top {
+  grid-area: top;
+}
+.iw:has(.iw-panel-inventory) .iw-vote-piece {
+  grid-area: piece;
+  font-size: 1.1rem;
+}
+.iw:has(.iw-panel-inventory) .iw-vote-cost {
+  grid-area: cost;
+  max-width: 13rem;
+}
+.iw:has(.iw-panel-inventory) .iw-vote-count {
+  grid-area: count;
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+  white-space: nowrap;
+}
+.iw:has(.iw-panel-inventory) .iw-vote-buttons {
+  grid-area: act;
+  grid-template-columns: 1fr;
+  gap: 0.22rem;
+  margin-top: 0;
+}
+.iw:has(.iw-panel-inventory) .iw-vote-act {
+  padding-top: 0.04rem;
+  padding-bottom: 0;
+}
+.iw:has(.iw-panel-inventory) .iw-vote-waiting {
+  grid-area: act;
+  margin-top: 0;
+  max-width: 6.5rem;
+}
+/* The notes in that corner start above the slim slip while it stands. */
+.iw:has(.iw-panel-inventory):has(> .iw-vote > .iw-vote-card) > .iw-toasts {
+  bottom: 6rem;
+}

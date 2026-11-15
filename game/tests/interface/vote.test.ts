@@ -68,4 +68,33 @@ describe('the vote card, drawn', () => {
     expect(rules).not.toMatch(/transition|animation|@keyframes/);
     expect(rules).toContain('.iw-vote {');
   });
+
+  // At 1366x768 one rem is 0.62vw + 0.78vh (theme.css).
+  const rem = 0.0062 * 1366 + 0.0078 * 768;
+
+  it('with the pack open the card stands slim in the strip under the sheet, clear of the tool belt, and the notes start above it', () => {
+    const rules = css.replace(/\/\*[\s\S]*?\*\//g, '');
+    const slim = /\.iw:has\(\.iw-panel-inventory\) > \.iw-vote \{([^}]*)\}/.exec(rules)?.[1] ?? '';
+    expect(slim).toContain('top: auto;');
+    expect(slim).toContain('bottom: 1.5rem;');
+    const widest = Number(/max-width: ([\d.]+)rem;/.exec(slim)?.[1]);
+    // The belt is five 3.7 rem slots and four 0.6 rem gaps, centred.
+    const beltRight = 1366 / 2 + ((5 * 3.7 + 4 * 0.6) / 2) * rem;
+    const cardLeft = 1366 - (1.6 + widest) * rem;
+    expect(cardLeft).toBeGreaterThan(beltRight);
+    expect(rules).toMatch(/\.iw:has\(\.iw-panel-inventory\):has\(> \.iw-vote > \.iw-vote-card\) > \.iw-toasts \{\s*bottom: 6rem;/);
+  });
+
+  it('with any other sheet open the card keeps the right edge, in the strip a 60 rem sheet leaves free', () => {
+    const rules = css.replace(/\/\*[\s\S]*?\*\//g, '');
+    const beside = /\.iw\.iw-sheet-open > \.iw-vote \{([^}]*)\}/.exec(rules)?.[1] ?? '';
+    const width = Number(/width: ([\d.]+)rem;/.exec(beside)?.[1]);
+    const right = Number(/\.iw-vote \{[^}]*right: ([\d.]+)rem;/.exec(rules)?.[1]);
+    // The widest of the other sheets is 60 rem, centred (theme.css, .iw-panel).
+    const sheetRight = 1366 / 2 + 30 * rem;
+    const cardLeft = 1366 - (right + width) * rem;
+    expect(cardLeft).toBeGreaterThan(sheetRight + 10);
+    // It does not move down or up for a sheet: only the pack's sheet sends it to the strip below.
+    expect(beside).not.toMatch(/top|bottom/);
+  });
 });
