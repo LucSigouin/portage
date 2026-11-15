@@ -329,11 +329,16 @@ describe('the jump keeps to the walking rules', () => {
 
   it('the roof corner at Cabin Roofs holds a jumper as it holds a walker: a jump does not free them, another way does', async () => {
     const wedged = import.meta.glob<string>('./fixtures/wedged-*.json', { eager: true, query: '?raw', import: 'default' });
-    const loaded = deserialize(wedged['./fixtures/wedged-cabin-roofs.json']);
+    // The island valley's wedge (the bot's play, seed 3 at 17.6 minutes) is refused on the lake country. The wedge is
+    // found again at Cabin Roofs by the rules: an inside corner of the east cabin's roof, walked into with the keys
+    // held (`tests/fixtures/make-wedged-save.mjs` writes it and says how). The push was (0.64, 0.77), the bot's own.
+    expect(deserialize(wedged['./fixtures/wedged-cabin-roofs.json'])).toEqual({ ok: false, reason: 'no_migration' });
+    const loaded = deserialize(wedged['./fixtures/wedged-lake-cabin-roofs.json']);
     expect(loaded.ok).toBe(true);
     if (!loaded.ok) return;
+    expect(loaded.state.players[0].islandId).toBe('cabin_roofs');
     const corner = place(loaded.state);
-    const push: Partial<StepInput> = { moveX: 0.64, moveY: 0.77, cameraYaw: 0 };
+    const push: Partial<StepInput> = { moveX: 0.71, moveY: 0.71, cameraYaw: 0 };
     const game = structuredClone(loaded.state);
     let jumps = 0;
     for (let count = 0; count < 3 * 60; count += 1) {
@@ -347,7 +352,7 @@ describe('the jump keeps to the walking rules', () => {
     expect(held).toBeLessThan(0.01);
     // Any other way out still works, jumping or not.
     const out = structuredClone(loaded.state);
-    for (let count = 0; count < 120; count += 1) one(out, { moveX: -0.64, moveY: -0.77, cameraYaw: 0, jump: count < 3 });
+    for (let count = 0; count < 120; count += 1) one(out, { moveX: -0.71, moveY: -0.71, cameraYaw: 0, jump: count < 3 });
     expect(apart(corner, place(out))).toBeGreaterThan(0.5);
   });
 
