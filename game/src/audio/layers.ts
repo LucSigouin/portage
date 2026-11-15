@@ -8,12 +8,12 @@
  * it down to the dozen numbers the sound follows, so the lab page can drive
  * the same layers from sliders.
  */
-import { ISLANDS_BY_ID } from '../data/index.ts';
 import type { RegionId, WeatherKind } from '../data/index.ts';
 import {
-  FIXED_STEP, airborne, nearestIsland, playerOf, selectInventory, selectMeters, selectTimeOfDay, selectWeather, waterRoughnessAt,
+  FIXED_STEP, airborne, playerOf, selectInventory, selectMeters, selectTimeOfDay, selectWeather, waterRoughnessAt,
 } from '../sim/index.ts';
 import type { GameState, PlayerId } from '../sim/index.ts';
+import { placeGround, placeNear } from '../sim/country.ts';
 import { SCAVENGE_INTERVAL, scavengeRequest } from './cues.ts';
 import type { CueRequest } from './cues.ts';
 import type { AudioGraph, NoiseColor, SmoothedParameter } from './graph.ts';
@@ -204,9 +204,8 @@ export function deriveLayerInputs(state: GameState, memory: DeriveMemory, frameS
   if (memory.slowCountdown <= 0) {
     memory.slowCountdown = SLOW_LOOKUP_SECONDS;
     memory.nearFire = selectInventory(state, playerId).stations.includes('fire');
-    const island = ISLANDS_BY_ID[nearestIsland(player.position.x, player.position.z)];
-    const offshore = Math.hypot(player.position.x - island.center.x, player.position.z - island.center.z)
-      - Math.max(island.radiusX, island.radiusZ);
+    const ground = placeGround(placeNear(player.position.x, player.position.z));
+    const offshore = Math.hypot(player.position.x - ground.x, player.position.z - ground.z) - ground.reach;
     memory.openWater = aboard ? clamp((offshore - 20) / 160, 0, 1) : 0;
   }
 

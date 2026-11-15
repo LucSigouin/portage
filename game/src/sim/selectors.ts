@@ -31,7 +31,11 @@ import { hourOfDay, isNight, isSheltered, isWellFed, respawnPoint, sleepBlocked 
 import { waitingForRain } from './rainfill.ts';
 import type { SleepBlock } from './survival.ts';
 import type { GameState, ItemStack, Missing, PlayerId, Vector3 } from './types.ts';
-import { islandLanding, terrainHeight, waterRoughnessAt } from './world.ts';
+import { placeGround, placeLanding } from './country.ts';
+import { terrainHeight, waterRoughnessAt } from './world.ts';
+
+/** The middle of a place's ground, a fresh point each time. */
+const placeMiddle = (placeId: IslandId): { x: number; z: number } => ({ x: placeGround(placeId).x, z: placeGround(placeId).z });
 
 /** The current interactable and its prompt, or null. */
 export function selectInteractable(state: GameState, playerId: PlayerId = 0): Interactable | null {
@@ -272,7 +276,7 @@ function objectivePlace(state: GameState, questId: QuestId): { islandId: IslandI
   for (let index = 0; index < definition.objectives.length; index += 1) {
     const objective = definition.objectives[index];
     if (progress[index] >= objectiveRequired(objective)) continue;
-    if (objective.type === 'land') return { islandId: objective.islandId, ...islandLanding(objective.islandId).shore };
+    if (objective.type === 'land') return { islandId: objective.islandId, ...placeLanding(objective.islandId).shore };
     if (objective.type === 'talk') return atSurvivor(objective.npcId);
     if (objective.type === 'node') {
       const node = NODES_BY_ID[objective.nodeId];
@@ -343,7 +347,7 @@ export function selectMap(state: GameState, playerId: PlayerId = 0): MapData {
   for (const quest of selectActiveQuests(state, playerId)) {
     const islandId = objectiveIsland(state, quest.questId);
     if (!islandId || !(discovered(islandId) || hasRadio)) continue;
-    markers.push({ kind: 'quest', label: quest.name, position: { ...ISLANDS_BY_ID[islandId].center }, islandId, questId: quest.questId });
+    markers.push({ kind: 'quest', label: quest.name, position: placeMiddle(islandId), islandId, questId: quest.questId });
   }
   return {
     fullChart,
@@ -352,13 +356,13 @@ export function selectMap(state: GameState, playerId: PlayerId = 0): MapData {
       islandId: definition.id,
       name: definition.name,
       regionId: definition.regionId,
-      position: { ...definition.center },
-      radiusX: definition.radiusX,
-      radiusZ: definition.radiusZ,
-      rotation: definition.rotation,
+      position: placeMiddle(definition.id),
+      radiusX: placeGround(definition.id).halfAlong,
+      radiusZ: placeGround(definition.id).halfAcross,
+      rotation: placeGround(definition.id).rotation,
       discovered: discovered(definition.id),
-      bearing: fullChart ? Math.atan2(definition.center.x - x, -(definition.center.z - z)) : null,
-      distance: fullChart ? Math.hypot(definition.center.x - x, definition.center.z - z) : null,
+      bearing: fullChart ? Math.atan2(placeGround(definition.id).x - x, -(placeGround(definition.id).z - z)) : null,
+      distance: fullChart ? Math.hypot(placeGround(definition.id).x - x, placeGround(definition.id).z - z) : null,
     })),
     markers,
   };

@@ -24,6 +24,7 @@ import { TUNING } from '../data/tuning.ts';
 import { ISLANDS, REGIONS_BY_ID, START, spotPosition } from '../data/world.ts';
 import { hashText, keepOutCircles, scatterIsland, seededRandom, shoreLength } from './scatter.ts';
 import type { Placement } from './scatter.ts';
+import { groundOf } from './country.ts';
 import { terrainHeight } from './world.ts';
 
 /** A solid circle on the ground, world metres. */
@@ -211,10 +212,11 @@ const BUFFER_STOP = { sides: [-0.9, -0.3, 0.3, 0.9], radius: 0.35 } as const;
  */
 export function bufferStopSolids(island: IslandDefinition): SolidCircle[] {
   if (!island.landmarks.some((landmark) => landmark.kind === 'truss_span')) return [];
-  const long = island.radiusZ >= island.radiusX;
-  const half = (long ? island.radiusZ : island.radiusX) * 0.9;
+  const { halfAlong, halfAcross } = groundOf(island);
+  const long = halfAcross >= halfAlong;
+  const half = (long ? halfAcross : halfAlong) * 0.9;
   return BUFFER_STOP.sides.map((side) => ({
-    ...spotPosition(island, long ? { along: side / island.radiusX, across: -half / island.radiusZ } : { along: -half / island.radiusX, across: side / island.radiusZ }),
+    ...spotPosition(island, long ? { along: side / halfAlong, across: -half / halfAcross } : { along: -half / halfAlong, across: side / halfAcross }),
     radius: BUFFER_STOP.radius, kind: 'buffer_stop', islandId: island.id,
   }));
 }

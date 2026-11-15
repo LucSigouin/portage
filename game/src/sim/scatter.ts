@@ -11,6 +11,7 @@
  */
 import { NODES_BY_ISLAND, NPCS, NPC_IDS, spotPosition } from '../data/index.ts';
 import type { FloraMix, IslandDefinition, LandmarkKind } from '../data/index.ts';
+import { groundOf } from './country.ts';
 import { terrainHeight } from './world.ts';
 
 export type { FloraMix } from '../data/index.ts';
@@ -119,13 +120,12 @@ const inside = (circles: Circle[], x: number, z: number, margin = 0): boolean =>
 
 /** Dry land of an island, in hectares (the ellipse; close enough for a density). */
 export function islandHectares(island: IslandDefinition): number {
-  return (Math.PI * island.radiusX * island.radiusZ) / 10_000;
+  return groundOf(island).hectares;
 }
 
 /** Length of an island's shoreline, metres (Ramanujan's ellipse). */
 export function shoreLength(island: IslandDefinition): number {
-  const { radiusX, radiusZ } = island;
-  return Math.PI * (3 * (radiusX + radiusZ) - Math.sqrt((3 * radiusX + radiusZ) * (radiusX + 3 * radiusZ)));
+  return groundOf(island).shoreMetres;
 }
 
 function pickTree(mix: FloraMix, roll: number): 'spruce' | 'pine' | 'birch' {
