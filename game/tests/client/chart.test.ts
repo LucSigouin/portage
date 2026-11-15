@@ -12,6 +12,7 @@ import type { MinimapModel } from '../../src/client/contracts.ts';
 import { fogMaskAlpha, minimapKey, minimapPlace, minimapView } from '../../src/interface/chart.ts';
 import { createDefaultSettings } from '../../src/settings/index.ts';
 import { FOG, cellSeen, dispatch, emptySeen, fullSeen, revealCircle, selectMap, terrainHeight } from '../../src/sim/index.ts';
+import { placeLanding, shoreGap } from '../../src/sim/country.ts';
 import { newGame, standOn } from '../support.ts';
 
 const settings = createDefaultSettings();
@@ -45,8 +46,17 @@ describe('the chart\'s shores', () => {
     expect(valleyChart()).toBe(chart);
     const points = pointsOf(chart.shore);
     expect(points.length).toBeGreaterThan(1000);
-    // Every point has land and water within a sample of it, on the rules' own ground; most lie on the water line
-    // to the centimetre (a shelf's step can put one up to a sample off it).
+    // Every point has land and water within a sample of it, on the rules' own ground.
+    //
+    // And most lie on the water line: half of them within 1 m of it on the map, nine in ten within 3 m, measured as
+    // metres to the shore (`shoreGap`). Why metres and not height, as this check asked of the island valley (a
+    // median under 5 cm of height): the valley's ground ran smooth through the waterline, so height off was
+    // distance off times a gentle slope. A lake's bed has a lip by design (`LAKE_LIP_DEPTH`, 0.4 m over 2 m,
+    // `sim/lakes.ts`), so the same point reads 6 cm of height on a chart that has not moved. Why these numbers:
+    // the line is drawn straight between crossings found on the chart's 8 m sample, so its error grows with the
+    // square of the sample. Measured at 8 m: median 0.63 m, nine in ten 2.4 m. With the sample doubled to 16 m
+    // (the fault this is here to catch: a coarser chart, or a chart off the rules' ground) both bounds break:
+    // seen red, median 1.33 m and nine in ten 4.9 m (`scratch/portage/map/s3f/break-chart.txt`).
     const off: number[] = [];
     const reach = chart.sampleMetres;
     for (let index = 0; index < points.length; index += 5) {
@@ -54,13 +64,17 @@ describe('the chart\'s shores', () => {
       const round = [-reach, 0, reach].flatMap((dx) => [-reach, 0, reach].map((dz) => terrainHeight(x + dx, z + dz)));
       expect(Math.max(...round), `${x}, ${z}`).toBeGreaterThanOrEqual(0);
       expect(Math.min(...round), `${x}, ${z}`).toBeLessThan(0);
-      off.push(Math.abs(terrainHeight(x, z)));
+      off.push(Math.abs(shoreGap(x, z)));
     }
     off.sort((first, second) => first - second);
-    expect(off[Math.floor(off.length / 2)]).toBeLessThan(0.05);
-    // Every island has a shore drawn round it, inside the round chart.
+    expect(off[Math.floor(off.length / 2)]).toBeLessThan(1);
+    expect(off[Math.floor(off.length * 0.9)]).toBeLessThan(3);
+    // Every place has its shore drawn, inside the round chart. A place was an island with a shore all round its
+    // middle; it is ground of the mainland now and its shore is where its landing meets the water (Quarry Face's
+    // middle is 150 m and more from any water), so the line is asked for there: within a sample of the landing.
     for (const island of ISLANDS) {
-      const near = points.some(([x, z]) => Math.hypot(x - island.center.x, z - island.center.z) <= Math.max(island.radiusX, island.radiusZ) + 20);
+      const landing = placeLanding(island.id).shore;
+      const near = points.some(([x, z]) => Math.hypot(x - landing.x, z - landing.z) <= chart.sampleMetres);
       expect(near, island.id).toBe(true);
       expect(Math.hypot(island.center.x - CHART.centerX, island.center.z - CHART.centerZ), island.id).toBeLessThan(CHART.radius);
     }
