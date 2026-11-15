@@ -50,7 +50,9 @@ fi
 for block in "$BASE" "${BASE}assets/*" "${BASE}workbench"; do
   grep -qxF "$block" "$SITE/site/_headers" || fail "sigouin-net/site/_headers has no $block block."
 done
-site_before="$(git -C "$SITE" status --porcelain | shasum -a 256 | cut -d' ' -f1)"
+# The one folder of the site this script ever writes. A dry run must leave it exactly as it found it.
+beta_folder() { { git -C "$SITE" status --porcelain -- site/portage-beta; [ -d "$SITE/site/portage-beta" ] && find "$SITE/site/portage-beta" -type f -exec shasum -a 256 {} + ; } | shasum -a 256 | cut -d' ' -f1; }
+site_before="$(beta_folder)"
 
 # The relay's first line is its word that it is up.
 [ "$(curl -s -m 10 "https://sigouin.net${RELAY_PATH}/health?fresh=$(date +%s)" | head -n 1)" = 'portage relay: ok' ] \
@@ -79,8 +81,7 @@ printf "3/6 the build runs under sigouin.net's security policy (%s)\n" "$(grep -
 printf '     and its workbench page reads on a phone-sized screen (%s)\n' "$(grep -E '^local workbench:' "$LOG" | tail -n 1)"
 
 if [ "$MODE" = "--dry" ]; then
-  site_after="$(git -C "$SITE" status --porcelain | shasum -a 256 | cut -d' ' -f1)"
-  [ "$site_before" = "$site_after" ] || fail 'sigouin-net changed during a dry run. It must not.'
+  [ "$site_before" = "$(beta_folder)" ] || fail 'sigouin-net/site/portage-beta changed during a dry run. It must not.'
   [ -z "$(site_pending)" ] || printf 'NOTE: a --yes would stop now: sigouin-net/site has other uncommitted changes.\n'
   printf 'DRY RUN: stopped here. Nothing was written in sigouin-net and nothing was uploaded. The build is in %s\n' "$DIST"
   exit 0
