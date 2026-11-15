@@ -4,7 +4,7 @@
  * paint time does.
  */
 import { describe, expect, it } from 'vitest';
-import { ISLANDS, TUNING, WAVE_TABLE, WEATHER, WEATHER_KINDS } from '../../src/data/index.ts';
+import { ISLANDS, ISLANDS_BY_ID, TUNING, WAVE_TABLE, WEATHER, WEATHER_KINDS, spotPosition } from '../../src/data/index.ts';
 import { createDefaultSettings } from '../../src/settings/index.ts';
 import { createGame } from '../../src/sim/index.ts';
 import type { WeatherState } from '../../src/sim/index.ts';
@@ -155,12 +155,19 @@ describe('the lights', () => {
 
   it('throws four pools at most: the canoe\'s two, the Beacon, and the nearest camp fire', () => {
     const lamps = lampsOf(state, aboard);
-    const home = CAMP_FIRES.find((fire) => Math.abs(fire[0] - 2.9) < 1 && Math.abs(fire[2] - 1127) < 1)!;
+    // Home Knoll's fire, found from its own camp spot. (It was pinned at 2.9, 1127 with the eye at 0, 1150 and at
+    // 0, -1200, the old valley's numbers: the camp stands on the lake country now and may move again with its plan.)
+    const knoll = ISLANDS_BY_ID.home_knoll;
+    const camp = spotPosition(knoll, knoll.camp!.spot);
+    const home = CAMP_FIRES.find((fire) => Math.abs(fire[0] - camp.x) < 1e-6 && Math.abs(fire[2] - camp.z) < 1e-6)!;
     expect(home).toBeDefined();
-    const pools = poolLamps(lamps, 0, 1150);
+    const pools = poolLamps(lamps, camp.x + 3, camp.z + 20);
     expect(pools.length).toBe(LAMP_SLOTS);
     expect(pools[3].position).toEqual(home);
-    expect(poolLamps(lamps, 0, -1200)[3].position).not.toEqual(home);
+    // From the far end of the chain another camp's fire is the nearest.
+    const farthest = CAMP_FIRES.reduce((far, fire) => (Math.hypot(fire[0] - camp.x, fire[2] - camp.z) > Math.hypot(far[0] - camp.x, far[2] - camp.z) ? fire : far));
+    expect(Math.hypot(farthest[0] - camp.x, farthest[2] - camp.z)).toBeGreaterThan(500);
+    expect(poolLamps(lamps, farthest[0], farthest[2])[3].position).toEqual(farthest);
     // The lantern reaches furthest of what the crew carries: it is the one that makes a night easy.
     expect(LAMP_KINDS.lantern.reach).toBeGreaterThan(LAMP_KINDS.firebox.reach * 3);
   });
