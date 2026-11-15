@@ -7,6 +7,10 @@
  * full sentence ran off the page onto the painting), and on the slot's own row, under New Game, in the full sentence.
  * It must leave the old save where it is, and draw no canoe from it.
  *
+ * A broken save (one that is not JSON) is asked the same way: beside Continue its own words alone ("This save cannot
+ * be read.": with " Start a new game." after them the line ran past the page's edge by the same arithmetic), the
+ * same words on the slot's row, and a new game over it still asks first.
+ *
  * PORTAGE_OLDSAVE_BREAK=1 leaves the save out, to prove the check can fail. OLDSAVE_SHOTS: where the pictures go.
  * Needs the dev server on http://localhost:5220, or PORTAGE_URL.
  */
@@ -17,19 +21,26 @@ const BASE = process.env.PORTAGE_URL ?? 'http://localhost:5220';
 const SHOTS = process.env.OLDSAVE_SHOTS ?? 'test-results/oldsave';
 /** A save from a live build of the island world, 30 minutes in. */
 const ISLAND = readFileSync(new URL('../../game/tests/fixtures/save-live-seed3-min030.json', import.meta.url), 'utf8');
-const SAVE = process.env.PORTAGE_OLDSAVE_BREAK ? null : ISLAND;
-/** The slot's own row says it whole. */
-const WORDS = 'The map is new. Your old journey cannot follow.';
-/** Beside Continue, short words of its own. */
-const SHORT = 'The map is new. Start a new game.';
+/** A save that is not JSON. */
+const BROKEN = '{not json';
+/**
+ * `words`: what the slot's own row says. `short`: what stands beside Continue. `first`: the row's first button (a new
+ * game goes over an old map's save unasked; over a broken one it asks).
+ */
+const CASES = [
+  { name: 'an old island save in storage: the lobby says the map is new', text: ISLAND, words: 'The map is new. Your old journey cannot follow.', short: 'The map is new. Start a new game.', refusal: 'no_migration', first: 'New game here' },
+  { name: 'a broken save in storage: the lobby says it cannot be read', text: BROKEN, words: 'This save cannot be read.', short: 'This save cannot be read.', refusal: 'corrupt', first: 'New game (overwrite)' },
+] as const;
 
 test.use({ launchOptions: { args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] } });
 test.setTimeout(120_000);
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-for (const [width, height] of [[390, 844], [1280, 720]] as const) {
-  test(`an old island save in storage: the lobby says the map is new, whole and unclipped, ${width} wide`, async ({ browser }) => {
+for (const { name, text, words: WORDS, short: SHORT, refusal, first } of CASES) for (const [width, height] of [[390, 844], [1280, 720]] as const) {
+  const SAVE = process.env.PORTAGE_OLDSAVE_BREAK ? null : text;
+  const shot = `${SHOTS}${text === BROKEN ? '-broken' : ''}-${width}`;
+  test(`${name}, whole and unclipped, ${width} wide`, async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width, height } });
     const page = await context.newPage();
     const problems: string[] = [];
@@ -46,7 +57,7 @@ for (const [width, height] of [[390, 844], [1280, 720]] as const) {
     await page.evaluate(() => document.fonts.ready);
     await page.waitForSelector('.iw-lobby-col .iw-mi');
     await page.waitForTimeout(500);
-    await page.screenshot({ path: `${SHOTS}-${width}.png` });
+    await page.screenshot({ path: `${shot}.png` });
 
     const seen = await page.evaluate(async (words) => {
       const store = await import('/src/save/index.ts' as string);
@@ -90,7 +101,7 @@ for (const [width, height] of [[390, 844], [1280, 720]] as const) {
       + `y ${Math.min(...seen.lines.map((line) => line.top)).toFixed(0)} to ${Math.max(...seen.lines.map((line) => line.bottom)).toFixed(0)} of ${seen.window.height}; page ${seen.pageWidth} wide, its torn edge at ${seen.pageEdge.toFixed(0)}; menu: ${seen.menu.map((line) => `${line.words} (${line.left.toFixed(0)} to ${line.right.toFixed(0)})`).join(' | ')}`);
 
     expect(seen.key, 'slot 1 is where this spec put the save').toBe('portage.save.0');
-    expect(seen.refusal, 'the save is refused as one of another world').not.toBeNull();
+    expect(seen.refusal, 'the save is refused, and why').toBe(refusal);
     // Beside Continue: the short words and nothing more, on one line.
     expect(seen.said, 'the lobby says why, and what to do next').toBe(SHORT);
     expect(seen.lines.length).toBe(1);
@@ -116,14 +127,14 @@ for (const [width, height] of [[390, 844], [1280, 720]] as const) {
       expect(line.right, `"${line.words}"`).toBeLessThanOrEqual(seen.window.width);
     }
     // The old journey is left where it is, and the scene behind the menu wears no canoe of it.
-    expect(seen.kept).toBe(ISLAND);
+    expect(seen.kept).toBe(text);
     expect(seen.dressed).toBe(false);
 
     // The slot's own row, under New Game: the full sentence, whole, inside its sheet and the window.
     await page.locator('.iw-lobby-col .iw-mi', { hasText: /^\s*New Game/ }).click();
     await page.waitForSelector('.iw-save .iw-save-summary');
     await page.waitForTimeout(500);
-    await page.screenshot({ path: `${SHOTS}-${width}-slots.png` });
+    await page.screenshot({ path: `${shot}-slots.png` });
     const row = await page.evaluate(() => {
       const summary = document.querySelector<HTMLElement>('.iw-save.iw-corrupt .iw-save-summary');
       if (!summary) return null;
@@ -161,7 +172,7 @@ for (const [width, height] of [[390, 844], [1280, 720]] as const) {
     expect(row!.said).toBe(WORDS);
     expect(row!.rows).toBe(3);
     expect(row!.refused).toBe(1);
-    expect(row!.buttons[0], 'a new game goes over it unasked').toBe('New game here');
+    expect(row!.buttons[0], 'a new game goes over an old map\'s save unasked, and asks before a broken one').toBe(first);
     expect(row!.shown).toBe(true);
     expect(row!.cut, 'the row cuts its own words').toBe(false);
     expect(row!.covered, 'lines of the row with something over them').toBe(0);
