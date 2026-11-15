@@ -19,7 +19,7 @@ import type { GameState, StepInput } from '../../sim/index.ts';
 import type { OpenablePanelId } from '../intents.ts';
 import { placeAt, placeLanding, placeNear } from '../../sim/country.ts';
 import { parseDebugParameters } from './parameters.ts';
-import { offLanding, openWater } from './waters.ts';
+import { clearOfFog, offLanding, openWater } from './waters.ts';
 import type { DebugParameters, ShotName } from './parameters.ts';
 
 export interface StagedShot {
@@ -186,6 +186,12 @@ export function placeSight(placeId: IslandId): { x: number; z: number } {
   return { x: definition.center.x, z: definition.center.z };
 }
 
+/** How far astern of the canoe the beacon shot's eye stands, metres. */
+export const BEACON_SHOT_BACK = 13;
+
+/** How far the beacon shot's bow is turned off the tower, radians (negative is to the left): the tower stands right of the mast. */
+export const BEACON_SHOT_BOW_OFF = -0.22;
+
 /** How far from its sight a place shot stands, metres. */
 export const PLACE_SHOT_METRES = 8;
 
@@ -327,17 +333,19 @@ export function stageShot(name: ShotName, seed: number = BOT_SEED, ask: ShotAsk 
     }
     case 'beacon': {
       const state = gameAfterQuest(seed, 'the_beacon');
-      // Afloat off the Beacon's own landing at dusk, bow to the place, looking up at the tower: 30 m off its shore
-      // on the line from its middle out through its landing, where the lake has 12 m of water all round.
-      const water = offLanding('the_beacon', 30);
+      // Afloat on the Fog at dusk with the Beacon's tower ahead of the bow, at the nearest water to it that no bank
+      // of fog covers: not the canoe, not the eye 13 m astern, not the line from the eye to the tower. (30 m off the
+      // landing, where it stood first, is inside a bank 200 m long: that picture was grey from edge to edge.)
+      // The bow a little left of the tower: straight at it, the canoe's own mast stands in front of the tower's.
+      const water = clearOfFog('the_beacon', BEACON_SHOT_BACK, BEACON_SHOT_BOW_OFF) ?? offLanding('the_beacon', 30);
       floatAt(state, water.x, water.z, water.heading);
       state.canoe.waterLevel = 0;
       setClock(state, 21.2);
       setWeather(state, 'clear');
       if (!state.canoe.lanternLit) dispatch(state, { type: 'toggle_lantern' });
       settle(state, 1);
-      // From 13 m back the lamp and its rays sit clear of the frame, and the eye is still north of the fog.
-      return game(state, null, { pitch: 0.07, distance: 13 });
+      // Low and close astern, looking up the lake: the canoe at the foot of the picture, the tower over its bow.
+      return game(state, null, { pitch: 0.07, distance: BEACON_SHOT_BACK });
     }
     // A place by its id: on foot 8 m from its camp's fire, on the landing's side of it and facing it, by day, no
     // sheet. The camera stands behind the figure, so the picture is the figure with the camp beyond.

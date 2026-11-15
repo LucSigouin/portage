@@ -7,8 +7,8 @@ import { ChaseCamera } from '../../src/client/camera.ts';
 import type { CameraSubject } from '../../src/client/camera.ts';
 import { parseDebugParameters, SHOT_NAMES } from '../../src/client/debug/parameters.ts';
 import type { ShotName } from '../../src/client/debug/parameters.ts';
-import { PLACE_SHOT_METRES, placeSight, stageShot } from '../../src/client/debug/staging.ts';
-import { offLanding, openWater } from '../../src/client/debug/waters.ts';
+import { BEACON_SHOT_BACK, BEACON_SHOT_BOW_OFF, PLACE_SHOT_METRES, placeSight, stageShot } from '../../src/client/debug/staging.ts';
+import { clearOfFog, inFog, offLanding, openWater } from '../../src/client/debug/waters.ts';
 import { ISLAND_IDS, ISLANDS_BY_ID, TUNING } from '../../src/data/index.ts';
 import type { IslandId, RegionId } from '../../src/data/index.ts';
 import { countryRegion, placeAt, placeLanding, shoreGap } from '../../src/sim/country.ts';
@@ -54,17 +54,29 @@ describe('the staged shots stand on the lake country', () => {
     expect(-shoreGap(canoe.x, canoe.z)).toBeGreaterThanOrEqual(10);
   });
 
-  it('the beacon shot is off the Beacon\'s own landing with its bow to the place', () => {
+  it('the beacon shot is on the Fog clear of every bank, its bow to the tower and the line to the tower clear', () => {
     const state = staged('beacon');
     const canoe = state.canoe;
-    const shore = placeLanding('the_beacon').shore;
-    const off = Math.hypot(canoe.position.x - shore.x, canoe.position.z - shore.z);
-    // Staged 30 m off the shore; a second of settling drifts it a little.
-    expect(off).toBeGreaterThan(20);
-    expect(off).toBeLessThan(60);
+    // 30 m off the landing, where it stood first, is inside a bank of fog: the picture was grey edge to edge.
+    const first = offLanding('the_beacon', 30);
+    expect(inFog('fog', first.x, 1, first.z)).toBe(true);
+    expect(inFog('fog', canoe.position.x, 1, canoe.position.z)).toBe(false);
+    const water = clearOfFog('the_beacon', BEACON_SHOT_BACK, BEACON_SHOT_BOW_OFF);
+    expect(water?.sightClear).toBe(true);
+    // A second of settling drifts it a little from the staged point.
+    expect(Math.hypot(canoe.position.x - water!.x, canoe.position.z - water!.z)).toBeLessThan(10);
     const middle = ISLANDS_BY_ID.the_beacon.center;
     const bearing = Math.atan2(middle.x - canoe.position.x, -(middle.z - canoe.position.z));
-    expect(turn(canoe.heading, bearing)).toBeLessThan(0.15);
+    // The tower is ahead, a little right of the bow (0.22 staged, a second of settling on it): dead ahead, the
+    // canoe's own mast covered it in the picture; past 0.4 it would leave a 16:9 frame's middle third.
+    expect(turn(canoe.heading, bearing)).toBeGreaterThan(0.1);
+    expect(turn(canoe.heading, bearing)).toBeLessThan(0.4);
+    // The eye astern is over water and out of the fog too.
+    const eye = { x: canoe.position.x - Math.sin(canoe.heading) * BEACON_SHOT_BACK, z: canoe.position.z + Math.cos(canoe.heading) * BEACON_SHOT_BACK };
+    expect(shoreGap(eye.x, eye.z)).toBeLessThan(0);
+    expect(inFog('fog', eye.x, 2, eye.z)).toBe(false);
+    // Near enough that a tower 60 m over the water stands a good tenth of the picture tall.
+    expect(Math.hypot(middle.x - canoe.position.x, middle.z - canoe.position.z)).toBeLessThan(300);
   });
 
   it.each(ASHORE)('%s is on foot on dry clear ground of %s', (name, placeId) => {
