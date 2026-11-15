@@ -11,14 +11,24 @@
  * is wrong near the waterline also gets a detail page: the same ground at a
  * third of a metre. Open water, dry land and straight shores get none.
  *
+ * On the lake country no block needs a page: the rules' ground is itself a 4 m
+ * lattice read by blend (`sim/country.ts`), and this map's samples stand on the
+ * same points, so the 4 m read is the rules' ground everywhere. The pages stay
+ * for a ground that bends inside a cell (and the tests bake one).
+ *
  * `readShoreGround` and `readShoreRoughness` repeat the shader's read
  * (water.js `groundAt`, `shoreRoughness`) in JavaScript. Keep them in step.
  */
 import * as THREE from 'three';
+import { COUNTRY_BOX } from '../sim/country.ts';
 import { baseRoughnessAt, terrainHeight } from '../sim/index.ts';
 
-/** The box the map covers, metres. North is the low z. */
-export const SHORE_BOX = { westX: -1400, eastX: 1400, northZ: -1800, southZ: 1800 } as const;
+/**
+ * The box the map covers, metres: the country's own (north is the low z). All the water lies inside it with land
+ * to spare, and a read outside it repeats the edge, which is dry land. The ground's tiles cover the same box and a
+ * margin (`ground.ts` `GROUND_BOX`).
+ */
+export const SHORE_BOX = COUNTRY_BOX;
 /** Metres between the map's samples. */
 export const SHORE_CELL = 4;
 /** A detail page covers a block of this many cells each way. */
@@ -216,7 +226,8 @@ export function shoreLayout(map: ShoreMap): ShoreLayout {
   const pagesAcross = Math.floor((TEXTURE_WIDTH - pagesX) / detail.side);
   const pageRows = Math.ceil(Math.ceil(detail.pages.length / 2) / pagesAcross);
   return {
-    width: TEXTURE_WIDTH,
+    // With no page to hold (the lake country), the texture ends at the block index.
+    width: detail.pages.length === 0 ? pagesX : TEXTURE_WIDTH,
     height: Math.max(map.rows, detail.rows, pageRows * detail.side),
     westX: map.westX, northZ: map.northZ, cell: map.cell, columns: map.columns, rows: map.rows,
     blockCells: detail.blockCells, blockColumns: detail.columns, blockRows: detail.rows,

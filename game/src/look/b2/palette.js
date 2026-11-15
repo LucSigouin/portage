@@ -236,7 +236,9 @@ void main(){
   if (uPass == 1) {
     // ---- ink buffer: what the pen needs ----
     vec3 vn = normalize(mat3(viewMatrix) * gn);
-    float nearWater = step(abs(P.y - waveSurface(P.xz)), .11);
+    // (the surface is read only where it can be: no wave stands 2 m off the still water, and the read is a texture's)
+    float nearWater = 0.;
+    if (abs(P.y) < 2.) nearWater = step(abs(P.y - waveSurface(P.xz)), .11);
     // How the pen wavers on this object: noise on the object itself, at whichever scale spans about
     // 160 pixels from here (two octaves cross-faded by distance). So it is slow enough that a line
     // bends but never doubles, near or far, and it rides with the object when the camera turns.
