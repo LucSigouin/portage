@@ -13,6 +13,7 @@ import { dispatch, selectBuildOptions, selectCanoeStats, selectInventory } from 
 import type { GameState } from '../src/sim/index.ts';
 import { canoeStability } from '../src/sim/canoe.ts';
 import { cargoSlots } from '../src/sim/inventory.ts';
+import { longRun } from './country-support.ts';
 import { loadLakeSaves } from './saves-support.ts';
 import { build, countIn, give, newGame, run, standOn } from './support.ts';
 import { createRig } from './net/rig.ts';
@@ -195,7 +196,11 @@ describe('storage is free, as the cargo rack is', () => {
       }
       state.players[0].mode = 'canoe';
       state.canoe.beached = false;
-      state.canoe.position = { x: 200, y: 0, z: 1300 };
+      // Open water of the Shallows, bow down its longest clear run: a new game's own heading points at a beach.
+      const water = longRun('shallows');
+      expect(water.metres).toBeGreaterThan(100);
+      state.canoe.position = { x: water.x, y: 0, z: water.z };
+      state.canoe.heading = water.heading;
       state.players[0].position = { ...state.canoe.position };
       run(state, { paddle: 1 }, 20);
       return { stability: canoeStability(state), distance: state.statistics.distancePaddled, speed: state.canoe.speed };

@@ -376,7 +376,8 @@ describe('ashore, what each one wears and carries stays clear', () => {
     it(`the ${who}: every tool in the hand is clear of what is worn and carried`, () => {
       for (const tool of TOOL_IDS) {
         const state = createGame(7);
-        Object.assign(state.players[0], { character: who, mode: 'foot', seat: null, selectedTool: tool, position: { x: state.canoe.position.x + 4, y: 1, z: state.canoe.position.z } });
+        // Facing north, a heading of the staging's own: the tool's box is square to the world, so a new game's heading must not turn it.
+        Object.assign(state.players[0], { character: who, mode: 'foot', seat: null, heading: 0, selectedTool: tool, position: { x: state.canoe.position.x + 4, y: 1, z: state.canoe.position.z } });
         const view = new CanoeView();
         for (let frame = 0; frame < 12; frame += 1) view.sync(state, crewOf(state), 1 / 60, frame / 60, true, false);
         const member = membersOf(view).get(0)!;
