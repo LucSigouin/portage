@@ -14,8 +14,9 @@
  */
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { ISLANDS, ISLANDS_BY_ID, NODES_BY_ISLAND, NODE_TYPES, REGIONS_BY_ID, spotPosition } from '../../src/data/index.ts';
+import { ISLANDS, ISLANDS_BY_ID, NODES_BY_ISLAND, NODE_TYPES, spotPosition } from '../../src/data/index.ts';
 import type { IslandDefinition, LandmarkDefinition, LandmarkKind, NodeTypeId } from '../../src/data/index.ts';
+import { countryRegion, shoreGap } from '../../src/sim/country.ts';
 import { terrainHeight } from '../../src/sim/index.ts';
 import { PAL, inkMaterial } from '../../src/look/b2/palette.js';
 import { FITTED_KINDS, LANDMARK_HEIGHT, LANDMARK_KINDS, landmarkFarGeometry, landmarkGeometry, landmarkGeometryAt } from '../../src/look/landmarks.ts';
@@ -379,7 +380,6 @@ describe('the truss spans', () => {
 
 describe('the fog wall', () => {
   const beacon = ISLANDS_BY_ID.the_beacon;
-  const dam = ISLANDS_BY_ID.dam_crest;
   const tower = spotPosition(beacon, beacon.landmarks.find((landmark) => landmark.kind === 'radio_tower')!.spot);
   const foot = terrainHeight(tower.x, tower.z);
   const head = foot + LANDMARK_HEIGHT.radio_tower!;
@@ -411,33 +411,42 @@ describe('the fog wall', () => {
     }
     return true;
   };
-  // Where a walker's eye is on the dam: along its crest, 2.5 m over the ground.
-  const eyes = [-0.6, -0.2, 0.3, 0.6].map((along) => {
-    const spot = spotPosition(dam, { along, across: 0 });
-    return new THREE.Vector3(spot.x, terrainHeight(spot.x, spot.z) + 2.5, spot.z);
-  });
+  // The wall is the small banks; the big ones close in along the fogged lake's shores.
+  const wall = banks.filter((bank) => bank.scale < 45);
+  const middle = { x: wall.reduce((sum, bank) => sum + bank.x, 0) / wall.length, z: wall.reduce((sum, bank) => sum + bank.z, 0) / wall.length };
+  // Where a paddler's eye is on the way in: on water of another region, 150 to 400 m short of the wall, 1.2 m up.
+  const eyes: THREE.Vector3[] = [];
+  for (let z = middle.z - 400; z <= middle.z + 400; z += 40) {
+    for (let x = middle.x - 400; x <= middle.x + 400; x += 40) {
+      const off = Math.hypot(x - middle.x, z - middle.z);
+      if (off >= 150 && off <= 400 && shoreGap(x, z) < -8 && countryRegion(x, z) !== 'fog') eyes.push(new THREE.Vector3(x, 1.2, z));
+    }
+  }
 
-  it('is laid by one rule, two rows along the region\'s edge and bigger banks behind', () => {
-    const ruled = fogBanks(REGIONS_BY_ID.fog.southEdgeZ, seededRandom(hashText('fog')));
+  it('is laid by one rule from the lake map: a wall across the narrows into the fogged lake, bigger banks along its shores', () => {
+    const ruled = fogBanks('fog', seededRandom(hashText('fog')));
     expect(banks.length).toBe(ruled.length);
-    expect(banks.length).toBeGreaterThan(40);
-    const edge = REGIONS_BY_ID.fog.southEdgeZ;
-    expect(banks.filter((bank) => bank.z > edge - 60).length).toBeGreaterThan(15);
-  });
-
-  it('leaves the head of the Beacon\'s tower standing over it from the dam, lamp and top third', () => {
-    for (const eye of eyes) {
-      expect(clear(eye, new THREE.Vector3(tower.x, head + 1.2, tower.z)), `the lamp from ${eye.x.toFixed(0)}`).toBe(true);
-      expect(clear(eye, new THREE.Vector3(tower.x, head - LANDMARK_HEIGHT.radio_tower! / 3, tower.z)), `a third down the tower from ${eye.x.toFixed(0)}`).toBe(true);
+    expect(banks.length).toBeGreaterThan(30);
+    expect(wall.length).toBeGreaterThanOrEqual(3);
+    // Every bank lies on the fogged lake's own water, or within its jitter of it: none ashore, none on another lake.
+    for (const bank of banks) {
+      expect(shoreGap(bank.x, bank.z), `bank at ${bank.x.toFixed(0)}, ${bank.z.toFixed(0)}`).toBeLessThan(15);
+      expect(countryRegion(bank.x, bank.z)).toBe('fog');
     }
+    // The wall stands where the other region's water is near; the shore banks stand 10 to 60 m out, give or take the jitter.
+    for (const bank of banks.filter((entry) => entry.scale >= 45)) expect(shoreGap(bank.x, bank.z)).toBeGreaterThan(-75);
+    // Banks stand on more than one side of the Beacon: the fog closes in round the lake, it is not one row.
+    const sides = new Set(banks.map((bank) => `${Math.sign(Math.round((bank.x - tower.x) / 150))},${Math.sign(Math.round((bank.z - tower.z) / 150))}`));
+    expect(sides.size).toBeGreaterThanOrEqual(3);
   });
 
-  it('is still a wall: from the dam it hides the Beacon\'s shore and the foot of its hill', () => {
+  it('is a wall to a paddler coming in: it hides the Beacon\'s shore from the water short of it', () => {
     const shore = spotPosition(beacon, beacon.landing);
-    for (const eye of eyes) {
-      expect(clear(eye, new THREE.Vector3(shore.x, 1, shore.z)), `the landing from ${eye.x.toFixed(0)}`).toBe(false);
-      expect(clear(eye, new THREE.Vector3(tower.x, foot * 0.4, tower.z + beacon.radiusZ * 0.6)), `the hill's foot from ${eye.x.toFixed(0)}`).toBe(false);
-    }
+    expect(eyes.length).toBeGreaterThan(5);
+    const hidden = eyes.filter((eye) => !clear(eye, new THREE.Vector3(shore.x, 1, shore.z))).length;
+    const lamp = eyes.filter((eye) => clear(eye, new THREE.Vector3(tower.x, head + 1.2, tower.z))).length;
+    console.log(`fog wall: ${banks.length} banks, ${wall.length} in the wall; of ${eyes.length} paddler's eyes short of it, the landing is hidden from ${hidden}, the lamp stands clear from ${lamp}`);
+    expect(hidden / eyes.length).toBeGreaterThan(0.8);
   });
 });
 

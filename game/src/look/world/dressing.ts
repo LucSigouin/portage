@@ -10,9 +10,10 @@
  * whenever the island is, `close` only from near by.
  */
 import * as THREE from 'three';
-import { NODES_BY_ISLAND, REGIONS_BY_ID, START, VALLEY_NORTH_SHORE_Z, spotPosition } from '../../data/index.ts';
-import type { IslandDefinition, LandmarkDefinition } from '../../data/index.ts';
-import { terrainHeight, valleyHalfWidth } from '../../sim/index.ts';
+import { NODES_BY_ISLAND, REGIONS_BY_ID, START, spotPosition } from '../../data/index.ts';
+import type { IslandDefinition, LandmarkDefinition, RegionId } from '../../data/index.ts';
+import { COUNTRY_BOX, countryRegion, shoreGap } from '../../sim/country.ts';
+import { terrainHeight } from '../../sim/index.ts';
 import { KIND } from '../b2/detail.js';
 import { snag, whitePine } from '../b2/flora.js';
 import { Builder } from '../b2/geo.js';
@@ -144,27 +145,38 @@ function fogHeap(builder: Builder): void {
   for (const heap of FOG_HEAPS) builder.sphere(1, TONE.fog, { pos: heap.at, scale: heap.reach, ...wash }, 8);
 }
 
+/** How far apart the fog's lattice stands, metres: one bank at most to a square of it. */
+export const FOG_STEP = 48;
+
 /**
- * Where the banks of a fogged region lie, and how big each is. The wall: two rows along the region's edge, from
- * valley wall to valley wall, low enough that from the dam's crest the head of the Beacon's tower stands over
- * them, and high enough to hide the island's shore. Then it closes in behind: bigger banks far off, along both
- * valley walls and the far shore. Never turned: a turned heap would turn its normal out of the plain tone.
+ * Where the banks of a fogged region lie, and how big each is, read from the lake country's own map. The wall:
+ * small low banks on the fogged lake's water wherever water of another region lies within three squares, so a row
+ * or two across every narrows into it. Then it closes in behind: big banks along that lake's shores, 10 to 60 m
+ * out from the waterline, on every second square. Open water in the middle stays clear, so a paddler through the
+ * wall sees the lake. Never turned: a turned heap would turn its normal out of the plain tone.
  */
-export function fogBanks(southEdgeZ: number, random: () => number): InstanceTransform[] {
-  const front = southEdgeZ - 32;
+export function fogBanks(regionId: RegionId, random: () => number): InstanceTransform[] {
   const transforms: InstanceTransform[] = [];
   const heap = (x: number, z: number, size: number, lift: number): void => {
     transforms.push({ x, y: lift, z, yaw: 0, scale: size * (0.85 + random() * 0.3) });
   };
-  for (const [row, size, spacing] of [[0, 30, 62], [1, 40, 96]] as const) {
-    const z = front - row * 62;
-    const half = valleyHalfWidth(z) + 30;
-    for (let x = -half; x <= half; x += spacing) heap(x + (random() - 0.5) * spacing * 0.4, z + (random() - 0.5) * 14, size, -2 + row);
+  const fogged = (x: number, z: number): boolean => shoreGap(x, z) < 0 && countryRegion(x, z) === regionId;
+  const otherWater = (x: number, z: number): boolean => shoreGap(x, z) < 0 && countryRegion(x, z) !== regionId;
+  let row = 0;
+  for (let z = COUNTRY_BOX.northZ + FOG_STEP / 2; z < COUNTRY_BOX.southZ; z += FOG_STEP, row += 1) {
+    let column = 0;
+    for (let x = COUNTRY_BOX.westX + FOG_STEP / 2; x < COUNTRY_BOX.eastX; x += FOG_STEP, column += 1) {
+      if (!fogged(x, z)) continue;
+      let atEdge = false;
+      for (let ring = 1; ring <= 3 && !atEdge; ring += 1) {
+        const reach = ring * FOG_STEP;
+        atEdge = otherWater(x + reach, z) || otherWater(x - reach, z) || otherWater(x, z + reach) || otherWater(x, z - reach);
+      }
+      const gap = shoreGap(x, z);
+      if (atEdge) heap(x + (random() - 0.5) * 18, z + (random() - 0.5) * 14, 34, -1.5);
+      else if (gap > -60 && gap < -10 && (row + column) % 2 === 0) heap(x + (random() - 0.5) * 20, z + (random() - 0.5) * 20, 60, -1);
+    }
   }
-  for (let z = front - 190; z > VALLEY_NORTH_SHORE_Z + 60; z -= 120) {
-    for (const side of [-1, 1]) heap(side * (valleyHalfWidth(z) - 70 + random() * 30), z + (random() - 0.5) * 30, 60, -1);
-  }
-  for (let x = -valleyHalfWidth(VALLEY_NORTH_SHORE_Z) + 90; x < valleyHalfWidth(VALLEY_NORTH_SHORE_Z) - 60; x += 130) heap(x + (random() - 0.5) * 30, VALLEY_NORTH_SHORE_Z + 55 + random() * 20, 60, -1);
   return transforms;
 }
 
@@ -329,7 +341,7 @@ export function dressIsland(island: IslandDefinition): Dressing {
   });
   // The fog wall along the edge of a fogged region, and the banks that close in behind it.
   if (region.fogWall) {
-    add(always, 'fog_heap', shape('fog_heap', 2470, fogHeap, (geometry) => flatten(geometry, fogNormal())), fogBanks(region.southEdgeZ, random), 71);
+    add(always, 'fog_heap', shape('fog_heap', 2470, fogHeap, (geometry) => flatten(geometry, fogNormal())), fogBanks(region.id, random), 71);
   }
   return { always, close, counts };
 }
