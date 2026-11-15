@@ -8,6 +8,7 @@ import { NODES_BY_ID, NODES_BY_ISLAND, TUNING } from '../../src/data/index.ts';
 import { SETTINGS_KEY } from '../../src/settings/index.ts';
 import { FIXED_STEP, islandLanding } from '../../src/sim/index.ts';
 import type { GameState } from '../../src/sim/index.ts';
+import { openWater } from '../country-support.ts';
 import { FakeStorage, build, countIn, give, standOn, teleportToNode } from '../support.ts';
 
 const oldSettings = import.meta.glob<string>('../fixtures/settings-v1-*.json', { eager: true, query: '?raw', import: 'default' });
@@ -107,8 +108,10 @@ describe('F is the main action key', () => {
     // Aboard with a lantern mast: L lights it, F does not.
     build(game, 'lantern_mast');
     game.players[0].mode = 'canoe';
-    game.players[0].position = { x: 200, y: 0, z: 1300 };
-    game.canoe.position = { x: 200, y: 0, z: 1300 };
+    // Afloat on open water of the Shallows (it was 200, 1300: dry land now, where a canoe is beached and lights nothing).
+    const calm = openWater('shallows');
+    game.players[0].position = { x: calm.x, y: 0, z: calm.z };
+    game.canoe.position = { x: calm.x, y: 0, z: calm.z };
     game.canoe.beached = false;
     expect(game.canoe.lanternLit).toBe(false);
     tap(session, 'KeyF');
