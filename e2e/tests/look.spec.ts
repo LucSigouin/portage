@@ -415,6 +415,32 @@ for (const [name, width, height, query, zoomOut] of [
  */
 const SAME_ON_THE_LAST_RUNG = 0.3;
 
+/**
+ * Open ground on Home Knoll, asked of the game: the dry point nearest the place's middle with nothing solid within
+ * 12 m of it (`sim/solids.ts`), so that the crop round a figure standing there holds the figure and bare ground
+ * (a boulder is not solid by that list and may stand nearer: one does, a few metres off, and clips the crop's corner).
+ * The `island` shot stood the figure on such ground on the islands. On the lake country it stands in front of a
+ * driftwood pile, and the pile, which is world and is drawn at half size on the last rung, fills the crop
+ * (edge strength 70% and 84% of the first rung's, where the islands gave 97%).
+ */
+const openGround = (page: Page): Promise<{ x: number; z: number } | null> => page.evaluate(async () => {
+  const solids = await import('/src/sim/solids.ts' as string);
+  const sim = await import('/src/sim/index.ts' as string);
+  const data = await import('/src/data/index.ts' as string);
+  const index = solids.solidIndex();
+  const things = [...index.circles, ...index.footprints.map((placed: { x: number; z: number }) => ({ x: placed.x, z: placed.z, radius: 4 }))];
+  const { center } = data.ISLANDS_BY_ID.home_knoll;
+  const points: { x: number; z: number; away: number }[] = [];
+  for (let east = -80; east <= 80; east += 2) for (let south = -80; south <= 80; south += 2) points.push({ x: Math.round(center.x + east), z: Math.round(center.z + south), away: Math.hypot(east, south) });
+  points.sort((a, b) => a.away - b.away || a.x - b.x || a.z - b.z);
+  const open = points.find((point) => {
+    // Dry, and dry all round: the shore's own line is world too.
+    for (const [east, south] of [[0, 0], [12, 0], [-12, 0], [0, 12], [0, -12]]) if (sim.terrainHeight(point.x + east!, point.z + south!) < 0.5) return false;
+    return !things.some((thing: { x: number; z: number; radius: number }) => Math.hypot(thing.x - point.x, thing.z - point.z) < 12 + thing.radius);
+  });
+  return open ? { x: open.x, z: open.z } : null;
+});
+
 for (const [name, width, height, zoomOut] of [
   ['near', 1920, 1080, false],
   ['zoomed fully out', 1920, 1080, true],
@@ -422,10 +448,15 @@ for (const [name, width, height, zoomOut] of [
 ] as const) {
   test(`the player is as sharp on the last rung as on the first (${name})`, async ({ page }) => {
     await page.setViewportSize({ width, height });
+    await open(page, 'shot=island&hold=1', 0);
+    const ground = await openGround(page);
+    expect(ground, 'open ground on Home Knoll, 12 m clear of anything solid').not.toBeNull();
     const strength: Record<string, number> = {};
     const crops: Record<string, Buffer> = {};
     for (const rung of [0, 11]) {
-      await open(page, `shot=island&rung=${rung}&hold=1`);
+      // On foot on that open ground, with the `island` shot's camera (8 m back, 0.42 down).
+      await open(page, `shot=at&x=${ground!.x}&z=${ground!.z}&cam=8,0.42&rung=${rung}&hold=1`);
+      if (process.env.LOOK_CROPS) await page.screenshot({ path: `${process.env.LOOK_CROPS}-${name.replace(/\W+/g, '-')}-rung${rung}.png` });
       if (zoomOut) await zoomFullyOut(page);
       crops[rung] = await playerCrop(page);
       strength[rung] = await edgeStrength(page, crops[rung]);
