@@ -20,7 +20,8 @@ import { DEFAULT_KEY_BINDINGS } from '../../settings/index.ts';
 import type { KeyBindings } from '../../settings/index.ts';
 import { FLAG_SOURCES, capitalise, cardinalName, distanceText, itemName, needsText, primaryKey, recipeOutputText } from './format.ts';
 import { crewElsewhere, crewName, crewTag, objectiveRows } from './hud.ts';
-import { CHART, lakeSeenShare, regionLake, seenCells } from './chart.ts';
+import { CHART, lakeSeenShare, regionLake, regionNameSpot, seenCells } from './chart.ts';
+import type { NameBox } from './chart.ts';
 import type { RegionLake } from './chart.ts';
 import type {
   BuildRowModel, ButtonModel, CostRowModel, MapIslandModel, MapMarkerModel, MapMarkModel, NeedChipModel, PanelModel,
@@ -358,6 +359,20 @@ export const MAP_BOUNDS = {
 const mapLeft = (x: number): number => (x - MAP_BOUNDS.minimumX) / (MAP_BOUNDS.maximumX - MAP_BOUNDS.minimumX);
 const mapTop = (z: number): number => (z - MAP_BOUNDS.minimumZ) / (MAP_BOUNDS.maximumZ - MAP_BOUNDS.minimumZ);
 
+/**
+ * How much of the chart a name covers, world metres, measured on the chart at its full size (35 rem for 3300 m, so
+ * 5.9 m a pixel) with a tenth added, reckoned from the style sheet and not measured on a screen: a water's name in spaced capitals with "rough N" under it, centred on its
+ * spot; a place's name in the hand font, one line, or two with its bearing on a full chart, hung under its drawing.
+ */
+export const WATER_NAME = { wide: 700, tall: 220 } as const;
+export const PLACE_NAME = { wide: 550, tall: 90, tallWithBearing: 175 } as const;
+
+/** The box of a place's name on the chart: centred under the place's widest reach. */
+export function placeNameBox(island: { position: { x: number; z: number }; radiusX: number; radiusZ: number }, withBearing: boolean): NameBox {
+  const tall = withBearing ? PLACE_NAME.tallWithBearing : PLACE_NAME.tall;
+  return { x: island.position.x, z: island.position.z + Math.max(island.radiusX, island.radiusZ) + tall / 2, wide: PLACE_NAME.wide, tall };
+}
+
 /** True once anyone in the crew has seen a cell of this lake's water. */
 function waterSeen(cells: Uint8Array, lake: RegionLake): boolean {
   for (let cell = 0; cell < lake.cells.length; cell += 1) {
@@ -398,24 +413,31 @@ export function buildMapPanel(state: GameState, playerId: PlayerId = 0): PanelBo
       ...crewTag(player), crewIndex: state.players.indexOf(player),
     });
   }
+  // The names already on the chart, as boxes: each found place's, under its drawing.
+  const names: NameBox[] = map.islands.filter((island) => island.discovered).map((island) => placeNameBox(island, island.bearing !== null && island.distance !== null));
   return {
     id: 'map',
     fullChart: map.fullChart,
     summary: map.fullChart
       ? 'Full chart from the map table, with bearings'
-      : `${islands.length} of ${ISLANDS.length} islands charted, ${Math.floor(lakeSeenShare(cells) * 100)}% of the lake seen`,
+      : `${islands.length} of ${ISLANDS.length} places charted, ${Math.floor(lakeSeenShare(cells) * 100)}% of the lake seen`,
     regions: REGIONS.map((region) => {
       // A region is a lake of the country: its span is its own water's, north to south (two lakes side by side
-      // share rows of the chart), its name is written on its widest water, and it is seen once any of its water is.
+      // share rows of the chart), and it is seen once any of its water is. Its name is written, centred, on the
+      // widest of its water the crew has seen, clear of the places' names and of the regions' names before it:
+      // never on blank paper. One not seen yet is not written at all; its spot is its widest water.
       const lake = regionLake(region.id);
+      const seen = map.fullChart || waterSeen(cells, lake);
+      const spot = seen ? regionNameSpot(lake, map.fullChart ? null : cells, WATER_NAME, names) : null;
+      if (spot) names.push({ x: spot.x, z: spot.z, ...WATER_NAME });
       return {
         name: region.name,
         top: mapTop(lake.northZ),
         height: (lake.southZ - lake.northZ) / height,
         roughness: region.roughness,
-        labelLeft: mapLeft(lake.labelX),
-        labelTop: mapTop(lake.labelZ),
-        seen: map.fullChart || waterSeen(cells, lake),
+        labelLeft: mapLeft(spot ? spot.x : lake.labelX),
+        labelTop: mapTop(spot ? spot.z : lake.labelZ),
+        seen,
       };
     }),
     islands,
