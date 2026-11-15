@@ -26,8 +26,11 @@ export function landingSpot(island: IslandDefinition): { x: number; z: number } 
 /** Every grid point a walker reaches from the landing, as world points. */
 export function walkable(island: IslandDefinition): { x: number; z: number }[] {
   const start = landingSpot(island);
-  // A grid over the whole island, lined up so the landing spot is one of its points.
-  const reach = Math.max(island.radiusX, island.radiusZ) * 1.25;
+  // A grid over the whole place, lined up so the landing spot is one of its points. On an island the landing was at
+  // the plan's rim, inside 1.25 times its radius. A place on the mainland stands back from its beach (Fire Tower
+  // Ridge 70 m from its middle with a plan of 40, the Beacon 102 m with 55): the walk began outside its own grid
+  // and reached 1 cell. The grid now holds the landing and the way up too, with 10 m to spare: larger, never smaller.
+  const reach = Math.max(Math.max(island.radiusX, island.radiusZ) * 1.25, Math.hypot(start.x - island.center.x, start.z - island.center.z) + 10);
   const before = (value: number, low: number): number => Math.ceil((value - low) / CELL);
   const startColumn = before(start.x, island.center.x - reach);
   const startRow = before(start.z, island.center.z - reach);
