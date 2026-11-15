@@ -1,20 +1,27 @@
 /**
- * The ground: one mesh per island and one for the valley walls, every vertex
- * at the rules engine's `terrainHeight`. B2's terrain shader draws the rock,
- * moss and sand on it from the island's region preset.
+ * What the ground wears, and what stands on a place.
  *
- * An island's ground also carries its dressing (world/dressing.ts) as children,
- * and watches the eye for it: the small dressing and the landmarks' strokes are
- * only drawn from near by (world/distance.ts).
+ * The ground itself is drawn as tiles (ground.ts), every vertex at the rules engine's `terrainHeight`.
+ * This file says what those tiles wear in today's world (`groundCover`): B2's terrain shader draws the
+ * rock, moss and sand from the preset of the island a point belongs to, and the valley's green on the walls.
+ * It is the one place the ground's drawing still knows of islands and a valley. The lake country replaces
+ * `groundCover` and nothing else here (stages 3 and 4 of the map plan).
+ *
+ * A place also has its dressing (world/dressing.ts), and watches the eye for it: the small dressing and
+ * the landmarks' strokes are only drawn from near by (world/distance.ts).
+ *
+ * `buildIslandTerrain` is one island's ground as a mesh of its own. The game no longer draws it: the
+ * asset viewer does, to stand one island alone in a room.
  */
 import * as THREE from 'three';
-import { TUNING, VALLEY_NORTH_SHORE_Z, VALLEY_SOUTH_SHORE_Z, spotPosition } from '../data/index.ts';
+import { ISLANDS, TUNING, VALLEY_NORTH_SHORE_Z, VALLEY_SOUTH_SHORE_Z, spotPosition } from '../data/index.ts';
 import type { IslandDefinition, LandmarkKind } from '../data/index.ts';
 import { terrainHeight, valleyHalfWidth } from '../sim/index.ts';
 import { terrainMaterialFor } from './b2/palette.js';
 import { FITTED_KINDS, landmarkGeometryAt } from './landmarks.ts';
 import { PRESETS, presetIdFor } from './presets.ts';
 import type { PresetId } from './presets.ts';
+import type { GroundCover } from './ground.ts';
 import { CLOSE_DRESSING, FINE_GROUND, FINE_LANDMARKS, clearDistance, eyeHook, watchDistance, within } from './world/distance.ts';
 import type { Watcher } from './world/distance.ts';
 import { disposeDressing, dressIsland } from './world/dressing.ts';
@@ -179,36 +186,71 @@ export function buildIslandTerrain(island: IslandDefinition): THREE.Mesh {
 }
 
 /**
- * The valley walls that close the lake. Strips that follow each shoreline:
- * fine at the water, coarse up the slope. The seabed is never drawn.
+ * One place's dressing and its watcher, with no ground of its own: the tiles are the ground.
+ * The holder stands where the island's ground mesh stood, among the place's landmarks, so the watcher finds them.
  */
-export function buildValleyTerrain(): THREE.Group {
-  const group = new THREE.Group();
-  const material = terrainMaterial('valley');
-  const noBeach = (): number => 0;
-  // Distance past the shoreline, metres. Negative is under water.
-  // The walls are drawn to the height of their forest. Above that, B2's painted ridges carry on into the mist.
-  const offsets = [-4, 0, 4, 12, 30, 62];
-  const beyond = offsets[offsets.length - 1];
-  const rowLength = 30;
-  const rows = Math.ceil((VALLEY_SOUTH_SHORE_Z - VALLEY_NORTH_SHORE_Z) / rowLength);
-  for (const side of [-1, 1]) {
-    group.add(heightField(offsets.length - 1, rows, (indexU, indexV) => {
-      const z = VALLEY_NORTH_SHORE_Z + (indexV / rows) * (VALLEY_SOUTH_SHORE_Z - VALLEY_NORTH_SHORE_Z);
-      // Wind the west wall the other way round, so both walls face up.
-      const offset = offsets[side > 0 ? indexU : offsets.length - 1 - indexU];
-      return { x: side * (valleyHalfWidth(z) + offset), z };
-    }, noBeach, material));
-  }
-  const columns = 64;
-  for (const [shoreZ, direction] of [[VALLEY_SOUTH_SHORE_Z, 1], [VALLEY_NORTH_SHORE_Z, -1]] as const) {
-    const halfWidth = valleyHalfWidth(shoreZ) + beyond;
-    group.add(heightField(columns, offsets.length - 1, (indexU, indexV) => {
-      const offset = offsets[direction > 0 ? indexV : offsets.length - 1 - indexV];
-      return { x: -halfWidth + (indexU / columns) * halfWidth * 2, z: shoreZ + direction * offset };
-    }, noBeach, material));
-  }
-  for (const strip of group.children) eyeHook(strip as THREE.Mesh);
-  group.matrixAutoUpdate = false;
-  return group;
+export function buildIslandDressing(island: IslandDefinition): THREE.Group {
+  const holder = new THREE.Group();
+  holder.matrixAutoUpdate = false;
+  const dressing = dressIsland(island);
+  holder.add(dressing.always, dressing.close);
+  holder.userData.dressing = dressing.counts;
+  watchDistance(islandWatcher(island, holder, dressing.close));
+  return holder;
 }
+
+// --- What the tiles wear, in the world of islands in a valley -----------------
+
+/** The valley walls are drawn this far past their shoreline, metres: to the height of their forest. Above that, B2's painted ridges carry on into the mist. */
+const WALL_DRAWN = 62;
+
+const COVERED = ISLANDS.map((island) => {
+  const presetId = presetIdFor(island);
+  return {
+    island,
+    presetId,
+    cosine: Math.cos(island.rotation),
+    sine: Math.sin(island.rotation),
+    landing: spotPosition(island, island.landing),
+    beachRadius: PRESETS[presetId].beachRadius,
+    /** No point of the island or its shelf is farther from its centre than this. */
+    reach: Math.max(island.radiusX, island.radiusZ) * (1 + TUNING.world.shelfWidth),
+  };
+});
+
+/** The island whose dome or shelf a point lies on: the nearest, in its own radii. */
+function coveredBy(x: number, z: number): (typeof COVERED)[number] | null {
+  let best: (typeof COVERED)[number] | null = null;
+  let bestDistance = (1 + TUNING.world.shelfWidth) ** 2;
+  for (const covered of COVERED) {
+    const offsetX = x - covered.island.center.x;
+    const offsetZ = z - covered.island.center.z;
+    if (Math.abs(offsetX) > covered.reach || Math.abs(offsetZ) > covered.reach) continue;
+    const along = (offsetX * covered.cosine + offsetZ * covered.sine) / covered.island.radiusX;
+    const across = (-offsetX * covered.sine + offsetZ * covered.cosine) / covered.island.radiusZ;
+    const distance = along * along + across * across;
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = covered;
+    }
+  }
+  return best;
+}
+
+/**
+ * Today's cover: an island's own preset on its dome and shelf with sand round its landing, the valley's
+ * green on the walls as high as their forest, nothing above that.
+ */
+export const groundCover: GroundCover = {
+  coverAt(x, z) {
+    const covered = coveredBy(x, z);
+    if (covered) return covered.presetId;
+    const pastShore = Math.max(Math.abs(x) - valleyHalfWidth(z), z - VALLEY_SOUTH_SHORE_Z, VALLEY_NORTH_SHORE_Z - z);
+    return pastShore > WALL_DRAWN ? null : 'valley';
+  },
+  sandAt(x, z) {
+    const covered = coveredBy(x, z);
+    return covered ? smoothstep(covered.beachRadius, covered.beachRadius * 0.45, Math.hypot(x - covered.landing.x, z - covered.landing.z)) : 0;
+  },
+  material: (cover) => terrainMaterial(cover as PresetId),
+};
