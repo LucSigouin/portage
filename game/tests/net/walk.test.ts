@@ -156,7 +156,8 @@ describe('at once', () => {
       sam.input = { moveX: 1 };
       let frames = 1;
       for (frame(); gap(before, shown()) < 1e-6 && frames < 600; frame()) frames += 1;
-      expect(frames).toBeGreaterThan(delay * 2 * 60 + 4);
+      // The round trip and the view's beat: 6 steps behind the freshest state on an even line (it was about 7.5).
+      expect(frames).toBeGreaterThan(delay * 2 * 60 + 2);
       console.log(`WALK first movement with the layer off, ${delay * 1000} ms each way: ${frames} frames (${Math.round(frames / 60 * 1000)} ms)`);
     }
   });

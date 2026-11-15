@@ -115,12 +115,15 @@ export function measure(line: Line, seconds = 24, guest: Partial<GuestOptions> =
     link.sendInput({ ...NEUTRAL_INPUT });
   }
   result.sound = link.mismatches === 0 && link.truth !== null && hashState(link.truth) === hashState({ ...game, events: [] });
-  if (process.env.PORTAGE_SMOOTH_PRINT) {
+  if ((globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.PORTAGE_SMOOTH_PRINT) {
     console.log(`smooth ${JSON.stringify(line.conditions)} hole ${line.holeSeconds}/${line.holeEvery}: stood ${result.stood}/${result.frames}, backwards ${result.backwards}, `
       + `step ${result.smallestStep.toFixed(2)}x to ${result.largestStep.toFixed(2)}x, behind ${result.behindMs.toFixed(0)} ms (worst ${result.behindWorstMs.toFixed(0)}), sound ${result.sound}`);
   }
   return result;
 }
+
+/** The furthest behind the host's canoe the guest may draw it on each line, in milliseconds. The line's own delay is in it. */
+const BEHIND_MS: Record<keyof typeof LINES, number> = { good: 135, jitter: 190, holes: 200, slowHost: 170, rough: 250 };
 
 describe('a guest watching the canoe at sail speed', () => {
   for (const name of ['good', 'jitter', 'holes', 'slowHost', 'rough'] as const) {
@@ -130,15 +133,23 @@ describe('a guest watching the canoe at sail speed', () => {
       expect(seen.frames).toBeGreaterThan(1000);
       expect(seen.stood).toBe(0);
       expect(seen.backwards).toBe(0);
-      // No frame's step is far off the even one: the eye reads a step half again as long as a lurch.
-      expect(seen.largestStep).toBeLessThan(1.35);
-      expect(seen.smallestStep).toBeGreaterThan(0.65);
+      // No frame's step is far off the even one. Before the view followed the line: 1.09 with jitter, 1.15 after a hole, 0 in one.
+      expect(seen.largestStep).toBeLessThan(1.06);
+      expect(seen.smallestStep).toBeGreaterThan(0.85);
       // Friends talk while they play: the canoe is never drawn a quarter of a second behind the host's.
-      expect(seen.behindWorstMs).toBeLessThan(250);
+      expect(seen.behindWorstMs).toBeLessThan(BEHIND_MS[name]);
     });
   }
 
-  it('is drawn no further behind on a good line than it was', () => {
-    expect(measure(LINES.good).behindMs).toBeLessThan(175);
+  it('gives the same numbers on other draws of the same lines', () => {
+    for (const seed of [3, 29, 101]) {
+      for (const name of ['jitter', 'holes', 'rough'] as const) {
+        const seen = measure(LINES[name], 16, {}, seed);
+        expect(seen.stood, `${name} ${seed}`).toBe(0);
+        expect(seen.largestStep, `${name} ${seed}`).toBeLessThan(1.06);
+        expect(seen.smallestStep, `${name} ${seed}`).toBeGreaterThan(0.85);
+        expect(seen.behindWorstMs, `${name} ${seed}`).toBeLessThan(BEHIND_MS[name]);
+      }
+    }
   });
 });
