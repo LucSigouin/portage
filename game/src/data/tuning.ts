@@ -187,6 +187,11 @@ export const TUNING = {
      */
     refillSeconds: 10 * 60,
     /**
+     * A spot marked `fillsWithRain` (the rain barrel) is the one exception since round 7: full when the game starts,
+     * and once emptied it is full again after this many seconds of rain in total, however long the dry spells between.
+     */
+    rainFillSeconds: 60,
+    /**
      * A wild tree, boulder or crag answers F this close, metres from its bark or stone (`sim/gathering.ts`): a step
      * from it. A spot's reach (`foot.nodeRange`) is from its middle, which a walker can stand on; a tree's is solid.
      */

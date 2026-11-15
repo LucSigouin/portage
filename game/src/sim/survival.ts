@@ -7,6 +7,7 @@ import {
   addToStacks, atCanoe, campInReach, cargoSlots, connectedPlayers, distanceToBed, emit, freeSeat, hasAttachment, playersAboard,
 } from './inventory.ts';
 import { notifySlept, updateQuests } from './quests.ts';
+import { updateRainFilled } from './rainfill.ts';
 import { endTakeBacksFrom } from './takeback.ts';
 import type { FailCause, GameState, ItemStack, PlayerState } from './types.ts';
 import { groundHeight, islandAt, islandLanding, landingBerth, regionAt, terrainHeight } from './world.ts';
@@ -101,6 +102,8 @@ function addToCargo(state: GameState, itemId: ItemAmount['itemId'], count: numbe
  */
 export function updatePassiveAttachments(state: GameState, deltaSeconds: number, timeBefore: number): void {
   const canoe = state.canoe;
+  // The barrels ashore fill by the same rain, on the same two clocks (the step and a night slept).
+  updateRainFilled(state, deltaSeconds);
   if (hasAttachment(state, 'rain_catcher') && WEATHER[state.weather.kind].rain) {
     canoe.rainProgress = Math.min(1, canoe.rainProgress + deltaSeconds / TUNING.canoe.rainCatcherSecondsPerWater);
     if (canoe.rainProgress >= 1 && addToCargo(state, 'clean_water', 1) > 0) {

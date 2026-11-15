@@ -291,6 +291,11 @@ export interface NodeActionDefinition {
    * in days (`data/nodes.ts`). null = never: a bottle, a cache, a sunken locker, the Beacon lamp.
    */
   respawnDays: number | null;
+  /**
+   * Set: once used, it comes back after `TUNING.nodes.rainFillSeconds` of rain, not by the clock
+   * (`sim/rainfill.ts`). The rain barrel. Absent on everything else.
+   */
+  fillsWithRain?: true;
 }
 
 export interface NodeTypeDefinition {

@@ -74,6 +74,8 @@ interface ActionOptions {
   attachment?: AttachmentId;
   questGate?: QuestId;
   energyCost?: number;
+  /** Refilled by rain, not by the clock (`sim/rainfill.ts`). */
+  fillsWithRain?: true;
 }
 
 /** An action that comes back after `TUNING.nodes.refillSeconds`, and one that never does. */
@@ -95,6 +97,7 @@ function action(
     attachment: options.attachment ?? null,
     questGate: options.questGate ?? null,
     energyCost: options.energyCost ?? 0,
+    ...(options.fillsWithRain ? { fillsWithRain: true as const } : {}),
   };
 }
 
@@ -143,7 +146,7 @@ const NODE_TYPE_LIST: NodeTypeDefinition[] = [
   nodeType('machinery', 'Machinery', 'Seized solid, but the parts inside are fine.',
     [action('Strip', 5, 'machinery_motor', REFILLS, { tool: 'wrench', energyCost: 3 })]),
   nodeType('rain_barrel', 'Rain barrel', 'Roof water, clean enough to drink.',
-    [action('Fill up', 2, 'rain_barrel', REFILLS)]),
+    [action('Fill up', 2, 'rain_barrel', REFILLS, { fillsWithRain: true })]),
   nodeType('garden_bed', 'Garden bed', 'A raised bed gone wild.',
     [action('Harvest', 3, 'garden_bed', REFILLS)]),
   nodeType('fishing_spot', 'Fishing spot', 'Rings on the water where perch are feeding.',
