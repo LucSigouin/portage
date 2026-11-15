@@ -685,7 +685,8 @@ export class Session {
       return { ok: true, gained: [], spent: [] };
     }
     const result = dispatch(this.game, command, this.localPlayerId);
-    if (result.ok && !quiet) this.wantBuiltView(command, true);
+    // In a crew a build asks first (`sim/vote.ts`): an ok that opened a vote has built nothing yet, as on a guest.
+    if (result.ok && !quiet) this.wantBuiltView(command, this.game.vote === undefined);
     // A node that needs a tool says so itself, with a `harvest_blocked` event: no second notice.
     const toldByEvent = command.type === 'scavenge' && !result.ok && result.reason === 'missing_requirements';
     const partMoved = quiet ? null : partMovedText(command, result);

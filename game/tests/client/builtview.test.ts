@@ -566,3 +566,23 @@ describe('the built view\'s words and its slip', () => {
     expect(slip.intent).toBeNull();
   });
 });
+
+describe('the built view and the crew\'s vote', () => {
+  it('a host who asks is shown nothing until the crew has said yes and the hull is built', () => {
+    const game = readyToPatch();
+    const mate = addPlayer(game)!;
+    setConnected(game, mate.id, true, true);
+    const { app } = atBuilder(game);
+    run(app, 0.3);
+    app.session.handleIntent({ type: 'command', command: { type: 'upgrade_hull' } });
+    run(app, 0.3);
+    // Asked, not built (`sim/vote.ts`): the screen is not taken by a hull that is still the old one.
+    expect(game.vote).toMatchObject({ asker: 0 });
+    expect(game.canoe.hullTier).toBe(0);
+    expect(app.session.builtView).toBeNull();
+    expect(dispatch(game, { type: 'vote_build', yes: true }, mate.id).ok).toBe(true);
+    run(app, 0.3);
+    expect(game.canoe.hullTier).toBe(1);
+    expect(app.session.builtView?.piece).toEqual({ kind: 'hull', tier: 1 });
+  });
+});
