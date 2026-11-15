@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { deserialize, serialize } from '../src/save/index.ts';
-import { FIXED_STEP, NEUTRAL_INPUT, createGame, dispatch, drainEvents, hashState, step } from '../src/sim/index.ts';
+import { FIXED_STEP, NEUTRAL_INPUT, createGame, dispatch, drainEvents, hashState, islandLanding, step } from '../src/sim/index.ts';
 import type { Command, GameState, StepInput } from '../src/sim/index.ts';
 import { runBot } from '../src/bot/bot.ts';
 import { NODES_BY_ISLAND } from '../src/data/index.ts';
@@ -10,25 +10,34 @@ import { NODES_BY_ISLAND } from '../src/data/index.ts';
  * the same game always gets the same inputs. It bails, lands, walks from node
  * to node scavenging, crafts, boards and paddles off again, so most systems
  * (and the loot and weather rolls) get exercised.
+ *
+ * The lake country's launch is 230 m of water from Home Knoll, so the paddle in
+ * steers for Home Knoll's landing and takes two minutes of the four.
  */
+const HOME_LANDING = islandLanding('home_knoll');
+
 function scriptedInput(tick: number, state: GameState): { input: StepInput; commands: Command[] } {
   let mixed = Math.imul(tick ^ 0x9e3779b9, 0x85ebca6b) >>> 0;
   mixed ^= mixed >>> 13;
   const noise = (Math.imul(mixed, 0xc2b2ae35) >>> 0) / 4294967296;
-  // Eight 15 second phases: bail, paddle in (two), ashore (three), back off, drift.
-  const phase = Math.floor(tick / 900) % 8;
+  // Sixteen 15 second phases: bail, paddle in (eight), ashore (four), back off, drift (two).
+  const phase = Math.floor(tick / 900) % 16;
   const commands: Command[] = [];
   if (tick % 900 === 0) {
-    commands.push({ type: phase === 3 ? 'disembark' : phase === 6 ? 'board' : 'select_tool', toolId: null } as Command);
+    commands.push({ type: phase === 9 ? 'disembark' : phase === 13 ? 'board' : 'select_tool', toolId: null } as Command);
     commands.push({ type: 'stow_backpack' }, { type: 'craft', recipeId: 'rope' }, { type: 'fill_water', count: 2 });
     commands.push({ type: 'eat', itemId: 'berries' }, { type: 'select_tool', toolId: null });
   }
   let input: StepInput;
   if (phase === 0) {
     input = { ...NEUTRAL_INPUT, bail: true };
-  } else if (phase <= 2) {
-    input = { ...NEUTRAL_INPUT, paddle: 1, steer: (noise - 0.5) * 0.2 };
-  } else if (phase <= 5) {
+  } else if (phase <= 8) {
+    // Steer for the beach: the bow's bearing is (sin heading, -cos heading).
+    const canoe = state.canoe;
+    const wanted = Math.atan2(HOME_LANDING.shore.x - canoe.position.x, -(HOME_LANDING.shore.z - canoe.position.z));
+    const turn = Math.atan2(Math.sin(wanted - canoe.heading), Math.cos(wanted - canoe.heading));
+    input = { ...NEUTRAL_INPUT, paddle: 1, steer: Math.max(-1, Math.min(1, turn * 2)) + (noise - 0.5) * 0.2 };
+  } else if (phase <= 12) {
     const nodes = NODES_BY_ISLAND.home_knoll;
     const target = nodes[Math.floor(tick / 420) % nodes.length].position;
     const offsetX = target.x - state.players[0].position.x;
