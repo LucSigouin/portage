@@ -2,8 +2,10 @@
  * An old island save in the browser's storage, in a real browser, headless (review of stage 3, fix 7).
  *
  * The lake country refuses a save of the island world (`save/index.ts`, `LOAD_FAILURE_WORDS`). The lobby must say so
- * in the save's own words, at a phone's width and at a desktop's, with nothing clipped and nothing scrolling sideways;
- * it must leave the old save where it is, and draw no canoe from it.
+ * at a phone's width and at a desktop's, with nothing clipped and nothing scrolling sideways: beside Continue in short
+ * words of its own (`nothingToContinueText`: that note is one unwrapped line in room for about 30 characters, and the
+ * full sentence ran off the page onto the painting), and on the slot's own row, under New Game, in the full sentence.
+ * It must leave the old save where it is, and draw no canoe from it.
  *
  * PORTAGE_OLDSAVE_BREAK=1 leaves the save out, to prove the check can fail. OLDSAVE_SHOTS: where the pictures go.
  * Needs the dev server on http://localhost:5220, or PORTAGE_URL.
@@ -16,7 +18,10 @@ const SHOTS = process.env.OLDSAVE_SHOTS ?? 'test-results/oldsave';
 /** A save from a live build of the island world, 30 minutes in. */
 const ISLAND = readFileSync(new URL('../../game/tests/fixtures/save-live-seed3-min030.json', import.meta.url), 'utf8');
 const SAVE = process.env.PORTAGE_OLDSAVE_BREAK ? null : ISLAND;
+/** The slot's own row says it whole. */
 const WORDS = 'The map is new. Your old journey cannot follow.';
+/** Beside Continue, short words of its own. */
+const SHORT = 'The map is new. Start a new game.';
 
 test.use({ launchOptions: { args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] } });
 test.setTimeout(120_000);
@@ -80,15 +85,15 @@ for (const [width, height] of [[390, 844], [1280, 720]] as const) {
         dressed: portage.session.backdropCanoe.dress !== null,
         kept: window.localStorage.getItem(`${store.SAVE_KEY_PREFIX}0`),
       };
-    }, WORDS);
+    }, SHORT);
     console.log(`${width} wide: "${seen.said}" at ${seen.fontSize} px on ${seen.lines.length} lines, x ${Math.min(...seen.lines.map((line) => line.left)).toFixed(0)} to ${Math.max(...seen.lines.map((line) => line.right)).toFixed(0)} of ${seen.window.width}, `
       + `y ${Math.min(...seen.lines.map((line) => line.top)).toFixed(0)} to ${Math.max(...seen.lines.map((line) => line.bottom)).toFixed(0)} of ${seen.window.height}; page ${seen.pageWidth} wide, its torn edge at ${seen.pageEdge.toFixed(0)}; menu: ${seen.menu.map((line) => `${line.words} (${line.left.toFixed(0)} to ${line.right.toFixed(0)})`).join(' | ')}`);
 
     expect(seen.key, 'slot 1 is where this spec put the save').toBe('portage.save.0');
     expect(seen.refusal, 'the save is refused as one of another world').not.toBeNull();
-    // The words, whole, and what to do next.
-    expect(seen.said, 'the lobby says why').toContain(WORDS);
-    expect(seen.said).toContain('Start a new game.');
+    // Beside Continue: the short words and nothing more, on one line.
+    expect(seen.said, 'the lobby says why, and what to do next').toBe(SHORT);
+    expect(seen.lines.length).toBe(1);
     expect(seen.shown).toBe(true);
     expect(seen.lines.length).toBeGreaterThan(0);
     // Nothing clipped: every line of the words is inside the window, uncovered, and the note cuts none off.
@@ -113,6 +118,62 @@ for (const [width, height] of [[390, 844], [1280, 720]] as const) {
     // The old journey is left where it is, and the scene behind the menu wears no canoe of it.
     expect(seen.kept).toBe(ISLAND);
     expect(seen.dressed).toBe(false);
+
+    // The slot's own row, under New Game: the full sentence, whole, inside its sheet and the window.
+    await page.locator('.iw-lobby-col .iw-mi', { hasText: /^\s*New Game/ }).click();
+    await page.waitForSelector('.iw-save .iw-save-summary');
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: `${SHOTS}-${width}-slots.png` });
+    const row = await page.evaluate(() => {
+      const summary = document.querySelector<HTMLElement>('.iw-save.iw-corrupt .iw-save-summary');
+      if (!summary) return null;
+      const range = document.createRange();
+      range.selectNodeContents(summary);
+      const boxes = [...range.getClientRects()];
+      const sheet = summary.closest('.iw-panel')!.getBoundingClientRect();
+      const style = getComputedStyle(summary);
+      return {
+        said: summary.innerText.replace(/\s+/g, ' ').trim(),
+        rows: document.querySelectorAll('.iw-save').length,
+        refused: document.querySelectorAll('.iw-save.iw-corrupt').length,
+        buttons: [...summary.closest('.iw-save')!.querySelectorAll<HTMLElement>('button')].map((button) => button.innerText.replace(/\s+/g, ' ').trim()),
+        shown: style.visibility !== 'hidden' && style.display !== 'none' && Number(style.opacity) > 0.5,
+        fontSize: Number.parseFloat(style.fontSize),
+        // Cut: a box between the words and their sheet that clips, with a line of the words outside it.
+        cut: (() => {
+          for (let box = summary as HTMLElement | null; box && !box.classList.contains('iw-panel'); box = box.parentElement) {
+            if (getComputedStyle(box).overflow === 'visible') continue;
+            const edge = box.getBoundingClientRect();
+            if (boxes.some((line) => line.left < edge.left - 1 || line.right > edge.right + 1 || line.top < edge.top - 1 || line.bottom > edge.bottom + 1)) return true;
+          }
+          return false;
+        })(),
+        lines: boxes.map((box) => ({ left: box.left, right: box.right, top: box.top, bottom: box.bottom })),
+        covered: boxes.filter((box) => { const top = document.elementFromPoint((box.left + box.right) / 2, (box.top + box.bottom) / 2); return !top || !(summary.contains(top) || top.contains(summary)); }).length,
+        sheet: { left: sheet.left, right: sheet.right, top: sheet.top, bottom: sheet.bottom },
+        window: { width: window.innerWidth, height: window.innerHeight },
+        pageWidth: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth),
+      };
+    });
+    expect(row, 'a refused slot has a row of its own').not.toBeNull();
+    console.log(`${width} wide, the slot's row: "${row!.said}" at ${row!.fontSize} px on ${row!.lines.length} lines, x ${Math.min(...row!.lines.map((line) => line.left)).toFixed(0)} to ${Math.max(...row!.lines.map((line) => line.right)).toFixed(0)}, `
+      + `y ${Math.min(...row!.lines.map((line) => line.top)).toFixed(0)} to ${Math.max(...row!.lines.map((line) => line.bottom)).toFixed(0)}; its sheet x ${row!.sheet.left.toFixed(0)} to ${row!.sheet.right.toFixed(0)}, y ${row!.sheet.top.toFixed(0)} to ${row!.sheet.bottom.toFixed(0)}; buttons ${row!.buttons.join(', ')}`);
+    expect(row!.said).toBe(WORDS);
+    expect(row!.rows).toBe(3);
+    expect(row!.refused).toBe(1);
+    expect(row!.buttons[0], 'a new game goes over it unasked').toBe('New game here');
+    expect(row!.shown).toBe(true);
+    expect(row!.cut, 'the row cuts its own words').toBe(false);
+    expect(row!.covered, 'lines of the row with something over them').toBe(0);
+    expect(row!.lines.length).toBeGreaterThan(0);
+    for (const line of row!.lines) {
+      expect(line.left, 'left edge, on the sheet').toBeGreaterThanOrEqual(row!.sheet.left);
+      expect(line.right, 'right edge, on the sheet').toBeLessThanOrEqual(row!.sheet.right);
+      expect(line.top, 'top edge, on the sheet').toBeGreaterThanOrEqual(Math.max(0, row!.sheet.top));
+      expect(line.bottom, 'bottom edge, on the sheet').toBeLessThanOrEqual(Math.min(row!.window.height, row!.sheet.bottom));
+      expect(line.right, 'in the window').toBeLessThanOrEqual(row!.window.width);
+    }
+    expect(row!.pageWidth).toBeLessThanOrEqual(row!.window.width);
     expect(problems).toEqual([]);
     await context.close();
   });
