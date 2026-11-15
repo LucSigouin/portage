@@ -12,7 +12,7 @@
   "now": [
     {
       "label": "Play it",
-      "value": "sigouin.net/portage-beta",
+      "value": "Play the beta",
       "href": "https://sigouin.net/portage-beta/"
     },
     {
@@ -21,7 +21,7 @@
     },
     {
       "label": "Built from",
-      "value": "The branch dev-map, cut from live"
+      "value": "Its own copy of the code"
     },
     {
       "label": "The look",
@@ -29,11 +29,11 @@
     },
     {
       "label": "Calls made",
-      "value": "4"
+      "value": "7"
     },
     {
       "label": "Next",
-      "value": "Draw the lake chain as data"
+      "value": "Write down the lake chain"
     }
   ],
   "steps": [
@@ -74,7 +74,7 @@
     },
     {
       "when": "Next",
-      "title": "The lake chain as data",
+      "title": "The lake chain, written down",
       "state": "next",
       "asked": "",
       "built": [
@@ -133,7 +133,7 @@
       "state": "next",
       "asked": "",
       "built": [
-        "Drawn from the same data as the world",
+        "Drawn from the world itself",
         "No names on it"
       ],
       "proof": [],
@@ -175,7 +175,7 @@
     "No names on the map",
     "Old saves reset on the beta. Ruled on again before it goes live",
     "The beta keeps its own saves. Live saves are untouched",
-    "The map viewer starts private and local. Read only when it goes live"
+    "The map viewer starts private and local. Look only, no pins, when it goes live"
   ],
   "snags": [
     "The first page had four map pictures. Cut to the one you picked"
@@ -191,8 +191,14 @@
     }
   ],
   "left": [
-    { "what": "Seven steps to build. None is sized yet", "hours": "?" },
-    { "what": "Old saves at go-live: reset or keep", "hours": "yours" }
+    {
+      "what": "Seven steps to build. No hours guessed yet",
+      "hours": "?"
+    },
+    {
+      "what": "Old saves at go-live: reset or keep",
+      "hours": "yours"
+    }
   ],
   "yours": [
     "Old saves when this goes live: reset, or keep the island world as a second world"
