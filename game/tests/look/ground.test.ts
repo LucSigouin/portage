@@ -88,8 +88,10 @@ describe('the ground tiles', () => {
       expect(Math.abs(y - Math.fround(terrainHeight(x, z)))).toBeLessThan(1e-6);
       checked += 1;
     };
-    // 300 from the far drawings of the whole country.
-    for (let count = 0; count < 300; count += 1) check(builtFar[Math.floor(random() * builtFar.length)][1]);
+    // 300 from the far drawings: two from every tile that is built, so no tile goes unlooked at, the rest from anywhere.
+    expect(builtFar.length * 2).toBeLessThanOrEqual(300);
+    for (const [, drawing] of builtFar) for (let count = 0; count < 2; count += 1) check(drawing);
+    while (checked < 300) check(builtFar[Math.floor(random() * builtFar.length)][1]);
     // 200 from near drawings: the tile under each island's middle, in turn.
     const near = ISLANDS.map((island) => tileOf(island.center.x, island.center.z)).map(({ column, row }) => drawTile(column, row, NEAR_CELLS)!);
     for (let count = 0; count < 200; count += 1) check(near[count % near.length]);
