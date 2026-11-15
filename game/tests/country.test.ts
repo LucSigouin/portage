@@ -6,13 +6,15 @@
  * work them out in place (discovery, the surf's open water, an island's area and shoreline).
  */
 import { describe, expect, it } from 'vitest';
-import { ISLANDS, ISLANDS_BY_ID, ISLAND_ARRIVAL_METRES, PLACES_BY_ID, TUNING, islandPlaceId, shoreDistance, spotPosition } from '../src/data/index.ts';
+import { ISLANDS, ISLANDS_BY_ID, ISLAND_ARRIVAL_METRES, PLACES_BY_ID, TUNING, islandPlaceId, shoreDistance } from '../src/data/index.ts';
 import { placeShoreDistance } from '../src/data/places.ts';
 import { COUNTRY_BOX, groundOf, landingPath, placeAt, placeGround, placeLanding, placeNear, placeShoreGap, shoreGap } from '../src/sim/country.ts';
 import { islandHectares, shoreLength } from '../src/sim/scatter.ts';
 import { isAtPlace } from '../src/sim/places.ts';
 import type { PlayerState } from '../src/sim/types.ts';
-import { islandAt, islandLanding, nearestIsland } from '../src/sim/world.ts';
+import { COUNTRY } from '../src/data/country.ts';
+import { shoreDistance as lakeShoreDistance } from '../src/sim/lakes.ts';
+import { islandAt, islandLanding, nearestIsland, terrainHeight } from '../src/sim/world.ts';
 
 /** mulberry32: the same 5000 points on every machine. */
 function seeded(seed: number): () => number {
@@ -66,12 +68,19 @@ describe('the country gives the island world\'s own answers', () => {
   it('landingPath runs from the middle through the landing to its deep water', () => {
     for (const island of ISLANDS) {
       expect(landingPath(island, 0)).toEqual(island.center);
-      expect(landingPath(island, 1)).toEqual(spotPosition(island, island.landing));
-      expect(landingPath(island, 1)).toEqual(islandLanding(island.id).shore);
-      expect(landingPath(island, 1.5)).toEqual(islandLanding(island.id).approach);
-      // scatter.ts, the lane kept clear of trees: the old spots at 0.88 and 0.76 of the landing.
+      // Re-pinned at the switch (stage 3a): the landing is the lake data's, not the rim of the place's ellipse.
+      const landing = islandLanding(island.id);
+      expect(landingPath(island, 1)).toEqual(landing.shore);
+      expect(landingPath(island, 1.5)).toEqual(landing.approach);
+      expect(landing.approach).toEqual(island.approach);
+      // The shore is the ground's own waterline, and the way up from it is a straight line to the middle.
+      expect(Math.abs(terrainHeight(landing.shore.x, landing.shore.z))).toBeLessThan(0.05);
+      expect(terrainHeight(landing.approach.x, landing.approach.z)).toBeLessThan(-0.3);
       for (const share of [0.88, 0.76]) {
-        expect(landingPath(island, share)).toEqual(spotPosition(island, { along: island.landing.along * share, across: island.landing.across * share }));
+        const spot = landingPath(island, share);
+        expect(spot.x).toBeCloseTo(island.center.x + (landing.shore.x - island.center.x) * share, 9);
+        expect(spot.z).toBeCloseTo(island.center.z + (landing.shore.z - island.center.z) * share, 9);
+        expect(terrainHeight(spot.x, spot.z)).toBeGreaterThan(0);
       }
     }
   });
@@ -97,16 +106,22 @@ describe('the country gives the island world\'s own answers', () => {
     }
   });
 
-  it('shoreGap is minus the old distance to the nearest island afloat, and 0 or more ashore', () => {
+  // Re-pinned at the switch (stage 3a): the shores are the lake country's, not the places' ellipses.
+  it('shoreGap is the lake data\'s shore distance: above 0 ashore, below 0 afloat', () => {
+    let afloat = 0;
     for (const { x, z } of POINTS) {
-      const old = Math.min(...ISLANDS.map((island) => shoreDistance(island, x, z)));
+      const exact = lakeShoreDistance(COUNTRY, x, z);
       const gap = shoreGap(x, z);
-      if (old > 0) expect(gap).toBe(-old);
-      else {
-        expect(gap).toBeGreaterThanOrEqual(0);
-        expect(placeAt(x, z)).not.toBeNull();
+      // Read by blend between nodes 4 m apart: true to a few metres, and never on the wrong side of a shore but at the waterline.
+      expect(Math.abs(gap - exact), `at ${x.toFixed(1)}, ${z.toFixed(1)}`).toBeLessThan(3);
+      if (Math.abs(exact) > 3) expect(gap > 0).toBe(exact > 0);
+      if (exact < -3) {
+        afloat += 1;
+        expect(terrainHeight(x, z)).toBeLessThan(0);
       }
+      if (exact > 3) expect(terrainHeight(x, z)).toBeGreaterThan(0);
     }
+    expect(afloat).toBeGreaterThan(300);
   });
 
   it('arriving at an island is the old test: within 40 m of its shore', () => {
@@ -151,7 +166,8 @@ describe('the country gives the island world\'s own answers', () => {
     }
   });
 
-  it('the box is the old square, 1500 m each way', () => {
-    expect(COUNTRY_BOX).toEqual({ westX: -half, eastX: half, northZ: -half, southZ: half });
+  // Re-pinned at the switch (stage 3a).
+  it('the box is the lake data\'s: 2200 m by 3000 m', () => {
+    expect(COUNTRY_BOX).toEqual({ westX: -1100, eastX: 1100, northZ: -1500, southZ: 1500 });
   });
 });

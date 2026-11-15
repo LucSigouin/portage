@@ -386,15 +386,16 @@ export function landingPath(definition: IslandDefinition, share: number): { x: n
     return spotPosition(definition, { along: definition.landing.along * share, across: definition.landing.across * share });
   }
   const landing = placeLanding(definition.id);
+  // Blended so that each end is the very point: share 0 the middle, 1 the shore, 1.5 the landing's water.
   if (share <= 1) {
     return {
-      x: definition.center.x + (landing.shore.x - definition.center.x) * share,
-      z: definition.center.z + (landing.shore.z - definition.center.z) * share,
+      x: definition.center.x * (1 - share) + landing.shore.x * share,
+      z: definition.center.z * (1 - share) + landing.shore.z * share,
     };
   }
   const out = (share - 1) / 0.5;
   return {
-    x: landing.shore.x + (landing.approach.x - landing.shore.x) * out,
-    z: landing.shore.z + (landing.approach.z - landing.shore.z) * out,
+    x: landing.shore.x * (1 - out) + landing.approach.x * out,
+    z: landing.shore.z * (1 - out) + landing.approach.z * out,
   };
 }
