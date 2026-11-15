@@ -246,13 +246,20 @@ export function landHeight(layout: LakeLayout, x: number, z: number): number {
 
 /** How fast the lake bed falls away from the waterline, metres a metre. */
 export const LAKE_BED_SLOPE = 0.09;
+/**
+ * The bed also drops this much over the first metres off the waterline, a lip a hull floats over: the shore distance
+ * is a wobbled number, not a true distance, so open water can read "2 m from a shore" far from any land. Without the
+ * lip such a shoal would ground a canoe in the middle of a lake.
+ */
+export const LAKE_LIP_DEPTH = 0.4;
+export const LAKE_LIP_METRES = 2;
 
 /**
  * `landHeight` for a point whose shore distance is already known. The ground is continuous across the shore:
  * exactly 0 at the waterline, a beach rising on the land side, the bed falling on the water side.
  */
 export function groundFromShore(layout: LakeLayout, x: number, z: number, shore: number): number {
-  if (shore <= 0) return -Math.min(LAKE_DEPTH, -shore * LAKE_BED_SLOPE);
+  if (shore <= 0) return -Math.min(LAKE_DEPTH, -shore * LAKE_BED_SLOPE + LAKE_LIP_DEPTH * smoothstep(-shore / LAKE_LIP_METRES));
   const beach = Math.min(1.2, shore * 0.15);
   const swell = 0.42 + 0.58 * (0.5 + 0.5 * lakeNoise(x, z, 230, layout.seed + 41));
   const rough = 1 + 0.12 * lakeNoise(x, z, 60, layout.seed + 43);

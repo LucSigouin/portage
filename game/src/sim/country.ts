@@ -356,16 +356,16 @@ export function placeLanding(placeId: IslandId): Landing {
   const length = Math.hypot(definition.center.x - approach.x, definition.center.z - approach.z) || 1;
   const stepX = (definition.center.x - approach.x) / length;
   const stepZ = (definition.center.z - approach.z) / length;
-  // Walk in from the water to the first dry step, then halve down to the waterline.
+  // Walk in from the water to the first dry step, then halve down to the waterline: the ground's own, where its height is 0.
   let wet = 0;
   let dry = length;
   for (let travelled = 0; travelled <= length; travelled += 1) {
-    if (shoreGap(approach.x + stepX * travelled, approach.z + stepZ * travelled) > 0) { dry = travelled; break; }
+    if (countryHeight(approach.x + stepX * travelled, approach.z + stepZ * travelled) > 0) { dry = travelled; break; }
     wet = travelled;
   }
   for (let round = 0; round < 20; round += 1) {
     const middle = (wet + dry) / 2;
-    if (shoreGap(approach.x + stepX * middle, approach.z + stepZ * middle) > 0) dry = middle; else wet = middle;
+    if (countryHeight(approach.x + stepX * middle, approach.z + stepZ * middle) > 0) dry = middle; else wet = middle;
   }
   const landing: Landing = {
     shore: { x: approach.x + stepX * dry, z: approach.z + stepZ * dry },
