@@ -1,4 +1,4 @@
-import type { Camera, IUniform, Mesh, Texture, Vector2, Vector4, WebGLRenderer } from 'three';
+import type { Camera, IUniform, Mesh, Texture, Vector2, WebGLRenderer } from 'three';
 
 export interface Water {
   mesh: Mesh;
@@ -6,8 +6,6 @@ export interface Water {
     uDrift: IUniform<Vector2>;
     /** The shore map: ground height and roughness, baked by `look/shoremap.ts`. */
     tShore: IUniform<Texture>;
-    /** Read by no shader any more. Kept until `world-view.ts` stops setting it. */
-    uGround: IUniform<Vector4>;
     uReflect: IUniform<number>;
   } & Record<string, IUniform>;
   /** Metres between vertices where the waves are drawn. */
