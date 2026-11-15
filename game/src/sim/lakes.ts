@@ -53,7 +53,10 @@ function pieceDistance(piece: LakePiece, x: number, z: number): number {
   const lengthSquared = alongX * alongX + alongZ * alongZ;
   let along = lengthSquared > 0 ? ((x - ax) * alongX + (z - az) * alongZ) / lengthSquared : 0;
   along = along < 0 ? 0 : along > 1 ? 1 : along;
-  return Math.hypot(ax + alongX * along - x, az + alongZ * along - z) - (ar + (br - ar) * along);
+  const offX = ax + alongX * along - x;
+  const offZ = az + alongZ * along - z;
+  // A plain square root: `Math.hypot` is several times slower, and this is the innermost line of the ground's bake.
+  return Math.sqrt(offX * offX + offZ * offZ) - (ar + (br - ar) * along);
 }
 
 function wobbleShare(piece: LakePiece): number {
@@ -69,6 +72,63 @@ function unionDistance(pieces: readonly LakePiece[], x: number, z: number, wobbl
     if (distance < nearest) nearest = distance;
   }
   return nearest;
+}
+
+/**
+ * A layout's pieces laid flat, eight numbers a piece: ax, az, ar, the segment's x and z, its length squared, br - ar,
+ * and the piece's share of the wobble. The bake of the ground walks these millions of times.
+ */
+interface FlatLayout {
+  /** Every water piece, lake by lake in the order of `layout.waters`, then the narrows' own pieces. */
+  water: Float64Array;
+  /** Where each water's pieces end in `water`, in pieces. The narrows' pieces follow the last. */
+  waterEnds: Int32Array;
+  island: Float64Array;
+}
+
+const FLAT = new WeakMap<LakeLayout, FlatLayout>();
+const STRIDE = 8;
+
+function flatten(pieces: readonly LakePiece[]): number[] {
+  const flat: number[] = [];
+  for (const piece of pieces) {
+    const alongX = piece[3] - piece[0];
+    const alongZ = piece[4] - piece[1];
+    flat.push(piece[0], piece[1], piece[2], alongX, alongZ, alongX * alongX + alongZ * alongZ, piece[5] - piece[2], wobbleShare(piece));
+  }
+  return flat;
+}
+
+function flatLayout(layout: LakeLayout): FlatLayout {
+  let flat = FLAT.get(layout);
+  if (!flat) {
+    const water: number[] = [];
+    const waterEnds = new Int32Array(layout.waters.length);
+    layout.waters.forEach((lake, index) => {
+      water.push(...flatten(lake.pieces));
+      waterEnds[index] = water.length / STRIDE;
+    });
+    for (const link of layout.links) if (link.kind === 'narrows') water.push(...flatten(link.pieces));
+    const island: number[] = [];
+    for (const isle of layout.islands) island.push(...flatten(isle.pieces));
+    flat = { water: Float64Array.from(water), waterEnds, island: Float64Array.from(island) };
+    FLAT.set(layout, flat);
+  }
+  return flat;
+}
+
+/** `pieceDistance` for the piece at `at` of a flat list: the same sums in the same order, so the same number. */
+function flatDistance(flat: Float64Array, at: number, x: number, z: number): number {
+  const ax = flat[at];
+  const az = flat[at + 1];
+  const alongX = flat[at + 3];
+  const alongZ = flat[at + 4];
+  const lengthSquared = flat[at + 5];
+  let along = lengthSquared > 0 ? ((x - ax) * alongX + (z - az) * alongZ) / lengthSquared : 0;
+  along = along < 0 ? 0 : along > 1 ? 1 : along;
+  const offX = ax + alongX * along - x;
+  const offZ = az + alongZ * along - z;
+  return Math.sqrt(offX * offX + offZ * offZ) - (flat[at + 2] + flat[at + 6] * along);
 }
 
 function wobbleAt(seed: number, x: number, z: number): number {
@@ -89,11 +149,17 @@ export function shoreDistance(layout: LakeLayout, x: number, z: number): number 
   const warpedZ = z + WARP_METRES * lakeNoise(x, z, WARP_CELL, layout.seed + 23);
   const wobble = wobbleAt(layout.seed, x, z);
   const ragged = RAGGED_METRES * lakeNoise(x, z, RAGGED_CELL, layout.seed + 5) + RAGGED_METRES * 0.5 * lakeNoise(x, z, RAGGED_CELL * 0.5, layout.seed + 6);
+  const flat = flatLayout(layout);
   let water = Infinity;
-  for (const lake of layout.waters) water = unionDistance(lake.pieces, warpedX, warpedZ, wobble, ragged, water);
-  for (const link of layout.links) if (link.kind === 'narrows') water = unionDistance(link.pieces, warpedX, warpedZ, wobble, ragged, water);
+  for (let at = 0; at < flat.water.length; at += STRIDE) {
+    const distance = flatDistance(flat.water, at, warpedX, warpedZ) + wobble * flat.water[at + 7] + ragged;
+    if (distance < water) water = distance;
+  }
   let island = Infinity;
-  for (const isle of layout.islands) island = unionDistance(isle.pieces, warpedX, warpedZ, -wobble, -ragged, island);
+  for (let at = 0; at < flat.island.length; at += STRIDE) {
+    const distance = flatDistance(flat.island, at, warpedX, warpedZ) + -wobble * flat.island[at + 7] + -ragged;
+    if (distance < island) island = distance;
+  }
   return Math.max(water, -island);
 }
 
@@ -119,7 +185,16 @@ export function lakeAt(layout: LakeLayout, x: number, z: number): string | null 
 export function waterDistances(layout: LakeLayout, x: number, z: number, into: number[]): void {
   const warpedX = x + WARP_METRES * lakeNoise(x, z, WARP_CELL, layout.seed + 11);
   const warpedZ = z + WARP_METRES * lakeNoise(x, z, WARP_CELL, layout.seed + 23);
-  for (let index = 0; index < layout.waters.length; index += 1) into[index] = unionDistance(layout.waters[index].pieces, warpedX, warpedZ, 0, 0, Infinity);
+  const flat = flatLayout(layout);
+  let at = 0;
+  for (let index = 0; index < flat.waterEnds.length; index += 1) {
+    let nearest = Infinity;
+    for (const end = flat.waterEnds[index] * STRIDE; at < end; at += STRIDE) {
+      const distance = flatDistance(flat.water, at, warpedX, warpedZ);
+      if (distance < nearest) nearest = distance;
+    }
+    into[index] = nearest;
+  }
 }
 
 // --- Ground -----------------------------------------------------------------
@@ -132,7 +207,14 @@ export const LAKE_HILL_HEIGHT = 30;
 const TRAIL_VALLEY = 55;
 
 function segmentDistance(a: LakePoint, b: LakePoint, x: number, z: number): number {
-  return pieceDistance([a.x, a.z, 0, b.x, b.z, 0], x, z);
+  const alongX = b.x - a.x;
+  const alongZ = b.z - a.z;
+  const lengthSquared = alongX * alongX + alongZ * alongZ;
+  let along = lengthSquared > 0 ? ((x - a.x) * alongX + (z - a.z) * alongZ) / lengthSquared : 0;
+  along = along < 0 ? 0 : along > 1 ? 1 : along;
+  const offX = a.x + alongX * along - x;
+  const offZ = a.z + alongZ * along - z;
+  return Math.sqrt(offX * offX + offZ * offZ);
 }
 
 /** Metres from a point to the nearest portage trail, Infinity when the layout has none. */
@@ -177,6 +259,8 @@ export function groundFromShore(layout: LakeLayout, x: number, z: number, shore:
   let height = beach + LAKE_HILL_HEIGHT * smoothstep((shore - 8) / 250) * swell * rough;
   const wet = smoothstep((lakeNoise(x, z, 170, layout.seed + 31) - 0.3) / 0.1) * (1 - smoothstep((shore - 30) / 30));
   height = height + (Math.min(height, 0.25) - height) * wet;
+  // A trail's valley only ever lowers ground that stands above its floor.
+  if (height <= 2.4) return height;
   const trail = trailDistance(layout, x, z);
   if (trail < TRAIL_VALLEY) {
     const floor = Math.min(height, 2.4);

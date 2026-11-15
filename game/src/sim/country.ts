@@ -46,11 +46,14 @@ const smoothstep = (value: number): number => {
 /** Metres between two nodes. The look's far tiles (12 m) and its shore map (4 m) fall on nodes. */
 export const COUNTRY_CELL = 4;
 const CELL = COUNTRY_CELL;
+/** The water's layers (roughness, the current's share, the region) change slowly: they keep a node every 4 cells, 16 m. */
+const WATER_SHIFT = 2;
 /** A block is 32 cells a side: 128 m. */
 const BLOCK_SHIFT = 5;
 const BLOCK_CELLS = 1 << BLOCK_SHIFT;
 const BLOCK_MASK = BLOCK_CELLS - 1;
 const BLOCK_NODES = BLOCK_CELLS + 1;
+const WATER_NODES = (BLOCK_CELLS >> WATER_SHIFT) + 1;
 /** The lattice reaches past the box on every side: the look draws hills beyond it. Outside the lattice the edge repeats. */
 const BLOCKS_X = 26;
 const BLOCKS_Z = 32;
@@ -103,9 +106,9 @@ const distances: number[] = COUNTRY.waters.map(() => 0);
 function bakeBlock(blockX: number, blockZ: number): void {
   const heights = new Float32Array(BLOCK_NODES * BLOCK_NODES);
   const shores = new Float32Array(BLOCK_NODES * BLOCK_NODES);
-  const roughness = new Float32Array(BLOCK_NODES * BLOCK_NODES);
-  const shares = new Float32Array(BLOCK_NODES * BLOCK_NODES);
-  const regions = new Uint8Array(BLOCK_NODES * BLOCK_NODES);
+  const roughness = new Float32Array(WATER_NODES * WATER_NODES);
+  const shares = new Float32Array(WATER_NODES * WATER_NODES);
+  const regions = new Uint8Array(WATER_NODES * WATER_NODES);
   const blend = TUNING.world.regionBlendMetres;
   for (let row = 0; row < BLOCK_NODES; row += 1) {
     const z = NORTH_Z + (blockZ * BLOCK_CELLS + row) * CELL;
@@ -115,6 +118,13 @@ function bakeBlock(blockX: number, blockZ: number): void {
       const shore = shoreDistance(COUNTRY, x, z);
       shores[index] = shore;
       heights[index] = groundFromShore(COUNTRY, x, z, shore) + riseAt(x, z, shore);
+    }
+  }
+  for (let row = 0; row < WATER_NODES; row += 1) {
+    const z = NORTH_Z + (blockZ * BLOCK_CELLS + (row << WATER_SHIFT)) * CELL;
+    for (let column = 0; column < WATER_NODES; column += 1) {
+      const x = WEST_X + (blockX * BLOCK_CELLS + (column << WATER_SHIFT)) * CELL;
+      const index = row * WATER_NODES + column;
       // The lake a point belongs to, afloat or ashore: the nearest drawn water.
       waterDistances(COUNTRY, x, z, distances);
       let own = 0;
@@ -142,6 +152,31 @@ function bakeBlock(blockX: number, blockZ: number): void {
   ROUGHNESS[slot] = roughness;
   CURRENT_SHARES[slot] = shares;
   REGION_INDEXES[slot] = regions;
+}
+
+/** One of the water's layers read at a point by blend between its four nodes, 16 m apart. */
+function blendedWater(layer: (Float32Array | undefined)[], x: number, z: number): number {
+  let gridX = (x - WEST_X) / CELL;
+  let gridZ = (z - NORTH_Z) / CELL;
+  if (gridX < 0) gridX = 0; else if (gridX > LAST_X) gridX = LAST_X;
+  if (gridZ < 0) gridZ = 0; else if (gridZ > LAST_Z) gridZ = LAST_Z;
+  const blockX = Math.floor(gridX) >> BLOCK_SHIFT;
+  const blockZ = Math.floor(gridZ) >> BLOCK_SHIFT;
+  const slot = blockZ * BLOCKS_X + blockX;
+  let block = layer[slot];
+  if (block === undefined) {
+    bakeBlock(blockX, blockZ);
+    block = layer[slot] as Float32Array;
+  }
+  const waterX = (gridX - blockX * BLOCK_CELLS) / (1 << WATER_SHIFT);
+  const waterZ = (gridZ - blockZ * BLOCK_CELLS) / (1 << WATER_SHIFT);
+  const cellX = Math.floor(waterX);
+  const cellZ = Math.floor(waterZ);
+  const index = cellZ * WATER_NODES + cellX;
+  const shareX = waterX - cellX;
+  const north = block[index] + (block[index + 1] - block[index]) * shareX;
+  const south = block[index + WATER_NODES] + (block[index + WATER_NODES + 1] - block[index + WATER_NODES]) * shareX;
+  return north + (south - north) * (waterZ - cellZ);
 }
 
 /** One layer of the lattice read at a point by blend between its four nodes. */
@@ -177,27 +212,31 @@ export function shoreGap(x: number, z: number): number {
 
 /** Water roughness at a point without weather: its lake's, ramping in along a narrows from a calmer lake. */
 export function countryRoughness(x: number, z: number): number {
-  return blended(ROUGHNESS, x, z);
+  return blendedWater(ROUGHNESS, x, z);
 }
 
 /** The share of its lake's current a point has, 0 to 1: it fades out along a narrows toward another region's lake. */
 export function countryCurrentShare(x: number, z: number): number {
-  return blended(CURRENT_SHARES, x, z);
+  return blendedWater(CURRENT_SHARES, x, z);
 }
 
-/** The region of the lake under a point; ashore, of the nearest water. Read at the nearest node. */
+/** The region of the lake under a point; ashore, of the nearest water. Read at the nearest of the water's nodes (16 m). */
 export function countryRegion(x: number, z: number): RegionId {
-  let gridX = Math.round((x - WEST_X) / CELL);
-  let gridZ = Math.round((z - NORTH_Z) / CELL);
-  if (gridX < 0) gridX = 0; else if (gridX > BLOCKS_X * BLOCK_CELLS - 1) gridX = BLOCKS_X * BLOCK_CELLS - 1;
-  if (gridZ < 0) gridZ = 0; else if (gridZ > BLOCKS_Z * BLOCK_CELLS - 1) gridZ = BLOCKS_Z * BLOCK_CELLS - 1;
-  const slot = (gridZ >> BLOCK_SHIFT) * BLOCKS_X + (gridX >> BLOCK_SHIFT);
+  let gridX = (x - WEST_X) / CELL;
+  let gridZ = (z - NORTH_Z) / CELL;
+  if (gridX < 0) gridX = 0; else if (gridX > LAST_X) gridX = LAST_X;
+  if (gridZ < 0) gridZ = 0; else if (gridZ > LAST_Z) gridZ = LAST_Z;
+  const blockX = Math.floor(gridX) >> BLOCK_SHIFT;
+  const blockZ = Math.floor(gridZ) >> BLOCK_SHIFT;
+  const slot = blockZ * BLOCKS_X + blockX;
   let block = REGION_INDEXES[slot];
   if (block === undefined) {
-    bakeBlock(gridX >> BLOCK_SHIFT, gridZ >> BLOCK_SHIFT);
+    bakeBlock(blockX, blockZ);
     block = REGION_INDEXES[slot] as Uint8Array;
   }
-  return REGIONS[block[(gridZ & BLOCK_MASK) * BLOCK_NODES + (gridX & BLOCK_MASK)]].id;
+  const nodeX = Math.round((gridX - blockX * BLOCK_CELLS) / (1 << WATER_SHIFT));
+  const nodeZ = Math.round((gridZ - blockZ * BLOCK_CELLS) / (1 << WATER_SHIFT));
+  return REGIONS[block[nodeZ * WATER_NODES + nodeX]].id;
 }
 
 // --- Places ---------------------------------------------------------------------
