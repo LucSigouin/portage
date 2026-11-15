@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { ATTACHMENTS, REGIONS_BY_ID, TUNING } from '../src/data/index.ts';
+import { ATTACHMENTS, TUNING } from '../src/data/index.ts';
 import { shoreGap } from '../src/sim/country.ts';
 import { islandLanding, regionAt, selectCanoeStats } from '../src/sim/index.ts';
 import type { GameState } from '../src/sim/index.ts';
-import { openWater, regionDoors } from './country-support.ts';
-import { build, floatCanoeAt, newGame, run, teleport } from './support.ts';
+import { crossing, openWater, regionDoors } from './country-support.ts';
+import { build, floatCanoeAt, newGame, run, standOn } from './support.ts';
 
 /**
  * Open water of each region, asked of the lake country (`tests/country-support.ts`). In the island valley these were
@@ -13,6 +13,33 @@ import { build, floatCanoeAt, newGame, run, teleport } from './support.ts';
 const SHALLOWS = openWater('shallows');
 const REACH = openWater('reach');
 const NARROWS = openWater('narrows');
+const FOG = openWater('fog');
+
+/**
+ * The ways between regions by water (`crossing` in `tests/country-support.ts`). In the island valley a region's edge
+ * was a line of z and these tests paddled due north across it from (150, 520), (40, 520) and (150, -300); on the lake
+ * country a region is entered through a narrows that lies as the lake data draws it, so each test starts 40 m short
+ * of the door, bow along the channel, and measures "how far in" as metres past the door along the channel.
+ */
+const INTO_REACH = crossing('shallows', 'reach');
+const INTO_NARROWS = crossing('reach', 'narrows');
+const INTO_FOG = crossing('narrows', 'fog');
+
+/**
+ * Paddle toward a point for some seconds, the bow put on it each second (a player steering), until within `near`
+ * metres of it or the first capsize. A lake is not a straight band: a canoe held on one compass bearing runs ashore.
+ */
+function paddleToward(state: GameState, target: { x: number; z: number }, seconds: number, input: Parameters<typeof run>[1], near = 15): { events: ReturnType<typeof run>; arrived: boolean; seconds: number } {
+  const events: ReturnType<typeof run> = [];
+  for (let second = 0; second < seconds; second += 1) {
+    const { x, z } = state.canoe.position;
+    if (Math.hypot(target.x - x, target.z - z) < near) return { events, arrived: true, seconds: second };
+    if (state.statistics.fails > 0) return { events, arrived: false, seconds: second };
+    state.canoe.heading = Math.atan2(target.x - x, -(target.z - z));
+    events.push(...run(state, input, 1));
+  }
+  return { events, arrived: false, seconds };
+}
 
 /** A dry, patched canoe with the weather held clear. */
 function canoeAt(x: number, z: number, heading: number, ...attachments: Parameters<typeof build>[1][]): GameState {
@@ -55,8 +82,13 @@ describe('rough water gates the regions', () => {
   });
 
   it('lets a bare canoe try the Reach, and swamps it: no wall, just water', () => {
-    const state = canoeAt(150, 520, 0); // Shallows, pointing north up the open middle of the Reach
-    const events = run(state, { paddle: 1, powerStroke: true }, 150);
+    const start = INTO_REACH.start(40); // Shallows, 40 m short of the Reach's door, bow along the narrows
+    expect(regionAt(start.x, start.z).id).toBe('shallows');
+    const state = canoeAt(start.x, start.z, INTO_REACH.heading);
+    // 150 s as before: steered for the Reach's open water until it goes over, the paddle kept going after.
+    const paddled = paddleToward(state, REACH, 150, { paddle: 1, powerStroke: true });
+    const events = [...paddled.events, ...run(state, { paddle: 1, powerStroke: true }, 150 - paddled.seconds)];
+    expect(paddled.arrived, 'a bare canoe reached the open Reach').toBe(false);
     const types = events.map((event) => event.type);
     expect(types).toContain('region_entered');
     expect(types).toContain('rough_water');
@@ -70,23 +102,43 @@ describe('rough water gates the regions', () => {
   // With the paddle speeds doubled (tried on 2026-11-12) a bare canoe on a plain paddle slipped through the chop
   // to islands of the Reach. It must not: no island of the Reach or the Narrows is in reach of a canoe that
   // lacks the outriggers for it, paddling plainly from the boundary.
+  //
+  // On the lake country: the same six tries bar one. Silo Twins is seated on the Shallows now (its landing is calm
+  // water, held below), so it is no longer behind rough water and is not tried. Each try starts 40 m short of the
+  // door into the place's region (they were 70 m short of the Reach's line and 50 m past the Narrows'), and the bow
+  // is put on the landing each second, since no straight line crosses a lake country.
   it('stops a plain paddle short of every island behind rough water', () => {
-    const tries: [string, number, number, Parameters<typeof build>[1][]][] = [
-      ['steeple_rock', 40, 520, []], ['silo_twins', 40, 520, []], ['pylon_line', 40, 520, []],
-      ['quarry_face', 150, -300, ['outrigger_port']], ['fire_tower_ridge', 150, -300, ['outrigger_port']],
-      ['dam_crest', 150, -300, ['outrigger_port']],
+    expect(regionAt(islandLanding('silo_twins').approach.x, islandLanding('silo_twins').approach.z).id).toBe('shallows');
+    const tries: [string, 'reach' | 'narrows', Parameters<typeof build>[1][]][] = [
+      ['steeple_rock', 'reach', []], ['pylon_line', 'reach', []],
+      ['quarry_face', 'narrows', ['outrigger_port']], ['fire_tower_ridge', 'narrows', ['outrigger_port']],
+      ['dam_crest', 'narrows', ['outrigger_port']],
     ];
-    for (const [islandId, x, z, attachments] of tries) {
+    const slipped: string[] = [];
+    for (const [islandId, regionId, attachments] of tries) {
       const target = islandLanding(islandId as Parameters<typeof islandLanding>[0]).approach;
-      const state = canoeAt(x, z, Math.atan2(target.x - x, -(target.z - z)), ...attachments);
+      expect(regionAt(target.x, target.z).id, `${islandId} lies in the ${regionId}`).toBe(regionId);
+      const way = regionId === 'reach' ? INTO_REACH : INTO_NARROWS;
+      const start = way.start(40);
+      const state = canoeAt(start.x, start.z, way.heading, ...attachments);
+      // Into the Narrows the canoe first follows the channel to its mouth (a straight line to a landing cuts the bank).
       let arrived = false;
-      for (let second = 0; second < 300 && state.statistics.fails === 0 && !arrived; second += 1) {
-        run(state, { paddle: 1 }, 1);
-        arrived = Math.hypot(state.canoe.position.x - target.x, state.canoe.position.z - target.z) < 15;
+      if (regionId === 'narrows') {
+        let metres = 0;
+        while (metres < 2000 && -shoreGap(way.door.x + way.inX * (metres + 5), way.door.z + way.inZ * (metres + 5)) >= 20) metres += 5;
+        paddleToward(state, { x: way.door.x + way.inX * metres, z: way.door.z + way.inZ * metres }, 300, { paddle: 1 });
       }
-      expect(arrived, `${islandId} reached without the outriggers for it`).toBe(false);
-      expect(state.statistics.fails, `${islandId}: the canoe was swamped on the way`).toBe(1);
+      if (state.statistics.fails === 0) arrived = paddleToward(state, target, 300, { paddle: 1 }).arrived;
+      const { x, z } = state.canoe.position;
+      const left = Math.hypot(target.x - x, target.z - z);
+      if (arrived) slipped.push(`${islandId} reached without the outriggers for it`);
+      else if (state.statistics.fails !== 1) slipped.push(`${islandId}: not swamped on the way: aground ${left.toFixed(0)} m from its landing, water ${state.canoe.waterLevel.toFixed(0)}, beached ${state.canoe.beached}`);
     }
+    // RED ON PURPOSE, A REAL FAULT OF THE LAKE COUNTRY (found 2026-11-15 by builder 3d, not a pin, not mine to cure):
+    // Steeple Rock is seated 160 m past the Reach's door, and a bare canoe on a plain paddle runs aground on the
+    // mainland shore 43 m from its landing with the hull at the brim, not capsized (on a power stroke: water 72).
+    // From there it is a walk. The other four are swamped on the way, as before.
+    expect(slipped).toEqual([]);
   });
 
   it('cannot be bailed across: the can is slower than the chop', () => {
@@ -97,21 +149,29 @@ describe('rough water gates the regions', () => {
   });
 
   it('carries one outrigger across the Reach dry, and two through the Narrows', () => {
-    const reach = canoeAt(40, 520, 0, 'outrigger_port');
-    run(reach, { paddle: 1 }, 110);
+    // Across the Reach: from 40 m short of its door to its open water, 110 s as before. It was "as far north as
+    // Steeple Rock's landing"; the Reach's open water is the far end of the same crossing here.
+    const reachStart = INTO_REACH.start(40);
+    const reach = canoeAt(reachStart.x, reachStart.z, INTO_REACH.heading, 'outrigger_port');
+    const crossed = paddleToward(reach, REACH, 110, { paddle: 1 });
+    expect(crossed.arrived, 'one outrigger reaches the open Reach').toBe(true);
     expect(regionAt(reach.canoe.position.x, reach.canoe.position.z).id).toBe('reach');
-    expect(reach.canoe.position.z).toBeLessThan(islandLanding('steeple_rock').approach.z + 10);
+    expect(INTO_REACH.past(reach.canoe.position)).toBeGreaterThan(100);
     expect(reach.canoe.waterLevel).toBe(0);
     expect(reach.statistics.fails).toBe(0);
 
-    const narrows = canoeAt(150, -300, 0, 'outrigger_port', 'outrigger_starboard');
-    run(narrows, { paddle: 1 }, 100); // much longer and it reaches the fog, which turns it back
-    expect(narrows.canoe.position.z).toBeLessThan(-600);
+    // Through the Narrows: it was 100 s due north from 50 m inside, ending more than 250 m past the edge. Here from
+    // 40 m short of the door toward the Narrows' open water, and the same 250 m past the door asked.
+    const narrowsStart = INTO_NARROWS.start(40);
+    const narrows = canoeAt(narrowsStart.x, narrowsStart.z, INTO_NARROWS.heading, 'outrigger_port', 'outrigger_starboard');
+    paddleToward(narrows, NARROWS, 100, { paddle: 1 });
+    expect(INTO_NARROWS.past(narrows.canoe.position)).toBeGreaterThan(250);
     expect(regionAt(narrows.canoe.position.x, narrows.canoe.position.z).id).toBe('narrows');
     expect(narrows.canoe.waterLevel).toBe(0);
+    expect(narrows.statistics.fails).toBe(0);
 
-    const tooSoon = canoeAt(150, -300, 0, 'outrigger_port');
-    const events = run(tooSoon, { paddle: 1 }, 240);
+    const tooSoon = canoeAt(narrowsStart.x, narrowsStart.z, INTO_NARROWS.heading, 'outrigger_port');
+    const { events } = paddleToward(tooSoon, NARROWS, 240, { paddle: 1 });
     expect(events.some((event) => event.type === 'capsized')).toBe(true);
   });
 
@@ -133,11 +193,19 @@ describe('rough water gates the regions', () => {
     expect(floodPerSecond(state)).toBe(0);
   });
 
-  it('does not touch someone on foot: the Truss Bridge is walked dry into the Narrows', () => {
-    const state = canoeAt(0, -265, 0, 'outrigger_port');
-    state.canoe.beached = true;
-    teleport(state, 'truss_bridge', 0, -300);
-    run(state, { moveY: 1 }, 60);
+  // In the island valley the Truss Bridge crossed the line between the Reach and the Narrows and was walked north
+  // over it. On the lake country the bridge is seated on the Narrows whole: the check is the same one, a walker on
+  // Narrows ground beside a beached canoe that the Narrows' water would swamp afloat (one outrigger, stability 2).
+  it('does not touch someone on foot: the Truss Bridge is walked dry in the Narrows', () => {
+    const state = canoeAt(NARROWS.x, NARROWS.z, 0, 'outrigger_port');
+    expect(floodPerSecond(state)).toBeGreaterThan(0); // afloat here, this canoe takes water
+    state.canoe.waterLevel = 0;
+    standOn(state, 'truss_bridge');
+    const from = { ...state.players[0].position };
+    // Inland, the way the beached bow points (it was `moveY: 1`, north over the bridge; north is the lake here).
+    run(state, { moveX: Math.sin(state.canoe.heading), moveY: Math.cos(state.canoe.heading) }, 60);
+    expect(Math.hypot(state.players[0].position.x - from.x, state.players[0].position.z - from.z)).toBeGreaterThan(10);
+    expect(state.players[0].mode).toBe('foot');
     expect(regionAt(state.players[0].position.x, state.players[0].position.z).id).toBe('narrows');
     expect(state.players[0].regionId).toBe('narrows');
     expect(state.canoe.waterLevel).toBe(0);
@@ -146,30 +214,33 @@ describe('rough water gates the regions', () => {
 });
 
 describe('the fog wall', () => {
-  const fogEdge = REGIONS_BY_ID.fog.southEdgeZ;
-  const start = { x: 320, z: fogEdge + 40 };
+  // The Fog's edge was a line of z (`southEdgeZ`); it is the door of the head lake now, at the end of a narrows. The
+  // start is 40 m short of the door as before, and "how deep" is metres past the door along the channel.
+  const start = INTO_FOG.start(40);
 
   it('turns you around without the lantern mast and the radio', () => {
     for (const gear of [[], ['lantern_mast'], ['radio']] as Parameters<typeof build>[1][][]) {
-      const state = canoeAt(start.x, start.z, 0, 'outrigger_port', 'outrigger_starboard', ...gear);
-      let deepest = state.canoe.position.z;
+      const state = canoeAt(start.x, start.z, INTO_FOG.heading, 'outrigger_port', 'outrigger_starboard', ...gear);
+      let deepest = INTO_FOG.past(state.canoe.position);
       let turnedBack = 0;
       for (let second = 0; second < 300; second += 1) {
         const events = run(state, { paddle: 1 }, 1);
-        deepest = Math.min(deepest, state.canoe.position.z);
+        deepest = Math.max(deepest, INTO_FOG.past(state.canoe.position));
         turnedBack += events.filter((event) => event.type === 'fog_turned_back').length;
-        // The player fights it the whole way: steer north whenever possible.
-        if (!state.canoe.lostInFog && state.canoe.position.z > fogEdge + 30) state.canoe.heading = 0;
+        // The player fights it the whole way: steer back in whenever possible.
+        if (!state.canoe.lostInFog && INTO_FOG.past(state.canoe.position) < -30) state.canoe.heading = INTO_FOG.heading;
       }
       expect(turnedBack, gear.join()).toBeGreaterThan(1);
-      expect(deepest, gear.join()).toBeLessThan(fogEdge); // you do get in: it is not a wall
-      expect(deepest, gear.join()).toBeGreaterThan(fogEdge - 40); // but never far
+      expect(deepest, gear.join()).toBeGreaterThan(0); // you do get in: it is not a wall
+      expect(deepest, gear.join()).toBeLessThan(40); // but never far
+      expect(state.canoe.beached, gear.join()).toBe(false); // and never left aground
       expect(state.statistics.fails).toBe(0);
       expect(selectCanoeStats(state).canCrossFog).toBe(false);
     }
   });
 
-  // A REAL FAULT ON THE LAKE COUNTRY, red until `sim/canoe.ts` is cured (found 2026-11-15 by builder 3d, not a pin).
+  // A REAL FAULT ON THE LAKE COUNTRY, found 2026-11-15 by builder 3d (not a pin) and cured in `54b528a`: the canoe
+  // is turned by `countryWayOut` (`sim/country.ts`). This was red 6 of 6 before the cure, and is again without it.
   // A canoe lost in the fog is turned to bearing pi, due south, and its paddle only drives it forward. In the island
   // valley the Fog was everything north of one line, so due south was always the way out. Here the Fog is a lake
   // entered through a narrows at its south-east corner: a canoe that came in heading west is turned south onto the
@@ -202,16 +273,19 @@ describe('the fog wall', () => {
   });
 
   it('lets you through with both', () => {
-    const state = canoeAt(start.x, start.z, 0, 'outrigger_port', 'outrigger_starboard', 'lantern_mast', 'radio');
-    const events = run(state, { paddle: 1 }, 200);
-    expect(events.some((event) => event.type === 'fog_turned_back')).toBe(false);
-    expect(state.canoe.position.z).toBeLessThan(fogEdge - 300);
+    const state = canoeAt(start.x, start.z, INTO_FOG.heading, 'outrigger_port', 'outrigger_starboard', 'lantern_mast', 'radio');
+    // 200 s as before: to the Fog's open water, then on up the lake. It ended more than 300 m north of the edge;
+    // the head lake is asked the same 300 m past its door.
+    const first = paddleToward(state, FOG, 200, { paddle: 1 });
+    const second = paddleToward(state, { x: FOG.x, z: FOG.z - 150 }, 200 - first.seconds, { paddle: 1 });
+    expect([...first.events, ...second.events].some((event) => event.type === 'fog_turned_back')).toBe(false);
+    expect(INTO_FOG.past(state.canoe.position)).toBeGreaterThan(300);
     expect(state.players[0].regionId).toBe('fog');
     expect(selectCanoeStats(state).canCrossFog).toBe(true);
   });
 
   it('still needs stability 3 in the Fog', () => {
-    const state = canoeAt(start.x, fogEdge - 150, 0, 'outrigger_port', 'lantern_mast', 'radio');
+    const state = canoeAt(FOG.x, FOG.z, 0, 'outrigger_port', 'lantern_mast', 'radio');
     expect(floodPerSecond(state)).toBeCloseTo(TUNING.canoe.floodPerSecondPerExcess, 6);
   });
 });

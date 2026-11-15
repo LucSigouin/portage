@@ -85,3 +85,40 @@ export function longRun(regionId: RegionId): { x: number; z: number; heading: nu
   }
   return { x: from.x, z: from.z, ...best };
 }
+
+/**
+ * The way from one region into the next by water: the middle of the line of door cells, the unit step along the
+ * channel into `to` (square to the line of doors, so it follows the narrows whichever way it lies), and the canoe
+ * heading for it. `start(back)` is the point `back` metres short of the door, still in `from`. `past(point)` is how
+ * many metres a point lies beyond the door, measured along the channel: what "z north of the region's edge" was
+ * when a region was a band of the valley.
+ */
+export interface Crossing {
+  door: { x: number; z: number };
+  inX: number;
+  inZ: number;
+  heading: number;
+  start(back: number): { x: number; z: number };
+  past(point: { x: number; z: number }): number;
+}
+
+export function crossing(from: RegionId, to: RegionId): Crossing {
+  const doors = regionDoors(to).filter((door) => door.from === from);
+  if (doors.length < 3) throw new Error(`No way by water from ${from} into ${to}`);
+  const first = doors[0];
+  const last = doors[doors.length - 1];
+  const door = { x: (first.x + last.x) / 2, z: (first.z + last.z) / 2 };
+  const span = Math.hypot(last.x - first.x, last.z - first.z);
+  let inX = -(last.z - first.z) / span;
+  let inZ = (last.x - first.x) / span;
+  if (countryRegion(door.x + inX * 40, door.z + inZ * 40) !== to) { inX = -inX; inZ = -inZ; }
+  if (countryRegion(door.x + inX * 40, door.z + inZ * 40) !== to || countryRegion(door.x - inX * 40, door.z - inZ * 40) !== from) {
+    throw new Error(`The door from ${from} into ${to} is not a line across a channel`);
+  }
+  return {
+    door, inX, inZ,
+    heading: Math.atan2(inX, -inZ),
+    start: (back) => ({ x: door.x - inX * back, z: door.z - inZ * back }),
+    past: (point) => (point.x - door.x) * inX + (point.z - door.z) * inZ,
+  };
+}
