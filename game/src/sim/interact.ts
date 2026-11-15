@@ -12,6 +12,7 @@ import { distanceToWild, forgetRefilledWild, wildNodesNear } from './gathering.t
 import { questGateOpen, updateQuests } from './quests.ts';
 import { nextRandom, randomInteger } from './random.ts';
 import { approachTo, bodyBlocked, freeSpotNear } from './solids.ts';
+import { SWIM_OUT_PROMPT, canSwimOut } from './swimout.ts';
 import { findStandingSpot, groundHeight, terrainHeight } from './world.ts';
 import type { Command, GameState, Missing, NodeState, PlayerState } from './types.ts';
 
@@ -293,6 +294,9 @@ export function findInteractable(state: GameState, player: PlayerState): Interac
   const hullDistance = distanceToHull(state, player.position.x, player.position.z);
   if (hullDistance <= TUNING.canoe.boardRange) {
     consider({ kind: 'board', name: 'Canoe', prompt: 'Board the canoe', command: { type: 'board' }, distance: hullDistance });
+  } else if (canSwimOut(state, player, hullDistance)) {
+    // Left behind by the crew and wading: the same key and the same command. Anything in reach comes first.
+    consider({ kind: 'board', name: 'Canoe', prompt: SWIM_OUT_PROMPT, command: { type: 'board' }, distance: hullDistance });
   }
   return best;
 }

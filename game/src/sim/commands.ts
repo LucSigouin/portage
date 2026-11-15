@@ -13,6 +13,7 @@ import {
   hasAttachment, hasTool, playerOf, removeFromStacks, slotsOf, spendItems, stacksOf,
 } from './inventory.ts';
 import { discardRefusal, moveTool } from './inventory.ts';
+import { canSwimOut } from './swimout.ts';
 import { returnLostGifts } from './keepsakes.ts';
 import { acceptQuest, notifyTalked, turnInQuest, updateQuests } from './quests.ts';
 import { sleep, sleepBlocked } from './survival.ts';
@@ -229,7 +230,9 @@ export function dispatch(state: GameState, command: Command, playerId: PlayerId 
 
     case 'board': {
       if (player.mode === 'canoe') return failure('already_aboard');
-      if (distanceToHull(state, player.position.x, player.position.z) > TUNING.canoe.boardRange) return failure('not_at_canoe');
+      const hullDistance = distanceToHull(state, player.position.x, player.position.z);
+      // In reach of the hull, or left behind by the crew and wading: they swim out to it (`swimout.ts`).
+      if (hullDistance > TUNING.canoe.boardRange && !canSwimOut(state, player, hullDistance)) return failure('not_at_canoe');
       player.seat = freeSeat(state);
       player.mode = 'canoe';
       player.islandId = null;
