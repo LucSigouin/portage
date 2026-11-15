@@ -27,7 +27,7 @@ import type { Post } from './b2/post.js';
 import { DEFAULT_PEN, PENS } from './b2/pens.js';
 import type { PenName } from './b2/pens.js';
 import { createSky } from './b2/sky.js';
-import { SHORE_ISLANDS, createWater } from './b2/water.js';
+import { createWater } from './b2/water.js';
 import type { Water } from './b2/water.js';
 import { WAVES } from './b2/waves.js';
 import { CanoeView } from './canoe.ts';
@@ -56,7 +56,8 @@ import {
 } from './quality.ts';
 import type { LadderChange, Quality } from './quality.ts';
 import { hashText, scatterIsland } from './scatter.ts';
-import { GROUND_UNIFORM, regionUniforms, shoreUniforms, waveUniforms } from './surface.ts';
+import { GROUND_UNIFORM, regionUniforms, waveUniforms } from './surface.ts';
+import { bakeShoreMap, shoreMapTexture } from './shoremap.ts';
 import { buildIslandTerrain, buildValleyTerrain, disposeTerrainMaterials } from './terrain.ts';
 import { easeWeather, lampShareAt, rainVelocity, starsAt, weatherGoals, wetFor } from './weather.ts';
 import type { WeatherLook } from './weather.ts';
@@ -316,7 +317,7 @@ export class InkWashWorldView implements WorldView {
     post.hullWater.keep = switches.get('hullwater') === '1';
     const sky = createSky();
     this.sky = sky;
-    const water = createWater(post.reflection, post.resolution);
+    const water = createWater(post.reflection, post.resolution, shoreMapTexture(bakeShoreMap()));
     this.water = water;
     post.linkWater(water.uniforms.uDrift);
     water.uniforms.uGround.value.set(...GROUND_UNIFORM);
@@ -709,17 +710,6 @@ export class InkWashWorldView implements WorldView {
     }
   }
 
-  /** The water needs the ground of the islands nearest the player, and the valley's shore there. */
-  private syncShore(x: number, z: number): void {
-    const water = this.water;
-    if (!water) return;
-    const shore = shoreUniforms(x, z, SHORE_ISLANDS);
-    shore.isleA.forEach((values, index) => water.uniforms.uIsleA.value[index].set(...values));
-    shore.isleB.forEach((values, index) => water.uniforms.uIsleB.value[index].set(...values));
-    water.uniforms.uValley.value.set(...shore.valley);
-    water.uniforms.uValleyZ.value = shore.valleyZ;
-  }
-
   render(pose: CameraPose): void {
     const { renderer, post, water, sky, marks, state } = this;
     if (!renderer || !post || !water || !sky || !marks || !state) return;
@@ -740,7 +730,6 @@ export class InkWashWorldView implements WorldView {
     if (this.cullDue || this.frameCount % 10 === 1) {
       this.cullDue = false;
       this.cull();
-      this.syncShore(subject.x, subject.z);
     }
     sky.update(camera);
     water.follow(camera, subject.x, subject.z);
