@@ -1,12 +1,12 @@
 /** The in-game panels: inventory, crafting, canoe builder, quest log, map and dialogue. */
 import {
   ATTACHMENTS, HULL_TIERS, ISLANDS, ITEMS, NPCS, QUESTS, RECIPE_IDS, RECIPES, REGIONS, STATIONS, STOCK_FOOD_IDS,
-  VALLEY_NORTH_SHORE_Z, VALLEY_SOUTH_SHORE_Z, isStackable,
+  isStackable,
 } from '../../data/index.ts';
 import type { AttachmentId, ItemAmount, ItemId, StationId } from '../../data/index.ts';
 import {
   MAXIMUM_TRACKED, selectActiveQuests, selectBuildOptions, selectCanoeStats, selectCraftableRecipes, selectDialogue,
-  selectInventory, selectMap, selectQuestLog, valleyHalfWidth,
+  selectInventory, selectMap, selectQuestLog,
 } from '../../sim/index.ts';
 import { pingColour, standingPings } from '../../sim/index.ts';
 import type { Command, GameState, InventoryView, ItemStack, Missing, PlayerId, QuestView, RecipeAvailability } from '../../sim/index.ts';
@@ -20,7 +20,8 @@ import { DEFAULT_KEY_BINDINGS } from '../../settings/index.ts';
 import type { KeyBindings } from '../../settings/index.ts';
 import { FLAG_SOURCES, capitalise, cardinalName, distanceText, itemName, needsText, primaryKey, recipeOutputText } from './format.ts';
 import { crewElsewhere, crewName, crewTag, objectiveRows } from './hud.ts';
-import { CHART, lakeSeenShare, seenCells, valleyChart } from './chart.ts';
+import { CHART, lakeSeenShare, regionLake, seenCells } from './chart.ts';
+import type { RegionLake } from './chart.ts';
 import type {
   BuildRowModel, ButtonModel, CostRowModel, MapIslandModel, MapMarkerModel, MapMarkModel, NeedChipModel, PanelModel,
   QuestRowModel, RecipeRowModel,
@@ -357,16 +358,10 @@ export const MAP_BOUNDS = {
 const mapLeft = (x: number): number => (x - MAP_BOUNDS.minimumX) / (MAP_BOUNDS.maximumX - MAP_BOUNDS.minimumX);
 const mapTop = (z: number): number => (z - MAP_BOUNDS.minimumZ) / (MAP_BOUNDS.maximumZ - MAP_BOUNDS.minimumZ);
 
-/** True once anyone in the crew has seen a cell of the lake between these two edges (north, south). */
-function waterSeen(cells: Uint8Array, northZ: number, southZ: number): boolean {
-  const { fog, lakeCells } = valleyChart();
-  for (let row = 0; row < fog.rows; row += 1) {
-    const z = fog.minimumZ + (row + 0.5) * fog.cellMetres;
-    if (z < northZ || z >= southZ) continue;
-    for (let column = 0; column < fog.columns; column += 1) {
-      const cell = row * fog.columns + column;
-      if (lakeCells[cell] && cells[cell]) return true;
-    }
+/** True once anyone in the crew has seen a cell of this lake's water. */
+function waterSeen(cells: Uint8Array, lake: RegionLake): boolean {
+  for (let cell = 0; cell < lake.cells.length; cell += 1) {
+    if (lake.cells[cell] && cells[cell]) return true;
   }
   return false;
 }
@@ -410,22 +405,17 @@ export function buildMapPanel(state: GameState, playerId: PlayerId = 0): PanelBo
       ? 'Full chart from the map table, with bearings'
       : `${islands.length} of ${ISLANDS.length} islands charted, ${Math.floor(lakeSeenShare(cells) * 100)}% of the lake seen`,
     regions: REGIONS.map((region) => {
-      // The band, inside the lake: the valley ends at its north and south shores.
-      const northZ = Math.max(region.northEdgeZ, VALLEY_NORTH_SHORE_Z);
-      const southZ = Math.min(region.southEdgeZ, VALLEY_SOUTH_SHORE_Z);
-      // The name is written in the west margin, a third of the way down the band: on the valley's side where it
-      // is wide, clear of the islands, and inside the round chart where it narrows.
-      const labelZ = northZ + (southZ - northZ) / 3;
-      const rimX = CHART.centerX - Math.sqrt(Math.max(0, CHART.radius ** 2 - (labelZ - CHART.centerZ) ** 2)) + 50;
-      const labelX = Math.max(rimX, Math.min(-valleyHalfWidth(labelZ) - 150, CHART.centerX - 1380));
+      // A region is a lake of the country: its span is its own water's, north to south (two lakes side by side
+      // share rows of the chart), its name is written on its widest water, and it is seen once any of its water is.
+      const lake = regionLake(region.id);
       return {
         name: region.name,
-        top: mapTop(northZ),
-        height: (southZ - northZ) / height,
+        top: mapTop(lake.northZ),
+        height: (lake.southZ - lake.northZ) / height,
         roughness: region.roughness,
-        labelLeft: mapLeft(labelX),
-        labelTop: mapTop(labelZ),
-        seen: map.fullChart || waterSeen(cells, northZ, southZ),
+        labelLeft: mapLeft(lake.labelX),
+        labelTop: mapTop(lake.labelZ),
+        seen: map.fullChart || waterSeen(cells, lake),
       };
     }),
     islands,

@@ -3,6 +3,7 @@
  * the join card. Every state of the line has a plain sentence here, and
  * nowhere else.
  */
+import { nothingToContinueText } from '../../save/index.ts';
 import type { SlotSummary } from '../../save/index.ts';
 import { MAXIMUM_NAME_LENGTH } from '../../sim/index.ts';
 import type { GameState, PlayerId } from '../../sim/index.ts';
@@ -143,7 +144,7 @@ export function buildCrewHostPanel(
   if (hasRoom && !crew.inGame) {
     lines = ['Send the link, then start your game. Friends board the moment it starts.'];
     actions = [
-      button('Continue', { type: 'continue_game' }, latest !== undefined, latest ? `Slot ${latest.slot + 1}, day ${latest.day}` : 'No saved game yet'),
+      button('Continue', { type: 'continue_game' }, latest !== undefined, latest ? `Slot ${latest.slot + 1}, day ${latest.day}` : nothingToContinueText(summaries)),
       button('New Game', { type: 'open_panel', panel: 'save_slots' }),
     ];
   } else if (hasRoom) {

@@ -536,8 +536,9 @@ export type PanelModel = { title: string; close: ButtonModel } & (
     /** "9 of 19 islands charted, 40% of the lake seen". */
     summary: string;
     /**
-     * The four waters, south to north: each one's band on the chart (shares of the square's side) and where its
-     * name is written, at the west shore. `seen` is false while nobody has been in it: then it is not named.
+     * The four waters, south to north, each a lake of the country: how far its own water runs north to south
+     * (`top` and `height`, shares of the square's side; lakes side by side overlap) and where its name is written,
+     * on its widest water. `seen` is false while nobody has seen any of its water: then it is not named.
      */
     regions: { name: string; top: number; height: number; roughness: number; labelLeft: number; labelTop: number; seen: boolean }[];
     /** The islands the crew has found (every island with the map table). The chart itself draws them. */

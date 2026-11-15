@@ -13,11 +13,13 @@ import {
 import type { IslandId, ItemId, QuestId, WeatherKind } from '../../data/index.ts';
 import { CHARACTER_IDS } from '../../data/cast.ts';
 import {
-  FIXED_STEP, NEUTRAL_INPUT, addPlayer, clearSpot, createGame, dispatch, drainEvents, freeSpotNear, landingBerth, setConnected, step, terrainHeight,
+  FIXED_STEP, NEUTRAL_INPUT, addPlayer, bodyBlocked, clearSpot, createGame, dispatch, drainEvents, freeSpotNear, landingBerth, setConnected, step, terrainHeight,
 } from '../../sim/index.ts';
 import type { GameState, StepInput } from '../../sim/index.ts';
 import type { OpenablePanelId } from '../intents.ts';
+import { placeAt, placeLanding, placeNear } from '../../sim/country.ts';
 import { parseDebugParameters } from './parameters.ts';
+import { clearOfFog, offLanding, openWater } from './waters.ts';
 import type { DebugParameters, ShotName } from './parameters.ts';
 
 export interface StagedShot {
@@ -111,7 +113,14 @@ function beachAt(state: GameState, islandId: IslandId): void {
   state.canoe.sailRaised = false;
   state.canoe.waterLevel = 0;
   state.canoe.lastBeached = { ...berth, islandId };
-  teleport(state, islandId, berth.x + Math.sin(berth.heading) * 2.2, berth.z - Math.cos(berth.heading) * 2.2);
+  // Ahead of the bow on the first dry ground: a lake's shore shelves more gently than an island's did, and 2.2 m
+  // ahead of the berth is ankle-deep water at most landings.
+  let ahead = 2.2;
+  while (ahead < 14 && terrainHeight(berth.x + Math.sin(berth.heading) * ahead, berth.z - Math.cos(berth.heading) * ahead) < 0.05) ahead += 0.2;
+  const bowX = berth.x + Math.sin(berth.heading) * ahead;
+  const bowZ = berth.z - Math.cos(berth.heading) * ahead;
+  const stand = freeSpotNear(bowX, bowZ, 3) ?? { x: bowX, z: bowZ };
+  teleport(state, islandId, stand.x, stand.z);
   state.players[0].heading = berth.heading;
   if (!state.discoveredIslands.includes(islandId)) state.discoveredIslands.push(islandId);
 }
@@ -163,8 +172,66 @@ const game = (state: GameState, panel: OpenablePanelId | null = null, camera: St
   state, panel, camera,
 });
 
-/** Build the state for a named shot. The same name and seed always give the same state. */
-export function stageShot(name: ShotName, seed: number = BOT_SEED): StagedShot {
+/** What the two shots that take a place or a point are asked for (`?shot=place&id=`, `?shot=at&x=&z=&h=`). */
+export interface ShotAsk {
+  placeId?: IslandId | null;
+  point?: { x: number; z: number; heading: number } | null;
+}
+
+/** What a place shot looks at: the camp's fire, or with no camp the first landmark, or the place's middle. */
+export function placeSight(placeId: IslandId): { x: number; z: number } {
+  const definition = ISLANDS_BY_ID[placeId];
+  if (definition.camp) return spotPosition(definition, definition.camp.spot);
+  if (definition.landmarks[0]) return spotPosition(definition, definition.landmarks[0].spot);
+  return { x: definition.center.x, z: definition.center.z };
+}
+
+/** How far from a solid thing a staged eye keeps, metres: a spruce's boughs reach about 3 m from its trunk. */
+export const EYE_CLEARANCE_METRES = 3.5;
+
+/**
+ * Which way round a figure a staged camera stands so no tree or rock is on it: the turn from straight behind
+ * (radians, as `yawOffset`), the smallest of 16 either way whose eye point is `EYE_CLEARANCE_METRES` from every
+ * solid thing and on dry ground or water alike, and whose line to the figure has nothing within a metre and a half
+ * past the figure's own first two metres. Straight behind when nothing is clear.
+ */
+export function clearYaw(x: number, z: number, heading: number, distance: number, pitch: number): number {
+  const flat = distance * Math.cos(pitch);
+  for (let step = 0; step <= 16; step += 1) {
+    for (const side of step === 0 ? [1] : [1, -1]) {
+      const offset = side * step * (Math.PI / 16);
+      const yaw = heading + offset;
+      const at = (metres: number): { x: number; z: number } => ({ x: x - Math.sin(yaw) * metres, z: z + Math.cos(yaw) * metres });
+      const eye = at(flat);
+      if (bodyBlocked(eye.x, eye.z, EYE_CLEARANCE_METRES)) continue;
+      let clear = true;
+      for (let metres = 2; metres < flat && clear; metres += 1) {
+        const point = at(metres);
+        clear = !bodyBlocked(point.x, point.z, 1.5);
+      }
+      if (clear) return offset;
+    }
+  }
+  return 0;
+}
+
+/** How far astern of the canoe the beacon shot's eye stands, metres. */
+export const BEACON_SHOT_BACK = 13;
+
+/** How far the beacon shot's bow is turned off the tower, radians (negative is to the left): the tower stands right of the mast. */
+export const BEACON_SHOT_BOW_OFF = -0.22;
+
+/** How far below its sight a place shot's figure may stand, metres, before it is moved to the uphill side. */
+export const PLACE_SHOT_STEP_UP = 1.2;
+
+/** How far from its sight a place shot stands, metres. */
+export const PLACE_SHOT_METRES = 8;
+
+/**
+ * Build the state for a named shot. The same name, seed and ask always give the same state.
+ * Where each stands is found from the lake country's own rules (`waters.ts`, `sim/country.ts`): no shot names a point.
+ */
+export function stageShot(name: ShotName, seed: number = BOT_SEED, ask: ShotAsk = {}): StagedShot {
   switch (name) {
     case 'lobby':
       return { state: null, panel: null, camera: null };
@@ -175,7 +242,9 @@ export function stageShot(name: ShotName, seed: number = BOT_SEED): StagedShot {
       return { state: null, panel: 'settings', camera: null };
     case 'play': {
       const state = gameAfterQuest(seed, 'stop_the_leak');
-      floatAt(state, -40, 1085, -1.2);
+      // Open water of the Shallows, the home lake, bow down its longest run.
+      const water = openWater('shallows');
+      floatAt(state, water.x, water.z, water.heading);
       setClock(state, 10);
       setWeather(state, 'clear');
       settle(state, 4, { paddle: 1 });
@@ -196,7 +265,10 @@ export function stageShot(name: ShotName, seed: number = BOT_SEED): StagedShot {
         teleport(state, 'home_knoll', beside.x, beside.z);
       }
       settle(state, 0.2);
-      return game(state, null, { pitch: 0.42, distance: 8 });
+      // The eye stands where no tree does: straight behind the figure it stood inside a spruce's boughs, and the
+      // picture was green slabs from edge to edge (seen the day `&cam=` and the staged cameras were first drawn).
+      const lead = state.players[0];
+      return game(state, null, { yawOffset: clearYaw(lead.position.x, lead.position.z, lead.heading, 8, 0.42), pitch: 0.42, distance: 8 });
     }
     case 'inventory': {
       const state = gameAfterQuest(seed, 'a_proper_edge');
@@ -256,7 +328,9 @@ export function stageShot(name: ShotName, seed: number = BOT_SEED): StagedShot {
     }
     case 'storm': {
       const state = gameAfterQuest(seed, 'catch_the_wind');
-      floatAt(state, 130, 340, 0.5);
+      // Open water of the Reach: the long fetch the sail is for, and room to run before the wind.
+      const water = openWater('reach');
+      floatAt(state, water.x, water.z, water.heading);
       state.canoe.waterLevel = 20;
       setClock(state, 16);
       setWeather(state, 'storm');
@@ -266,7 +340,9 @@ export function stageShot(name: ShotName, seed: number = BOT_SEED): StagedShot {
     }
     case 'night': {
       const state = gameAfterQuest(seed, 'through_the_narrows');
-      floatAt(state, 70, 330, -0.4);
+      // Open water of the Narrows, the lake the quest before it opened.
+      const water = openWater('narrows');
+      floatAt(state, water.x, water.z, water.heading);
       setWeather(state, 'clear');
       setClock(state, 23.5);
       if (!state.canoe.lanternLit) dispatch(state, { type: 'toggle_lantern' });
@@ -279,7 +355,9 @@ export function stageShot(name: ShotName, seed: number = BOT_SEED): StagedShot {
       for (const attachmentId of ATTACHMENT_IDS) {
         if (!state.canoe.attachments.includes(attachmentId)) state.canoe.attachments.push(attachmentId);
       }
-      floatAt(state, 95, 345, 0.3);
+      // Open water of the Reach by day: the whole canoe against a wide lake.
+      const water = openWater('reach');
+      floatAt(state, water.x, water.z, water.heading);
       state.canoe.waterLevel = 0;
       setClock(state, 12);
       setWeather(state, 'clear');
@@ -290,17 +368,79 @@ export function stageShot(name: ShotName, seed: number = BOT_SEED): StagedShot {
     }
     case 'beacon': {
       const state = gameAfterQuest(seed, 'the_beacon');
-      // Afloat off the landing at dusk, looking up at the lit tower. Inside the Fog, north of the wall's banks: the
-      // wall's second row reaches z = -1105 (world/dressing.ts), and from inside a bank the tower is not in the picture.
-      // A little east of the tower's line, so the mast does not stand in front of it.
-      floatAt(state, 14, -1128, 0);
+      // Afloat on the Fog at dusk with the Beacon's tower ahead of the bow, at the nearest water to it that no bank
+      // of fog covers: not the canoe, not the eye 13 m astern, not the line from the eye to the tower. (30 m off the
+      // landing, where it stood first, is inside a bank 200 m long: that picture was grey from edge to edge.)
+      // The bow a little left of the tower: straight at it, the canoe's own mast stands in front of the tower's.
+      const water = clearOfFog('the_beacon', BEACON_SHOT_BACK, BEACON_SHOT_BOW_OFF) ?? offLanding('the_beacon', 30);
+      floatAt(state, water.x, water.z, water.heading);
       state.canoe.waterLevel = 0;
       setClock(state, 21.2);
       setWeather(state, 'clear');
       if (!state.canoe.lanternLit) dispatch(state, { type: 'toggle_lantern' });
       settle(state, 1);
-      // From 13 m back the lamp and its rays sit clear of the frame, and the eye is still north of the fog.
-      return game(state, null, { pitch: 0.07, distance: 13 });
+      // Low and close astern, looking up the lake: the canoe at the foot of the picture, the tower over its bow.
+      return game(state, null, { pitch: 0.07, distance: BEACON_SHOT_BACK });
+    }
+    // A place by its id: on foot 8 m from its camp's fire, on the landing's side of it and facing it, by day, no
+    // sheet. The camera stands behind the figure, so the picture is the figure with the camp beyond.
+    case 'place': {
+      const placeId = ask.placeId ?? 'home_knoll';
+      const state = gameAfterQuest(seed, null);
+      beachAt(state, placeId);
+      setClock(state, 11);
+      setWeather(state, 'clear');
+      const sight = placeSight(placeId);
+      const shore = placeLanding(placeId).shore;
+      const span = Math.hypot(shore.x - sight.x, shore.z - sight.z) || 1;
+      // Never past the landing's shore: a camp closer to it than 8 m is seen from the waterline.
+      const back = Math.min(PLACE_SHOT_METRES, span);
+      let wantX = sight.x + ((shore.x - sight.x) / span) * back;
+      let wantZ = sight.z + ((shore.z - sight.z) / span) * back;
+      // On a hillside the landing's side is downhill of the camp: the eye behind the figure looks into the slope
+      // and the camp is cut off at the top of the picture (seen at the Beacon and Fire Tower Ridge). There the
+      // figure stands on the highest clear ground 8 m round the camp, and the picture is the camp from above it.
+      const sightHeight = terrainHeight(sight.x, sight.z);
+      let uphill = false;
+      if (sightHeight - terrainHeight(wantX, wantZ) > PLACE_SHOT_STEP_UP) {
+        uphill = true;
+        let top = terrainHeight(wantX, wantZ);
+        for (let index = 0; index < 16; index += 1) {
+          const bearing = (index / 16) * 2 * Math.PI;
+          const x = sight.x + Math.sin(bearing) * PLACE_SHOT_METRES;
+          const z = sight.z - Math.cos(bearing) * PLACE_SHOT_METRES;
+          if (placeAt(x, z) !== placeId || bodyBlocked(x, z) || terrainHeight(x, z) <= top) continue;
+          top = terrainHeight(x, z);
+          wantX = x;
+          wantZ = z;
+        }
+      }
+      const stand = freeSpotNear(wantX, wantZ, 6) ?? { x: wantX, z: wantZ };
+      teleport(state, placeId, stand.x, stand.z);
+      state.players[0].heading = Math.atan2(sight.x - stand.x, -(sight.z - stand.z));
+      settle(state, 0.2);
+      // A low camera: on a tall place the camp is uphill of the figure, and a camera that looks down shows the slope and cuts the camp off.
+      // From uphill the camp is below the figure and straight behind it in the picture (seen at Fire Tower Ridge:
+      // the fire hidden by the figure's legs): there the eye stands off to one side and a little higher.
+      return game(state, null, uphill ? { yawOffset: 0.5, pitch: 0.3, distance: 7 } : { pitch: 0.22, distance: 7 });
+    }
+    // A chosen point of the world: afloat where it is water, on foot where it is land (the canoe stays at home).
+    case 'at': {
+      const state = gameAfterQuest(seed, null);
+      setClock(state, 11);
+      setWeather(state, 'clear');
+      const point = ask.point ?? openWater('shallows');
+      if (terrainHeight(point.x, point.z) < 0) {
+        floatAt(state, point.x, point.z, point.heading);
+        state.canoe.waterLevel = 0;
+        return game(state);
+      }
+      beachAt(state, 'home_knoll');
+      const stand = freeSpotNear(point.x, point.z, 4) ?? point;
+      teleport(state, placeAt(stand.x, stand.z) ?? placeNear(stand.x, stand.z), stand.x, stand.z);
+      state.players[0].heading = point.heading;
+      settle(state, 0.2);
+      return game(state, null, { pitch: 0.42, distance: 9 });
     }
   }
 }

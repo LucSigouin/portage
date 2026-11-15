@@ -8,7 +8,7 @@
  */
 import { MAIN_QUESTS, TUNING, isCharacterId } from '../data/index.ts';
 import type { CharacterId, StationId } from '../data/index.ts';
-import { LOAD_FAILURE_WORDS, SAVE_SLOT_COUNT, createAutosaver, createSaveStore } from '../save/index.ts';
+import { LOAD_FAILURE_WORDS, SAVE_SLOT_COUNT, createAutosaver, createSaveStore, isOfAnOldMap } from '../save/index.ts';
 import type { AutosaveReason, Autosaver, SaveStore, SlotSummary, StorageLike } from '../save/index.ts';
 import {
   DEFAULT_KEY_BINDINGS, ACTION_LABELS, clearBinding, cloneKeyBindings, loadSettings, saveSettings,
@@ -1013,7 +1013,8 @@ export class Session {
         break;
       case 'new_game': {
         const summary = this.slotSummaries().find((entry) => entry.slot === intent.slot);
-        if (summary && !summary.empty) this.applyPanels({ type: 'ask_confirm', action: { type: 'overwrite_save', slot: intent.slot } });
+        // A save of the old map cannot be continued by anyone: nothing to lose, so nothing to ask.
+        if (summary && !summary.empty && !isOfAnOldMap(summary.refusal)) this.applyPanels({ type: 'ask_confirm', action: { type: 'overwrite_save', slot: intent.slot } });
         // An empty slot: the pick screen first, and the game starts from there (`cast_confirm`).
         else if (Number.isInteger(intent.slot) && intent.slot >= 0 && intent.slot < SAVE_SLOT_COUNT) this.openCast({ kind: 'new_game', slot: intent.slot });
         break;

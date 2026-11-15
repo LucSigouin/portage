@@ -6,6 +6,8 @@ import { SETTINGS_KEY } from '../../src/settings/index.ts';
 import { FIXED_STEP, NEUTRAL_INPUT, islandLanding } from '../../src/sim/index.ts';
 import type { GameState } from '../../src/sim/index.ts';
 import { FakeStorage, give, standOn } from '../support.ts';
+import { buildLobbyModel, buildSaveSlot } from '../../src/client/viewmodels/index.ts';
+import islandSave from '../fixtures/save-live-seed3-min030.json?raw';
 
 interface Harness {
   session: Session;
@@ -158,8 +160,54 @@ describe('lobby and save slots', () => {
     h.storage.setItem(`${SAVE_KEY_PREFIX}1`, '{not json');
     expect(h.session.loadGame(1)).toBe(false);
     expect(h.session.screen).toBe('lobby');
-    expect(h.notices()).toEqual(['That slot is empty.', 'That save cannot be read.']);
+    // The second line is the save's own word for it (`LOAD_FAILURE_WORDS.corrupt`): "This save", was "That save".
+    expect(h.notices()).toEqual(['That slot is empty.', 'This save cannot be read.']);
     expect(h.sounds()).toContain('error');
+  });
+
+  it('a save of the old island map: the lobby says why it cannot be continued, once, and a new game starts over it unasked', () => {
+    const h = harness();
+    const { session, storage } = h;
+    // Two slots hold real saves of the island valley (version 4, taken from the live game), one is empty.
+    storage.setItem(`${SAVE_KEY_PREFIX}0`, islandSave);
+    storage.setItem(`${SAVE_KEY_PREFIX}1`, islandSave);
+    const words = 'The map is new. Your old journey cannot follow.';
+    const slots = session.slotSummaries();
+    expect(slots.map((slot) => [slot.empty, slot.corrupt, slot.refusal])).toEqual([[false, true, 'no_migration'], [false, true, 'no_migration'], [true, false, null]]);
+    expect(session.latestSlot()).toBeNull();
+
+    // The lobby: Continue is off, and under it the save's own words, once for the two slots, with the way on.
+    const lobby = buildLobbyModel(slots, session.latestSlot());
+    const proceed = lobby.buttons.find((button) => button.label === 'Continue')!;
+    expect(proceed.enabled).toBe(false);
+    expect(proceed.note).toBe(`${words} Start a new game.`);
+    // Each slot's row says the same and never "cannot be read": the save is whole, its world is gone.
+    const row = buildSaveSlot(slots[0], 0, null);
+    expect(row.summary).toBe(words);
+    expect(row.buttons.map((button) => button.label)).toEqual(['New game here', 'Delete']);
+
+    // Loading it by hand says the same.
+    expect(session.loadGame(0)).toBe(false);
+    expect(h.notices()).toEqual([words]);
+
+    // A new game over it asks nothing (nobody can continue that save) and goes to the pick screen.
+    session.handleIntent({ type: 'new_game', slot: 0 });
+    expect(session.panels.confirm).toBeNull();
+    session.handleIntent({ type: 'cast_confirm' });
+    expect(session.screen).toBe('game');
+    expect(session.slot).toBe(0);
+    expect(session.slotSummaries()[0].refusal).toBeNull();
+    expect(session.latestSlot()).toBe(0);
+  });
+
+  it('a broken save and a newer one are still asked about before a new game overwrites them', () => {
+    const h = harness();
+    h.storage.setItem(`${SAVE_KEY_PREFIX}2`, '{not json');
+    expect(h.session.slotSummaries()[2].refusal).toBe('corrupt');
+    expect(buildLobbyModel(h.session.slotSummaries(), null).buttons[0].note).toBe('This save cannot be read. Start a new game.');
+    expect(buildSaveSlot(h.session.slotSummaries()[2], 0, null).buttons[0].label).toBe('New game (overwrite)');
+    h.session.handleIntent({ type: 'new_game', slot: 2 });
+    expect(h.session.panels.confirm).toEqual({ type: 'overwrite_save', slot: 2 });
   });
 
   it('asks before deleting a save, and before starting over a slot that holds a game', () => {
