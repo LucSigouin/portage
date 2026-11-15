@@ -40,8 +40,11 @@ import type { WireRun } from './walk.ts';
  *    And a guest may send `give` (a stack handed to a crewmate close by), for the same reason as 5 and 6.
  * 8: `join` may bring the guest's own pack and meters (`join.carry`, `net/carry.ts`), for the same reason as 7.
  *    And the host may tell a guest it was taken out of the crew (`leave.reason` 'removed'): an older guest would drop that leave unread.
+ * 9: a guest may send `pin_recipe`, `pin_build` and `vote_build`, for the same reason as 5 and 6. The state may carry each
+ *    player's pins and an open vote (`GameState.vote`), and the events `hull_upgraded` and `attachment_built` say who built
+ *    (`builtBy`): an older guest would see no vote card to answer and no built view, and its crew's builds would wait on it.
  */
-export const PROTOCOL_VERSION = 8;
+export const PROTOCOL_VERSION = 9;
 
 export interface JoinMessage {
   v: number; type: 'join'; name: string; key: string;
