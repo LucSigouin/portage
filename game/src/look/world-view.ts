@@ -56,7 +56,7 @@ import {
 } from './quality.ts';
 import type { LadderChange, Quality } from './quality.ts';
 import { hashText, scatterIsland } from './scatter.ts';
-import { GROUND_UNIFORM, waveUniforms } from './surface.ts';
+import { waveUniforms } from './surface.ts';
 import { bakeShoreMap, shoreMapTexture } from './shoremap.ts';
 import { buildGround } from './ground.ts';
 import type { Ground } from './ground.ts';
@@ -327,7 +327,6 @@ export class InkWashWorldView implements WorldView {
     const water = createWater(post.reflection, post.resolution, shore);
     this.water = water;
     post.linkWater(water.uniforms.uDrift);
-    water.uniforms.uGround.value.set(...GROUND_UNIFORM);
 
     this.heroes.add(this.canoe.group, this.canoe.ashore);
     this.ground = buildGround();

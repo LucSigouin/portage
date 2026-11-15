@@ -7,7 +7,7 @@
  * same sum, with the roughness each reads from the shore map): keep them in step.
  * The ground the water sees is not here: it is the shore map (`shoremap.ts`).
  */
-import { TUNING, WAVE_TABLE } from '../data/index.ts';
+import { WAVE_TABLE } from '../data/index.ts';
 
 export type Vector4Tuple = [number, number, number, number];
 
@@ -21,12 +21,6 @@ export function waveUniforms(time: number): Vector4Tuple[] {
     (component.phase - component.angularFrequency * time) % (Math.PI * 2),
   ]);
 }
-
-/**
- * Seabed depth, shelf width in radii, valley wall slope, bump height. Read by no shader any more: the water takes its
- * ground from the shore map. It stays until `world-view.ts` stops setting `uGround` from it (builder 1a's line).
- */
-export const GROUND_UNIFORM: Vector4Tuple = [TUNING.world.seabedDepth, TUNING.world.shelfWidth, TUNING.world.valleyWallSlope, TUNING.world.bumpHeight];
 
 /**
  * waves.js `waveSum` and water.js `waveSurface` (inside the fine part of the water mesh), in JavaScript: the surface
