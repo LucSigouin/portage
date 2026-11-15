@@ -2,31 +2,72 @@
  * The ground, drawn as square tiles from the rules' `terrainHeight`, whatever that returns.
  *
  * The tiles know nothing of islands, valleys or lakes. They cover a box, 200 m a tile. Every tile has a
- * far drawing (a 12.5 m cell, built at the start) and, once the eye has come near, a near one (a 3.125 m
- * cell, kept for the 16 tiles last looked at). Ground that lies wholly under opaque water is not built.
+ * far drawing (a 14.3 m cell, built at the start) and, once the eye has come near, a near one (a 3.57 m
+ * cell, for every tile within the fine range). Ground that lies wholly under opaque water is not built.
  *
  * What the ground wears (which material, how much sand) is not decided here: a `GroundCover` says, point
- * by point. Today's cover is the island world's (`terrain.ts`). The lake country brings its own.
+ * by point: the lake country's cover is in `terrain.ts`.
  *
  * No gaps: tiles lie on one lattice, so two tiles' shared edge has the same points at the same heights.
  * A near tile beside a far one lays its edge on the far tile's straight line between far points.
  */
 import * as THREE from 'three';
+import { COUNTRY_BOX } from '../sim/country.ts';
 import { terrainHeight } from '../sim/index.ts';
 import { groundCover } from './terrain.ts';
 import { FINE_GROUND, eyeHook, within } from './world/distance.ts';
 
-/** The box the tiles cover, metres. The old lake with its walls fits, and so does the lake country. */
-export const GROUND_BOX = { westX: -1400, eastX: 1400, northZ: -1800, southZ: 1800 } as const;
+/**
+ * Ground is drawn this far past the country's box on every side, metres: the hills behind a far shore.
+ * The country's own box (`COUNTRY_BOX`, the lakes' `LAKE_BOX`) is the one set of numbers: the tiles cover it
+ * and this margin, the shore map covers it alone (all the water lies inside it).
+ */
+export const GROUND_MARGIN = 300;
+/** The box the tiles cover, metres. */
+export const GROUND_BOX = {
+  westX: COUNTRY_BOX.westX - GROUND_MARGIN,
+  eastX: COUNTRY_BOX.eastX + GROUND_MARGIN,
+  northZ: COUNTRY_BOX.northZ - GROUND_MARGIN,
+  southZ: COUNTRY_BOX.southZ + GROUND_MARGIN,
+} as const;
 export const TILE_SIZE = 200;
 export const TILE_COLUMNS = (GROUND_BOX.eastX - GROUND_BOX.westX) / TILE_SIZE;
 export const TILE_ROWS = (GROUND_BOX.southZ - GROUND_BOX.northZ) / TILE_SIZE;
-/** Cells along a tile's side from far off: 12.5 m each. */
-export const FAR_CELLS = 16;
-/** The same from near by: 3.125 m each. A multiple of `FAR_CELLS`, so every far point is also a near point. */
-export const NEAR_CELLS = 64;
-/** Near drawings kept at once. The oldest goes first. */
-export const NEAR_TILES_KEPT = 16;
+/**
+ * Cells along a tile's side from far off: 14.3 m each. It was 16 (12.5 m) for islands in open water. On a
+ * mainland every tile is land, and 252 tiles of 16 are 117 634 triangles, over the 100 000 the far ground may
+ * cost: 14 a side is 90 000.
+ */
+export const FAR_CELLS = 14;
+/** The same from near by: 3.57 m each. A multiple of `FAR_CELLS`, so every far point is also a near point. */
+export const NEAR_CELLS = 56;
+
+/** The most tiles that can lie within `range` metres of one eye, wherever it stands. */
+export function tilesInReach(range: number): number {
+  const ring = Math.ceil(range / TILE_SIZE) + 1;
+  let most = 0;
+  // By symmetry the eye need only walk an eighth of one tile.
+  for (let eyeZ = 0; eyeZ <= TILE_SIZE / 2; eyeZ += 5) {
+    for (let eyeX = eyeZ; eyeX <= TILE_SIZE / 2; eyeX += 5) {
+      let count = 0;
+      for (let row = -ring; row <= ring; row += 1) {
+        for (let column = -ring; column <= ring; column += 1) {
+          const gapX = Math.max(column * TILE_SIZE - eyeX, 0, eyeX - (column + 1) * TILE_SIZE);
+          const gapZ = Math.max(row * TILE_SIZE - eyeZ, 0, eyeZ - (row + 1) * TILE_SIZE);
+          if (Math.hypot(gapX, gapZ) <= range) count += 1;
+        }
+      }
+      most = Math.max(most, count);
+    }
+  }
+  return most;
+}
+
+/**
+ * Near drawings kept at once: every tile the fine range can hold, so on a mainland (where all of them are
+ * land) none within the range is left coarse. The oldest goes first.
+ */
+export const NEAR_TILES_KEPT = tilesInReach(FINE_GROUND[1]);
 /** Ground deeper than this is under opaque water and is not built. */
 export const DEEPEST_DRAWN = -1.6;
 
