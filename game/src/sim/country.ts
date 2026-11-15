@@ -169,8 +169,10 @@ const PAD_SHORE_SLOPE = 0.5;
  * the cut's own frame (x along the face, +z into the hill): it falls `QUARRY_FALL` a metre from the cut's -x end to
  * its +x end, so each block of a bench stands a step under the one before it, and rises `QUARRY_RISE` a metre from
  * the front of the benches to `QUARRY_KINK` past their back edge, so each bench stands a wall over the one in front.
- * Behind that the top is level across for `QUARRY_TOP` metres: a top to stand on. The plane hangs from the highest
- * ground the hill has along the top bench's back edge, so the hill is built up to it, not cut down.
+ * Behind that the top is level across for `QUARRY_TOP` metres: a top to stand on. The plane hangs from the hill's
+ * own ground at the high end of the top bench's back edge and the hill is cut away under it, as a quarry is: built
+ * up instead (hung from the hill's highest ground there), its high end stood 4 m proud and made the flank beyond it
+ * too steep to walk.
  */
 const QUARRY_FALL = 0.1;
 const QUARRY_RISE = 0.5;
@@ -258,11 +260,7 @@ function terracesOf(): Terrace[] {
     const sine = Math.sin(turn);
     const left = firstColumnX - columnWidth / 2;
     const edge = front + rows * depth;
-    let high = -Infinity;
-    for (let column = 0; column < columns; column += 1) {
-      const x = firstColumnX + column * columnWidth;
-      high = Math.max(high, rawGround(origin.x + x * cosine + edge * sine, origin.z - x * sine + edge * cosine));
-    }
+    const high = rawGround(origin.x + left * cosine + edge * sine, origin.z - left * sine + edge * cosine);
     terraces.push({
       discs: [], level: high, blend: QUARRY_BANK,
       cut: { x: origin.x, z: origin.z, cosine, sine, left, right: left + columns * columnWidth, front, kink: edge + QUARRY_KINK, back: edge + QUARRY_KINK + QUARRY_TOP, high: high + QUARRY_KINK * QUARRY_RISE },

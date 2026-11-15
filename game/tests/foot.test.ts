@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ISLANDS_BY_ID, TUNING } from '../src/data/index.ts';
-import { FIXED_STEP, bearingDifference, islandLanding, terrainHeight } from '../src/sim/index.ts';
+import { ISLANDS_BY_ID, TUNING, spotPosition } from '../src/data/index.ts';
+import { FIXED_STEP, bearingDifference, groundHeight, islandLanding, terrainHeight } from '../src/sim/index.ts';
 import type { GameState, StepInput } from '../src/sim/index.ts';
 import { newGame, run, teleport } from './support.ts';
 
@@ -218,25 +218,56 @@ describe('limits', () => {
   });
 
   it('cannot climb the sheer side of Quarry Face, but can walk its spine', () => {
+    // The quarry stands turned on a mainland hill now (0.43 rad, its whole plan 15 to 39 m up), so the walk is set
+    // out in the quarry's own frame: `along` its length, `across` toward the side its cut faces.
     const quarry = ISLANDS_BY_ID.quarry_face;
+    const at = (along: number, across: number) => spotPosition(quarry, { along, across });
+    const walkToward = (state: GameState, target: { x: number; z: number }, seconds: number): void => {
+      for (let second = 0; second < seconds; second += 1) {
+        const { x, z } = state.players[0].position;
+        run(state, { moveY: 1, cameraYaw: Math.atan2(target.x - x, -(target.z - z)) }, 1);
+      }
+    };
+    // The top to stand on: the level ground behind the top bench, in the middle of the cut's length.
+    const top = at(-0.2, 0.09);
+    const topHeight = terrainHeight(top.x, top.z);
+    expect(topHeight).toBeGreaterThan(quarry.peakHeight);
+    // Start below the cut, on the side it faces, and push straight up the face: the benches' walls stop the walker
+    // far under the top. (The old check asked for under half the peak above the sea, on an island that rose from
+    // the water; this ground starts 21.7 m up, so the measure is the climb left to the top: stopped at 21.3 m under a
+    // top of 32.4 m, 11.1 m short. Held at 8 m: two of the three benches, 3.25 m each, are still over the walker.)
     const state = newGame();
-    // Start on the south shore and push straight up the face.
-    teleport(state, 'quarry_face', quarry.center.x, quarry.center.z + quarry.radiusZ - 0.5);
-    run(state, { moveY: 1 }, 20);
-    expect(terrainHeight(state.players[0].position.x, state.players[0].position.z)).toBeLessThan(quarry.peakHeight * 0.5);
-    // From the east tip, the spine goes all the way to the top. Old machinery stands on its very line and is solid
-    // now (Luc, Round 4): a walker held by it steps aside for a second, as a player would, and walks on.
-    teleport(state, 'quarry_face', quarry.center.x + quarry.radiusX - 1, quarry.center.z);
-    let sidesteps = 0;
-    for (let second = 0; second < 46; second += 1) {
-      const before = state.players[0].position.x;
-      run(state, { moveX: -1 }, 1);
-      if (before - state.players[0].position.x > 0.5) continue;
-      run(state, { moveY: 1 }, 1);
-      sidesteps += 1;
+    const below = at(-0.2, 0.987);
+    teleport(state, 'quarry_face', below.x, below.z);
+    walkToward(state, top, 20);
+    const stopped = state.players[0].position;
+    console.log(`quarry face: from ${terrainHeight(below.x, below.z).toFixed(1)} m the walker is stopped at ${groundHeight(stopped.x, stopped.z).toFixed(1)} m, the top is ${topHeight.toFixed(1)} m`);
+    expect(groundHeight(stopped.x, stopped.z)).toBeLessThan(topHeight - 8);
+    // The spine: from the east tip (the water side, 15.4 m up) all the way to the top, as on the island, and from
+    // the west tip and the north side too. A walker held by something solid steps aside for a second, as a player
+    // would, and walks on. Measured: the east tip and the north side 0 sidesteps, the west tip 1 (the old check
+    // pinned 1 from the east: the machinery that stood on that line stands elsewhere on this plan). Seen red: with
+    // the cut's plane hung 4 m higher the walker from the east tip was held 30.6 m short of the top.
+    for (const [name, along, across] of [['east tip', 0.978, 0], ['west tip', -0.978, 0], ['north side', -0.2, -0.978]] as const) {
+      const walker = newGame();
+      const from = at(along, across);
+      teleport(walker, 'quarry_face', from.x, from.z);
+      let sidesteps = 0;
+      for (let second = 0; second < 46; second += 1) {
+        const before = { ...walker.players[0].position };
+        if (Math.hypot(before.x - top.x, before.z - top.z) < 2) break;
+        walkToward(walker, top, 1);
+        if (Math.hypot(walker.players[0].position.x - before.x, walker.players[0].position.z - before.z) > 0.5) continue;
+        // Held by something solid: step aside for a second, as a player would, and walk on.
+        run(walker, { moveX: 1, cameraYaw: Math.atan2(top.x - before.x, -(top.z - before.z)) }, 1);
+        sidesteps += 1;
+      }
+      const { x, z } = walker.players[0].position;
+      console.log(`quarry spine from the ${name}: ${terrainHeight(from.x, from.z).toFixed(1)} m to ${terrainHeight(x, z).toFixed(1)} m, ${Math.hypot(x - top.x, z - top.z).toFixed(1)} m from the top, ${sidesteps} sidesteps`);
+      expect(Math.hypot(x - top.x, z - top.z), name).toBeLessThan(2);
+      expect(terrainHeight(x, z), name).toBeGreaterThan(quarry.peakHeight * 0.9);
+      expect(sidesteps, name).toBeLessThanOrEqual(1);
     }
-    expect(terrainHeight(state.players[0].position.x, state.players[0].position.z)).toBeGreaterThan(quarry.peakHeight * 0.9);
-    expect(sidesteps).toBe(1);
   });
 
   it('slides along what it cannot climb instead of sticking', () => {
