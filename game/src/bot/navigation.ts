@@ -5,8 +5,9 @@
  */
 import type { IslandId } from '../data/types.ts';
 import { TUNING } from '../data/tuning.ts';
-import { ISLANDS, ISLANDS_BY_ID, REGIONS, START } from '../data/world.ts';
-import { approachTo, bodyBlocked, freeSpotNear, groundHeight, islandLanding, regionAt, terrainHeight } from '../sim/index.ts';
+import { ISLANDS, REGIONS, START } from '../data/world.ts';
+import { approachTo, bodyBlocked, freeSpotNear, groundHeight, regionAt, terrainHeight } from '../sim/index.ts';
+import { COUNTRY_BOX, placeGround, placeLanding } from '../sim/country.ts';
 
 export interface Point {
   x: number;
@@ -117,7 +118,9 @@ function searchGrid(
 // --- Water ------------------------------------------------------------------
 
 const WATER_CELL = 25;
-const WATER_SIZE = Math.round((TUNING.world.halfExtent * 2) / WATER_CELL);
+/** The grid covers the country's box: so many cells west to east, so many north to south. */
+const WATER_COLUMNS = Math.round((COUNTRY_BOX.eastX - COUNTRY_BOX.westX) / WATER_CELL);
+const WATER_ROWS = Math.round((COUNTRY_BOX.southZ - COUNTRY_BOX.northZ) / WATER_CELL);
 const WATER_CLEARANCE = 12;
 
 interface WaterGrid {
@@ -132,18 +135,18 @@ interface WaterGrid {
 let waterGrid: WaterGrid | null = null;
 
 const waterCellCentre = (index: number): Point => ({
-  x: -TUNING.world.halfExtent + ((index % WATER_SIZE) + 0.5) * WATER_CELL,
-  z: -TUNING.world.halfExtent + (Math.floor(index / WATER_SIZE) + 0.5) * WATER_CELL,
+  x: COUNTRY_BOX.westX + ((index % WATER_COLUMNS) + 0.5) * WATER_CELL,
+  z: COUNTRY_BOX.northZ + (Math.floor(index / WATER_COLUMNS) + 0.5) * WATER_CELL,
 });
 
 function waterCellAt(point: Point): number {
-  const column = Math.max(0, Math.min(WATER_SIZE - 1, Math.floor((point.x + TUNING.world.halfExtent) / WATER_CELL)));
-  const row = Math.max(0, Math.min(WATER_SIZE - 1, Math.floor((point.z + TUNING.world.halfExtent) / WATER_CELL)));
-  return row * WATER_SIZE + column;
+  const column = Math.max(0, Math.min(WATER_COLUMNS - 1, Math.floor((point.x - COUNTRY_BOX.westX) / WATER_CELL)));
+  const row = Math.max(0, Math.min(WATER_ROWS - 1, Math.floor((point.z - COUNTRY_BOX.northZ) / WATER_CELL)));
+  return row * WATER_COLUMNS + column;
 }
 
 function buildWaterGrid(): WaterGrid {
-  const count = WATER_SIZE * WATER_SIZE;
+  const count = WATER_COLUMNS * WATER_ROWS;
   const grid: WaterGrid = { open: new Uint8Array(count), roughness: new Uint8Array(count), fog: new Uint8Array(count) };
   for (let index = 0; index < count; index += 1) {
     const centre = waterCellCentre(index);
@@ -179,8 +182,8 @@ function cellAllowed(grid: WaterGrid, index: number, limits: Seaworthiness): boo
 function nearestWaterCell(grid: WaterGrid, point: Point, limits: Seaworthiness): number {
   const origin = waterCellAt(point);
   if (cellAllowed(grid, origin, limits)) return origin;
-  const column = origin % WATER_SIZE;
-  const row = Math.floor(origin / WATER_SIZE);
+  const column = origin % WATER_COLUMNS;
+  const row = Math.floor(origin / WATER_COLUMNS);
   let best = -1;
   let bestDistance = Infinity;
   for (let ring = 1; ring <= 6 && best === -1; ring += 1) {
@@ -189,8 +192,8 @@ function nearestWaterCell(grid: WaterGrid, point: Point, limits: Seaworthiness):
         if (Math.max(Math.abs(stepRow), Math.abs(stepColumn)) !== ring) continue;
         const nextColumn = column + stepColumn;
         const nextRow = row + stepRow;
-        if (nextColumn < 0 || nextRow < 0 || nextColumn >= WATER_SIZE || nextRow >= WATER_SIZE) continue;
-        const index = nextRow * WATER_SIZE + nextColumn;
+        if (nextColumn < 0 || nextRow < 0 || nextColumn >= WATER_COLUMNS || nextRow >= WATER_ROWS) continue;
+        const index = nextRow * WATER_COLUMNS + nextColumn;
         if (!cellAllowed(grid, index, limits)) continue;
         const centre = waterCellCentre(index);
         const distance = Math.hypot(centre.x - point.x, centre.z - point.z);
@@ -227,7 +230,7 @@ export function findWaterPath(from: Point, to: Point, limits: Seaworthiness): Po
   const start = nearestWaterCell(grid, from, limits);
   const goal = nearestWaterCell(grid, to, limits);
   if (start === -1 || goal === -1) return null;
-  const cells = searchGrid(WATER_SIZE, WATER_SIZE, start, goal, (_, next) => cellAllowed(grid, next, limits));
+  const cells = searchGrid(WATER_COLUMNS, WATER_ROWS, start, goal, (_, next) => cellAllowed(grid, next, limits));
   if (!cells) return null;
   const points = [...cells.map(waterCellCentre), to];
   // Pull the route tight: skip every waypoint that can be bypassed in a straight run.
@@ -284,22 +287,22 @@ export function getIslandAccess(): Record<IslandId, IslandAccess> {
   for (let stability = 1; stability <= maximumRoughness; stability += 1) levels.push({ stability, fogGear: false });
   for (let stability = 1; stability <= maximumRoughness; stability += 1) levels.push({ stability, fogGear: true });
   levels.sort((first, second) => Number(first.fogGear) - Number(second.fogGear) || first.stability - second.stability);
-  const home = islandLanding(START.islandId).approach;
+  const home = placeLanding(START.islandId).approach;
   for (const limits of levels) {
     const start = nearestWaterCell(grid, home, limits);
     if (start === -1) continue;
-    const reached = new Uint8Array(WATER_SIZE * WATER_SIZE);
+    const reached = new Uint8Array(WATER_COLUMNS * WATER_ROWS);
     const stack = [start];
     reached[start] = 1;
     while (stack.length > 0) {
       const current = stack.pop()!;
-      const column = current % WATER_SIZE;
-      const row = Math.floor(current / WATER_SIZE);
+      const column = current % WATER_COLUMNS;
+      const row = Math.floor(current / WATER_COLUMNS);
       for (const [stepColumn, stepRow] of NEIGHBOURS.slice(0, 4)) {
         const nextColumn = column + stepColumn;
         const nextRow = row + stepRow;
-        if (nextColumn < 0 || nextRow < 0 || nextColumn >= WATER_SIZE || nextRow >= WATER_SIZE) continue;
-        const next = nextRow * WATER_SIZE + nextColumn;
+        if (nextColumn < 0 || nextRow < 0 || nextColumn >= WATER_COLUMNS || nextRow >= WATER_ROWS) continue;
+        const next = nextRow * WATER_COLUMNS + nextColumn;
         if (reached[next] === 1 || !cellAllowed(grid, next, limits)) continue;
         reached[next] = 1;
         stack.push(next);
@@ -307,7 +310,7 @@ export function getIslandAccess(): Record<IslandId, IslandAccess> {
     }
     for (const definition of ISLANDS) {
       if (result[definition.id]) continue;
-      const approach = islandLanding(definition.id).approach;
+      const approach = placeLanding(definition.id).approach;
       const region = regionAt(approach.x, approach.z);
       if (region.roughness > limits.stability || (region.fogWall && !limits.fogGear)) continue;
       const cell = nearestWaterCell(grid, approach, limits);
@@ -409,10 +412,10 @@ function landGrid(islandId: IslandId, clearance: number, cell: number): LandGrid
   const key = `${islandId} ${clearance} ${cell}`;
   const known = landGrids.get(key);
   if (known) return known;
-  const definition = ISLANDS_BY_ID[islandId];
-  const reach = Math.max(definition.radiusX, definition.radiusZ) * 1.2 + 6;
-  const originX = definition.center.x - reach;
-  const originZ = definition.center.z - reach;
+  const ground = placeGround(islandId);
+  const reach = ground.reach * 1.2 + 6;
+  const originX = ground.x - reach;
+  const originZ = ground.z - reach;
   const size = Math.ceil((reach * 2) / cell);
   const heights = new Float64Array(size * size).fill(Number.NaN);
   // 0 not yet asked, 1 open, 2 solid.
@@ -454,7 +457,7 @@ export function footReachable(islandId: IslandId, to: Point): boolean {
   let reached = reachedFromLanding.get(islandId);
   if (!reached) {
     reached = new Uint8Array(size * size);
-    const start = cellAt(islandLanding(islandId).shore);
+    const start = cellAt(placeLanding(islandId).shore);
     const stack = [start];
     reached[start] = 1;
     const canStep = (current: number, next: number): boolean => {

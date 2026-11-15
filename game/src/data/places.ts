@@ -66,7 +66,7 @@ export const PLACES_BY_ID: Readonly<Record<PlaceId, PlaceDefinition>> = Object.f
  * How far a point is from an island's shore, in metres, measured along the line to the island's middle.
  * 0 on the island. (The shore is the island's ellipse, the one `terrainHeight` rises from.)
  */
-export function shoreDistance(definition: IslandDefinition, x: number, z: number): number {
+export function placeShoreDistance(definition: IslandDefinition, x: number, z: number): number {
   const offsetX = x - definition.center.x;
   const offsetZ = z - definition.center.z;
   const cosine = Math.cos(definition.rotation);
@@ -77,3 +77,9 @@ export function shoreDistance(definition: IslandDefinition, x: number, z: number
   const share = Math.hypot(along, across);
   return share <= 1 ? 0 : Math.hypot(offsetX, offsetZ) * (1 - 1 / share);
 }
+
+/**
+ * The old name of `placeShoreDistance`. The lake rules have a `shoreDistance` of their own (`sim/lakes.ts`),
+ * so this one goes when its last caller has moved to `sim/country.ts`.
+ */
+export const shoreDistance = placeShoreDistance;

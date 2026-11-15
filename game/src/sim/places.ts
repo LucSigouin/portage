@@ -14,16 +14,16 @@
  * It draws no random number and moves nothing: the game plays out the same with it or without.
  */
 import { NODES_BY_ID } from '../data/nodes.ts';
-import { ISLAND_ARRIVAL_METRES, LANDMARK_ARRIVAL_METRES, PLACES, shoreDistance } from '../data/places.ts';
+import { ISLAND_ARRIVAL_METRES, LANDMARK_ARRIVAL_METRES, PLACES } from '../data/places.ts';
 import type { PlaceDefinition, PlaceId } from '../data/places.ts';
 import type { IslandId } from '../data/types.ts';
-import { ISLANDS_BY_ID } from '../data/world.ts';
+import { placeShoreGap } from './country.ts';
 import type { GameEvent, GameState, PlayerState } from './types.ts';
 
 /** True when this player is at the place right now. */
 export function isAtPlace(place: PlaceDefinition, player: PlayerState): boolean {
   const { x, z } = player.position;
-  if (place.kind === 'island') return shoreDistance(ISLANDS_BY_ID[place.islandId], x, z) <= ISLAND_ARRIVAL_METRES;
+  if (place.kind === 'island') return placeShoreGap(place.islandId, x, z) >= -ISLAND_ARRIVAL_METRES;
   if (player.mode !== 'foot') return false;
   return place.points.some((point) => Math.hypot(point.x - x, point.z - z) <= LANDMARK_ARRIVAL_METRES);
 }

@@ -11,6 +11,7 @@
  */
 import { NODES_BY_ISLAND, NPCS, NPC_IDS, spotPosition } from '../data/index.ts';
 import type { FloraMix, IslandDefinition, LandmarkKind } from '../data/index.ts';
+import { groundOf, landingPath } from './country.ts';
 import { terrainHeight } from './world.ts';
 
 export type { FloraMix } from '../data/index.ts';
@@ -80,10 +81,10 @@ interface Circle { x: number; z: number; radius: number }
 /** The ground the game needs clear on an island. */
 export function keepOutCircles(island: IslandDefinition): Circle[] {
   const circles: Circle[] = [];
-  const landing = spotPosition(island, island.landing);
+  const landing = landingPath(island, 1);
   // The beach, and a lane from it toward the middle of the island.
   for (const share of [1, 0.88, 0.76]) {
-    const point = spotPosition(island, { along: island.landing.along * share, across: island.landing.across * share });
+    const point = landingPath(island, share);
     circles.push({ x: point.x, z: point.z, radius: 7 });
   }
   circles.push({ x: landing.x, z: landing.z, radius: 9 });
@@ -119,13 +120,12 @@ const inside = (circles: Circle[], x: number, z: number, margin = 0): boolean =>
 
 /** Dry land of an island, in hectares (the ellipse; close enough for a density). */
 export function islandHectares(island: IslandDefinition): number {
-  return (Math.PI * island.radiusX * island.radiusZ) / 10_000;
+  return groundOf(island).hectares;
 }
 
 /** Length of an island's shoreline, metres (Ramanujan's ellipse). */
 export function shoreLength(island: IslandDefinition): number {
-  const { radiusX, radiusZ } = island;
-  return Math.PI * (3 * (radiusX + radiusZ) - Math.sqrt((3 * radiusX + radiusZ) * (radiusX + 3 * radiusZ)));
+  return groundOf(island).shoreMetres;
 }
 
 function pickTree(mix: FloraMix, roll: number): 'spruce' | 'pine' | 'birch' {

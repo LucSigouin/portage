@@ -18,7 +18,8 @@ import { revealAround, seenAround } from './fog.ts';
 import { updatePings } from './pings.ts';
 import { settleVote } from './vote.ts';
 import { defaultTracking } from './tracking.ts';
-import { islandAt, landingBerth, regionAt, waterRoughnessAt, waveHeight } from './world.ts';
+import { placeAt, placeGround } from './country.ts';
+import { landingBerth, regionAt, waterRoughnessAt, waveHeight } from './world.ts';
 
 /** The fixed simulation step, seconds. */
 export const FIXED_STEP: number = TUNING.fixedStep;
@@ -215,12 +216,13 @@ function updateSurroundings(state: GameState, player: PlayerState): void {
     player.regionId = regionId;
     emit(state, { type: 'region_entered', regionId }, player);
   }
-  if (player.mode === 'foot') player.islandId = islandAt(player.position.x, player.position.z);
+  if (player.mode === 'foot') player.islandId = placeAt(player.position.x, player.position.z);
   if (state.discoveredIslands.length < ISLANDS.length) {
     for (const definition of ISLANDS) {
       if (state.discoveredIslands.includes(definition.id)) continue;
-      const distance = Math.hypot(definition.center.x - player.position.x, definition.center.z - player.position.z);
-      if (distance <= TUNING.world.discoverRange + Math.max(definition.radiusX, definition.radiusZ)) {
+      const ground = placeGround(definition.id);
+      const distance = Math.hypot(ground.x - player.position.x, ground.z - player.position.z);
+      if (distance <= TUNING.world.discoverRange + ground.reach) {
         state.discoveredIslands.push(definition.id);
         emit(state, { type: 'island_discovered', islandId: definition.id });
       }
