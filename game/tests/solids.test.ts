@@ -4,10 +4,10 @@
  * and cheap enough for four players every step.
  */
 import { describe, expect, it } from 'vitest';
-import { ISLANDS_BY_ID, TUNING } from '../src/data/index.ts';
+import { ISLANDS_BY_ID, NODES, TUNING } from '../src/data/index.ts';
 import { FOOTPRINT_CELL } from '../src/data/footprints.ts';
 import type { IslandId, LandmarkKind } from '../src/data/index.ts';
-import { FIXED_STEP, bodyBlocked, drainEvents, solidIndex, step, NEUTRAL_INPUT, terrainHeight } from '../src/sim/index.ts';
+import { FIXED_STEP, bodyBlocked, drainEvents, islandLanding, solidIndex, step, NEUTRAL_INPUT, terrainHeight } from '../src/sim/index.ts';
 import type { GameState, SolidCircle, StepInput } from '../src/sim/index.ts';
 import { canWalk } from '../src/sim/foot.ts';
 import { newGame, standOn } from './support.ts';
@@ -275,12 +275,25 @@ describe('the bot, with solids in its way', () => {
   });
 
   it('wades out of the shallows it stands in (an old save left one at wading depth)', () => {
-    const from = { x: 14.46, z: 1099.89 };
+    // The old save stood at 14.46, 1099.89, off the old island's north beach: a hill 1.4 m up in the lake country
+    // (re-pinned 2026-11-15). The same thing on Home Knoll's seat: the first point at wading depth straight out from
+    // its landing's shore, deeper than 0.45 m and no deeper than a walker wades.
+    const { shore, approach } = islandLanding('home_knoll');
+    const span = Math.hypot(approach.x - shore.x, approach.z - shore.z);
+    let from = { x: shore.x, z: shore.z };
+    for (let out = 0; out <= span && terrainHeight(from.x, from.z) > -0.5; out += 0.05) {
+      from = { x: shore.x + ((approach.x - shore.x) * out) / span, z: shore.z + ((approach.z - shore.z) * out) / span };
+    }
     expect(terrainHeight(from.x, from.z)).toBeLessThan(-0.45);
-    // To the driftwood pile at 31.9, 1127: solid since Round 4, so the walk ends beside it, as the bot's own does.
-    const { target } = walkGoal({ x: 31.9, z: 1127 }, TUNING.foot.nodeRange);
+    expect(terrainHeight(from.x, from.z)).toBeGreaterThanOrEqual(-TUNING.foot.wadeDepth);
+    // To the driftwood pile nearest the landing (it was the one at 31.9, 1127): solid since Round 4, so the walk
+    // ends beside it, as the bot's own does.
+    const pile = NODES.filter((node) => node.islandId === 'home_knoll' && node.typeId === 'driftwood_pile')
+      .map((node) => node.position)
+      .sort((first, second) => Math.hypot(first.x - from.x, first.z - from.z) - Math.hypot(second.x - from.x, second.z - from.z))[0];
+    const { target } = walkGoal({ x: pile.x, z: pile.z }, TUNING.foot.nodeRange);
     expect(bodyBlocked(target.x, target.z)).toBe(false);
-    expect(Math.hypot(target.x - 31.9, target.z - 1127)).toBeLessThan(TUNING.foot.nodeRange);
+    expect(Math.hypot(target.x - pile.x, target.z - pile.z)).toBeLessThan(TUNING.foot.nodeRange);
     expect(findFootPath('home_knoll', from, target)).not.toBeNull();
   });
 });
