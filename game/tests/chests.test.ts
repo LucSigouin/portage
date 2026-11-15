@@ -218,7 +218,11 @@ describe('a guest', () => {
     rig.run(0.3);
     expect(rig.settle()).toBe(true);
     expect(cargoSlots(sam.link.truth!)).toBe(22);
-    for (const attachmentId of CHESTS) expect(dispatch(rig.game, { type: 'build_attachment', attachmentId }).ok, attachmentId).toBe(true);
+    for (const attachmentId of CHESTS) {
+      expect(dispatch(rig.game, { type: 'build_attachment', attachmentId }).ok, attachmentId).toBe(true);
+      // In a crew a build asks first (`sim/vote.ts`, round 7): Sam says yes, and the chest is built.
+      expect(dispatch(rig.game, { type: 'vote_build', yes: true }, sam.link.playerId!).ok, attachmentId).toBe(true);
+    }
     rig.run(0.5);
     expect(rig.settle()).toBe(true);
     expect(sam.link.truth!.canoe.attachments.slice(-3)).toEqual(CHESTS);

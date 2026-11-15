@@ -53,6 +53,12 @@ describe('refills every ten minutes, except the nevers', () => {
         expect(readyAt, 'never').toBeNull();
         return;
       }
+      if (node.actions[actionIndex]!.fillsWithRain) {
+        // The rain barrel is the one exception (round 7): it waits for rain, not the clock (`sim/rainfill.ts`,
+        // `tests/rainfill.test.ts`). Emptied, it is set that much rain ahead, and each dry second pushes it on.
+        expect(readyAt, 'after the rain').toBe(used + TUNING.nodes.rainFillSeconds);
+        return;
+      }
       expect(readyAt, 'ten minutes on').toBe(used + 600);
     },
   );
