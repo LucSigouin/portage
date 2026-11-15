@@ -16,11 +16,12 @@ import { ISLANDS, TUNING, spotPosition } from '../data/index.ts';
 import { COUNTRY } from '../data/country.ts';
 import type { IslandDefinition, LandmarkKind } from '../data/index.ts';
 import { terrainHeight } from '../sim/index.ts';
-import { placeLanding, shoreGap } from '../sim/country.ts';
+import { placeAt, placeLanding, shoreGap } from '../sim/country.ts';
 import { lakeNoise } from '../sim/lakes.ts';
 import { terrainMaterialFor } from './b2/palette.js';
 import { FITTED_KINDS, landmarkGeometryAt } from './landmarks.ts';
 import { COUNTRY_TERRAIN, PRESETS, presetIdFor } from './presets.ts';
+import { SHORE_FOREST_BAND } from './props.ts';
 import type { PresetId } from './presets.ts';
 import type { GroundCover } from './ground.ts';
 import { CLOSE_DRESSING, FINE_GROUND, FINE_LANDMARKS, clearDistance, eyeHook, watchDistance, within } from './world/distance.ts';
@@ -216,6 +217,9 @@ const LEVEL_STEP = 6;
 
 const LANDINGS = ISLANDS.map((island) => ({ shore: placeLanding(island.id).shore, radius: PRESETS[presetIdFor(island)].beachRadius }));
 
+/** Metres from the shore where the ground is all canopy: it darkens from the shore forest's inland edge to here. */
+export const CANOPY_FULL_METRES = 110;
+
 /**
  * The lake country's cover: one material for every bit of ground, and three shares the shader blends
  * (sand at the water, marsh where the lake data says, rock where the ground is steep). Nothing is chosen
@@ -242,6 +246,13 @@ export const groundCover: GroundCover = {
     if (gap > MARSH_METRES || gap < -8) return 0;
     // A half at the lake data's own line, so the drawn marsh ends where `isMarsh` does.
     return smoothstep(MARSH_LINE - 0.04, MARSH_LINE + 0.04, lakeNoise(x, z, 170, COUNTRY.seed + 31)) * smoothstep(MARSH_METRES, MARSH_METRES - 10, gap);
+  },
+  canopyAt(x, z) {
+    const gap = shoreGap(x, z);
+    if (gap <= SHORE_FOREST_BAND.to) return 0;
+    // A place is a clearing: its own ground and skirt stay light.
+    if (placeAt(x, z) !== null) return 0;
+    return smoothstep(SHORE_FOREST_BAND.to, CANOPY_FULL_METRES, gap);
   },
   levelAt(x, z) {
     const slopeX = terrainHeight(x - LEVEL_STEP, z) - terrainHeight(x + LEVEL_STEP, z);

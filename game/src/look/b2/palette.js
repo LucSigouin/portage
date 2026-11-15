@@ -227,7 +227,7 @@ void main(){
   float mossFloor = mix(uMoss.y, .04, marshS);
   float mossV = (up - uMoss.x) + (fbm(P.xz * .33 + 20.) - .5) * .42 + (h - 1.6) * .03 + uMoss.z + marshS * .5;
   float mossM = step(0., mossV) * step(mossFloor, h);
-  float sandV = vColor.r * (1. - marshS) * (1. - smoothstep(.75, 1.15, h + (n2 - .5) * .5));
+  float sandV = max(vColor.r, 0.) * (1. - marshS) * (1. - smoothstep(.75, 1.15, h + (n2 - .5) * .5));
   float sand = step(.5, sandV);
   id = mix(mix(.11, .35, mossM), .52, sand);
   glow = 0.;
@@ -278,6 +278,10 @@ void main(){
   vec3 moss = mix(uMossA, uMossB, washSoft(mv, .51, fwidth(mv)));
   float mv2 = vnoise(Q * 2.4 + 13.);
   moss = mix(moss, mix(uMarshA, uMarshB, washSoft(mv, .51, fwidth(mv))), washSoft(marshV, .5, fwidth(marshV)) * uFromMap);
+  // canopy: the map's share inland (the vertex colour's red below 0), a darker, cooler green with a broken edge.
+  float canopyV = max(-vColor.r, 0.) * uFromMap;
+  canopyV += (vnoise(P.xz * .07 + 71.) - .5) * .5 * step(.02, canopyV);
+  moss = mix(moss, moss * vec3(.62, .73, .78), washSoft(canopyV, .5, fwidth(canopyV)));
   moss = mix(moss, moss * 1.09, washSoft(mv2, .66, fwidth(mv2)) * .7);
   vec3 sandCol = uSand;
   float sv = vnoise(Q * 1.3 + 51.);

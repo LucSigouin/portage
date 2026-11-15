@@ -80,6 +80,11 @@ export interface GroundCover {
   /** The share of marsh there, 0 to 1 (the vertex colour's green). A cover without marsh leaves it out. */
   marshAt?(x: number, z: number): number;
   /**
+   * The share of forest canopy there, 0 to 1: the ground goes dark under the trees a later stage stands on it. It rides
+   * the same number as the sand, below 0 (sand at the water, canopy inland: never both), so the vertex stays three numbers.
+   */
+  canopyAt?(x: number, z: number): number;
+  /**
    * How level the ground is there, as a normal's y (the vertex colour's blue), read from the map at a step of
    * its own and not from the tile's cell: so the shader's moss and rock keep their shape at a tile swap.
    */
@@ -159,7 +164,8 @@ export function drawTile(column: number, row: number, cells: number, cover: Grou
       normals[vertex * 3] = slopeX / length;
       normals[vertex * 3 + 1] = (2 * step) / length;
       normals[vertex * 3 + 2] = slopeZ / length;
-      colours[vertex * 3] = cover.sandAt(x, z);
+      const sand = cover.sandAt(x, z);
+      colours[vertex * 3] = sand > 0 ? sand : -(cover.canopyAt?.(x, z) ?? 0);
       colours[vertex * 3 + 1] = cover.marshAt?.(x, z) ?? 0;
       colours[vertex * 3 + 2] = cover.levelAt?.(x, z) ?? 0;
     }

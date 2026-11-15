@@ -14,7 +14,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { ISLANDS } from '../../src/data/index.ts';
 import { COUNTRY } from '../../src/data/country.ts';
-import { COUNTRY_BOX, placeLanding, shoreGap } from '../../src/sim/country.ts';
+import { COUNTRY_BOX, placeAt, placeLanding, shoreGap } from '../../src/sim/country.ts';
 import { isMarsh } from '../../src/sim/lakes.ts';
 import { terrainHeight } from '../../src/sim/index.ts';
 import {
@@ -23,7 +23,8 @@ import {
 } from '../../src/look/ground.ts';
 import type { TileDrawing } from '../../src/look/ground.ts';
 import { FINE_GROUND } from '../../src/look/world/distance.ts';
-import { groundCover } from '../../src/look/terrain.ts';
+import { SHORE_FOREST_BAND } from '../../src/look/props.ts';
+import { CANOPY_FULL_METRES, groundCover } from '../../src/look/terrain.ts';
 
 /** A small seeded generator (mulberry32): the same points on every run. */
 function seeded(seed: number): () => number {
@@ -419,5 +420,70 @@ describe('what the ground wears on the lake country', () => {
       }
     }
     expect(differing).toBeGreaterThan(10);
+  });
+
+  it('darkens the ground to a canopy past the shore forest, and leaves the shore band and every place light', () => {
+    let [inland, band, onPlace, wet] = [0, 0, 0, 0];
+    for (let z = COUNTRY_BOX.northZ + 30; z < COUNTRY_BOX.southZ; z += 61) {
+      for (let x = COUNTRY_BOX.westX + 30; x < COUNTRY_BOX.eastX; x += 61) {
+        const gap = shoreGap(x, z);
+        const share = groundCover.canopyAt!(x, z);
+        // Never sand and canopy at one point: the two ride one number of the vertex colour, sand above 0 and canopy below.
+        expect(share * groundCover.sandAt(x, z)).toBe(0);
+        if (gap <= 0) { expect(share, 'on water').toBe(0); wet += 1; }
+        else if (placeAt(x, z) !== null) { expect(share, 'on a place').toBe(0); onPlace += 1; }
+        else if (gap <= SHORE_FOREST_BAND.to) { expect(share, 'in the shore band').toBe(0); band += 1; }
+        else if (gap >= CANOPY_FULL_METRES) { expect(share, `inland at ${x}, ${z}`).toBe(1); inland += 1; }
+      }
+    }
+    console.log(`canopy share: ${inland} points inland at 1, ${band} in the shore band and ${onPlace} on a place at 0, ${wet} on water`);
+    expect(inland).toBeGreaterThan(300);
+    expect(band).toBeGreaterThan(100);
+    expect(onPlace).toBeGreaterThan(3);
+    // And the tile carries it: on a far tile the vertex colour's red is below 0 under the canopy and above 0 on a beach.
+    let [dark, sandy] = [0, 0];
+    for (let row = 0; row < TILE_ROWS; row += 3) {
+      for (let column = 0; column < TILE_COLUMNS; column += 3) {
+        const colours = drawTile(column, row, FAR_CELLS)?.parts.get('country')?.getAttribute('aColor');
+        if (!colours) continue;
+        for (let vertex = 0; vertex < colours.count; vertex += 1) {
+          if (colours.getX(vertex) < -0.5) dark += 1;
+          if (colours.getX(vertex) > 0.5) sandy += 1;
+        }
+      }
+    }
+    expect(dark).toBeGreaterThan(500);
+    expect(sandy).toBeGreaterThan(20);
+  });
+
+  it('draws every islet of the lake data far away: the far lattice has dry points on the smallest of them', () => {
+    // A far cell is drawn when one of its corners is over DEEPEST_DRAWN, and shows over the water only where a corner is
+    // dry. An islet narrower than a far cell (14.3 m) could fall between the lattice's points and be a lake from afar.
+    const step = TILE_SIZE / FAR_CELLS;
+    const found: { id: string; dry: number; drawn: number; radius: number }[] = [];
+    for (const islet of COUNTRY.islands) {
+      let [dry, drawn, radius] = [0, 0, 0];
+      for (const [fromX, fromZ, fromRadius, toX, toZ, toRadius] of islet.pieces) {
+        radius = Math.max(radius, fromRadius, toRadius);
+        const reach = Math.max(fromRadius, toRadius) + step;
+        const firstX = Math.ceil((Math.min(fromX, toX) - reach - GROUND_BOX.westX) / step);
+        const lastX = Math.floor((Math.max(fromX, toX) + reach - GROUND_BOX.westX) / step);
+        const firstZ = Math.ceil((Math.min(fromZ, toZ) - reach - GROUND_BOX.northZ) / step);
+        const lastZ = Math.floor((Math.max(fromZ, toZ) + reach - GROUND_BOX.northZ) / step);
+        for (let indexZ = firstZ; indexZ <= lastZ; indexZ += 1) {
+          for (let indexX = firstX; indexX <= lastX; indexX += 1) {
+            const height = terrainHeight(GROUND_BOX.westX + indexX * step, GROUND_BOX.northZ + indexZ * step);
+            if (height > 0.3) dry += 1;
+            if (height >= DEEPEST_DRAWN) drawn += 1;
+          }
+        }
+      }
+      found.push({ id: islet.id, dry, drawn, radius });
+    }
+    found.sort((first, second) => first.dry - second.dry);
+    console.log(`islets far away: ${found.length} in the lake data; fewest dry far-lattice points ${found.slice(0, 3).map((entry) => `${entry.id} ${entry.dry} (radius ${entry.radius} m, ${entry.drawn} over ${DEEPEST_DRAWN} m)`).join(', ')}`);
+    expect(found.length).toBeGreaterThan(0);
+    // The smallest (26 and 28 m across their piece) keep 2 dry points and 6 drawn ones: none is a lake from afar.
+    for (const entry of found) expect(entry.dry, entry.id).toBeGreaterThanOrEqual(2), expect(entry.drawn, entry.id).toBeGreaterThanOrEqual(6);
   });
 });

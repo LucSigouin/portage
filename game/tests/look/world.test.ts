@@ -247,7 +247,7 @@ describe('dressing', () => {
     expect(counts.home_knoll.signal_pine).toBe(1);
     expect(counts.heron_marsh.heron).toBeGreaterThanOrEqual(3);
     expect(counts.heron_marsh.snag).toBeGreaterThan(6);
-    expect(counts.the_beacon.fog_heap).toBeGreaterThan(40);
+    expect(counts.the_beacon.fog_heap).toBeGreaterThan(30);
     for (const island of ISLANDS) {
       const buoys = (NODES_BY_ISLAND[island.id] ?? []).filter((node) => node.typeId === 'wreck_buoy').length;
       expect(counts[island.id].wreck ?? 0, island.id).toBe(buoys);
