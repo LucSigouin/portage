@@ -21,8 +21,8 @@ import {
 import type { Command, CommandResult, GameEvent, GameState, PlayerId, StepInput } from '../sim/index.ts';
 import { standClear } from '../sim/index.ts';
 import { BackdropCanoe } from './backdrop.ts';
-import { BUILT_VIEW_FRAME_CAP, BUILT_VIEW_SECONDS, BUILT_VIEW_WAIT_SECONDS, builtPieceOf, crewBuilt, isBuildCommand, showsPiece } from './builtview.ts';
-import type { BuiltPiece, BuiltView } from './builtview.ts';
+import { BUILT_VIEW_FRAME_CAP, BUILT_VIEW_SECONDS, askEnded, builtPieceOf, crewBuilt, isBuildCommand, ownBuilt } from './builtview.ts';
+import type { BuiltView } from './builtview.ts';
 import { CarryStore } from './carrystore.ts';
 import { InputController } from './input.ts';
 import type { InputOutcome, InputSnapshot } from './input.ts';
@@ -184,8 +184,11 @@ export class Session {
   private saveRefused = false;
   private driver: StepDriver | null = null;
   private driverCarry = 0;
-  /** A piece the player has asked to build from the panel, until the state shows it: then the built view begins. */
-  private builtWanted: { piece: BuiltPiece; seconds: number } | null = null;
+  /**
+   * In a crew: this player has asked for a piece from the canoe builder, and the host or the crew has yet to answer.
+   * The build's own event begins their view, however long the vote takes. A refusal or a failed vote ends the ask.
+   */
+  private builtAsked = false;
   private summaries: SlotSummary[] | null = null;
   private readonly listeners = new Set<(signal: SessionSignal) => void>();
 
@@ -370,6 +373,7 @@ export class Session {
     this.driverCarry = 0;
     this.frozen = false;
     this.endBuiltView();
+    this.builtAsked = false;
     this.autosaver = slot === null ? null : createAutosaver(this.store, slot, this.settings.gameplay.autosaveIntervalSeconds);
     this.saveRefused = false;
     // The difficulty setting is global: it follows the player into every save.
@@ -448,6 +452,7 @@ export class Session {
   private leaveHost(): void {
     this.guest?.close();
     this.guest = null;
+    this.builtAsked = false;
     this.hostQuiet = false;
     this.hostId = null;
     this.localPlayerId = 0;
@@ -610,7 +615,7 @@ export class Session {
     for (const outcome of guest.takeResults()) {
       const result = outcome.result;
       // The host would not build it: there is nothing to show.
-      if (!result.ok && isBuildCommand(outcome.command)) this.builtWanted = null;
+      if (!result.ok && isBuildCommand(outcome.command)) this.builtAsked = false;
       const toldByEvent = outcome.command.type === 'scavenge' && !result.ok && result.reason === 'missing_requirements';
       const partMoved = outcome.quiet ? null : partMovedText(outcome.command, result);
       if (partMoved) this.notice(partMoved, 'warning');
@@ -684,12 +689,17 @@ export class Session {
     if (this.guest) {
       // The host runs it. Its answer comes back in a later frame; a refusal is told then.
       this.guest.sendCommand(command, quiet);
-      if (!quiet) this.wantBuiltView(command, false);
+      // The host runs it, and asks the crew first: the build's event begins the view (`followCrewBuilds`).
+      if (!quiet && this.fromBuilder(command)) this.builtAsked = true;
       return { ok: true, gained: [], spent: [] };
     }
     const result = dispatch(this.game, command, this.localPlayerId);
-    // In a crew a build asks first (`sim/vote.ts`): an ok that opened a vote has built nothing yet, as on a guest.
-    if (result.ok && !quiet) this.wantBuiltView(command, this.game.vote === undefined);
+    if (result.ok && !quiet && this.fromBuilder(command)) {
+      // In a crew a build asks first (`sim/vote.ts`): an ok that opened a vote has built nothing yet, and the
+      // build's event begins the view. Alone it is built already, and the view begins now.
+      if (this.game.vote !== undefined) this.builtAsked = true;
+      else this.beginBuiltView(command);
+    }
     // A node that needs a tool says so itself, with a `harvest_blocked` event: no second notice.
     const toldByEvent = command.type === 'scavenge' && !result.ok && result.reason === 'missing_requirements';
     const partMoved = quiet ? null : partMovedText(command, result);
@@ -703,62 +713,48 @@ export class Session {
 
   // --- The built view ---------------------------------------------------------
 
-  /**
-   * The player asked to build something. If it came from the canoe builder, and by their own hand, the built view
-   * is due as soon as the state shows the piece: at once here, a beat later on a guest (`done` false: the host has
-   * yet to run it). The bot's builds and a staged game's take nobody's screen. A crewmate's build comes by its
-   * event (`followCrewBuilds`).
-   */
-  private wantBuiltView(command: Command, done: boolean): void {
-    const game = this.game;
-    if (!game || this.driver) return;
-    const piece = builtPieceOf(command, game, done);
-    if (!piece) return;
-    this.builtWanted = { piece, seconds: BUILT_VIEW_WAIT_SECONDS };
-    // Dropped again at once unless the canoe builder is the panel on top.
-    this.followBuiltView(0);
+  /** True for a build the player asks for by their own hand at the canoe builder. The bot's and a staged game's are not. */
+  private fromBuilder(command: Command): boolean {
+    return isBuildCommand(command) && !this.driver && this.screen === 'game' && !this.hidden && topPanel(this.panels) === 'canoe_builder';
   }
 
-  /** Once a frame: begin the built view when its piece shows, run its clock, and end it when its time or its panel is gone. */
+  /** Alone: the rules have just built the piece from the canoe builder, and the built view begins at once. */
+  private beginBuiltView(command: Command): void {
+    const piece = this.game ? builtPieceOf(command, this.game) : null;
+    if (!piece) return;
+    this.builtView = { piece, secondsLeft: BUILT_VIEW_SECONDS };
+    this.input.releaseAll();
+  }
+
+  /** Once a frame: run the built view's clock, and end it when its time or its panel is gone. */
   private followBuiltView(frameSeconds: number): void {
-    const onScreen = this.game !== null && this.screen === 'game' && !this.hidden;
-    const atBuilder = onScreen && topPanel(this.panels) === 'canoe_builder';
-    if (!atBuilder) {
-      this.builtWanted = null;
-      // A crewmate's piece is shown whatever this player has open. Their own, only at the builder.
-      if (!onScreen || this.builtView?.by === undefined) {
-        this.endBuiltView();
-        return;
-      }
-    }
-    const wanted = this.builtWanted;
-    if (wanted && this.game) {
-      if (showsPiece(this.game, wanted.piece)) {
-        this.builtWanted = null;
-        this.builtView = { piece: wanted.piece, secondsLeft: BUILT_VIEW_SECONDS };
-        this.input.releaseAll();
-        return;
-      }
-      wanted.seconds -= frameSeconds;
-      if (wanted.seconds <= 0) this.builtWanted = null;
-    }
     if (!this.builtView) return;
+    const onScreen = this.game !== null && this.screen === 'game' && !this.hidden;
+    // A piece built in a crew is shown whatever this player has open. One built alone, only at the builder.
+    const inCrew = this.builtView.by !== undefined || this.builtView.asked === true;
+    if (!onScreen || (!inCrew && topPanel(this.panels) !== 'canoe_builder')) {
+      this.endBuiltView();
+      return;
+    }
     this.builtView.secondsLeft -= Math.min(frameSeconds, BUILT_VIEW_FRAME_CAP);
     if (this.builtView.secondsLeft <= 0) this.endBuiltView();
   }
 
   /**
-   * A crewmate built a piece: its event has reached this screen, and the built view begins here too, whatever this
-   * player is doing. Every key is let go as it begins and a held key does not come back by itself (a key's repeats
-   * are not presses), so a walker or a paddler comes out of the view standing still, with nothing stuck. The bot's
-   * screen is left alone.
+   * A piece was built in a crew: its event has reached this screen, and the built view begins here, whatever this
+   * player is doing. A crewmate's piece comes with their name. This player's own comes when they asked for it at
+   * the builder and the crew said yes, however long that took: a vote that fails ends the ask and shows nothing.
+   * Every key is let go as the view begins and a held key does not come back by itself (a key's repeats are not
+   * presses), so a walker or a paddler comes out of the view standing still, with nothing stuck. The bot's screen
+   * is left alone.
    */
   private followCrewBuilds(game: GameState, events: readonly GameEvent[]): void {
+    const own = this.builtAsked ? ownBuilt(events, this.localPlayerId) : null;
+    if (own || askEnded(events, this.localPlayerId)) this.builtAsked = false;
     if (this.driver || this.hidden || this.screen !== 'game') return;
     const built = crewBuilt(events, game, this.localPlayerId);
-    if (!built) return;
-    this.builtWanted = null;
-    this.builtView = { piece: built.piece, secondsLeft: BUILT_VIEW_SECONDS, by: built.by };
+    if (!built && !own) return;
+    this.builtView = built ? { piece: built.piece, secondsLeft: BUILT_VIEW_SECONDS, by: built.by } : { piece: own!, secondsLeft: BUILT_VIEW_SECONDS, asked: true };
     this.input.releaseAll();
   }
 

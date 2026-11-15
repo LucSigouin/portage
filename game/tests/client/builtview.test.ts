@@ -8,7 +8,7 @@ import { createApp } from '../../src/client/app.ts';
 import type { App } from '../../src/client/app.ts';
 import {
   BUILT_VIEW_FIELD, BUILT_VIEW_FILL, BUILT_VIEW_RISE, BUILT_VIEW_SECONDS, builtPieceOf, builtViewPose, builtViewSide, builtWords, framedPoints, hullBounds,
-  crewBuilt, showsPiece,
+  askEnded, crewBuilt, ownBuilt,
 } from '../../src/client/builtview.ts';
 import type { CanoeBounds } from '../../src/client/builtview.ts';
 import { surfaceFromState } from '../../src/client/camera.ts';
@@ -478,6 +478,11 @@ describe('in a crew the built view is everyone\'s', () => {
     run(app, 0.2);
     expect(walking()).toBe(true);
     expect(dispatch(game, { type: 'upgrade_hull' }, mateId).ok).toBe(true);
+    // Asked, not built: they walk on until the host's yes builds it.
+    run(app, 0.2);
+    expect(app.session.builtView).toBeNull();
+    expect(walking()).toBe(true);
+    expect(dispatch(game, { type: 'vote_build', yes: true }, 0).ok).toBe(true);
     app.frame(FIXED_STEP);
     expect(app.session.builtView?.by).toBe(crewName(game, mateId));
     // The key is still down under their finger: its repeats are not presses, and nothing walks.
@@ -501,11 +506,15 @@ describe('in a crew the built view is everyone\'s', () => {
     const bot = withMate();
     bot.made.app.session.attachDriver({ next: () => ({ ...NEUTRAL_INPUT }) });
     expect(dispatch(bot.game, { type: 'upgrade_hull' }, bot.mateId).ok).toBe(true);
+    expect(dispatch(bot.game, { type: 'vote_build', yes: true }, 0).ok).toBe(true);
+    expect(bot.game.canoe.hullTier).toBe(1);
     run(bot.made.app, 0.5);
     expect(bot.made.app.session.builtView).toBeNull();
     const hidden = withMate();
     hidden.made.app.setHidden(true);
     expect(dispatch(hidden.game, { type: 'upgrade_hull' }, hidden.mateId).ok).toBe(true);
+    expect(dispatch(hidden.game, { type: 'vote_build', yes: true }, 0).ok).toBe(true);
+    expect(hidden.game.canoe.hullTier).toBe(1);
     run(hidden.made.app, 0.5);
     expect(hidden.made.app.session.builtView).toBeNull();
   });
@@ -518,9 +527,19 @@ describe('in a crew the built view is everyone\'s', () => {
     expect(crewBuilt([{ type: 'hull_upgraded', tier: 2, builtBy: 0 }], game, 0)).toBeNull();
     expect(crewBuilt([{ type: 'hull_upgraded', tier: 2 }], game, 0)).toBeNull();
     expect(crewBuilt([{ type: 'weather_changed', kind: 'rain' }], game, 0)).toBeNull();
-    // The rules say who built it.
+    // The player's own build is `ownBuilt`'s to read, and only theirs.
+    expect(ownBuilt([{ type: 'hull_upgraded', tier: 2, builtBy: 0 }], 0)).toEqual({ kind: 'hull', tier: 2 });
+    expect(ownBuilt([{ type: 'attachment_built', attachmentId: 'rudder', builtBy: 0 }], 0)).toEqual({ kind: 'attachment', attachmentId: 'rudder' });
+    expect(ownBuilt([{ type: 'hull_upgraded', tier: 2, builtBy: mateId }], 0)).toBeNull();
+    expect(ownBuilt([{ type: 'hull_upgraded', tier: 2 }], 0)).toBeNull();
+    // The rules say who built it: the one who asked, once the crew has said yes.
     expect(dispatch(game, { type: 'upgrade_hull' }, mateId).ok).toBe(true);
+    expect(game.events.some((event) => event.type === 'hull_upgraded')).toBe(false);
+    expect(dispatch(game, { type: 'vote_build', yes: true }, 0).ok).toBe(true);
     expect(game.events).toContainEqual({ type: 'hull_upgraded', tier: 1, builtBy: mateId });
+    // A vote that ends without the piece ends the asker's ask, and nobody else's.
+    expect(askEnded([{ type: 'vote_ended', outcome: 'refused', build: { type: 'upgrade_hull' }, who: 0 }], 0)).toBe(true);
+    expect(askEnded([{ type: 'vote_ended', outcome: 'refused', build: { type: 'upgrade_hull' }, who: mateId }], 0)).toBe(false);
   });
 
   it('a guest who builds is shown it once the host has built it, the host is shown it too, and a key ends it for one of them only', () => {
@@ -613,7 +632,12 @@ describe('in a crew the built view is everyone\'s', () => {
     // A hull the host then rebuilds is shown to the guest as the host's, over the wire, for its six seconds.
     for (const { itemId, count } of HULL_TIERS[1].cost) give(game, itemId, count, 'cargo');
     expect(dispatch(game, { type: 'upgrade_hull' }, 0).ok).toBe(true);
+    // In a crew the host asks too (`sim/vote.ts`, round 7): the guest says yes on their own screen.
+    tick(0.5);
+    expect(guest.app.session.builtView).toBeNull();
+    guest.app.session.dispatch({ type: 'vote_build', yes: true });
     tick(1);
+    expect(game.canoe.hullTier).toBe(1);
     expect(guest.app.session.builtView).toMatchObject({ piece: { kind: 'hull', tier: 1 }, by: crewName(game, 0) });
     expect(guest.models.at(-1)!.built?.kicker).toBe(`Hull rebuilt by ${crewName(game, 0)}`);
     expect(guest.app.session.panels.stack).toEqual(['canoe_builder']);
@@ -634,19 +658,14 @@ describe('the built view\'s words and its slip', () => {
     }
   });
 
-  it('knows the piece a command builds, and when the state shows it', () => {
+  it('knows the piece a command has just built', () => {
     const state = readyToPatch();
-    expect(builtPieceOf({ type: 'upgrade_hull' }, state, false)).toEqual({ kind: 'hull', tier: 1 });
-    expect(showsPiece(state, { kind: 'hull', tier: 1 })).toBe(false);
     state.canoe.hullTier = 1;
-    expect(builtPieceOf({ type: 'upgrade_hull' }, state, true)).toEqual({ kind: 'hull', tier: 1 });
-    expect(showsPiece(state, { kind: 'hull', tier: 1 })).toBe(true);
-    expect(builtPieceOf({ type: 'build_attachment', attachmentId: 'rudder' }, state, true)).toEqual({ kind: 'attachment', attachmentId: 'rudder' });
-    expect(showsPiece(state, { kind: 'attachment', attachmentId: 'rudder' })).toBe(false);
-    expect(builtPieceOf({ type: 'toggle_lantern' }, state, true)).toBeNull();
-    // No hull past the last.
+    expect(builtPieceOf({ type: 'upgrade_hull' }, state)).toEqual({ kind: 'hull', tier: 1 });
+    expect(builtPieceOf({ type: 'build_attachment', attachmentId: 'rudder' }, state)).toEqual({ kind: 'attachment', attachmentId: 'rudder' });
+    expect(builtPieceOf({ type: 'toggle_lantern' }, state)).toBeNull();
     state.canoe.hullTier = 3;
-    expect(builtPieceOf({ type: 'upgrade_hull' }, state, false)).toBeNull();
+    expect(builtPieceOf({ type: 'upgrade_hull' }, state)).toEqual({ kind: 'hull', tier: 3 });
   });
 
   it('writes the slip with the four lines of the model, and no control: the screen behind it takes the press', () => {
@@ -660,6 +679,35 @@ describe('the built view\'s words and its slip', () => {
 });
 
 describe('the built view and the crew\'s vote', () => {
+  /** A host and a guest (Sam) over the loopback wire, both ashore on Home Knoll at the bow, with what the patched hull costs. */
+  const crewOfTwo = (): { host: Client; guest: Client; game: GameState; samId: number; tick: (seconds: number) => void } => {
+    const host = client();
+    const guest = client();
+    let link: HostLink | null = null;
+    host.app.session.onShare = (made) => {
+      link = made;
+    };
+    const game = readyToPatch();
+    host.app.session.adoptGame(game);
+    const pair = createLoopbackPair({ delay: 0.1 });
+    link!.accept(pair.host);
+    guest.app.session.joinGame(pair.guest, { name: 'Sam', key: 'key-sam-0123456789' });
+    const tick = (seconds: number): void => {
+      for (let frame = 0; frame < Math.round(seconds / FIXED_STEP); frame += 1) {
+        pair.advance(FIXED_STEP);
+        host.app.frame(FIXED_STEP);
+        guest.app.frame(FIXED_STEP);
+      }
+    };
+    tick(1);
+    const sam = game.players.find((player) => player.id === guest.app.session.localPlayerId)!;
+    Object.assign(sam, { mode: 'foot', seat: null, islandId: 'home_knoll', position: { ...game.players[0].position } });
+    tick(0.5);
+    return { host, guest, game, samId: sam.id, tick };
+  };
+  const openBuilder = (made: Client): void => made.app.session.handleIntent({ type: 'open_panel', panel: 'canoe_builder' });
+  const askForHull = (made: Client): void => made.app.session.handleIntent({ type: 'command', command: { type: 'upgrade_hull' } });
+
   it('a host who asks is shown nothing until the crew has said yes and the hull is built', () => {
     const game = readyToPatch();
     const mate = addPlayer(game)!;
@@ -676,5 +724,124 @@ describe('the built view and the crew\'s vote', () => {
     run(app, 0.3);
     expect(game.canoe.hullTier).toBe(1);
     expect(app.session.builtView?.piece).toEqual({ kind: 'hull', tier: 1 });
+  });
+
+  it('a vote that passes, the host asking: both are shown it when it is built, ten seconds on, the asker with the builder long closed', () => {
+    const { host, guest, game, tick } = crewOfTwo();
+    openBuilder(host);
+    tick(0.2);
+    askForHull(host);
+    // The asker walks off: the builder is closed, and the vote takes far longer than any wait a screen once had.
+    host.app.session.handleIntent({ type: 'close_panel' });
+    tick(10);
+    expect(host.app.session.panels.stack).toEqual([]);
+    expect(game.vote).toMatchObject({ asker: 0 });
+    expect(host.app.session.builtView).toBeNull();
+    expect(guest.app.session.builtView).toBeNull();
+    guest.app.session.dispatch({ type: 'vote_build', yes: true });
+    tick(0.5);
+    expect(game.canoe.hullTier).toBe(1);
+    // The asker's own slip names nobody. The crewmate's says who.
+    expect(host.app.session.builtView).toMatchObject({ piece: { kind: 'hull', tier: 1 }, asked: true });
+    expect(host.app.session.builtView?.by).toBeUndefined();
+    expect(host.models.at(-1)!.built?.kicker).toBe('Hull rebuilt');
+    expect(guest.app.session.builtView).toMatchObject({ piece: { kind: 'hull', tier: 1 }, by: crewName(game, 0) });
+    // Its six seconds, with no panel under it, then the screen is theirs.
+    tick(BUILT_VIEW_SECONDS - 1.5);
+    expect(host.app.session.builtView).not.toBeNull();
+    tick(1.5);
+    expect(host.app.session.builtView).toBeNull();
+    expect(guest.app.session.builtView).toBeNull();
+  });
+
+  it('a vote that passes, a guest asking: both are shown it when it is built, ten seconds on', () => {
+    const { host, guest, game, samId, tick } = crewOfTwo();
+    openBuilder(guest);
+    tick(0.2);
+    askForHull(guest);
+    guest.app.session.handleIntent({ type: 'close_panel' });
+    tick(10);
+    expect(game.vote).toMatchObject({ asker: samId });
+    expect(host.app.session.builtView).toBeNull();
+    expect(guest.app.session.builtView).toBeNull();
+    host.app.session.dispatch({ type: 'vote_build', yes: true });
+    tick(0.5);
+    expect(game.canoe.hullTier).toBe(1);
+    expect(guest.app.session.builtView).toMatchObject({ piece: { kind: 'hull', tier: 1 }, asked: true });
+    expect(guest.models.at(-1)!.built?.kicker).toBe('Hull rebuilt');
+    expect(host.app.session.builtView).toMatchObject({ piece: { kind: 'hull', tier: 1 }, by: 'Sam' });
+    tick(BUILT_VIEW_SECONDS);
+    expect(guest.app.session.builtView).toBeNull();
+    expect(host.app.session.builtView).toBeNull();
+  });
+
+  it('a vote that fails, the host asking: nobody is shown anything, by a no or by the clock, and a later build nobody asked them for stays off the asker\'s screen', () => {
+    const { host, guest, game, tick } = crewOfTwo();
+    openBuilder(host);
+    tick(0.2);
+    askForHull(host);
+    tick(1);
+    guest.app.session.dispatch({ type: 'vote_build', yes: false });
+    tick(2);
+    expect(game.vote).toBeUndefined();
+    expect(game.canoe.hullTier).toBe(0);
+    expect(host.app.session.builtView).toBeNull();
+    expect(guest.app.session.builtView).toBeNull();
+    // Asked again, and nobody answers for the vote's whole time.
+    askForHull(host);
+    tick(0.2);
+    expect(game.vote).toMatchObject({ asker: 0 });
+    tick(22);
+    expect(game.vote).toBeUndefined();
+    expect(game.canoe.hullTier).toBe(0);
+    expect(host.app.session.builtView).toBeNull();
+    expect(guest.app.session.builtView).toBeNull();
+    // The ask ended with the vote: a hull that then appears as the host's by another road takes no screen of theirs.
+    game.canoe.hullTier = 1;
+    game.events.push({ type: 'hull_upgraded', tier: 1, builtBy: 0 });
+    tick(0.5);
+    expect(host.app.session.builtView).toBeNull();
+  });
+
+  it('a vote that fails, a guest asking: nobody is shown anything', () => {
+    const { host, guest, game, samId, tick } = crewOfTwo();
+    openBuilder(guest);
+    tick(0.2);
+    askForHull(guest);
+    tick(1);
+    expect(game.vote).toMatchObject({ asker: samId });
+    host.app.session.dispatch({ type: 'vote_build', yes: false });
+    tick(2);
+    expect(game.vote).toBeUndefined();
+    expect(game.canoe.hullTier).toBe(0);
+    expect(host.app.session.builtView).toBeNull();
+    expect(guest.app.session.builtView).toBeNull();
+    // The ask ended with the vote on the guest's screen too.
+    game.canoe.hullTier = 1;
+    game.events.push({ type: 'hull_upgraded', tier: 1, builtBy: samId });
+    tick(0.5);
+    expect(guest.app.session.builtView).toBeNull();
+  });
+
+  it('alone, a build opens no vote and shows the view in the same call, also for a host whose crewmate has gone away', () => {
+    const alone = atBuilder(readyToPatch());
+    askForHull(alone);
+    expect(alone.app.session.game!.vote).toBeUndefined();
+    expect(alone.app.session.builtView).toEqual({ piece: { kind: 'hull', tier: 1 }, secondsLeft: BUILT_VIEW_SECONDS });
+    // Its own event, a frame later, does not begin it again.
+    alone.app.session.keyDown('Space');
+    alone.app.session.keyUp('Space');
+    run(alone.app, 0.3);
+    expect(alone.app.session.builtView).toBeNull();
+
+    const { host, guest, game, samId, tick } = crewOfTwo();
+    setConnected(game, samId, false, true);
+    openBuilder(host);
+    tick(0.2);
+    askForHull(host);
+    expect(game.vote).toBeUndefined();
+    expect(game.canoe.hullTier).toBe(1);
+    expect(host.app.session.builtView).toEqual({ piece: { kind: 'hull', tier: 1 }, secondsLeft: BUILT_VIEW_SECONDS });
+    void guest;
   });
 });

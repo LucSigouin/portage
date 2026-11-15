@@ -7,9 +7,11 @@
  * and held until it ends. Any key or a click ends it at once. Alone, the builder panel keeps the game frozen
  * behind it, so nothing in the picture moves.
  *
- * The player who built gets it from the panel. In a crew every other player gets it too, whatever they are doing,
- * when the build's event reaches their screen (`crewBuilt`): their keys are let go as it begins, their panel is put
- * away and given back. The bot's builds and a staged game's take nobody's screen.
+ * Alone, the player who built gets it from the panel, at once. In a crew a build asks the crew first (`sim/vote.ts`),
+ * and the view comes to every player, the asker too, when the piece is really built: when the build's event reaches
+ * their screen (`crewBuilt`, `ownBuilt`), however long the vote took and whatever they are doing by then. Their keys
+ * are let go as it begins, their panel is put away and given back. A vote that fails builds nothing, so it shows
+ * nobody anything. The bot's builds and a staged game's take nobody's screen.
  *
  * No Three.js and no DOM in here. The session keeps the state (`Session.builtView`), the app asks for the pose.
  */
@@ -30,14 +32,14 @@ export interface BuiltView {
   secondsLeft: number;
   /** A crewmate built it: their name, as the crew reads it. Absent on the builder's own screen. */
   by?: string;
+  /** This player asked the crew for it and the crew said yes: the view came by the build's event, and holds whatever they have open. */
+  asked?: true;
 }
 
 /** How long the view is held, in real seconds. */
 export const BUILT_VIEW_SECONDS = 6;
 /** One frame takes at most this much off the clock: a long frame as the view begins must not eat it. */
 export const BUILT_VIEW_FRAME_CAP = 0.1;
-/** A guest's build is run by the host: this long is waited for the piece to show before the view is given up. */
-export const BUILT_VIEW_WAIT_SECONDS = 3;
 
 /** The camera stands off a quarter, this far round from dead astern (radians), looking down at this angle. */
 export const BUILT_VIEW_QUARTER = 0.85;
@@ -72,20 +74,11 @@ export interface CanoeBounds { min: Vector3; max: Vector3; aspect: number; lit?:
 /** True for the two commands that build onto the canoe. */
 export const isBuildCommand = (command: Command): boolean => command.type === 'upgrade_hull' || command.type === 'build_attachment';
 
-/**
- * The piece a build command makes. `done`: the rules have run it, so the state's hull is the new one.
- * Not done (a guest's command, on its way to the host): the hull will be the next tier. Null for any other command.
- */
-export function builtPieceOf(command: Command, state: GameState, done: boolean): BuiltPiece | null {
+/** The piece a build command has just made: the rules have run it, so the state's hull is the new one. Null for any other command. */
+export function builtPieceOf(command: Command, state: GameState): BuiltPiece | null {
   if (command.type === 'build_attachment') return { kind: 'attachment', attachmentId: command.attachmentId };
   if (command.type !== 'upgrade_hull') return null;
-  const tier = state.canoe.hullTier + (done ? 0 : 1);
-  return HULL_TIERS[tier] ? { kind: 'hull', tier } : null;
-}
-
-/** True once the state shows the piece. */
-export function showsPiece(state: GameState, piece: BuiltPiece): boolean {
-  return piece.kind === 'hull' ? state.canoe.hullTier >= piece.tier : state.canoe.attachments.includes(piece.attachmentId);
+  return HULL_TIERS[state.canoe.hullTier] ? { kind: 'hull', tier: state.canoe.hullTier } : null;
 }
 
 /**
@@ -98,18 +91,39 @@ export function builtWords(piece: BuiltPiece, by?: string): { kicker: string; ti
   return { kicker: `Built${who}`, title: ATTACHMENTS[piece.attachmentId].name, text: ATTACHMENTS[piece.attachmentId].description };
 }
 
+const pieceOf = (event: Extract<GameEvent, { type: 'hull_upgraded' | 'attachment_built' }>): BuiltPiece => (
+  event.type === 'hull_upgraded' ? { kind: 'hull', tier: event.tier } : { kind: 'attachment', attachmentId: event.attachmentId }
+);
+
+/**
+ * The piece this player's own build just made, from a frame's events as they reach their screen. Null when they
+ * built nothing. In a crew this is how the one who asked learns the vote passed and the piece is on the canoe.
+ */
+export function ownBuilt(events: readonly GameEvent[], playerId: PlayerId): BuiltPiece | null {
+  let built: BuiltPiece | null = null;
+  for (const event of events) {
+    if ((event.type === 'hull_upgraded' || event.type === 'attachment_built') && event.builtBy === playerId) built = pieceOf(event);
+  }
+  return built;
+}
+
+/**
+ * True when a frame's events end this player's ask without the piece: the crew said no, nobody answered, or the
+ * build failed after a yes (`vote_ended`, which only tells of votes that built nothing).
+ */
+export const askEnded = (events: readonly GameEvent[], playerId: PlayerId): boolean => events.some((event) => event.type === 'vote_ended' && event.who === playerId);
+
 /**
  * The piece a crewmate just built, from a frame's events as they reach this player's screen, with the builder's
- * name. Null when nothing was built, when this player built it (their own view comes from the panel), and when the
- * event does not say who built it. The last build of the frame wins.
+ * name. Null when nothing was built, when this player built it (`ownBuilt`), and when the event does not say who
+ * built it. The last build of the frame wins.
  */
 export function crewBuilt(events: readonly GameEvent[], state: GameState, playerId: PlayerId): { piece: BuiltPiece; by: string } | null {
   let built: { piece: BuiltPiece; by: string } | null = null;
   for (const event of events) {
     if (event.type !== 'hull_upgraded' && event.type !== 'attachment_built') continue;
     if (event.builtBy === undefined || event.builtBy === playerId) continue;
-    const piece: BuiltPiece = event.type === 'hull_upgraded' ? { kind: 'hull', tier: event.tier } : { kind: 'attachment', attachmentId: event.attachmentId };
-    built = { piece, by: crewName(state, event.builtBy) };
+    built = { piece: pieceOf(event), by: crewName(state, event.builtBy) };
   }
   return built;
 }
