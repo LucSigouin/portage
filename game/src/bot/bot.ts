@@ -19,7 +19,7 @@ import {
 } from '../data/index.ts';
 import {
   FIXED_STEP, NEUTRAL_INPUT, bearingBetween, bearingDifference, createGame, dispatch, drainEvents, freeSpotNear,
-  islandLanding, regionAt, selectActiveQuests, selectCanoeStats, selectDialogue, selectInteractable,
+  islandLanding, nearestIsland, regionAt, selectActiveQuests, selectCanoeStats, selectDialogue, selectInteractable,
   selectInventory, selectTimeOfDay, step, terrainHeight,
 } from '../sim/index.ts';
 import type { Command, CommandResult, GameState, StepInput } from '../sim/index.ts';
@@ -247,7 +247,13 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
   // The bot is player 0.
   const player = state.players[0];
   const canoe = state.canoe;
-  const here = (): IslandId | null => (player.mode === 'foot' ? player.islandId : null);
+  /**
+   * The place a walker is at. The rules name a place only on its own plan and a skirt round it, and a mainland goes on
+   * past that: a walker round the back of a rock, or wandering off, stands on no place by the rules and is still
+   * ashore at the one they landed on. So off every plan it is the nearest place: its ground is the one to walk back by.
+   */
+  const here = (): IslandId | null => (player.mode === 'foot'
+    ? player.islandId ?? nearestIsland(player.position.x, player.position.z) : null);
   const held = (itemId: ItemId): number => {
     if (ITEMS[itemId].category === 'tool') return state.tools.includes(itemId as ToolId) ? 1 : 0;
     if (!isStackable(itemId)) return state.keyItems[itemId] ?? 0;
@@ -470,7 +476,7 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
     let attempts = 0;
     for (;;) {
       if (distance(player.position, target) <= range) return;
-      const islandId = player.islandId;
+      const islandId = here();
       if (!islandId) throw new BotStuck('walkTo: not on an island');
       const route = findFootPath(islandId, player.position, target);
       if (!route) throw new BotStuck(`no walking route on ${islandId} to ${target.x.toFixed(0)},${target.z.toFixed(0)}`);
