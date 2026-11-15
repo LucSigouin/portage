@@ -35,16 +35,16 @@ export function lakeNoise(x: number, z: number, cell: number, seed: number): num
 // --- Shores -----------------------------------------------------------------
 
 /** How far the whole drawing is pushed about, metres: bends the pieces so no lake is a sausage. */
-const WARP_METRES = 42;
-const WARP_CELL = 310;
-/** The coarse shore wobble: bays and points, then coves. Sums to 28 m at most. */
-const WOBBLE: readonly (readonly [metres: number, cell: number])[] = [[18, 150], [10, 56]];
+const WARP_METRES = 60;
+const WARP_CELL = 360;
+/** The coarse shore wobble: bays and points, then coves. Sums to 49 m at most. */
+const WOBBLE: readonly (readonly [metres: number, cell: number])[] = [[32, 170], [17, 68]];
 /** The fine wobble, the ragged edge, at this size and again at half of it: every shore takes all of it, so no arc of a small piece stays clean. */
-const RAGGED_METRES = 5;
-const RAGGED_CELL = 17;
+const RAGGED_METRES = 6;
+const RAGGED_CELL = 19;
 /** A piece this wide or wider takes the whole coarse wobble. Thin water takes less, so narrows stay open. */
-const FULL_WOBBLE_RADIUS = 80;
-const LEAST_WOBBLE = 0.3;
+const FULL_WOBBLE_RADIUS = 110;
+const LEAST_WOBBLE = 0.25;
 
 function pieceDistance(piece: LakePiece, x: number, z: number): number {
   const [ax, az, ar, bx, bz, br] = piece;
@@ -73,14 +73,15 @@ function unionDistance(pieces: readonly LakePiece[], x: number, z: number, wobbl
 
 function wobbleAt(seed: number, x: number, z: number): number {
   let wobble = 0;
-  for (let octave = 0; octave < WOBBLE.length; octave += 1) wobble += WOBBLE[octave][0] * lakeNoise(x, z, WOBBLE[octave][1], seed + 1 + octave);
+  // The noise is pushed towards its ends, so most shores sit well in or well out: real bays, real points.
+  for (let octave = 0; octave < WOBBLE.length; octave += 1) wobble += WOBBLE[octave][0] * Math.tanh(2.6 * lakeNoise(x, z, WOBBLE[octave][1], seed + 1 + octave)) / Math.tanh(2.6);
   return wobble;
 }
 
 /**
  * Metres to the nearest shore: negative in water, positive on land.
  *
- * The pieces are pushed about by a slow warp and their edges by a wobble of four octaves (35.5 m at most),
+ * The pieces are pushed about by a slow warp and their edges by a wobble of four octaves (58 m at most on the widest water),
  * so the number is true to within the wobble, not to the centimetre.
  */
 export function shoreDistance(layout: LakeLayout, x: number, z: number): number {
@@ -101,11 +102,11 @@ export function lakeAt(layout: LakeLayout, x: number, z: number): string | null 
   if (shoreDistance(layout, x, z) >= 0) return null;
   const warpedX = x + WARP_METRES * lakeNoise(x, z, WARP_CELL, layout.seed + 11);
   const warpedZ = z + WARP_METRES * lakeNoise(x, z, WARP_CELL, layout.seed + 23);
-  const wobble = wobbleAt(layout.seed, x, z);
+  // By the drawn pieces alone, without the wobble: a lake's own arm stays its own.
   let nearest = Infinity;
   let found: string | null = null;
   for (const lake of layout.waters) {
-    const distance = unionDistance(lake.pieces, warpedX, warpedZ, wobble, 0, Infinity);
+    const distance = unionDistance(lake.pieces, warpedX, warpedZ, 0, 0, Infinity);
     if (distance < nearest) { nearest = distance; found = lake.id; }
   }
   return found;

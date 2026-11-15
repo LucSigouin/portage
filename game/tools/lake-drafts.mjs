@@ -9,7 +9,7 @@ export const DRAFTS = {
     spawn: ['launch-arm', -380, 1310, -0.2, 1],
     goal: ['headwater', 60, -1290, 0.15, -1],
     portages: [
-      ['a-p1', 'lower-bay', 'west-pond', -400, 560, -760, 660],
+      ['a-p1', 'lower-bay', 'west-pond', -400, 560, -700, 660],
       ['a-p2', 'launch-arm', 'east-lake', 405, 1045, 600, 900],
       ['a-p3', 'broadwater', 'far-east', 860, -330, 840, -620],
       ['a-p4', 'north-arm', 'west-lake', -670, -430, -880, -520],
@@ -35,7 +35,7 @@ export const DRAFTS = {
       ['a-17', 'headwater', 'a-i6', 0, 0, 0, -1, 9],
       ['a-18', 'headwater', 'shore', -90, -1110, -1, -0.4, 16],
       ['a-19', 'headwater', 'shore', 220, -1060, 0.2, 1, 14],
-      ['a-20', 'west-pond', 'shore', -760, 660, -1, 0.8, 14],
+      ['a-20', 'west-pond', 'shore', -700, 660, -1, 0.8, 14],
       ['a-21', 'east-lake', 'shore', 750, 560, 1, 0.3, 14],
       ['a-22', 'far-east', 'shore', 760, -820, 0.3, -1, 14],
       ['a-23', 'west-lake', 'shore', -890, -720, -1, 0.1, 14],

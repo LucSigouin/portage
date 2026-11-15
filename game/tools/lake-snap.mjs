@@ -10,7 +10,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { LAKE_LAYOUTS_BY_ID } from '../src/data/lakes.ts';
 import { LAKE_SPOTS } from '../src/data/lakespots.ts';
-import { shoreDistance } from '../src/sim/lakes.ts';
+import { lakeAt, shoreDistance } from '../src/sim/lakes.ts';
 import { DRAFTS } from './lake-drafts.mjs';
 
 const target = fileURLToPath(new URL('../src/data/lakespots.ts', import.meta.url));
@@ -78,11 +78,18 @@ function snapPortage(layout, draft) {
   const length = Math.hypot(endX - startX, endZ - startZ);
   const dx = (endX - startX) / length;
   const dz = (endZ - startZ) / length;
-  const leave = walkToShore(layout, startX, startZ, dx, dz, true, length);
-  const arrive = walkToShore(layout, endX, endZ, -dx, -dz, true, length);
-  if (leave < 0 || arrive < 0) { warnings.push(`${layout.id} ${id}: the rough line does not cross land`); return null; }
-  const first = { x: startX + dx * (leave + 2), z: startZ + dz * (leave + 2) };
-  const last = { x: endX - dx * (arrive + 2), z: endZ - dz * (arrive + 2) };
+  // The warp moves the shores: read the whole rough line, and 90 m past each end, for the last
+  // water of `from` and the first water of `to` after it. The trail is the land between.
+  let leave = null;
+  let arrive = null;
+  for (let metres = -90; metres <= length + 90; metres += 0.5) {
+    const water = lakeAt(layout, startX + dx * metres, startZ + dz * metres);
+    if (water === from && arrive === null) leave = metres;
+    if (water === to && leave !== null && arrive === null) arrive = metres;
+  }
+  if (leave === null || arrive === null) { warnings.push(`${layout.id} ${id}: the rough line does not go from ${from} to ${to}`); return null; }
+  const first = { x: startX + dx * (leave + 2.5), z: startZ + dz * (leave + 2.5) };
+  const last = { x: startX + dx * (arrive - 2.5), z: startZ + dz * (arrive - 2.5) };
   const span = Math.hypot(last.x - first.x, last.z - first.z);
   // Two bends, so the trail is walked, not ruled.
   const path = [first];

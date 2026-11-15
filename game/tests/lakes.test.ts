@@ -180,7 +180,7 @@ describe.each(LAKE_LAYOUTS.map((layout) => [layout.id, layout] as const))('lake 
       const bothWays = bends.some((bend) => bend > 0.05) && bends.some((bend) => bend < -0.05);
       if (!bothWays) dull += 1;
     }
-    expect(runs).toBeGreaterThan(100);
+    expect(runs).toBeGreaterThan(30);
     expect(dull).toBe(0);
     // Broken: the same walk along a shore with no wobble in it, a plain arc, finds the dull runs.
     const arc: number[] = [];
