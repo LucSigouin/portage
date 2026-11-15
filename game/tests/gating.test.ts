@@ -3,8 +3,16 @@ import { ATTACHMENTS, REGIONS_BY_ID, TUNING } from '../src/data/index.ts';
 import { shoreGap } from '../src/sim/country.ts';
 import { islandLanding, regionAt, selectCanoeStats } from '../src/sim/index.ts';
 import type { GameState } from '../src/sim/index.ts';
-import { regionDoors } from './country-support.ts';
+import { openWater, regionDoors } from './country-support.ts';
 import { build, floatCanoeAt, newGame, run, teleport } from './support.ts';
+
+/**
+ * Open water of each region, asked of the lake country (`tests/country-support.ts`). In the island valley these were
+ * (150, 800), (150, 100) and (150, -650) by the bands of z; a region is a lake now.
+ */
+const SHALLOWS = openWater('shallows');
+const REACH = openWater('reach');
+const NARROWS = openWater('narrows');
 
 /** A dry, patched canoe with the weather held clear. */
 function canoeAt(x: number, z: number, heading: number, ...attachments: Parameters<typeof build>[1][]): GameState {
@@ -29,20 +37,20 @@ function floodPerSecond(state: GameState): number {
 describe('rough water gates the regions', () => {
   it('floods in proportion to roughness minus stability, and not at all when stable enough', () => {
     const perExcess = TUNING.canoe.floodPerSecondPerExcess;
-    expect(floodPerSecond(canoeAt(150, 800, 0))).toBe(0); // Shallows 1, stability 1
-    expect(floodPerSecond(canoeAt(150, 100, 0))).toBeCloseTo(perExcess * 1, 6); // Reach 2, stability 1
-    expect(floodPerSecond(canoeAt(150, -650, Math.PI / 2))).toBeCloseTo(perExcess * 2, 6); // Narrows 3, stability 1
-    expect(floodPerSecond(canoeAt(150, 100, 0, 'outrigger_port'))).toBe(0);
-    expect(floodPerSecond(canoeAt(150, -650, Math.PI / 2, 'outrigger_port'))).toBeCloseTo(perExcess * 1, 6);
-    expect(floodPerSecond(canoeAt(150, -650, Math.PI / 2, 'outrigger_port', 'outrigger_starboard'))).toBe(0);
-    const stats = selectCanoeStats(canoeAt(150, -650, 0, 'outrigger_port'));
+    expect(floodPerSecond(canoeAt(SHALLOWS.x, SHALLOWS.z, 0))).toBe(0); // Shallows 1, stability 1
+    expect(floodPerSecond(canoeAt(REACH.x, REACH.z, 0))).toBeCloseTo(perExcess * 1, 6); // Reach 2, stability 1
+    expect(floodPerSecond(canoeAt(NARROWS.x, NARROWS.z, Math.PI / 2))).toBeCloseTo(perExcess * 2, 6); // Narrows 3, stability 1
+    expect(floodPerSecond(canoeAt(REACH.x, REACH.z, 0, 'outrigger_port'))).toBe(0);
+    expect(floodPerSecond(canoeAt(NARROWS.x, NARROWS.z, Math.PI / 2, 'outrigger_port'))).toBeCloseTo(perExcess * 1, 6);
+    expect(floodPerSecond(canoeAt(NARROWS.x, NARROWS.z, Math.PI / 2, 'outrigger_port', 'outrigger_starboard'))).toBe(0);
+    const stats = selectCanoeStats(canoeAt(NARROWS.x, NARROWS.z, 0, 'outrigger_port'));
     expect(stats).toMatchObject({ stability: 2, roughnessHere: 3, floodPerSecond: perExcess });
   });
 
   it('counts stability as 1 plus 1 per outrigger', () => {
-    expect(selectCanoeStats(canoeAt(0, 800, 0)).stability).toBe(1);
-    expect(selectCanoeStats(canoeAt(0, 800, 0, 'outrigger_port')).stability).toBe(2);
-    expect(selectCanoeStats(canoeAt(0, 800, 0, 'outrigger_port', 'outrigger_starboard')).stability).toBe(3);
+    expect(selectCanoeStats(canoeAt(SHALLOWS.x, SHALLOWS.z, 0)).stability).toBe(1);
+    expect(selectCanoeStats(canoeAt(SHALLOWS.x, SHALLOWS.z, 0, 'outrigger_port')).stability).toBe(2);
+    expect(selectCanoeStats(canoeAt(SHALLOWS.x, SHALLOWS.z, 0, 'outrigger_port', 'outrigger_starboard')).stability).toBe(3);
     expect(ATTACHMENTS.outrigger_port.stabilityBonus + ATTACHMENTS.outrigger_starboard.stabilityBonus).toBe(2);
   });
 
@@ -82,7 +90,7 @@ describe('rough water gates the regions', () => {
   });
 
   it('cannot be bailed across: the can is slower than the chop', () => {
-    const state = canoeAt(150, 100, 0);
+    const state = canoeAt(REACH.x, REACH.z, 0);
     run(state, { bail: true }, 30);
     expect(state.canoe.waterLevel).toBeGreaterThan(10);
     expect(TUNING.canoe.bailPerSecond).toBeLessThan(TUNING.canoe.floodPerSecondPerExcess);
@@ -108,7 +116,7 @@ describe('rough water gates the regions', () => {
   });
 
   it('makes a storm swamp what calm water would not, but never a beached canoe', () => {
-    const state = canoeAt(150, 100, 0, 'outrigger_port');
+    const state = canoeAt(REACH.x, REACH.z, 0, 'outrigger_port');
     expect(floodPerSecond(state)).toBe(0);
     state.weather.kind = 'storm';
     state.weather.stormLevel = 1;
