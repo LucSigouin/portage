@@ -15,6 +15,10 @@ const map = bakeShoreMap();
 /**
  * A ground that bends inside a 4 m cell, as the islands' ground did: nine ragged cones in open water. The lake
  * country's ground needs no detail page (see the check below), so the pages are checked on this one.
+ * Along its south edge a straight bank runs east to west, flat as a board on half its length (a 4 m read is exact
+ * on a plane: no page) and rippled on the other half (pages): so blocks with a page meet blocks without one right
+ * at the waterline, which is what the seam check needs. (On the cones alone every block near the water is bent,
+ * the only such edges lie at the band's limits out of the water's touch, and the seam check saw nothing: break 11.)
  */
 const bent = (x: number, z: number): number => {
   let height = -6;
@@ -22,6 +26,10 @@ const bent = (x: number, z: number): number => {
     const middleX = -800 + (index % 3) * 801.3;
     const middleZ = -1100 + Math.floor(index / 3) * 1101.7;
     height = Math.max(height, 4 + index * 0.5 - Math.hypot(x - middleX, z - middleZ) * 0.11 + Math.sin(x * 0.9 + index) * Math.cos(z * 0.7) * 0.35);
+  }
+  if (z > 1290) {
+    const rippled = Math.max(0, Math.sin(x * 0.02)) ** 2;
+    height = Math.max(height, (z - 1380) * 0.11 + Math.sin(x * 0.9) * Math.cos(z * 0.7) * 0.35 * rippled);
   }
   return height;
 };
@@ -143,6 +151,7 @@ describe('the shore map', () => {
     const { detail } = bentMap;
     const blockMetres = detail.blockCells * bentMap.cell;
     let edges = 0;
+    let compared = 0;
     for (let blockRow = 0; blockRow < detail.rows; blockRow += 1) {
       for (let blockColumn = 0; blockColumn + 1 < detail.columns; blockColumn += 1) {
         const here = detail.pageOf[blockRow * detail.columns + blockColumn] >= 0;
@@ -155,11 +164,14 @@ describe('the shore map', () => {
           const west = readShoreGround(bentMap, x - 1e-6, z);
           const eastward = readShoreGround(bentMap, x + 1e-6, z);
           if (!touched(west, eastward)) continue;
+          compared += 1;
           expect(Math.abs(west - eastward)).toBeLessThanOrEqual(0.03);
         }
       }
     }
     expect(edges).toBeGreaterThan(50);
+    // And some of those edges lie where the water can touch: the check above is not an empty one.
+    expect(compared).toBeGreaterThan(100);
   });
 
   it('gives the rules engine\'s roughness to 0.05, and to 0.005 where it does not change close by', () => {
