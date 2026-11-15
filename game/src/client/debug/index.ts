@@ -17,7 +17,9 @@ export function applyDebugParameters(app: App, parameters: DebugParameters): voi
   const session = app.session;
   const seed = parameters.seed ?? BOT_SEED;
   const lines: string[] = [];
-  app.debugSource = () => lines;
+  // With `&cam=`, the readout says where the camera really is, every frame: asked for and got are told apart at a glance.
+  const cameraLine = (): string[] => (parameters.cam ? [`cam: ${app.camera.distance.toFixed(1)} m, pitch ${app.camera.pitch.toFixed(2)}, bearing ${app.camera.yaw.toFixed(2)}`] : []);
+  app.debugSource = () => [...lines, ...cameraLine()];
   // New games from the lobby get the same crew.
   session.crewSize = parameters.crew;
 
@@ -43,6 +45,8 @@ export function applyDebugParameters(app: App, parameters: DebugParameters): voi
     const lead = shot.state?.players[0];
     const where = !lead || (parameters.shot !== 'place' && parameters.shot !== 'at') ? '' : ` ${lead.mode === 'canoe' ? 'afloat' : 'on foot'} at ${lead.position.x.toFixed(0)}, ${lead.position.z.toFixed(0)}`;
     lines.push(`shot: ${parameters.shot}${where}${!shot.state ? '' : parameters.live ? ' (live)' : ' (held still)'}`);
+    // Draw the placed camera now: the picture must not wait on a later frame to show where the camera was put.
+    if (shot.state) app.frame(0);
     return;
   }
 
