@@ -177,7 +177,9 @@
     "The beta keeps its own saves. Live saves are untouched",
     "The map viewer starts private and local. Read only when it goes live"
   ],
-  "snags": [],
+  "snags": [
+    "The first page had four map pictures. Cut to the one you picked"
+  ],
   "numbers": [
     {
       "label": "Maps drawn",
@@ -188,7 +190,10 @@
       "value": "$0.71"
     }
   ],
-  "left": [],
+  "left": [
+    { "what": "Seven steps to build. None is sized yet", "hours": "?" },
+    { "what": "Old saves at go-live: reset or keep", "hours": "yours" }
+  ],
   "yours": [
     "Old saves when this goes live: reset, or keep the island world as a second world"
   ],
