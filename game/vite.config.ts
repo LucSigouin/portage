@@ -22,11 +22,29 @@ const RELEASE = '1.0';
  * The version shown in Settings, so a player can say which game they have: "1.0.185 · 931d4b0". The release, the
  * number of commits the build was made from, and the commit. 'unknown' without git.
  */
-function buildVersion(): string {
+function buildVersion(beta: boolean): string {
   const count = git('rev-list', '--count', 'HEAD');
   const commit = git('rev-parse', '--short', 'HEAD');
-  return count === '' || commit === '' ? 'unknown' : `${RELEASE}.${count} · ${commit}`;
+  const version = count === '' || commit === '' ? 'unknown' : `${RELEASE}.${count} · ${commit}`;
+  // The beta says so wherever the version is read: under Settings, and on a feedback note.
+  return beta ? `${version} · beta` : version;
 }
+
+/**
+ * Which copy this build is: PORTAGE_CHANNEL=beta makes the beta (`src/channel.ts`), nothing makes the live game.
+ * Any other word stops the build: a misspelt beta must never come out as a live game under the beta's address.
+ */
+function buildChannel(setting: string | undefined): '' | 'beta' {
+  if (setting === undefined || setting === '') return '';
+  if (setting !== 'beta') throw new Error(`PORTAGE_CHANNEL is "${setting}". It is "beta" or it is not set.`);
+  return 'beta';
+}
+
+/** The beta's page says so in its title. The live page is left exactly as `index.html` has it. */
+const betaTitle = {
+  name: 'portage-beta-title',
+  transformIndexHtml: (html: string): string => html.replace('<title>Portage</title>', '<title>Portage beta</title>'),
+};
 
 /**
  * The build's stamp, for the performance readout (`?perf=1`): the commit it was built from, that commit's
@@ -43,16 +61,21 @@ function buildStamp(command: string): string {
 const LOCAL_RELAY = 'ws://localhost:8791';
 const relayProxy = { '/relay': { target: LOCAL_RELAY, ws: true, rewrite: (path: string): string => path.replace(/^\/relay/, '') } };
 
-export default defineConfig(({ command, mode }) => ({
+export default defineConfig(({ command, mode }) => {
+  // (Read from the environment. The folder named here is this one, so no `.env` file elsewhere is ever opened.)
+  const settings = loadEnv(mode, decodeURIComponent(new URL('.', import.meta.url).pathname), 'PORTAGE_');
+  const channel = buildChannel(settings.PORTAGE_CHANNEL);
+  return {
+  plugins: channel === 'beta' ? [betaTitle] : [],
   define: {
     __PORTAGE_BUILD__: JSON.stringify(buildStamp(command)),
-    __PORTAGE_VERSION__: JSON.stringify(buildVersion()),
+    __PORTAGE_VERSION__: JSON.stringify(buildVersion(channel === 'beta')),
+    // The copy this build is: 'beta' or nothing. It gives the beta its own storage names and its own co-op version.
+    __PORTAGE_CHANNEL__: JSON.stringify(channel),
     // The one setting that says where the relay is: PORTAGE_RELAY, a `wss://` address or a path on the site's
     // own host (`/portage/relay`). A build made without it has no relay: no crew entries in the lobby and no
     // relay code in the bundle. The dev server points at the relay on this computer.
-    // (Read from the environment. The folder named here is this one, so no `.env` file elsewhere is ever opened.)
-    __PORTAGE_RELAY__: JSON.stringify(loadEnv(mode, decodeURIComponent(new URL('.', import.meta.url).pathname), 'PORTAGE_').PORTAGE_RELAY
-      ?? (command === 'serve' ? '/relay' : '')),
+    __PORTAGE_RELAY__: JSON.stringify(settings.PORTAGE_RELAY ?? (command === 'serve' ? '/relay' : '')),
   },
   server: { port: 5220, strictPort: true, proxy: relayProxy },
   preview: { proxy: relayProxy },
@@ -62,4 +85,5 @@ export default defineConfig(({ command, mode }) => ({
     // Show console output from passing tests: the bot test prints its report.
     silent: false,
   },
-}));
+  };
+});

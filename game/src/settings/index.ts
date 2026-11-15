@@ -4,10 +4,11 @@
  * here: pass `window.localStorage` in from the client.
  */
 import type { Difficulty } from '../data/types.ts';
+import { STORAGE_KEYS } from '../channel.ts';
 
 /** 2: F is the main action key and L the lantern; the hold-or-toggle scavenging option is gone. */
 export const SETTINGS_VERSION = 2;
-export const SETTINGS_KEY = 'portage.settings';
+export const SETTINGS_KEY = STORAGE_KEYS.settings;
 
 /** The part of `Storage` the settings layer uses. */
 export interface SettingsStorage {

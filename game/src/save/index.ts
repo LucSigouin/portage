@@ -10,11 +10,12 @@ import { TUNING } from '../data/tuning.ts';
 import { STATE_VERSION, chartKnownWaters } from '../sim/index.ts';
 import type { IslandId } from '../data/types.ts';
 import type { GameEvent, GameState } from '../sim/index.ts';
+import { STORAGE_KEYS } from '../channel.ts';
 
 /** Version of the save envelope and of the GameState inside it. */
 export const SAVE_VERSION = STATE_VERSION;
 export const SAVE_SLOT_COUNT = 3;
-export const SAVE_KEY_PREFIX = 'portage.save.';
+export const SAVE_KEY_PREFIX = STORAGE_KEYS.savePrefix;
 
 /** The part of `Storage` the save layer uses. `localStorage` fits. */
 export interface StorageLike {

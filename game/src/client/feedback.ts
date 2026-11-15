@@ -16,6 +16,7 @@ import {
   FEEDBACK_KINDS, FEEDBACK_NAME_LENGTH, FEEDBACK_NOTE_LENGTH, postFeedback,
 } from '../net/feedback.ts';
 import type { FeedbackBody, FeedbackContextKey, FeedbackFetch, FeedbackKind } from '../net/feedback.ts';
+import { STORAGE_KEYS } from '../channel.ts';
 
 export interface FeedbackStorage {
   getItem(key: string): string | null;
@@ -60,7 +61,7 @@ export interface FeedbackView {
 }
 
 /** Where the note being written is kept in this browser. */
-export const FEEDBACK_DRAFT_SLOT = 'portage.feedback.draft';
+export const FEEDBACK_DRAFT_SLOT = STORAGE_KEYS.feedbackDraft;
 
 // Control codes are not text. A line end and a tab stay in the note.
 // eslint-disable-next-line no-control-regex

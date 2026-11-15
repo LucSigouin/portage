@@ -11,6 +11,7 @@
  * - Two hosts in one room would both answer. Open one.
  */
 import type { Transport } from './transport.ts';
+import { STORAGE_KEYS } from '../channel.ts';
 
 /** The part of `BroadcastChannel` this uses. Tests pass a stand-in. */
 export interface ChannelLike {
@@ -34,7 +35,7 @@ const isEnvelope = (value: unknown): value is Envelope =>
   typeof value === 'object' && value !== null
   && typeof (value as Envelope).from === 'string' && typeof (value as Envelope).to === 'string' && 'body' in value;
 
-const openChannel = (room: string): ChannelLike => new BroadcastChannel(`portage.crew.${room}`) as unknown as ChannelLike;
+const openChannel = (room: string): ChannelLike => new BroadcastChannel(`${STORAGE_KEYS.tabRoomPrefix}${room}`) as unknown as ChannelLike;
 
 /**
  * Host a room. `accept` is called with one transport for each guest tab, the

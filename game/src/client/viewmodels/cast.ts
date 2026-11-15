@@ -14,6 +14,7 @@ import type { CharacterId } from '../../data/index.ts';
 import type { CrewView } from '../crewlobby.ts';
 import type { InterfaceIntent } from '../intents.ts';
 import type { ButtonModel } from './types.ts';
+import { STORAGE_KEYS } from '../../channel.ts';
 
 /** The door the screen was opened from: a new game in a slot, or a friend's crew. */
 export type CastDoor = { kind: 'new_game'; slot: number } | { kind: 'join' };
@@ -55,7 +56,7 @@ export interface CastPanelBody {
 }
 
 /** Where the last pick is kept in this browser, as the crew lobby keeps the name. */
-export const CAST_PICK_SLOT = 'portage.cast.pick';
+export const CAST_PICK_SLOT = STORAGE_KEYS.castPick;
 
 /** The seat a new game's player has. A guest's is not known before the host answers, and is asked for as this one. */
 export const CAST_PICTURE_SEAT = 0;

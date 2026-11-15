@@ -28,6 +28,7 @@ import { WALK_RUNS_SENT, readWalkRun } from './walk.ts';
 import { readCarry } from './carry.ts';
 import type { Carry } from './carry.ts';
 import type { WireRun } from './walk.ts';
+import { CHANNEL, channelProtocolVersion } from '../channel.ts';
 
 /**
  * Bump when a message changes shape. Host and guest must match.
@@ -44,7 +45,8 @@ import type { WireRun } from './walk.ts';
  *    player's pins and an open vote (`GameState.vote`), and the events `hull_upgraded` and `attachment_built` say who built
  *    (`builtBy`): an older guest would see no vote card to answer and no built view, and its crew's builds would wait on it.
  */
-export const PROTOCOL_VERSION = 9;
+/** The beta speaks its own number (`channel.ts`), so a live crew and a beta crew turn each other away. */
+export const PROTOCOL_VERSION = channelProtocolVersion(9, CHANNEL);
 
 export interface JoinMessage {
   v: number; type: 'join'; name: string; key: string;

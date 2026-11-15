@@ -1,6 +1,6 @@
 /**
  * Where a guest keeps its own pack and meters between crews: one slot per typed
- * name in this browser's storage (`portage.crew.carry.<name>`). Per name, since
+ * name in this browser's storage (`portage.crew.carry.<name>`, from `channel.ts`). Per name, since
  * several tabs of one browser may join under different names.
  *
  * It only ever keeps what the host sent: the guest's own player as the host
@@ -9,6 +9,7 @@
  */
 import { readCarry } from '../net/carry.ts';
 import type { Carry, CarryKeeper } from '../net/carry.ts';
+import { STORAGE_KEYS } from '../channel.ts';
 
 /** The storage this needs. A browser's `localStorage` is one. */
 export interface CarryStorage {
@@ -19,7 +20,7 @@ export interface CarryStorage {
 /** At most one write in this many seconds while playing. Leaving writes at once. */
 export const CARRY_WRITE_SECONDS = 5;
 
-export const carrySlot = (name: string): string => `portage.crew.carry.${name}`;
+export const carrySlot = (name: string): string => `${STORAGE_KEYS.crewCarryPrefix}${name}`;
 
 export class CarryStore implements CarryKeeper {
   private readonly slot: string;

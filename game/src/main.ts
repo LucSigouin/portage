@@ -31,6 +31,7 @@ import { hostTabRoom, joinTabRoom } from './net/index.ts';
 import { resolveFeedbackAddress } from './net/feedback.ts';
 import { resolveRelayAddress } from './net/relay.ts';
 import type { SocketLike } from './net/relay.ts';
+import { STORAGE_KEYS } from './channel.ts';
 
 /** Where the relay is, from the build (`vite.config.ts`). Empty: this build has no relay, and nothing below runs. */
 declare const __PORTAGE_RELAY__: string;
@@ -48,7 +49,7 @@ function createMemoryStorage(): SessionStorage {
 /** `localStorage`, or memory when the browser blocks it. */
 function browserStorage(): SessionStorage {
   try {
-    window.localStorage.getItem('portage.probe');
+    window.localStorage.getItem(STORAGE_KEYS.probe);
     return window.localStorage;
   } catch {
     return createMemoryStorage();
@@ -63,7 +64,7 @@ const randomHex = (bytes: number): string =>
  * closing the window and joining again gets the same player back.
  */
 function crewKey(room: string, name: string): string {
-  const slot = `portage.crew.key.${room}.${name}`;
+  const slot = `${STORAGE_KEYS.crewKeyPrefix}${room}.${name}`;
   try {
     const kept = window.localStorage.getItem(slot);
     if (kept) return kept;

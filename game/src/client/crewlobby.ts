@@ -16,6 +16,7 @@ import { RelayGuestWire, RelayHostRoom, makeRoomCode, readRoomCode } from '../ne
 import type { OpenSocket, RelayFailure } from '../net/relay.ts';
 import type { Session } from './session.ts';
 import { HOST_BACK_TEXT } from './viewmodels/crew.ts';
+import { STORAGE_KEYS } from '../channel.ts';
 
 export interface CrewStorage {
   getItem(key: string): string | null;
@@ -73,8 +74,8 @@ export interface CrewView {
   };
 }
 
-const NAME_SLOT = 'portage.crew.name';
-const SEATS_SLOT = 'portage.crew.seats';
+const NAME_SLOT = STORAGE_KEYS.crewName;
+const SEATS_SLOT = STORAGE_KEYS.crewSeats;
 /** Seat keys kept: the last few rooms this browser sat in. */
 const SEATS_KEPT = 8;
 /** Codes tried when the first one turns out to be somebody else's room. */
