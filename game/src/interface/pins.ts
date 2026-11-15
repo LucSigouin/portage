@@ -17,8 +17,8 @@ import { ICON } from './icons.ts';
 
 /** A push pin, drawn in the game's line. `iw-pin-on` fills its head. */
 const PIN_DRAWING = '<svg class="iw-pin-svg" viewBox="0 0 24 24" aria-hidden="true">'
-  + '<path class="iw-pin-head" d="M8.2 3.6h7.6l-1.1 2.3v4.300c1.900 1 3.100 2.500 3.300 4.500H6c.2-2 1.400-3.500 3.300-4.500V5.900z"/>'
-  + '<path d="M12 14.700v6.100"/></svg>';
+  + '<path class="iw-pin-head" d="M8.2 3.6h7.6l-1.1 2.3v4.3c1.9 1 3.1 2.5 3.3 4.5H6c.2-2 1.4-3.5 3.3-4.5V5.9z"/>'
+  + '<path d="M12 14.7v6.1"/></svg>';
 
 const drawing = (markup: string, className = ''): ViewNode => h('i.iw-i', { class: className, html: markup, 'aria-hidden': 'true' });
 
