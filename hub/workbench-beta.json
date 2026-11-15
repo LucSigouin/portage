@@ -7,7 +7,7 @@
   ],
   "title": "Portage beta",
   "subtitle": "The new map: one lake chain, south to north",
-  "updated": "2026-11-15",
+  "updated": "2026-11-15, 13:40",
   "ask": "Make the map a paper map. Everything is on it: hills, water, marsh, camps, trails. No names. Like a real canoe trip: you have a map and you do not know where you are. Start at the bottom. The main quest takes you to the top. Side quests take you over portages to the side lakes.",
   "now": [
     {
@@ -29,11 +29,11 @@
     },
     {
       "label": "Calls made",
-      "value": "7"
+      "value": "12"
     },
     {
       "label": "Next",
-      "value": "Write down the lake chain"
+      "value": "Pick one of three lake layouts"
     }
   ],
   "steps": [
@@ -73,12 +73,14 @@
       "report": ""
     },
     {
-      "when": "Next",
+      "when": "Nov 15",
       "title": "The lake chain, written down",
-      "state": "next",
-      "asked": "",
+      "state": "running",
+      "asked": "The map has not been created yet, right? Let us do that.",
       "built": [
-        "Mainland, lakes, narrows and bays, written down once"
+        "Three layouts: the long arm, the string, the braid",
+        "Each proved by tests, each drawn as a map",
+        "You pick one"
       ],
       "proof": [],
       "snags": [],
@@ -143,11 +145,42 @@
     },
     {
       "when": "Next",
+      "title": "Plain wilderness",
+      "state": "next",
+      "asked": "Plain wilderness. Drop the flooded world idea.",
+      "built": [
+        "No drowned cabins, silos, pylons or dam",
+        "Every flood place, quest and item gets a wilderness one"
+      ],
+      "proof": [],
+      "snags": [],
+      "pictures": [],
+      "report": ""
+    },
+    {
+      "when": "Next",
+      "title": "The lore",
+      "state": "next",
+      "asked": "The lore is his adventure and his findings. Tips and tricks about what is around and what you should do.",
+      "built": [
+        "The brother's notes, camps and finds along the way",
+        "They tell the story and teach the game",
+        "The three other players are friends helping",
+        "Written once the map is in"
+      ],
+      "proof": [],
+      "snags": [],
+      "pictures": [],
+      "report": ""
+    },
+    {
+      "when": "Next",
       "title": "The main quest on the chain",
       "state": "next",
-      "asked": "",
+      "asked": "He is looking for his brother, who went out solo a week ago and was never heard from.",
       "built": [
-        "It starts at the bottom and ends at the top"
+        "It starts at the bottom and ends at the top",
+        "You follow the brother's trail north"
       ],
       "proof": [],
       "snags": [],
@@ -166,6 +199,35 @@
       "snags": [],
       "pictures": [],
       "report": ""
+    },
+    {
+      "when": "Next",
+      "title": "A world full of life",
+      "state": "next",
+      "asked": "The world must be dense, filled with life and animals, and never feel empty.",
+      "built": [
+        "Animals on land, on the water and in the air",
+        "Thick forest, shores and marsh, nothing bare"
+      ],
+      "proof": [],
+      "snags": [],
+      "pictures": [],
+      "report": ""
+    },
+    {
+      "when": "Next",
+      "title": "The asset pass",
+      "state": "next",
+      "asked": "An enormous amount of assets, and every one top tier. The ones we have now must be far better.",
+      "built": [
+        "Many more things to see and find",
+        "Every old asset redrawn to a higher bar",
+        "After the layout, not before"
+      ],
+      "proof": [],
+      "snags": [],
+      "pictures": [],
+      "report": ""
     }
   ],
   "calls": [
@@ -175,7 +237,12 @@
     "No names on the map",
     "Old saves reset on the beta. Ruled on again before it goes live",
     "The beta keeps its own saves. Live saves are untouched",
-    "The map viewer starts private and local. Look only, no pins, when it goes live"
+    "The map viewer starts private and local. Look only, no pins, when it goes live",
+    "Plain wilderness. The flooded world is dropped",
+    "The story: you are looking for your brother, a week gone",
+    "The three other players are friends helping",
+    "The world is dense and full of animals, never empty",
+    "Layout first. Then an enormous asset pass, every asset top tier"
   ],
   "snags": [
     "The first page had four map pictures. Cut to the one you picked"
@@ -192,7 +259,7 @@
   ],
   "left": [
     {
-      "what": "Seven steps to build. No hours guessed yet",
+      "what": "11 steps to build. No hours guessed yet",
       "hours": "?"
     },
     {
