@@ -9,7 +9,7 @@
  * draws them from the same placements (`look/scatter.ts` hands these on,
  * `look/props.ts` makes the meshes). No Three.js in here.
  */
-import { NODES_BY_ISLAND, NPCS, NPC_IDS, spotPosition } from '../data/index.ts';
+import { CAMP_LANDMARK_KINDS, NODES_BY_ISLAND, NPCS, NPC_IDS, spotPosition } from '../data/index.ts';
 import type { FloraMix, IslandDefinition, LandmarkKind } from '../data/index.ts';
 import { groundOf, landingPath } from './country.ts';
 import { terrainHeight } from './world.ts';
@@ -54,6 +54,15 @@ export const LANDMARK_FOOTPRINT: Partial<Record<LandmarkKind, [number, number, n
   dam_wall: Array.from({ length: 29 }, (_, index): [number, number, number] => [2, -140 + index * 10, 10]),
 };
 
+/** The way up from the landing is a lane: ground kept clear this far each side of it, metres. */
+export const LANE_HALF_WIDTH = 4;
+/** A camp is a clearing: nothing grows this close to its fire, metres. */
+export const CAMP_CLEARING = 10;
+/** Nor this close to anything that stands in the camp (its bench, its bed, its shelter), metres. */
+export const CAMP_FURNITURE_CLEARING = 7;
+/** How far past a place's rim the scatter looks for the water's edge, metres: a place on the mainland has a beach between. */
+const SHORE_SEARCH = 40;
+
 const MAXIMUM_TREES = 260;
 const TREE_SPACING = 3.1;
 
@@ -88,9 +97,23 @@ export function keepOutCircles(island: IslandDefinition): Circle[] {
     circles.push({ x: point.x, z: point.z, radius: 7 });
   }
   circles.push({ x: landing.x, z: landing.z, radius: 9 });
+  // The way up: from the landing's shore to the camp's fire, or to the middle of a place with no camp. A place on the
+  // mainland stands back from its beach, and nobody pushes through spruce to reach their own fire.
+  const end = island.camp ? spotPosition(island, island.camp.spot) : landingPath(island, 0);
+  const way = Math.hypot(end.x - landing.x, end.z - landing.z);
+  for (let travelled = 0; travelled < way; travelled += LANE_HALF_WIDTH * 0.75) {
+    const share = travelled / way;
+    circles.push({ x: landing.x + (end.x - landing.x) * share, z: landing.z + (end.z - landing.z) * share, radius: LANE_HALF_WIDTH });
+  }
+  // A camp is a clearing: the trees stand round it.
   if (island.camp) {
     const camp = spotPosition(island, island.camp.spot);
-    circles.push({ x: camp.x, z: camp.z, radius: 5.5 });
+    circles.push({ x: camp.x, z: camp.z, radius: CAMP_CLEARING });
+    for (const landmark of island.landmarks) {
+      if (!CAMP_LANDMARK_KINDS.includes(landmark.kind)) continue;
+      const spot = spotPosition(island, landmark.spot);
+      circles.push({ x: spot.x, z: spot.z, radius: CAMP_FURNITURE_CLEARING });
+    }
   }
   for (const landmark of island.landmarks) {
     const radius = LANDMARK_CLEARANCE[landmark.kind];
@@ -178,19 +201,39 @@ export function scatterIsland(island: IslandDefinition, mix: FloraMix): Placemen
 
   // The shoreline: boulders at the water's edge, reeds just outside it, sedge just inside.
   const shore = shoreLength(island) / 100;
+  // A place's rim is not a shore any more: the water's edge is found on the ground itself, outward from the rim along
+  // the line from the middle. `nearest` and `farthest` are metres past the waterline (below 0: inland of it). A side
+  // of the place with no water within reach has no shore, and nothing of the shore's is placed there.
   const ring = (kind: FloraKind, perShore: number, nearest: number, farthest: number, lowest: number, highest: number, scaleSpread: number): void => {
     const count = Math.min(220, Math.round(shore * perShore));
     for (let index = 0; index < count; index += 1) {
       const angle = ((index + random()) / count) * Math.PI * 2;
-      const reach = 1 + nearest + random() * (farthest - nearest);
-      const point = spotPosition(island, { along: Math.cos(angle) * reach, across: Math.sin(angle) * reach });
+      const past = nearest + random() * (farthest - nearest);
+      const rim = spotPosition(island, { along: Math.cos(angle), across: Math.sin(angle) });
+      const span = Math.hypot(rim.x - island.center.x, rim.z - island.center.z) || 1;
+      const outX = (rim.x - island.center.x) / span;
+      const outZ = (rim.z - island.center.z) / span;
+      let dry = 0;
+      let wet = -1;
+      for (let travelled = 0; travelled <= SHORE_SEARCH; travelled += 2) {
+        if (terrainHeight(rim.x + outX * travelled, rim.z + outZ * travelled) < 0) { wet = travelled; break; }
+        dry = travelled;
+      }
+      if (wet < 0) continue;
+      for (let round = 0; round < 8; round += 1) {
+        const middle = (dry + wet) / 2;
+        if (terrainHeight(rim.x + outX * middle, rim.z + outZ * middle) < 0) wet = middle; else dry = middle;
+      }
+      const point = { x: rim.x + outX * (wet + past), z: rim.z + outZ * (wet + past) };
       const height = terrainHeight(point.x, point.z);
       if (height < lowest || height > highest || inside(circles, point.x, point.z, 1)) continue;
       place(kind, point.x, point.z, 1 - scaleSpread / 2 + random() * scaleSpread);
     }
   };
-  ring('boulder', mix.bouldersPerShore, -0.025, 0.012, -0.35, 0.9, 0.7);
-  ring('reed', mix.reedsPerShore, 0.004, 0.04, -0.9, 0.2, 0.4);
-  ring('sedge', mix.sedgePerShore, -0.1, -0.02, 0.3, 3, 0.4);
+  // The old shares of an island's radius, in metres on an island 50 m across its half: boulders astride the waterline,
+  // reeds just out in the shallows, sedge a few steps up the beach.
+  ring('boulder', mix.bouldersPerShore, -1.2, 0.6, -0.35, 0.9, 0.7);
+  ring('reed', mix.reedsPerShore, 0.2, 2, -0.9, 0.2, 0.4);
+  ring('sedge', mix.sedgePerShore, -5, -1, 0.3, 3, 0.4);
   return placements;
 }
