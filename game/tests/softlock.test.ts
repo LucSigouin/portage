@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ATTACHMENTS, BOTTLE_IDS, HULL_TIERS, ISLANDS, ISLANDS_BY_ID, ITEMS, LOOT_TABLES, MAIN_QUESTS, NODES, NODES_BY_ID,
+  ATTACHMENTS, BOTTLE_IDS, HULL_TIERS, ISLANDS_BY_ID, ITEMS, LOOT_TABLES, MAIN_QUESTS, NODES, NODES_BY_ID,
   NODE_IDS, NPCS, QUESTS, QUEST_LIST, RECIPES, STOCK_FOOD_IDS, spotPosition,
 } from '../src/data/index.ts';
 import type { ItemId, ObjectiveDefinition, QuestDefinition, QuestId } from '../src/data/index.ts';
@@ -9,8 +9,9 @@ import { dispatch, drainEvents, selectQuestLog, step, NEUTRAL_INPUT, FIXED_STEP 
 import type { GameEvent, GameState } from '../src/sim/index.ts';
 import { objectiveRequired } from '../src/sim/quests.ts';
 import {
-  build, countIn, give, newGame, run, scavenge, standOn, teleport, teleportToBed, teleportToNode,
+  build, countIn, floatCanoeAt, give, newGame, run, scavenge, standOn, teleport, teleportToBed, teleportToNode,
 } from './support.ts';
+import { openWater } from './country-support.ts';
 
 /**
  * Luc's soft lock: he made the hatchet before "A proper edge" was given. The
@@ -212,9 +213,12 @@ function doStep(state: GameState, objective: Step, events: GameEvent[]): void {
     case 'attachment':
       build(state, objective.attachmentId);
       break;
-    case 'enter_region':
-      standOn(state, ISLANDS.find((island) => island.regionId === objective.regionId)!.id);
+    case 'enter_region': {
+      // By canoe, afloat on the region's open water: a region is not entered on foot (`tests/region-quest.test.ts`).
+      const water = openWater(objective.regionId);
+      floatCanoeAt(state, water.x, water.z);
       break;
+    }
     case 'node': {
       state.nodes[objective.nodeId] = { readyAt: [null], leftover: [] };
       break;
