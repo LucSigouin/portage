@@ -117,7 +117,7 @@ function searchGrid(
 
 // --- Water ------------------------------------------------------------------
 
-const WATER_CELL = 25;
+const WATER_CELL = 12.5;
 /** The grid covers the country's box: so many cells west to east, so many north to south. */
 const WATER_COLUMNS = Math.round((COUNTRY_BOX.eastX - COUNTRY_BOX.westX) / WATER_CELL);
 const WATER_ROWS = Math.round((COUNTRY_BOX.southZ - COUNTRY_BOX.northZ) / WATER_CELL);
