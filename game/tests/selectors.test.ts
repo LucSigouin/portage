@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ISLANDS, TUNING } from '../src/data/index.ts';
+import { placeGround } from '../src/sim/country.ts';
 import {
   selectCanoeStats, selectInventory, selectMap, selectMeters, selectRespawnPoint, selectWeather,
 } from '../src/sim/index.ts';
@@ -67,8 +68,14 @@ describe('map', () => {
     expect(chart.islands.every((island) => island.discovered)).toBe(true);
     expect(chart.markers.filter((marker) => marker.kind === 'survivor').map((marker) => marker.label)).toEqual(['Odile', 'Wren', 'Tink']);
     const steeple = chart.islands.find((island) => island.islandId === 'steeple_rock')!;
-    expect(steeple.distance).toBeCloseTo(Math.hypot(40 - state.players[0].position.x, 250 - state.players[0].position.z), 6);
-    expect(Math.abs(steeple.bearing!)).toBeLessThan(0.1); // almost due north of the start
+    // Steeple Rock's middle was (40, 250), almost due north of the island valley's start (a bearing under 0.1). It is
+    // seated on the Reach's shore now: the chart must give the true distance and bearing to its ground from the player.
+    const rock = placeGround('steeple_rock');
+    const from = state.players[0].position;
+    expect(steeple.distance).toBeCloseTo(Math.hypot(rock.x - from.x, rock.z - from.z), 6);
+    expect(steeple.distance!).toBeGreaterThan(300);
+    expect(steeple.bearing!).toBeCloseTo(Math.atan2(rock.x - from.x, -(rock.z - from.z)), 6);
+    expect(Math.abs(steeple.bearing!)).toBeLessThan(Math.PI / 2); // still to the north: the chain runs north
   });
 });
 

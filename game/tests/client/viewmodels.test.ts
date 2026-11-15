@@ -16,6 +16,7 @@ import { GAME_VERSION, versionLine } from '../../src/client/version.ts';
 import { dispatch, selectInteractable } from '../../src/sim/index.ts';
 import type { GameEvent, GameState, Missing } from '../../src/sim/index.ts';
 import { SETTINGS_TABS } from '../../src/client/panels.ts';
+import { openWater } from '../country-support.ts';
 import { floatCanoeAt, give, newGame, run, standOn, teleport, teleportToBed, teleportToCamp, teleportToNode } from '../support.ts';
 
 const settings = createDefaultSettings();
@@ -241,10 +242,13 @@ describe('the HUD', () => {
 
   it('warns about rough water with the two numbers that decide it', () => {
     const state = newGame();
-    floatCanoeAt(state, 100, 300); // the Reach: roughness 2 against stability 1
+    // It was (100, 300) and (0, 1050) by the bands of z: open water of the Reach and of the Shallows, asked of the lake country.
+    const reach = openWater('reach');
+    const shallows = openWater('shallows');
+    floatCanoeAt(state, reach.x, reach.z); // the Reach: roughness 2 against stability 1
     const lines = buildHudModel(state, settings, 0).canoeLines;
     expect(lines.find((line) => line.tone === 'danger')?.text).toBe('Rough water 2.0, stability 1');
-    floatCanoeAt(state, 0, 1050);
+    floatCanoeAt(state, shallows.x, shallows.z);
     expect(buildHudModel(state, settings, 0).canoeLines.some((line) => line.tone === 'danger')).toBe(false);
   });
 });
