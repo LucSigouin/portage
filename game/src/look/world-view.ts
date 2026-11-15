@@ -57,7 +57,9 @@ import {
 import type { LadderChange, Quality } from './quality.ts';
 import { hashText, scatterIsland } from './scatter.ts';
 import { GROUND_UNIFORM, regionUniforms, shoreUniforms, waveUniforms } from './surface.ts';
-import { buildIslandTerrain, buildValleyTerrain, disposeTerrainMaterials } from './terrain.ts';
+import { buildGround } from './ground.ts';
+import type { Ground } from './ground.ts';
+import { buildIslandDressing, disposeTerrainMaterials } from './terrain.ts';
 import { easeWeather, lampShareAt, rainVelocity, starsAt, weatherGoals, wetFor } from './weather.ts';
 import type { WeatherLook } from './weather.ts';
 
@@ -233,6 +235,8 @@ export class InkWashWorldView implements WorldView {
   /** `?pen=<name>` (or `setPen(name)`) draws with one of the pen's samples (`b2/pens.js`). The game's own, `calm-hull`, unless asked. */
   private penName: PenName = DEFAULT_PEN;
   private readonly islands: IslandView[] = [];
+  /** The ground under everything, drawn as tiles from the rules' heights. */
+  private ground: Ground | null = null;
   private readonly beacon = new THREE.Group();
   private readonly matrix = new THREE.Matrix4();
   private readonly mirrorHidden: THREE.Object3D[] = [];
@@ -322,7 +326,8 @@ export class InkWashWorldView implements WorldView {
     water.uniforms.uGround.value.set(...GROUND_UNIFORM);
 
     this.heroes.add(this.canoe.group, this.canoe.ashore);
-    this.scene.add(sky.mesh, water.mesh, buildValleyTerrain(), this.heroes, this.effects.group, this.beacon, this.glows.mesh);
+    this.ground = buildGround();
+    this.scene.add(sky.mesh, water.mesh, this.ground.group, this.heroes, this.effects.group, this.beacon, this.glows.mesh);
     this.scene.add(this.beams.mesh);
     for (const stand of buildValleyForest()) {
       this.scene.add(stand.mesh);
@@ -343,7 +348,8 @@ export class InkWashWorldView implements WorldView {
   private buildIsland(definition: IslandDefinition): IslandView {
     const group = new THREE.Group();
     group.matrixAutoUpdate = false;
-    group.add(buildIslandTerrain(definition));
+    // The ground under it is the tiles' (ground.ts): a place brings only what stands on it.
+    group.add(buildIslandDressing(definition));
 
     const props = buildIslandProps(scatterIsland(definition, floraFor(definition)), hashText(definition.id));
     group.add(props.near, props.far, props.detail);
@@ -691,6 +697,7 @@ export class InkWashWorldView implements WorldView {
   private cull(): void {
     const eye = this.camera.position;
     const within = (shown: boolean, distance: number, range: readonly [number, number]): boolean => distance < (shown ? range[1] : range[0]);
+    this.ground?.update(eye);
     for (const island of this.islands) {
       const { center, radiusX, radiusZ } = island.definition;
       const distance = Math.max(0, Math.hypot(center.x - eye.x, center.z - eye.z) - Math.max(radiusX, radiusZ));
@@ -1023,6 +1030,7 @@ export class InkWashWorldView implements WorldView {
     disposeLandmarks();
     disposeNodes();
     disposePropLibrary();
+    this.ground?.dispose();
     disposeTerrainMaterials();
     this.renderer?.dispose();
     this.renderer?.domElement.remove();
