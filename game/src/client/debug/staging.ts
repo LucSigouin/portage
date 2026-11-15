@@ -358,7 +358,8 @@ export function stageShot(name: ShotName, seed: number = BOT_SEED, ask: ShotAsk 
       teleport(state, placeId, stand.x, stand.z);
       state.players[0].heading = Math.atan2(sight.x - stand.x, -(sight.z - stand.z));
       settle(state, 0.2);
-      return game(state, null, { pitch: 0.42, distance: 9 });
+      // A low camera: on a tall place the camp is uphill of the figure, and a camera that looks down shows the slope and cuts the camp off.
+      return game(state, null, { pitch: 0.22, distance: 7 });
     }
     // A chosen point of the world: afloat where it is water, on foot where it is land (the canoe stays at home).
     case 'at': {
