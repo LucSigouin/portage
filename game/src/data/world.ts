@@ -1,4 +1,4 @@
-import { COUNTRY, SEATS, seatCenter, seatSlot } from './country.ts';
+import { COUNTRY, seatCenter, seatRoom, seatSlot } from './country.ts';
 import type {
   CampDefinition, IslandDefinition, IslandId, IslandSpot, LandmarkDefinition, LandmarkKind,
   RegionDefinition, RegionId, StationId,
@@ -93,9 +93,6 @@ function island(
   });
 }
 
-/** A place's ground plan may reach this share of a seat's `inland` metres past the slot's own dry room. */
-const INLAND_ROOM_SHARE = 0.6;
-
 /**
  * A place of the old valley, moved to its seat in the lake country (`data/country.ts`). It keeps its furniture, all
  * of it placed as shares of its two radii. Its middle is the seat's, its radii shrink to the dry room the seat has,
@@ -104,7 +101,7 @@ const INLAND_ROOM_SHARE = 0.6;
 function seated(definition: IslandDefinition): IslandDefinition {
   const slot = seatSlot(definition.id);
   const center = seatCenter(definition.id);
-  const room = slot.room + (SEATS[definition.id].inland ?? 0) * INLAND_ROOM_SHARE;
+  const room = seatRoom(definition.id);
   const radiusX = Math.min(definition.radiusX, room);
   const radiusZ = Math.min(definition.radiusZ, room);
   const local = Math.atan2(definition.landing.across * radiusZ, definition.landing.along * radiusX);

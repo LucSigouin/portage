@@ -84,21 +84,26 @@ const WATER_NEIGHBOURS: number[][] = COUNTRY.waters.map((water) => {
 
 /** The ground stays the lake data's own this close to a shore, metres: a rise never moves a waterline. */
 const RISE_SHORE_CLEAR = 6;
-/** A rise is whole this much farther in. */
-const RISE_SHORE_RAMP = 40;
+/** A rise grows from there to its whole height at its own middle, over at least this many metres, so its flank can be walked. */
+const RISE_LEAST_RAMP = 30;
+/** Each rise with the metres of shore distance it grows over: whole where the ground is as far inland as its middle is. */
+const HILLS = RISES.map((hill) => ({
+  ...hill,
+  ramp: Math.max(RISE_LEAST_RAMP, shoreDistance(COUNTRY, hill.x, hill.z) - RISE_SHORE_CLEAR),
+}));
 
 /** The hills of the tall places over a point `shore` metres inland. */
 function riseAt(x: number, z: number, shore: number): number {
   if (shore <= RISE_SHORE_CLEAR) return 0;
   let rise = 0;
-  for (const hill of RISES) {
+  for (const hill of HILLS) {
     const offsetX = x - hill.x;
     const offsetZ = z - hill.z;
     const share = (offsetX * offsetX + offsetZ * offsetZ) / (hill.radius * hill.radius);
     if (share >= 1) continue;
-    rise += hill.height * (1 - share) * (1 - share);
+    rise += hill.height * (1 - share) * (1 - share) * smoothstep((shore - RISE_SHORE_CLEAR) / hill.ramp);
   }
-  return rise === 0 ? 0 : rise * smoothstep((shore - RISE_SHORE_CLEAR) / RISE_SHORE_RAMP);
+  return rise;
 }
 
 const distances: number[] = COUNTRY.waters.map(() => 0);

@@ -34,8 +34,12 @@ export interface Seat {
    * portage, stage 6), `goal`, or `none` for a place the lore lets go (stage 8). Recorded here, not used yet.
    */
   finalSlot?: string;
-  /** The place's middle stands this many metres inland of the slot's spot, straight away from its landing. */
+  /** The place's middle stands this many metres inland of the slot's spot, away from its landing. */
   inland?: number;
+  /** The way inland is turned this far from "straight away from the landing", radians: toward where the land is. */
+  inlandTurn?: number;
+  /** The radius of dry ground the place's plan may fill around its middle, metres. Without it: the slot's own room. */
+  room?: number;
   rise?: SeatRise;
 }
 
@@ -60,11 +64,12 @@ export const SEATS: Readonly<Record<IslandId, Seat>> = {
   pylon_line: { slot: 'c-08', finalSlot: 'none' },
   // c-braid-north
   truss_bridge: { slot: 'c-13', finalSlot: 'none' },
-  quarry_face: { slot: 'c-12', inland: 55, rise: { height: 30, radius: 90 } },
-  fire_tower_ridge: { slot: 'c-11', inland: 55, rise: { height: 26, radius: 85 } },
+  quarry_face: { slot: 'c-12', inland: 70, inlandTurn: Math.PI / 12, room: 45, rise: { height: 30, radius: 100 } },
+  // The land behind c-11 is a neck between two waters: the ridge stands to the south-east of the slot, where it is widest.
+  fire_tower_ridge: { slot: 'c-11', inland: 70, inlandTurn: Math.PI / 3, room: 40, rise: { height: 26, radius: 90 } },
   dam_crest: { slot: 'c-10', finalSlot: 'none' },
   // c-head
-  the_beacon: { slot: 'c-15', finalSlot: 'goal', inland: 55, rise: { height: 30, radius: 90 } },
+  the_beacon: { slot: 'c-15', finalSlot: 'goal', inland: 80, room: 55, rise: { height: 30, radius: 100 } },
 };
 
 const SLOTS_BY_ID: Readonly<Record<string, LakePlace>> = Object.fromEntries(COUNTRY.places.map((place) => [place.id, place]));
@@ -81,10 +86,13 @@ export function seatCenter(placeId: IslandId): { x: number; z: number } {
   const slot = seatSlot(placeId);
   const inland = SEATS[placeId].inland ?? 0;
   if (inland === 0) return { x: slot.x, z: slot.z };
-  const awayX = slot.x - slot.landing.x;
-  const awayZ = slot.z - slot.landing.z;
-  const length = Math.hypot(awayX, awayZ) || 1;
-  return { x: slot.x + (awayX / length) * inland, z: slot.z + (awayZ / length) * inland };
+  const away = Math.atan2(slot.z - slot.landing.z, slot.x - slot.landing.x) + (SEATS[placeId].inlandTurn ?? 0);
+  return { x: slot.x + Math.cos(away) * inland, z: slot.z + Math.sin(away) * inland };
+}
+
+/** The radius of dry ground a place's plan may fill around its middle, metres. */
+export function seatRoom(placeId: IslandId): number {
+  return SEATS[placeId].room ?? seatSlot(placeId).room;
 }
 
 /** Every rise, with its middle: what `sim/country.ts` adds to the lake ground. */
