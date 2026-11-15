@@ -2,11 +2,55 @@
 // brush-broken reflections, white ink foam at the shore and in the wake.
 import * as THREE from 'three';
 import { GU, NOISE, glsl } from './palette.js';
-import { WAVES, WAVE_CHOP, WAVE_COUNT } from './waves.js';
+import { WAVE_CHOP, WAVE_COUNT } from './waves.js';
 
-export const SHORE_ISLANDS = 4; // the water knows the ground of the nearest few islands
+// a whole number as a GLSL float
+const fl = (n) => (Number.isInteger(n) ? n.toFixed(1) : String(n));
 
-const FRAG = /* glsl */ `
+// The ground under the water and how rough the water is, read from the shore map (look/shoremap.ts): one texture
+// baked at load from the rules engine's terrainHeight and baseRoughnessAt, whatever ground they describe. The lattice
+// (ground height, roughness) stands in its top-left corner at one sample a cell. Where a shore bends inside a cell,
+// the block has a fine page of the same ground, found through the block index. `L` is the texture's ShoreLayout.
+// (shoremap.ts readShoreGround and readShoreRoughness repeat these two reads in JavaScript: keep them in step.)
+const shoreChunk = (L) => /* glsl */ `
+uniform sampler2D tShore;
+const vec2 SHORE_TEXELS = vec2(${fl(L.width)}, ${fl(L.height)});
+// where a point stands on the lattice: sample i at i
+vec2 shoreLattice(vec2 p){
+  return clamp((p - vec2(${fl(L.westX)}, ${fl(L.northZ)})) / ${fl(L.cell)}, vec2(0.), vec2(${fl(L.columns - 1)}, ${fl(L.rows - 1)}));
+}
+// roughness without weather
+float shoreRoughness(vec2 p){
+  return textureLod(tShore, (shoreLattice(p) + .5) / SHORE_TEXELS, 0.).g;
+}
+float groundAt(vec2 p){
+  vec2 g = shoreLattice(p);
+  vec2 block = min(floor(g / ${fl(L.blockCells)}), vec2(${fl(L.blockColumns - 1)}, ${fl(L.blockRows - 1)}));
+  // the block's page: slot column + 1 (0: none), then twice the slot's row, plus one for the slot's second channel
+  vec2 slot = texelFetch(tShore, ivec2(block) + ivec2(${L.indexX}, 0), 0).rg;
+  if (slot.r < .5) return textureLod(tShore, (g + .5) / SHORE_TEXELS, 0.).r;
+  float row = floor(slot.g * .5 + .1);
+  vec2 at = vec2(${fl(L.pagesX)} + (slot.r - 1.) * ${fl(L.side)}, row * ${fl(L.side)}) + (g / ${fl(L.blockCells)} - block) * ${fl(L.side - 1)} + .5;
+  vec2 pair = textureLod(tShore, at / SHORE_TEXELS, 0.).rg;
+  return slot.g - row * 2. > .5 ? pair.g : pair.r;
+}
+`;
+
+// The water surface: the rules engine's wave sum (waves.js has the same sum for every other shader), with the
+// roughness read from the shore map in place of bands of z. Laid flat beyond the fine part of the water mesh.
+const SURFACE = /* glsl */ `
+uniform vec4 uWave[${WAVE_COUNT}];
+uniform vec4 uWaveArea;
+uniform float uStorm;
+float waveSurface(vec2 p){
+  float h = 0.;
+  for (int i = 0; i < ${WAVE_COUNT}; i++) h += uWave[i].z * sin(dot(uWave[i].xy, p) + uWave[i].w);
+  float d = max(abs(p.x - uWaveArea.x), abs(p.y - uWaveArea.y));
+  return (shoreRoughness(p) + uStorm) * h * (1. - smoothstep(uWaveArea.z, uWaveArea.w, d));
+}
+`;
+
+const fragmentSource = (L) => /* glsl */ `
 precision highp float;
 in vec3 vWorld;
 layout(location = 0) out vec4 oColor;
@@ -14,11 +58,7 @@ uniform int uPass;
 uniform sampler2D tRefl, tWake;
 uniform vec2 uRes, uDrift, uView;
 uniform vec3 uWakeRect;   // centre x, centre z, size
-uniform vec4 uIsleA[${SHORE_ISLANDS}];   // centre x, centre z, 1 / radius x, 1 / radius z
-uniform vec4 uIsleB[${SHORE_ISLANDS}];   // cos, sin of its rotation, peak height (-1: unused), reach
-uniform vec4 uValley;      // half width at the camera's z, its change per metre of z, south shore z, north shore z
-uniform vec4 uGround;      // seabed depth, shelf width (in radii), valley wall slope, bump height
-uniform float uValleyZ, uReflect;
+uniform float uReflect;
 uniform vec3 uWaterDeep, uWaterMid, uWaterPale, uInkBlue, uFoam, uLight, uSkyTop, uSkyLow;
 uniform float uTime, uFogDensity, uFine, uSc, uDark, uRain, uWeatherDetail;
 uniform vec3 uWind;
@@ -26,7 +66,8 @@ uniform vec3 uFogColor;
 uniform vec4 uLamp[4];
 uniform vec4 uLampTint[4];
 ${NOISE}
-${WAVES}
+${shoreChunk(L)}
+${SURFACE}
 
 // Rain on the water: each cell of the surface takes a drop now and then, and a ring opens from it and fades.
 // Returns (dark ring, white ring). A cell keeps its own time, so no two rings open together; a ring is clear
@@ -50,28 +91,6 @@ vec2 rainRings(vec2 p, float cell, float t, float pxW, float level){
   return vec2(ring * step(h.x, .45), ring * step(.45, h.x));
 }
 
-// The ground under the water, worked out the way the rules engine's terrainHeight does (islands as
-// domes with a shelf, the seabed, the valley walls), so the shallows and the foam sit on the real shore
-// of every island. No shore map to bake per island.
-float groundAt(vec2 p){
-  float shore = max(abs(p.x) - (uValley.x + uValley.y * (p.y - uValleyZ)), max(p.y - uValley.z, uValley.w - p.y));
-  float h = max(-uGround.x, shore * uGround.z);
-  float outer = 1. + uGround.y;
-  for (int i = 0; i < ${SHORE_ISLANDS}; i++) {
-    vec4 a = uIsleA[i];
-    vec4 b = uIsleB[i];
-    vec2 o = p - a.xy;
-    if (b.z < 0. || abs(o.x) > b.w || abs(o.y) > b.w) continue;
-    vec2 e = vec2(o.x * b.x + o.y * b.y, -o.x * b.y + o.y * b.x) * a.zw;
-    float d2 = dot(e, e);
-    if (d2 >= outer * outer) continue;
-    float ih;
-    if (d2 <= 1.) ih = (1. - d2) * (b.z + uGround.w * sin(p.x * .21 + p.y * .13) * sin(p.y * .17 - p.x * .09));
-    else { float t = clamp((sqrt(d2) - 1.) / uGround.y, 0., 1.); ih = -uGround.x * t * t * (3. - 2. * t); }
-    h = max(h, ih);
-  }
-  return h;
-}
 // one white brush line, a constant few pixels wide whatever the slope of the beach
 float foamLine(float d, float g, float wPx){
   return clamp(wPx - abs(d) / (g + 1e-6) + .5, 0., 1.);
@@ -235,7 +254,7 @@ void main(){
       //  by 18 m, and from 30 to 48 m the biggest comes in)
       float capMid = smoothstep(8., 18., dist);
       vec2 caps = capMid * strokes(Pc + 53.1, 2.7, t * .6, pxR) + smoothstep(30., 48., dist) * strokes(Pc + 19.4, 4.6, t * .5, pxR);
-      float rough = clamp((waterRoughness(vWorld.z) - 1.) / 3., 0., 1.);
+      float rough = clamp((shoreRoughness(vWorld.xz) + uStorm - 1.) / 3., 0., 1.);
       foam = max(foam, clamp(caps.x + caps.y + (1. - capMid) * (st1.x + st1.y), 0., 1.) * blow * mix(.6, 1., rough) * mix(.75, 1., onCrest));
     }
   }
@@ -300,7 +319,9 @@ function waterGrid(cell, fineCells, rings, growth) {
   return g;
 }
 
-export function createWater(reflectionTexture, resolution) {
+// `shoreTexture` is look/shoremap.ts `shoreMapTexture(bakeShoreMap())`: the ground and the roughness the water reads.
+export function createWater(reflectionTexture, resolution, shoreTexture) {
+  const shoreLayout = shoreTexture.userData.shore;
   // --- wake target: white strokes drawn top-down, sampled by the water shader ---
   const wakeRT = new THREE.WebGLRenderTarget(1024, 1024, {
     depthBuffer: false,
@@ -405,7 +426,6 @@ export function createWater(reflectionTexture, resolution) {
   let arcNext = 0;
   let arcAcc = 0;
 
-  const vec4s = () => Array.from({ length: SHORE_ISLANDS }, () => new THREE.Vector4(0, 0, 1, 1));
   const uniforms = {
     tRefl: { value: reflectionTexture },
     tWake: { value: wakeRT.texture },
@@ -413,10 +433,8 @@ export function createWater(reflectionTexture, resolution) {
     uDrift: { value: new THREE.Vector2() },
     uView: { value: new THREE.Vector2(0, 1) },
     uWakeRect: { value: wakeRect },
-    uIsleA: { value: vec4s() },
-    uIsleB: { value: vec4s().map((v) => v.set(1, 0, -1, 0)) },
-    uValley: { value: new THREE.Vector4(1e5, 0, 1e5, -1e5) },
-    uValleyZ: { value: 0 },
+    tShore: { value: shoreTexture },
+    // Read by no shader any more. It stays until world-view.ts stops setting it (its line is builder 1a's).
     uGround: { value: new THREE.Vector4(6, 0.6, 0.9, 0.35) },
     uReflect: { value: 1 },
     uTime: GU.uTime,
@@ -441,9 +459,7 @@ export function createWater(reflectionTexture, resolution) {
     uWind: GU.uWind,
     uWeatherDetail: GU.uWeatherDetail,
     uWave: GU.uWave,
-    uRegion: GU.uRegion,
     uWaveArea: GU.uWaveArea,
-    uRegionBlend: GU.uRegionBlend,
     uStorm: GU.uStorm,
   };
   let cell = 1;
@@ -454,10 +470,11 @@ export function createWater(reflectionTexture, resolution) {
       uniforms,
       // the surface is the rules engine's wave sum, so the canoe sits on the water that is drawn
       vertexShader: /* glsl */ `
-        ${WAVES}
+        ${shoreChunk(shoreLayout)}
+        ${SURFACE}
         out vec3 vWorld;
         void main(){ vec4 wp = modelMatrix * vec4(position, 1.); wp.y = waveSurface(wp.xz); vWorld = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }`,
-      fragmentShader: FRAG,
+      fragmentShader: fragmentSource(shoreLayout),
     })
   );
   mesh.frustumCulled = false;
@@ -600,6 +617,7 @@ export function createWater(reflectionTexture, resolution) {
     },
     dispose() {
       wakeRT.dispose();
+      shoreTexture.dispose();
       mesh.geometry.dispose();
       mesh.material.dispose();
     },

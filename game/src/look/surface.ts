@@ -1,14 +1,13 @@
 /**
- * The numbers the shaders need to know where the water and the ground are,
- * packed from the rules engine's own tables. Pure, so the tests can check the
- * packing against `waveHeight` and `terrainHeight` without a graphics card.
+ * The numbers the shaders need to know where the water is, packed from the
+ * rules engine's own tables. Pure, so the tests can check the packing against
+ * `waveHeight` without a graphics card.
  *
- * `mirrorWaveSum` and `mirrorGround` repeat the shaders' arithmetic line for
- * line (waves.js `waveSum`, water.js `groundAt`). Keep the three in step.
+ * `mirrorWaveSum` repeats waves.js `waveSum` line for line, and
+ * `mirrorMapWaveSum` repeats water.js `waveSurface`: keep each pair in step.
+ * The ground the water sees is not here: it is the shore map (`shoremap.ts`).
  */
-import { ISLANDS, REGIONS, TUNING, VALLEY_NORTH_SHORE_Z, VALLEY_SOUTH_SHORE_Z, WAVE_TABLE } from '../data/index.ts';
-import type { IslandDefinition } from '../data/index.ts';
-import { valleyHalfWidth } from '../sim/index.ts';
+import { REGIONS, TUNING, WAVE_TABLE } from '../data/index.ts';
 
 export type Vector4Tuple = [number, number, number, number];
 
@@ -28,40 +27,11 @@ export function regionUniforms(): Vector4Tuple[] {
   return REGIONS.map((region, index) => [region.northEdgeZ, region.southEdgeZ, region.roughness, index > 0 ? REGIONS[index - 1].roughness : -1]);
 }
 
-export interface ShoreUniforms {
-  /** Per island: centre x, centre z, 1 / radius x, 1 / radius z. */
-  isleA: Vector4Tuple[];
-  /** Per island: cos, sin of its rotation, peak height (-1: unused), reach. */
-  isleB: Vector4Tuple[];
-  /** Valley half width at `valleyZ`, its change per metre of z, south shore z, north shore z. */
-  valley: Vector4Tuple;
-  valleyZ: number;
-}
-
-/** Seabed depth, shelf width in radii, valley wall slope, bump height. */
+/**
+ * Seabed depth, shelf width in radii, valley wall slope, bump height. Read by no shader any more: the water takes its
+ * ground from the shore map. It stays until `world-view.ts` stops setting `uGround` from it (builder 1a's line).
+ */
 export const GROUND_UNIFORM: Vector4Tuple = [TUNING.world.seabedDepth, TUNING.world.shelfWidth, TUNING.world.valleyWallSlope, TUNING.world.bumpHeight];
-
-const reachOf = (island: IslandDefinition): number => Math.max(island.radiusX, island.radiusZ) * (1 + TUNING.world.shelfWidth);
-
-/** The ground the water shader knows round a point: the `count` nearest islands and the valley's shore there. */
-export function shoreUniforms(x: number, z: number, count: number): ShoreUniforms {
-  const nearest = ISLANDS
-    .map((island) => ({ island, gap: Math.hypot(island.center.x - x, island.center.z - z) - reachOf(island) }))
-    .sort((first, second) => first.gap - second.gap);
-  const isleA: Vector4Tuple[] = [];
-  const isleB: Vector4Tuple[] = [];
-  for (let index = 0; index < count; index += 1) {
-    const island = nearest[index]?.island;
-    isleA.push(island ? [island.center.x, island.center.z, 1 / island.radiusX, 1 / island.radiusZ] : [0, 0, 1, 1]);
-    isleB.push(island ? [Math.cos(island.rotation), Math.sin(island.rotation), island.peakHeight, reachOf(island)] : [1, 0, -1, 0]);
-  }
-  return {
-    isleA,
-    isleB,
-    valley: [valleyHalfWidth(z), (valleyHalfWidth(z + 5) - valleyHalfWidth(z - 5)) / 10, VALLEY_SOUTH_SHORE_Z, VALLEY_NORTH_SHORE_Z],
-    valleyZ: z,
-  };
-}
 
 const smooth01 = (value: number): number => {
   const share = Math.max(0, Math.min(1, value));
@@ -79,25 +49,12 @@ export function mirrorWaveSum(waves: Vector4Tuple[], regions: Vector4Tuple[], re
   return (roughness + storm) * height;
 }
 
-/** water.js `groundAt`, in JavaScript: the ground the water shader sees from these uniforms. */
-export function mirrorGround(shore: ShoreUniforms, ground: Vector4Tuple, x: number, z: number): number {
-  const [seabedDepth, shelfWidth, wallSlope, bumpHeight] = ground;
-  const shoreDistance = Math.max(Math.abs(x) - (shore.valley[0] + shore.valley[1] * (z - shore.valleyZ)), z - shore.valley[2], shore.valley[3] - z);
-  let height = Math.max(-seabedDepth, shoreDistance * wallSlope);
-  const outer = 1 + shelfWidth;
-  shore.isleA.forEach((isleA, index) => {
-    const isleB = shore.isleB[index];
-    const offsetX = x - isleA[0];
-    const offsetZ = z - isleA[1];
-    if (isleB[2] < 0 || Math.abs(offsetX) > isleB[3] || Math.abs(offsetZ) > isleB[3]) return;
-    const along = (offsetX * isleB[0] + offsetZ * isleB[1]) * isleA[2];
-    const across = (-offsetX * isleB[1] + offsetZ * isleB[0]) * isleA[3];
-    const distanceSquared = along * along + across * across;
-    if (distanceSquared >= outer * outer) return;
-    const islandHeight = distanceSquared <= 1
-      ? (1 - distanceSquared) * (isleB[2] + bumpHeight * Math.sin(x * 0.21 + z * 0.13) * Math.sin(z * 0.17 - x * 0.09))
-      : -seabedDepth * smooth01((Math.sqrt(distanceSquared) - 1) / shelfWidth);
-    height = Math.max(height, islandHeight);
-  });
-  return height;
+/**
+ * water.js `waveSurface`, in JavaScript, inside the fine part of the water mesh: the surface the water itself draws.
+ * `roughness` is the shore map's, read at the point (`readShoreRoughness`).
+ */
+export function mirrorMapWaveSum(waves: Vector4Tuple[], roughness: number, storm: number, x: number, z: number): number {
+  let height = 0;
+  for (const wave of waves) height += wave[2] * Math.sin(wave[0] * x + wave[1] * z + wave[3]);
+  return (roughness + storm) * height;
 }
