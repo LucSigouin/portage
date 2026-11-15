@@ -14,6 +14,7 @@
  * - `countryHeight(x, z)`: the ground. `terrainHeight` in `sim/world.ts` is this.
  * - `shoreGap(x, z)`: metres to the nearest shore, above 0 ashore, below 0 afloat.
  * - `countryRegion`, `countryRoughness`, `countryCurrent`: the lake a point belongs to, and its water.
+ * - `countryWayOut(x, z)`: the bearing toward the nearest way out of a point's lake by water.
  * - `placeShoreGap(placeId, x, z)`: metres to the rim of one place's own ground plan.
  * - `placeAt(x, z)`: the place whose ground a point is on or right beside, or null.
  * - `placeNear(x, z)`: the place closest to a point.
@@ -292,6 +293,85 @@ export function countryRegion(x: number, z: number): RegionId {
   const nodeX = Math.round((gridX - blockX * BLOCK_CELLS) / (1 << WATER_SHIFT));
   const nodeZ = Math.round((gridZ - blockZ * BLOCK_CELLS) / (1 << WATER_SHIFT));
   return REGIONS[block[nodeZ * WATER_NODES + nodeX]].id;
+}
+
+// --- The way out of a lake ------------------------------------------------------
+
+/** A way out of a lake by water: the middle line of a narrows link, from the lake's own end to the far lake's, as x, z pairs. */
+const WAYS_OUT: (number[][] | undefined)[] = new Array(COUNTRY.waters.length);
+/** The bearing aims this far down the channel from the nearest point of its middle line, metres: a canoe off to one side is drawn to the middle as it leaves. */
+const WAY_OUT_LEAD = 40;
+
+function waysOut(own: number): number[][] {
+  const known = WAYS_OUT[own];
+  if (known) return known;
+  const ways: number[][] = [];
+  const water = COUNTRY.waters[own];
+  const scratch: number[] = COUNTRY.waters.map(() => 0);
+  for (const link of COUNTRY.links) {
+    if (link.kind !== 'narrows' || link.pieces.length === 0 || (link.from !== water.id && link.to !== water.id)) continue;
+    const other = COUNTRY.waters.find((candidate) => candidate.id === (link.from === water.id ? link.to : link.from));
+    if (!other || other.regionId === water.regionId) continue;
+    const line: number[] = [link.pieces[0][0], link.pieces[0][1]];
+    for (const piece of link.pieces) line.push(piece[3], piece[4]);
+    // The line runs from the end nearer this lake to the end further from it.
+    waterDistances(COUNTRY, line[0], line[1], scratch);
+    const first = scratch[own];
+    waterDistances(COUNTRY, line[line.length - 2], line[line.length - 1], scratch);
+    if (scratch[own] < first) {
+      const turned: number[] = [];
+      for (let index = line.length - 2; index >= 0; index -= 2) turned.push(line[index], line[index + 1]);
+      ways.push(turned);
+    } else ways.push(line);
+  }
+  WAYS_OUT[own] = ways;
+  return ways;
+}
+
+/**
+ * The bearing (0 is north, as a canoe's heading) from a point toward the nearest way out of its lake by water: down
+ * the middle line of the nearest narrows that leads to a lake of another region, aimed 40 m further out than the
+ * line's nearest point. A canoe that holds this bearing leaves by the channel it came in by, whichever way that
+ * channel lies on the map. Null where the lake has no such narrows (a side lake reached over a portage).
+ *
+ * Deep inside a lake the bearing is a straight line to the channel's mouth: it does not steer round a headland.
+ */
+export function countryWayOut(x: number, z: number): number | null {
+  waterDistances(COUNTRY, x, z, distances);
+  let own = 0;
+  for (let water = 1; water < distances.length; water += 1) if (distances[water] < distances[own]) own = water;
+  let nearest = Infinity;
+  let targetX = 0;
+  let targetZ = 0;
+  for (const line of waysOut(own)) {
+    for (let index = 0; index + 3 < line.length; index += 2) {
+      const alongX = line[index + 2] - line[index];
+      const alongZ = line[index + 3] - line[index + 1];
+      const length = Math.sqrt(alongX * alongX + alongZ * alongZ);
+      if (length === 0) continue;
+      let along = ((x - line[index]) * alongX + (z - line[index + 1]) * alongZ) / length;
+      along = along < 0 ? 0 : along > length ? length : along;
+      const offX = line[index] + (alongX / length) * along - x;
+      const offZ = line[index + 1] + (alongZ / length) * along - z;
+      const distance = Math.sqrt(offX * offX + offZ * offZ);
+      if (distance >= nearest) continue;
+      nearest = distance;
+      // Walk the lead on down the line, over its bends, to the far end at most.
+      let lead = along + WAY_OUT_LEAD;
+      let segment = index;
+      let segmentLength = length;
+      while (lead > segmentLength && segment + 5 < line.length) {
+        lead -= segmentLength;
+        segment += 2;
+        segmentLength = Math.sqrt((line[segment + 2] - line[segment]) ** 2 + (line[segment + 3] - line[segment + 1]) ** 2);
+      }
+      const share = segmentLength === 0 ? 0 : Math.min(1, lead / segmentLength);
+      targetX = line[segment] + (line[segment + 2] - line[segment]) * share;
+      targetZ = line[segment + 1] + (line[segment + 3] - line[segment + 1]) * share;
+    }
+  }
+  if (nearest === Infinity || (targetX === x && targetZ === z)) return null;
+  return Math.atan2(targetX - x, -(targetZ - z));
 }
 
 // --- Places ---------------------------------------------------------------------
