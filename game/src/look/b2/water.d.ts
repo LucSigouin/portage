@@ -1,20 +1,12 @@
 import type { Camera, IUniform, Mesh, Texture, Vector2, Vector4, WebGLRenderer } from 'three';
 
-/** How many islands the water shader knows the ground of at once. */
-export const SHORE_ISLANDS: number;
-
 export interface Water {
   mesh: Mesh;
   uniforms: {
     uDrift: IUniform<Vector2>;
-    /** Per island: centre x, centre z, 1 / radius x, 1 / radius z. */
-    uIsleA: IUniform<Vector4[]>;
-    /** Per island: cos, sin of its rotation, peak height (-1: unused), reach. */
-    uIsleB: IUniform<Vector4[]>;
-    /** Valley half width at `uValleyZ`, its change per metre of z, south shore z, north shore z. */
-    uValley: IUniform<Vector4>;
-    uValleyZ: IUniform<number>;
-    /** Seabed depth, shelf width in radii, valley wall slope, bump height. */
+    /** The shore map: ground height and roughness, baked by `look/shoremap.ts`. */
+    tShore: IUniform<Texture>;
+    /** Read by no shader any more. Kept until `world-view.ts` stops setting it. */
     uGround: IUniform<Vector4>;
     uReflect: IUniform<number>;
   } & Record<string, IUniform>;
@@ -32,4 +24,8 @@ export interface Water {
   renderWake(renderer: WebGLRenderer): void;
   dispose(): void;
 }
-export function createWater(reflection: Texture, resolution: Vector2): Water;
+/**
+ * `shore` is `shoreMapTexture(bakeShoreMap())` from `look/shoremap.ts`: the ground and the roughness the water reads.
+ * The water owns it from here on and disposes of it.
+ */
+export function createWater(reflection: Texture, resolution: Vector2, shore: Texture): Water;
