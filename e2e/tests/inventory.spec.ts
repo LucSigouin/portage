@@ -393,7 +393,10 @@ test('a click on a tile opens a small menu beside it, at every tile, and it clos
   expect(await linesOf('backpack:berries:0')).toEqual(['Eat', 'Stow', 'Drop']);
   // The staged boat is full of stacks, so stone fits only on the boat's own stone stack. The Stow line says how
   // many still fit there, and Stow moves that many. The number is counted here from the game's state, not read
-  // off the line: a stack holds 20, and the bag's stone is more than what fits.
+  // off the line: a stack holds 99 (round 7, it was 20), and the bag's stone is made a full stack here so it is
+  // more than what fits.
+  await page.evaluate(() => { (window as any).portage.session.game.players[0].backpack.find((each: { itemId: string }) => each.itemId === 'stone').count = 99; });
+  await frames(page, 2);
   const stone = await read<{ aboard: number; held: number; free: number }>(page, `({
     aboard: game.canoe.cargo.filter((each) => each.itemId === 'stone').reduce((sum, each) => sum + each.count, 0),
     held: player.backpack.find((each) => each.itemId === 'stone').count,
@@ -401,9 +404,9 @@ test('a click on a tile opens a small menu beside it, at every tile, and it clos
   })`);
   expect(stone.free).toBe(0);
   expect(stone.aboard).toBeGreaterThan(0);
-  expect(stone.aboard).toBeLessThan(20);
-  expect(stone.held).toBeGreaterThan(20 - stone.aboard);
-  expect(await linesOf('backpack:stone:0')).toEqual([`Stow [Room for ${20 - stone.aboard}]`, 'Drop']);
+  expect(stone.aboard).toBeLessThan(99);
+  expect(stone.held).toBeGreaterThan(99 - stone.aboard);
+  expect(await linesOf('backpack:stone:0')).toEqual([`Stow [Room for ${99 - stone.aboard}]`, 'Drop']);
   const boatKey = await page.evaluate(() => document.querySelector<HTMLElement>('.iw-inv-boat .iw-item-pick')!.dataset.detail!);
   expect((await linesOf(boatKey)).filter((line) => line !== 'Eat' && line !== 'Drink')).toEqual(['Take', 'Drop']);
   expect(await linesOf('belt:hatchet:0')).toEqual(['Hold', 'To 1', 'To 2', 'To 4', 'To 5', 'Drop (off) [Tools stay on the belt. They are never dropped]']);
