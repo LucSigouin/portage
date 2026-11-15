@@ -8,8 +8,7 @@ import { ISLANDS_BY_ID, TUNING } from '../../src/data/index.ts';
 import { GuestLink, HostLink, PROTOCOL_VERSION, STALE_INPUT_SECONDS, createLoopbackPair } from '../../src/net/index.ts';
 import { FIXED_STEP, NEUTRAL_INPUT, dispatch, drainEvents, hashState, setConnected, terrainHeight } from '../../src/sim/index.ts';
 import type { GameState } from '../../src/sim/index.ts';
-import { openWater } from '../country-support.ts';
-import { bedSide, countIn, floatCanoeAt, newGame, standOn } from '../support.ts';
+import { bedSide, countIn, newGame, standOn } from '../support.ts';
 import { calmGame, createRig, key } from './rig.ts';
 
 const v = PROTOCOL_VERSION;
@@ -59,10 +58,6 @@ describe('joining', () => {
 
   it('lets a player join a game well under way, and lands them in it as it is', () => {
     const rig = createRig();
-    // Out on open water of the Shallows first: 90 s of paddling in a slow turn needs room, and the lake country's
-    // launch has a shore 36 m ahead of it (the island valley's start had open water all round).
-    const calm = openWater('shallows');
-    floatCanoeAt(rig.game, calm.x, calm.z);
     rig.hostInput = { paddle: 1, steer: 0.2 };
     rig.run(90);
     expect(rig.game.statistics.distancePaddled).toBeGreaterThan(100);
@@ -670,16 +665,22 @@ describe('the view a guest draws', () => {
     rig.run(12); // up to speed
     const viewSteps: number[] = [];
     const truthSteps: number[] = [];
-    let viewZ = sam.link.view()!.canoe.position.z;
-    let truthZ = sam.link.truth!.canoe.position.z;
+    // Metres made along the canoe's own course. The rig's canoe was bow north, so this was a step of z; on the lake
+    // country it lies down its lake's longest run (`calmGame`), and the same step is measured along that bearing.
+    const course = rig.game.canoe.heading;
+    const along = (position: { x: number; z: number }): number => position.x * Math.sin(course) - position.z * Math.cos(course);
+    let viewAlong = along(sam.link.view()!.canoe.position);
+    let truthAlong = along(sam.link.truth!.canoe.position);
     for (let frame = 0; frame < 600; frame += 1) {
       rig.run(FIXED_STEP);
       const view = sam.link.view()!;
-      viewSteps.push(viewZ - view.canoe.position.z);
-      truthSteps.push(truthZ - sam.link.truth!.canoe.position.z);
-      viewZ = view.canoe.position.z;
-      truthZ = sam.link.truth!.canoe.position.z;
+      viewSteps.push(along(view.canoe.position) - viewAlong);
+      truthSteps.push(along(sam.link.truth!.canoe.position) - truthAlong);
+      viewAlong = along(view.canoe.position);
+      truthAlong = along(sam.link.truth!.canoe.position);
     }
+    // A straight paddle: the course never turned under the measure.
+    expect(rig.game.canoe.heading).toBe(course);
     const mean = viewSteps.reduce((sum, value) => sum + value, 0) / viewSteps.length;
     // The truth jumps: most frames nothing, then four steps at once. The view never stands and never leaps.
     expect(truthSteps.filter((value) => value === 0).length).toBeGreaterThan(300);

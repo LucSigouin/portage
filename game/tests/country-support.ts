@@ -68,3 +68,20 @@ export function regionDoors(regionId: RegionId): RegionDoor[] {
   }
   return doors;
 }
+
+/**
+ * A region's open water with the bearing of its longest clear run: of 32 bearings from `openWater`, the one with the
+ * most metres ahead before the water comes within 20 m of a shore. For a test that paddles or sails a long way on a
+ * set course (heading 0 is north, as the canoe's).
+ */
+export function longRun(regionId: RegionId): { x: number; z: number; heading: number; metres: number } {
+  const from = openWater(regionId);
+  let best = { heading: 0, metres: 0 };
+  for (let index = 0; index < 32; index += 1) {
+    const heading = (index / 32) * 2 * Math.PI - Math.PI;
+    let metres = 0;
+    while (metres < 2000 && -shoreGap(from.x + Math.sin(heading) * (metres + 5), from.z - Math.cos(heading) * (metres + 5)) >= 20) metres += 5;
+    if (metres > best.metres) best = { heading, metres };
+  }
+  return { x: from.x, z: from.z, ...best };
+}
