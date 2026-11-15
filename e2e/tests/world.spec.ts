@@ -87,18 +87,17 @@ async function open(page: Page, live: boolean): Promise<void> {
       Object.assign(state.players[0], { mode: 'canoe', seat: 0, islandId: null, heading: 0, position: { x, y: 0, z } });
       Object.assign(state.canoe, { heading: 0, speed: 0, beached: false, position: { x, y: 0, z } });
     };
-    /** An island broadside from the water, from its southern side. The Beacon from the east: south of it is the fog wall. */
+    /**
+     * A place from the water: the eye stands 2.4 m over the rules' own approach point of its landing (`islandLanding`:
+     * "deep water straight off the beach"), looking at the place's middle. Until 2026-11-15 the eye stood off the
+     * middle by the island's radii: on the lake country that put it inside the ground at 5 of the 15 places and
+     * ashore at 6 more (scratch/portage/map/s3browser/NOTES.md, leg 2).
+     */
     world.islandView = (id: string) => {
       const island = data.ISLANDS_BY_ID[id];
-      const cosine = Math.cos(island.rotation);
-      const sine = Math.sin(island.rotation);
-      let direction = island.radiusX >= island.radiusZ ? [-sine, cosine] : [cosine, sine];
-      if (direction[1] < -0.3) direction = [-direction[0], -direction[1]];
-      if (data.REGIONS_BY_ID[island.regionId].fogWall) direction = [1, 0];
-      const alongX = direction[0] * cosine + direction[1] * sine;
-      const alongZ = -direction[0] * sine + direction[1] * cosine;
-      const reach = Math.hypot(alongX * island.radiusX, alongZ * island.radiusZ) + Math.hypot(alongZ * island.radiusX, alongX * island.radiusZ) * 0.85 + 18;
-      world.view([island.center.x + direction[0] * reach, 2.4, island.center.z + direction[1] * reach], [island.center.x, Math.min(14, island.peakHeight * 0.6 + 3), island.center.z]);
+      const { approach } = sim.islandLanding(id);
+      world.view([approach.x, 2.4, approach.z], [island.center.x, Math.min(14, island.peakHeight * 0.6 + 3), island.center.z]);
+      return sim.terrainHeight(approach.x, approach.z);
     };
     world.info = () => ({ calls: worldView.renderer.info.render.calls, triangles: worldView.renderer.info.render.triangles });
   });
@@ -131,7 +130,8 @@ test('a view at each of the 15 islands: clean console, everything at the rules\'
   expect(await page.evaluate(() => (window as any).world.data.ISLANDS.map((island: { id: string }) => island.id))).toEqual(ids);
   const rows: string[] = [];
   for (const id of ids) {
-    await page.evaluate((islandId) => (window as any).world.islandView(islandId), id);
+    const eyeGround: number = await page.evaluate((islandId) => (window as any).world.islandView(islandId), id);
+    expect(eyeGround, `${id}: the eye is afloat`).toBeLessThan(0);
     await page.waitForTimeout(700);
     const report = await page.evaluate((islandId) => {
       const { data, sim, info } = (window as any).world;
@@ -170,8 +170,9 @@ test('a view at each of the 15 islands: clean console, everything at the rules\'
     rows.push(`${id}: ${report.calls} draw calls, ${report.triangles} triangles (stand-ins ${TRIANGLES[id].before}), ${report.landmarks} landmarks, ${report.nodes} nodes`);
     expect(report.wrong, id).toEqual([]);
     expect(report.shown, id).toBe(true);
-    expect(report.triangles, `${id} against its budget`).toBeLessThanOrEqual(TRIANGLES[id].after * 1.05);
-    expect(report.triangles, `${id} against the stand-ins`).toBeLessThanOrEqual(TRIANGLES[id].before * 1.06);
+    // Soft: a red run names every place over, not the first one alone.
+    expect.soft(report.triangles, `${id} against its budget`).toBeLessThanOrEqual(TRIANGLES[id].after * 1.05);
+    expect.soft(report.triangles, `${id} against the stand-ins`).toBeLessThanOrEqual(TRIANGLES[id].before * 1.06);
   }
   console.log(rows.join('\n'));
   expect(problems).toEqual([]);
