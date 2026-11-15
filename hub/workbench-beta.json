@@ -10,12 +10,31 @@
   "updated": "2026-11-15",
   "ask": "Make the map a paper map. Everything is on it: hills, water, marsh, camps, trails. No names. Like a real canoe trip: you have a map and you do not know where you are. Start at the bottom. The main quest takes you to the top. Side quests take you over portages to the side lakes.",
   "now": [
-    { "label": "Play it", "value": "sigouin.net/portage-beta", "href": "https://sigouin.net/portage-beta/" },
-    { "label": "Today", "value": "Plays like the live game. Nothing new is built yet" },
-    { "label": "Built from", "value": "The branch dev-map, cut from live" },
-    { "label": "The look", "value": "Ink and wash. Your pick" },
-    { "label": "Calls made", "value": "4" },
-    { "label": "Next", "value": "Draw the lake chain as data" }
+    {
+      "label": "Play it",
+      "value": "sigouin.net/portage-beta",
+      "href": "https://sigouin.net/portage-beta/"
+    },
+    {
+      "label": "Today",
+      "value": "Plays like the live game. Nothing new is built yet"
+    },
+    {
+      "label": "Built from",
+      "value": "The branch dev-map, cut from live"
+    },
+    {
+      "label": "The look",
+      "value": "Ink and wash. Your pick"
+    },
+    {
+      "label": "Calls made",
+      "value": "4"
+    },
+    {
+      "label": "Next",
+      "value": "Draw the lake chain as data"
+    }
   ],
   "steps": [
     {
@@ -25,16 +44,15 @@
       "asked": "Make the map a paper map, like a real canoe trip.",
       "built": [
         "Four looks, drawn from your reference picture",
-        "You picked ink and wash. It is the first picture",
-        "Topo sheet, air photo and worn chart lost"
+        "You picked ink and wash. It is the picture here"
       ],
       "proof": [],
       "snags": [],
       "pictures": [
-        { "src": "hub/beta-pics/ink-wash.jpg", "alt": "Ink and wash: the pick" },
-        { "src": "hub/beta-pics/topo-sheet.jpg", "alt": "Topo sheet: lost" },
-        { "src": "hub/beta-pics/air-photo.jpg", "alt": "Air photo: lost" },
-        { "src": "hub/beta-pics/worn-chart.jpg", "alt": "Worn chart: lost" }
+        {
+          "src": "hub/beta-pics/ink-wash.jpg",
+          "alt": "Ink and wash: the pick"
+        }
       ],
       "report": ""
     },
@@ -59,7 +77,9 @@
       "title": "The lake chain as data",
       "state": "next",
       "asked": "",
-      "built": ["Mainland, lakes, narrows and bays, written down once"],
+      "built": [
+        "Mainland, lakes, narrows and bays, written down once"
+      ],
       "proof": [],
       "snags": [],
       "pictures": [],
@@ -70,7 +90,25 @@
       "title": "Land and water",
       "state": "next",
       "asked": "",
-      "built": ["The world built from the lake chain"],
+      "built": [
+        "The world built from the lake chain"
+      ],
+      "proof": [],
+      "snags": [],
+      "pictures": [],
+      "report": ""
+    },
+    {
+      "when": "Next",
+      "title": "The map viewer",
+      "state": "next",
+      "asked": "A live viewer of the map. I fly around it and pin the exact spots to fix or add to.",
+      "built": [
+        "Fly over the whole world with a free camera",
+        "Click a spot to pin it with a note",
+        "Each pin keeps its exact place and a picture",
+        "Private and on the home computer first"
+      ],
       "proof": [],
       "snags": [],
       "pictures": [],
@@ -81,7 +119,9 @@
       "title": "The portage",
       "state": "next",
       "asked": "",
-      "built": ["Land, carry the canoe along a trail, launch on the next lake"],
+      "built": [
+        "Land, carry the canoe along a trail, launch on the next lake"
+      ],
       "proof": [],
       "snags": [],
       "pictures": [],
@@ -92,7 +132,10 @@
       "title": "The paper map",
       "state": "next",
       "asked": "",
-      "built": ["Drawn from the same data as the world", "No names on it"],
+      "built": [
+        "Drawn from the same data as the world",
+        "No names on it"
+      ],
       "proof": [],
       "snags": [],
       "pictures": [],
@@ -103,7 +146,9 @@
       "title": "The main quest on the chain",
       "state": "next",
       "asked": "",
-      "built": ["It starts at the bottom and ends at the top"],
+      "built": [
+        "It starts at the bottom and ends at the top"
+      ],
       "proof": [],
       "snags": [],
       "pictures": [],
@@ -114,7 +159,9 @@
       "title": "Side quests on side lakes",
       "state": "next",
       "asked": "",
-      "built": ["Each side lake is reached by a portage"],
+      "built": [
+        "Each side lake is reached by a portage"
+      ],
       "proof": [],
       "snags": [],
       "pictures": [],
@@ -127,20 +174,36 @@
     "The whole map shows from the start",
     "No names on the map",
     "Old saves reset on the beta. Ruled on again before it goes live",
-    "The beta keeps its own saves. Live saves are untouched"
+    "The beta keeps its own saves. Live saves are untouched",
+    "The map viewer starts private and local. Read only when it goes live"
   ],
   "snags": [],
   "numbers": [
-    { "label": "Maps drawn", "value": "4" },
-    { "label": "Cost of the maps", "value": "$0.71" }
+    {
+      "label": "Maps drawn",
+      "value": "4"
+    },
+    {
+      "label": "Cost of the maps",
+      "value": "$0.71"
+    }
   ],
   "left": [],
   "yours": [
     "Old saves when this goes live: reset, or keep the island world as a second world"
   ],
   "links": [
-    { "title": "Play the beta", "href": "https://sigouin.net/portage-beta/" },
-    { "title": "The live game", "href": "https://sigouin.net/portage/" },
-    { "title": "The live workbench", "href": "https://sigouin.net/portage/workbench" }
+    {
+      "title": "Play the beta",
+      "href": "https://sigouin.net/portage-beta/"
+    },
+    {
+      "title": "The live game",
+      "href": "https://sigouin.net/portage/"
+    },
+    {
+      "title": "The live workbench",
+      "href": "https://sigouin.net/portage/workbench"
+    }
   ]
 }
