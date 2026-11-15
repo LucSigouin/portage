@@ -95,8 +95,8 @@ describe('the inventory panel\'s model', () => {
     const state = newGame();
     standOn(state, 'home_knoll');
     state.quests.first_haul.status = 'active';
-    for (let stack = 0; stack < 7; stack += 1) give(state, 'stone', 20, 'cargo');
-    give(state, 'driftwood', 15, 'cargo');
+    for (let stack = 0; stack < 7; stack += 1) give(state, 'stone', 99, 'cargo');
+    give(state, 'driftwood', 94, 'cargo');
     give(state, 'driftwood', 12);
     give(state, 'clay', 3);
     const [driftwood, clay] = buildInventoryPanel(state).backpack.slots;
@@ -104,7 +104,7 @@ describe('the inventory panel\'s model', () => {
     expect(named(driftwood, 'Stow')).toMatchObject({ enabled: true, note: 'Room for 5' });
     expect(named(clay, 'Stow')).toMatchObject({ enabled: false, note: 'The canoe is full' });
     expect(named(clay, 'Drop')).toMatchObject({ enabled: true, note: null });
-    // The crew holds 27 driftwood and the quest asks for 3: the backpack's 12 are spare.
+    // The crew holds 106 driftwood and the quest asks for 3: the backpack's 12 are spare.
     expect(named(driftwood, 'Drop')).toMatchObject({ enabled: true, note: null });
     state.canoe.cargo.pop();
     expect(named(buildInventoryPanel(state).backpack.slots[0], 'Drop')).toMatchObject({ enabled: false, note: 'Kept for First haul' });
@@ -191,14 +191,14 @@ describe('Shift+click on a tile', () => {
 
   it('moves what fits when the other side is full, and says so once', () => {
     const made = ashore((state) => {
-      for (let stack = 0; stack < 7; stack += 1) give(state, 'stone', 20, 'cargo');
-      give(state, 'clay', 15, 'cargo');
+      for (let stack = 0; stack < 7; stack += 1) give(state, 'stone', 99, 'cargo');
+      give(state, 'clay', 94, 'cargo');
       give(state, 'clay', 12);
     });
     made.press(itemDetailKey('backpack', 'clay'), 'shift');
     made.app.frame(FIXED_STEP);
     expect(countIn(made.game.players[0].backpack, 'clay')).toBe(7);
-    expect(countIn(made.game.canoe.cargo, 'clay')).toBe(20);
+    expect(countIn(made.game.canoe.cargo, 'clay')).toBe(99);
     expect(made.toasts()).toEqual(['The canoe is full: 5 of 12 Clay moved, 7 stayed.']);
     // Again, with no room left at all: nothing moves, and the line is the plain refusal.
     made.press(itemDetailKey('backpack', 'clay'), 'shift');

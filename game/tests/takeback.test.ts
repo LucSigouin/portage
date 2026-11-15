@@ -49,15 +49,15 @@ describe('a dropped stack may be taken back', () => {
 
   it('goes back to the cargo when it was dropped from the cargo, and tops up its own stack first', () => {
     const state = ashore((made) => {
-      give(made, 'stone', 20, 'cargo');
+      give(made, 'stone', 99, 'cargo');
       give(made, 'stone', 5, 'cargo');
       give(made, 'clay', 3, 'cargo');
     });
-    // Twenty go: the stack of five first, then fifteen of the twenty.
-    expect(drop(state, 'stone', 20, 'cargo').ok).toBe(true);
+    // Ninety-nine go: the stack of five first, then ninety-four of the ninety-nine.
+    expect(drop(state, 'stone', 99, 'cargo').ok).toBe(true);
     expect(state.canoe.cargo).toEqual([{ itemId: 'stone', count: 5 }, { itemId: 'clay', count: 3 }]);
     expect(dispatch(state, { type: 'take_back', drop: 1 }).ok).toBe(true);
-    expect(state.canoe.cargo).toEqual([{ itemId: 'stone', count: 20 }, { itemId: 'stone', count: 5 }, { itemId: 'clay', count: 3 }]);
+    expect(state.canoe.cargo).toEqual([{ itemId: 'stone', count: 99 }, { itemId: 'stone', count: 5 }, { itemId: 'clay', count: 3 }]);
     expect(countIn(state.players[0].backpack, 'stone')).toBe(0);
   });
 

@@ -175,7 +175,8 @@ describe('the info the inventory panel carries', () => {
     const state = newGame();
     standOn(state, 'home_knoll');
     give(state, 'berries', 3);
-    give(state, 'stone', 30); // two stacks, one entry
+    give(state, 'stone', 20); // two stacks, one entry
+    give(state, 'stone', 10);
     give(state, 'clay', 2, 'cargo');
     give(state, 'hatchet');
     give(state, 'lens');

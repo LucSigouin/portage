@@ -182,7 +182,7 @@ export const TUNING = {
   },
 
   inventory: {
-    stackSize: 20,
+    stackSize: 99,
     backpackSlots: 8,
   },
 

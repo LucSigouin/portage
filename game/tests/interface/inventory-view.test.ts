@@ -416,7 +416,8 @@ describe('a quick press on a tile', () => {
   it('finds what Shift+click and the drop key send, by the tile\'s key', () => {
     const state = newGame();
     standOn(state, 'home_knoll');
-    give(state, 'stone', 30); // two stacks of one item: 20 and 10
+    give(state, 'stone', 20); // two stacks of one item: 20 and 10
+    give(state, 'stone', 10);
     give(state, 'clay', 4, 'cargo');
     give(state, 'lens');
     const panel = panelOf(state);

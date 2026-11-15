@@ -99,7 +99,8 @@ describe('which tile the menu and the info panel belong to', () => {
     const state = newGame();
     standOn(state, 'home_knoll');
     give(state, 'berries', 3);
-    give(state, 'stone', 30); // two stacks: 20 and 10
+    give(state, 'stone', 20); // two stacks: 20 and 10
+    give(state, 'stone', 10);
     return state;
   }
 

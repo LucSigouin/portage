@@ -6,13 +6,13 @@ import type { ItemStack } from '../src/sim/index.ts';
 import { build, countIn, give, newGame, standOn, teleport, teleportToCamp } from './support.ts';
 
 describe('stacks', () => {
-  it('holds 20 to a stack, tops up part stacks first and reports what did not fit', () => {
-    const stacks: ItemStack[] = [{ itemId: 'driftwood', count: 15 }];
-    expect(addToStacks(stacks, 2, 'driftwood', 10)).toBe(0);
-    expect(stacks).toEqual([{ itemId: 'driftwood', count: 20 }, { itemId: 'driftwood', count: 5 }]);
+  it('holds 99 to a stack, tops up part stacks first and reports what did not fit', () => {
+    const stacks: ItemStack[] = [{ itemId: 'driftwood', count: 90 }];
+    expect(addToStacks(stacks, 2, 'driftwood', 14)).toBe(0);
+    expect(stacks).toEqual([{ itemId: 'driftwood', count: 99 }, { itemId: 'driftwood', count: 5 }]);
     expect(addToStacks(stacks, 2, 'stone', 1)).toBe(1);
-    expect(addToStacks(stacks, 2, 'driftwood', 30)).toBe(15);
-    expect(TUNING.inventory.stackSize).toBe(20);
+    expect(addToStacks(stacks, 2, 'driftwood', 120)).toBe(26);
+    expect(TUNING.inventory.stackSize).toBe(99);
   });
 
   it('removes from the smallest stacks first and drops empty ones', () => {
