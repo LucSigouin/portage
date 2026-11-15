@@ -29,7 +29,7 @@ import { COUNTRY, RISES } from '../data/country.ts';
 import { LAKE_BOX } from '../data/lakes.ts';
 import { placeShoreDistance } from '../data/places.ts';
 import { TUNING } from '../data/tuning.ts';
-import type { IslandDefinition, IslandId, RegionId } from '../data/types.ts';
+import type { IslandDefinition, IslandId, LandmarkKind, RegionId } from '../data/types.ts';
 import { ISLANDS, ISLANDS_BY_ID, REGIONS, spotPosition } from '../data/world.ts';
 import { groundFromShore, shoreDistance, waterDistances } from './lakes.ts';
 import type { Landing } from './world.ts';
@@ -130,6 +130,142 @@ function riseAt(x: number, z: number, shore: number): number {
   return rise;
 }
 
+// --- Pads: level ground under what stands on a place -----------------------------
+
+/**
+ * A landmark is drawn and held solid as if the ground under it were level, and a camp is a place to stand. The lake
+ * ground slopes everywhere, so each landmark and each camp gets a pad: a disc of level ground under it, worked into
+ * the lattice as it is baked and blended out into the land round it.
+ *
+ * - A pad's flat disc is the landmark's own reach (`PAD_REACH`, from its outline in `data/footprints.ts`, no more than
+ *   `PAD_REACH_MOST`) plus `PAD_MARGIN`: the ground is read by blend between nodes `CELL` apart, so a point is level
+ *   only when the four nodes round it are.
+ * - Pads that overlap, or stand closer than a walkable slope between their levels needs (`PAD_SLOPE_BETWEEN`), share
+ *   one level, the ground under the biggest of them: a terrace. A camp's fire, bench and bed are one terrace.
+ * - Past its flat discs a terrace blends back to the land over `blend` metres: at least `PAD_BLEND_LEAST`, and
+ *   `PAD_BLEND_PER_METRE` for each metre its rim stands off the land, so the bank it leaves can be walked.
+ * - Nothing changes within `RISE_SHORE_CLEAR` of a shore, and past it a pad moves the ground by no more than
+ *   `PAD_SHORE_SLOPE` a metre: no waterline moves, and no bank comes down to a beach as a cliff.
+ *
+ * Not padded (`PAD_NONE`): what is fitted to a slope or to the water by its own drawing (the dock down its bank, the
+ * bridge's spans, the dam and its gatehouse on the crest, the quarry's cut, the reed beds).
+ */
+const PAD_NONE: readonly LandmarkKind[] = ['dock', 'truss_span', 'dam_wall', 'gatehouse', 'quarry_cut', 'reed_bed'];
+/** Metres from a landmark's middle to the farthest corner of its outline. A kind not listed (a bedroll, a camp's own spot) has 2. */
+const PAD_REACH: Partial<Record<LandmarkKind, number>> = {
+  birch_grove: 5.7, boathouse: 11.3, cabin_roof: 4.9, campfire: 2.2, crane_arm: 3.4, farmhouse: 8.5, fire_tower: 4.2,
+  forge_hearth: 2.8, keeper_hut: 5.1, lean_to: 2.5, orchard_rows: 13.1, pylon: 4.9, radio_tower: 21.3, scrap_stack: 5.1,
+  silo: 6.1, steeple: 17, stump_bench: 2.7,
+};
+const PAD_REACH_MOST = 8;
+const PAD_MARGIN = 6;
+const PAD_SLOPE_BETWEEN = 0.3;
+const PAD_BLEND_LEAST = 8;
+const PAD_BLEND_PER_METRE = 4;
+const PAD_SHORE_SLOPE = 0.5;
+
+export interface Terrace { discs: { x: number; z: number; radius: number }[]; level: number; blend: number }
+
+/** The lake data's ground with the rises on it, before any pad: worked out at the point itself, not read from the lattice. */
+function rawGround(x: number, z: number): number {
+  const shore = shoreDistance(COUNTRY, x, z);
+  return groundFromShore(COUNTRY, x, z, shore) + riseAt(x, z, shore);
+}
+
+let terraces: Terrace[] | null = null;
+
+/**
+ * Every terrace of the country: its flat discs, its level, and the metres its bank takes to meet the land. Worked out
+ * once, the first time a block is baked, from the island table alone.
+ */
+export function countryTerraces(): readonly Readonly<Terrace>[] {
+  return terracesOf();
+}
+
+function terracesOf(): Terrace[] {
+  if (terraces !== null) return terraces;
+  terraces = [];
+  for (const definition of ISLANDS) {
+    const discs: { x: number; z: number; radius: number; ground: number; group: number }[] = [];
+    const add = (spot: { along: number; across: number }, reach: number): void => {
+      const { x, z } = spotPosition(definition, spot);
+      discs.push({ x, z, radius: Math.min(reach, PAD_REACH_MOST) + PAD_MARGIN, ground: rawGround(x, z), group: discs.length });
+    };
+    for (const landmark of definition.landmarks) {
+      if (!PAD_NONE.includes(landmark.kind)) add(landmark.spot, PAD_REACH[landmark.kind] ?? 2);
+    }
+    if (definition.camp) add(definition.camp.spot, 2);
+    // Discs too close for a walkable slope between their grounds join one group, until no two groups are.
+    for (let changed = true; changed;) {
+      changed = false;
+      for (const one of discs) {
+        for (const other of discs) {
+          if (one.group === other.group) continue;
+          const gap = Math.hypot(one.x - other.x, one.z - other.z) - one.radius - other.radius;
+          if (gap >= Math.abs(one.ground - other.ground) / PAD_SLOPE_BETWEEN && gap > 0) continue;
+          const from = other.group;
+          for (const disc of discs) if (disc.group === from) disc.group = one.group;
+          changed = true;
+        }
+      }
+    }
+    for (const group of new Set(discs.map((disc) => disc.group))) {
+      const members = discs.filter((disc) => disc.group === group);
+      // The biggest thing keeps its ground and the yard round it is levelled to it (of two as big, the higher): a
+      // tower's summit is built up to and never cut down, so a tall place stays tall.
+      const level = members.reduce((most, disc) => (disc.radius > most.radius || (disc.radius === most.radius && disc.ground > most.ground) ? disc : most)).ground;
+      // How far the terrace's rim stands off the land: the most over sixteen points round each disc that lie on the rim.
+      let off = 0;
+      for (const disc of members) {
+        for (let step = 0; step < 16; step += 1) {
+          const x = disc.x + Math.cos((step * Math.PI) / 8) * disc.radius;
+          const z = disc.z + Math.sin((step * Math.PI) / 8) * disc.radius;
+          if (members.some((other) => other !== disc && Math.hypot(x - other.x, z - other.z) < other.radius)) continue;
+          off = Math.max(off, Math.abs(rawGround(x, z) - level));
+        }
+      }
+      terraces.push({
+        discs: members.map(({ x, z, radius }) => ({ x, z, radius })),
+        level,
+        blend: Math.max(PAD_BLEND_LEAST, off * PAD_BLEND_PER_METRE),
+      });
+    }
+  }
+  return terraces;
+}
+
+/** The ground at a point with the pads worked in: `ground` is the land's own there, `shore` its metres inland. */
+function padded(x: number, z: number, ground: number, shore: number): number {
+  if (shore <= RISE_SHORE_CLEAR) return ground;
+  let most = 0;
+  let weights = 0;
+  let levels = 0;
+  for (const terrace of terracesOf()) {
+    let gap = Infinity;
+    for (const disc of terrace.discs) {
+      const offsetX = x - disc.x;
+      const offsetZ = z - disc.z;
+      // A cheap way out first: most terraces are far from most nodes.
+      if (Math.abs(offsetX) > disc.radius + terrace.blend || Math.abs(offsetZ) > disc.radius + terrace.blend) continue;
+      const from = Math.sqrt(offsetX * offsetX + offsetZ * offsetZ) - disc.radius;
+      if (from < gap) gap = from;
+    }
+    if (gap >= terrace.blend) continue;
+    const share = 1 - smoothstep(gap / terrace.blend);
+    if (share > most) most = share;
+    // A terrace the point stands on outweighs every other, so its flat stays flat where another's bank reaches it.
+    const weight = share / (1 - share + 1e-6);
+    weights += weight;
+    levels += weight * terrace.level;
+  }
+  if (most === 0) return ground;
+  // A terrace's bank never reaches a shore as a cliff: the ground moves by no more than `PAD_SHORE_SLOPE` for each
+  // metre past the band the shore keeps to itself.
+  const reach = (shore - RISE_SHORE_CLEAR) * PAD_SHORE_SLOPE;
+  const moved = (levels / weights - ground) * most;
+  return ground + (moved > reach ? reach : moved < -reach ? -reach : moved);
+}
+
 const distances: number[] = COUNTRY.waters.map(() => 0);
 
 function bakeBlock(blockX: number, blockZ: number): void {
@@ -147,7 +283,7 @@ function bakeBlock(blockX: number, blockZ: number): void {
       const index = row * BLOCK_NODES + column;
       const shore = shoreDistance(COUNTRY, x, z);
       shores[index] = shore;
-      heights[index] = groundFromShore(COUNTRY, x, z, shore) + riseAt(x, z, shore);
+      heights[index] = padded(x, z, groundFromShore(COUNTRY, x, z, shore) + riseAt(x, z, shore), shore);
     }
   }
   for (let row = 0; row < WATER_NODES; row += 1) {
