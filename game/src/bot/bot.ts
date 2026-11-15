@@ -810,6 +810,19 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
     must({ type: 'board' });
   }
 
+  /**
+   * Where to point the bow on a leg: a little ahead of the canoe along the leg's own line, not at its far end. Wind
+   * in a sail and the lakes' current set a canoe sideways, and one that only ever points at the waypoint comes to it
+   * on a curve, off the water the route was checked on (a mainland's headlands are in that curve).
+   */
+  const alongLeg = (from: Point, to: Point): Point => {
+    const length = distance(from, to);
+    if (length < 1) return to;
+    const along = ((canoe.position.x - from.x) * (to.x - from.x) + (canoe.position.z - from.z) * (to.z - from.z)) / length;
+    const ahead = Math.min(length, Math.max(0, along) + 18);
+    return { x: from.x + ((to.x - from.x) * ahead) / length, z: from.z + ((to.z - from.z) * ahead) / length };
+  };
+
   /** Paddle to an island and beach there. Returns where it beached: the island, or a storm refuge. */
   function* paddleTo(islandId: IslandId, mayDivert = true): Generator<StepInput, IslandId> {
     const landing = islandLanding(islandId);
@@ -824,6 +837,7 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
         const waypoint = route[index];
         const tolerance = index === route.length - 1 ? 8 : 14;
         const giveUpTick = state.tick + 30 * 60 * 60;
+        const legStart = index === 0 ? { x: canoe.position.x, z: canoe.position.z } : route[index - 1];
         // A waypoint is turned at from 14 m out only when the run from here to the next one is clear: the route was
         // checked from waypoint to waypoint, and a canoe that backed off a point of land is not on it yet.
         const turnsEarly = (): boolean => index === route.length - 1 || index === route.length - 2
@@ -838,7 +852,7 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
               return yield* paddleTo(refuge, false);
             }
           }
-          yield paddleToward(waypoint);
+          yield paddleToward(alongLeg(legStart, waypoint));
           if (canoe.beached) {
             grounded = true;
             break;
