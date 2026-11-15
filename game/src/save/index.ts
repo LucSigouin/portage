@@ -5,6 +5,7 @@
  * in from the client, or a fake in tests.
  */
 import { isCharacterId } from '../data/cast.ts';
+import { WORLD_ID } from '../data/country.ts';
 import { MAIN_QUESTS } from '../data/quests.ts';
 import { TUNING } from '../data/tuning.ts';
 import { STATE_VERSION, chartKnownWaters } from '../sim/index.ts';
@@ -105,11 +106,30 @@ function migrateToChartAndCards(envelope: { version: number; savedAt: number; st
   return { version: 4, savedAt: envelope.savedAt, state };
 }
 
+/**
+ * Version 5 is the lake country: the ground, every place and the start moved, and the state names its world
+ * (`worldId`). There is no step from 4 to 5, on purpose: a journey saved in the island valley would wake in a
+ * hillside or on a lake that is not there. It answers `no_migration` and the game starts fresh (Luc's ruling for
+ * the beta, 2026-11-15; live saves are ruled on again before this goes live).
+ */
 export const SAVE_MIGRATIONS: Record<number, SaveMigration> = {
   1: migrateSoloToCrew, 2: migrateCrewToComeAndGo, 3: migrateToChartAndCards,
 };
 
-export type LoadFailure = 'empty' | 'corrupt' | 'from_newer_version' | 'no_migration';
+/**
+ * Why a save did not load. `no_migration`: it is from an older version with no way forward (every save of the island
+ * valley). `other_world`: it is of this version but of another world (another layout, or an older seating of the places).
+ */
+export type LoadFailure = 'empty' | 'corrupt' | 'from_newer_version' | 'no_migration' | 'other_world';
+
+/** What to tell the player when a save is refused. Empty for an empty slot: there is nothing to say. */
+export const LOAD_FAILURE_WORDS: Readonly<Record<LoadFailure, string>> = {
+  empty: '',
+  corrupt: 'This save cannot be read.',
+  from_newer_version: 'This save is from a newer version of the game.',
+  no_migration: 'The map is new. Your old journey cannot follow.',
+  other_world: 'The map is new. Your old journey cannot follow.',
+};
 
 export type LoadResult =
   | { ok: true; state: GameState; savedAt: number; migratedFrom: number | null }
@@ -164,6 +184,8 @@ export function deserialize(
     if (envelope.version <= before) return { ok: false, reason: 'no_migration' };
   }
   if (!looksLikeState(envelope.state)) return { ok: false, reason: 'corrupt' };
+  // A save of another world is refused, never loaded: its people and its canoe would stand where this world has none of their ground.
+  if (envelope.state.worldId !== WORLD_ID) return { ok: false, reason: 'other_world' };
   // Who a player is (the pick screen, `data/cast.ts`): a value this build does not know is dropped, and the save loads.
   for (const player of envelope.state.players as unknown[]) {
     if (typeof player === 'object' && player !== null && 'character' in player && !isCharacterId(player.character)) delete player.character;

@@ -1,6 +1,7 @@
 import { isCharacterId } from '../data/cast.ts';
 import type { Difficulty } from '../data/types.ts';
 import { TUNING } from '../data/tuning.ts';
+import { WORLD_ID } from '../data/country.ts';
 import { ISLANDS, START } from '../data/world.ts';
 import type { CrewMember } from './canoe.ts';
 import { stepOnFoot } from './foot.ts';
@@ -153,6 +154,7 @@ export function createGame(seed: number, options: GameOptions = {}): GameState {
   const berth = landingBerth(START.islandId, 0);
   const state: GameState = {
     version: STATE_VERSION,
+    worldId: WORLD_ID,
     seed,
     randomState: seedToRandomState(seed),
     difficulty,

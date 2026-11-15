@@ -11,7 +11,7 @@ import type { CharacterId } from '../data/cast.ts';
  * Bump when the shape of GameState changes; add a migration in `src/save/`.
  * 4: the crew's chart (`seen`), and each player follows their own quests (`trackedQuestIds`).
  */
-export const STATE_VERSION = 4;
+export const STATE_VERSION = 5;
 
 /** The crew: one to four players share the canoe. */
 export const MAXIMUM_PLAYERS = 4;
@@ -273,6 +273,8 @@ export interface Statistics {
  */
 export interface GameState {
   version: number;
+  /** The world this game is played in (`WORLD_ID` in `data/country.ts`). A save from another world is refused. */
+  worldId: string;
   seed: number;
   /** Seeded generator state. Advance only through `src/sim/random.ts`. */
   randomState: number;

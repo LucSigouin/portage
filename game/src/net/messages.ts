@@ -44,9 +44,11 @@ import { CHANNEL, channelProtocolVersion } from '../channel.ts';
  * 9: a guest may send `pin_recipe`, `pin_build` and `vote_build`, for the same reason as 5 and 6. The state may carry each
  *    player's pins and an open vote (`GameState.vote`), and the events `hull_upgraded` and `attachment_built` say who built
  *    (`builtBy`): an older guest would see no vote card to answer and no built view, and its crew's builds would wait on it.
+ * 10: the world is the lake country (`worldId` on the state, `data/country.ts`): a tab still on the island valley would draw
+ *     another ground under the host's canoe, so it must reload.
  */
 /** The beta speaks its own number (`channel.ts`), so a live crew and a beta crew turn each other away. */
-export const PROTOCOL_VERSION = channelProtocolVersion(9, CHANNEL);
+export const PROTOCOL_VERSION = channelProtocolVersion(10, CHANNEL);
 
 export interface JoinMessage {
   v: number; type: 'join'; name: string; key: string;
