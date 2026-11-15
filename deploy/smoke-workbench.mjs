@@ -3,13 +3,17 @@
 // policy is tested before anything is deployed. Mode "live": the real address.
 //   node smoke-workbench.mjs local <dist folder> <_headers file> [break]   |   node smoke-workbench.mjs live https://sigouin.net/portage/
 // "break" forbids every script in the local policy: the test must then fail.
+// Another copy of the page (the beta's): SMOKE_BASE=/portage-beta/ is the path it is served under in local mode,
+// SMOKE_WORDS=<file> the words it was built from. Without them: /portage/ and the live page's words.
 import { readFileSync, existsSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { chromium } from '/Users/ls/Claude-Workspace/personal/portage/e2e/node_modules/@playwright/test/index.mjs';
 const [mode, target, headersFile, breakIt] = process.argv.slice(2);
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.jpg': 'image/jpeg' };
 // The page must show every step and every picture the words name: a picture left off stops the deploy.
-const words = JSON.parse(readFileSync('/Users/ls/Claude-Workspace/personal/portage/hub/workbench.json', 'utf8'));
+const BASE = process.env.SMOKE_BASE ?? '/portage/';
+if (!/^\/[a-z0-9-]+\/$/.test(BASE)) { console.error(`SMOKE_BASE is "${BASE}". It is a folder of the site, like /portage/.`); process.exit(1); }
+const words = JSON.parse(readFileSync(process.env.SMOKE_WORDS ?? '/Users/ls/Claude-Workspace/personal/portage/hub/workbench.json', 'utf8'));
 const wantSteps = words.steps.length;
 const wantPictures = words.steps.reduce((sum, step) => sum + step.pictures.length, 0);
 
@@ -21,13 +25,13 @@ page.on('console', (message) => { if (message.type() === 'error' || message.type
 page.on('pageerror', (error) => problems.push(`pageerror: ${error.message}`));
 let base = target;
 if (mode === 'local') {
-  base = 'https://portage.test/portage/';
+  base = `https://portage.test${BASE}`;
   let policy = readFileSync(headersFile, 'utf8').split('\n').find((line) => line.trim().startsWith('Content-Security-Policy:')).trim().slice('Content-Security-Policy:'.length).trim();
   if (breakIt === 'break') policy = policy.replace("script-src 'self'", "script-src 'none'");
   await page.route('**/*', (route) => {
     const url = new URL(route.request().url());
-    if (url.origin !== 'https://portage.test' || !url.pathname.startsWith('/portage/')) return route.abort();
-    const relative = url.pathname.slice('/portage/'.length) || 'index.html';
+    if (url.origin !== 'https://portage.test' || !url.pathname.startsWith(BASE)) return route.abort();
+    const relative = url.pathname.slice(BASE.length) || 'index.html';
     // Cloudflare Pages serves workbench.html at /portage/workbench.
     const file = join(target, extname(relative) ? relative : `${relative}.html`);
     if (!existsSync(file)) return route.fulfill({ status: 404, body: 'not found' });

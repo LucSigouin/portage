@@ -5,10 +5,18 @@
 // The relay is not there in local mode, so this script answers in its place, the way the relay answers a note
 // it kept. Nothing leaves this computer. Live mode sends no note: a deploy of the game leaves none in the store.
 // A fourth word breaks the policy on purpose, to see this test fail: `break` (no scripts), `break-send` (no sends).
+// Another copy of the game (the beta): SMOKE_BASE=/portage-beta/ is the path it is served under in local mode.
+// SMOKE_KEYS=portage-beta. also watches every name the page reads or writes in browser storage: each must start
+// with that, and there must be some. SMOKE_TITLE="Portage beta" is the title the page must have.
+// Without them: /portage/, and storage and the title are not looked at.
 import { readFileSync, existsSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { chromium } from '/Users/ls/Claude-Workspace/personal/portage/e2e/node_modules/@playwright/test/index.mjs';
 const [mode, target, headersFile, breakIt] = process.argv.slice(2);
+const BASE = process.env.SMOKE_BASE ?? '/portage/';
+if (!/^\/[a-z0-9-]+\/$/.test(BASE)) { console.error(`SMOKE_BASE is "${BASE}". It is a folder of the site, like /portage/.`); process.exit(1); }
+const KEYS = process.env.SMOKE_KEYS ?? '';
+const TITLE = process.env.SMOKE_TITLE ?? '';
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };
 const browser = await chromium.launch({ headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 });
@@ -16,22 +24,37 @@ const problems = [];
 const offOrigin = [];
 /** Notes the page sent to the stand-in for the relay (local mode). */
 const notes = [];
+/** Every name the page read or wrote in browser storage (only watched when SMOKE_KEYS is given). */
+const storageNames = new Set();
+if (KEYS) {
+  await page.exposeFunction('smokeStorageName', (name) => { storageNames.add(String(name)); });
+  await page.addInitScript(() => {
+    for (const method of ['getItem', 'setItem', 'removeItem']) {
+      const real = Storage.prototype[method];
+      Storage.prototype[method] = function watched(name, ...rest) { window.smokeStorageName?.(name); return real.call(this, name, ...rest); };
+    }
+    const RealChannel = window.BroadcastChannel;
+    window.BroadcastChannel = class extends RealChannel { constructor(name) { window.smokeStorageName?.(name); super(name); } };
+  });
+}
 page.on('console', (message) => { if (message.type() === 'error' || message.type() === 'warning') problems.push(`${message.type()}: ${message.text()}`); });
 page.on('pageerror', (error) => problems.push(`pageerror: ${error.message}`));
 let base = target;
 if (mode === 'local') {
-  base = 'https://portage.test/portage/';
+  base = `https://portage.test${BASE}`;
   let policy = readFileSync(headersFile, 'utf8').split('\n').find((line) => line.trim().startsWith('Content-Security-Policy:')).trim().slice('Content-Security-Policy:'.length).trim();
   if (breakIt === 'break') policy = policy.replace("script-src 'self'", "script-src 'none'");
   if (breakIt === 'break-send') policy = policy.replace(/connect-src [^;]*/, "connect-src blob:");
   await page.route('**/*', (route) => {
     const url = new URL(route.request().url());
-    if (url.origin !== 'https://portage.test' || !url.pathname.startsWith('/portage/')) return route.abort();
+    if (url.origin !== 'https://portage.test') return route.abort();
+    // The relay's address is the live game's whatever copy this is: the beta sends its notes there too.
     if (url.pathname === '/portage/relay/feedback' && route.request().method() === 'POST') {
       notes.push(route.request().postData() ?? '');
       return route.fulfill({ status: 201, body: 'kept\n', headers: { 'content-type': 'text/plain; charset=utf-8' } });
     }
-    const relative = url.pathname.slice('/portage/'.length) || 'index.html';
+    if (!url.pathname.startsWith(BASE)) return route.abort();
+    const relative = url.pathname.slice(BASE.length) || 'index.html';
     const file = join(target, relative);
     if (!existsSync(file)) return route.fulfill({ status: 404, body: 'not found' });
     return route.fulfill({ status: 200, body: readFileSync(file), headers: { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'content-security-policy': policy, 'x-content-type-options': 'nosniff' } });
@@ -42,6 +65,7 @@ const canoe = () => page.evaluate(() => { const c = window.portage.session.game.
 // 1. The lobby, then New Game by a real click.
 await page.goto(base);
 await page.waitForFunction(() => window.portage?.worldView?.probe?.().drawingWidth > 0, null, { timeout: 30000 });
+const title = await page.title();
 // The menu moves a little when its fonts arrive, so wait for them before aiming a click at it.
 await page.evaluate(() => document.fonts.ready);
 await page.getByText(process.env.SMOKE_CLICK ?? 'New Game', { exact: true }).click();
@@ -76,10 +100,16 @@ if (mode === 'local') {
   }
 }
 const feedbackOk = mode !== 'local' || feedback === 'off' || (feedback === 'Sent. Thank you.' && notes.length === 1);
+// Asked for only: the page's title, and every storage name under the one start.
+const strayNames = [...storageNames].filter((name) => !name.startsWith(KEYS));
+const titleOk = TITLE === '' || title === TITLE;
+const keysOk = KEYS === '' || (storageNames.size > 0 && strayNames.length === 0);
 if (process.argv.includes('--shot')) await page.screenshot({ path: process.argv[process.argv.indexOf('--shot') + 1] });
 await browser.close();
-console.log(`${mode}: New Game opened ${opened}, canoe moved ${moved.toFixed(1)} m in 3 s, drawing ${drawing}, fonts loaded ${fonts}, off-origin requests ${offOrigin.length}, console problems ${problems.length}${mode === 'local' ? `, a note sent under the policy: ${feedback} (${notes.length} reached the stand-in)` : ''}`);
+console.log(`${mode}: New Game opened ${opened}, canoe moved ${moved.toFixed(1)} m in 3 s, drawing ${drawing}, fonts loaded ${fonts}, off-origin requests ${offOrigin.length}, console problems ${problems.length}${mode === 'local' ? `, a note sent under the policy: ${feedback} (${notes.length} reached the stand-in)` : ''}${TITLE ? `, title "${title}"` : ''}${KEYS ? `, ${storageNames.size} storage names (${strayNames.length} not under ${KEYS})` : ''}`);
+for (const name of strayNames) console.log(`  storage name outside ${KEYS}: ${name}`);
+if (KEYS && feedbackOk && notes.length === 1) console.log(`  the note's version: ${String(JSON.parse(notes[0]).version)}`);
 for (const problem of problems.slice(0, 5)) console.log(`  ${problem.slice(0, 220)}`);
-const ok = slots === 1 && opened === 'save_slots' && moved > 2 && fonts >= 2 && offOrigin.length === 0 && problems.length === 0 && feedbackOk;
+const ok = slots === 1 && opened === 'save_slots' && moved > 2 && fonts >= 2 && offOrigin.length === 0 && problems.length === 0 && feedbackOk && titleOk && keysOk;
 console.log(ok ? 'SMOKE PASS' : 'SMOKE FAIL');
 process.exit(ok ? 0 : 1);
