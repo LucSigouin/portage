@@ -176,11 +176,12 @@ describe('lobby and save slots', () => {
     expect(slots.map((slot) => [slot.empty, slot.corrupt, slot.refusal])).toEqual([[false, true, 'no_migration'], [false, true, 'no_migration'], [true, false, null]]);
     expect(session.latestSlot()).toBeNull();
 
-    // The lobby: Continue is off, and under it the save's own words, once for the two slots, with the way on.
+    // The lobby: Continue is off, and beside it short words of its own, once for the two slots, with the way on
+    // (the full sentence is too long for that one line: it ran off the lobby's page).
     const lobby = buildLobbyModel(slots, session.latestSlot());
     const proceed = lobby.buttons.find((button) => button.label === 'Continue')!;
     expect(proceed.enabled).toBe(false);
-    expect(proceed.note).toBe(`${words} Start a new game.`);
+    expect(proceed.note).toBe('The map is new. Start a new game.');
     // Each slot's row says the same and never "cannot be read": the save is whole, its world is gone.
     const row = buildSaveSlot(slots[0], 0, null);
     expect(row.summary).toBe(words);
@@ -204,7 +205,7 @@ describe('lobby and save slots', () => {
     const h = harness();
     h.storage.setItem(`${SAVE_KEY_PREFIX}2`, '{not json');
     expect(h.session.slotSummaries()[2].refusal).toBe('corrupt');
-    expect(buildLobbyModel(h.session.slotSummaries(), null).buttons[0].note).toBe('This save cannot be read. Start a new game.');
+    expect(buildLobbyModel(h.session.slotSummaries(), null).buttons[0].note).toBe('This save cannot be read.');
     expect(buildSaveSlot(h.session.slotSummaries()[2], 0, null).buttons[0].label).toBe('New game (overwrite)');
     h.session.handleIntent({ type: 'new_game', slot: 2 });
     expect(h.session.panels.confirm).toEqual({ type: 'overwrite_save', slot: 2 });

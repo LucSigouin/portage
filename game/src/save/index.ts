@@ -223,10 +223,17 @@ export interface SlotSummary {
  * What the lobby says under a Continue that has nothing to continue: with a refused save in a slot, that save's own
  * words, once however many slots hold one (a save of the old map first: it is the one a returning player is looking
  * for). With nothing stored at all, that there is no saved game.
+ *
+ * A save of the old map gets short words of its own here: the note is one unwrapped line beside Continue, in room
+ * for about 30 characters, and the full sentence ran off the lobby's page onto the painting. The slot's own row
+ * keeps the full sentence (`LOAD_FAILURE_WORDS`). A broken save's note is its own words alone ("This save cannot be
+ * read."): with " Start a new game." after them the line ran past the page's edge the same way.
  */
 export function nothingToContinueText(summaries: readonly SlotSummary[]): string {
   const refused = summaries.find((summary) => isOfAnOldMap(summary.refusal)) ?? summaries.find((summary) => summary.refusal !== null);
-  return refused?.refusal ? `${LOAD_FAILURE_WORDS[refused.refusal]} Start a new game.` : 'No saved game yet';
+  if (!refused?.refusal) return 'No saved game yet';
+  if (isOfAnOldMap(refused.refusal)) return 'The map is new. Start a new game.';
+  return refused.refusal === 'corrupt' ? LOAD_FAILURE_WORDS.corrupt : `${LOAD_FAILURE_WORDS[refused.refusal]} Start a new game.`;
 }
 
 export interface SaveStore {

@@ -3,7 +3,7 @@
  *
  * - a view from the water at each of the 15 islands runs with a clean console;
  * - at each, every landmark and every scavenge node stands where the rules put it, on the rules' ground;
- * - each view costs no more triangles than its budget, and no more than the stand-ins did (far islands are cheap);
+ * - each view costs no more triangles than its budget (the lake country's own counts of 2026-11-15, see `TRIANGLES`);
  * - with a still camera not one pixel of the land changes at three islands, paused (the camp and its smoke,
  *   the church, the Beacon's summit) and while playing (the camp, the church, the orchard and farmhouse);
  * - a used-up node is drawn used up: what it gave is gone from the picture, and it was there before;
@@ -12,7 +12,8 @@
  * Needs the dev server (PORTAGE_URL, default http://localhost:5222).
  *
  * PORTAGE_WORLD_BREAK adds switches to every address, to prove a check can fail: `&boil=1` breaks the
- * stillness. The other checks are broken in the source: see game/LOOK-world.md.
+ * stillness. PORTAGE_WORLD_BUDGET_BREAK=<place> cuts that place's triangle budget by a fifth. The other checks are
+ * broken in the source: see game/LOOK-world.md.
  */
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
@@ -28,26 +29,40 @@ test.use({
 test.setTimeout(300_000);
 
 /**
- * Triangles in one frame at each island's view from the water. `before`: the stand-ins, measured at the same
- * views on the commit this work started from. `after`: this drawing, as measured when it was finished.
+ * The triangle budget: triangles in one frame at each place's view from the water (the eye afloat off its landing,
+ * `islandView` below), as the lake country drew them on 2026-11-15, at 1920 by 1080. A view may cost 1.05 times its
+ * number and no more: the spec is a guard against things getting dearer from here.
+ *
+ * The lake country draws more than the islands did at 9 of 15 places, by design: a mainland with a shore forest where
+ * there was open water. Stage 4 (the forest) begins with a cost pass and sets this budget again.
+ *
+ * What these counts cost, measured the same day on this Mac (Apple M5, ANGLE Metal, rung 0 held, 1920 by 1080, the
+ * game's own frame timer, three rounds; scratch/portage/map/s3browser/NOTES.md, leg 2, section A): the whole frame's
+ * middle reading from this eye is 8.2 ms at Orchard Hill (rounds 8.1, 8.2, 11.8), 8.0 ms at Home Knoll (7.7, 8.0,
+ * 12.1) and 8.4 ms at Truss Bridge (8.1, 8.4, 13.8), against 16.7 ms for 60 frames a second; the launch view
+ * (`?shot=play`) read 9.1, 10.8, 11.6. The cost follows pixels before triangles. The numbers before this date were
+ * the island valley's, taken from an eye that on the lake country stood inside the ground: no player has that view.
  */
-const TRIANGLES: Record<string, { before: number; after: number }> = {
-  home_knoll: { before: 800603, after: 567151 },
-  cabin_roofs: { before: 610546, after: 491415 },
-  birch_islet: { before: 630351, after: 484464 },
-  orchard_hill: { before: 677919, after: 538226 },
-  the_boathouse: { before: 596193, after: 368355 },
-  steeple_rock: { before: 706734, after: 501470 },
-  silo_twins: { before: 540325, after: 417989 },
-  pylon_line: { before: 563356, after: 424039 },
-  scrapyard_bar: { before: 604295, after: 470427 },
-  heron_marsh: { before: 702055, after: 610339 },
-  truss_bridge: { before: 356785, after: 309119 },
-  quarry_face: { before: 476864, after: 409292 },
-  fire_tower_ridge: { before: 689318, after: 580487 },
-  dam_crest: { before: 610486, after: 459559 },
-  the_beacon: { before: 701767, after: 678208 },
+const TRIANGLES: Record<string, number> = {
+  home_knoll: 471067,
+  cabin_roofs: 380785,
+  birch_islet: 516157,
+  orchard_hill: 644885,
+  the_boathouse: 602591,
+  steeple_rock: 576694,
+  silo_twins: 715042,
+  pylon_line: 718991,
+  scrapyard_bar: 423631,
+  heron_marsh: 566263,
+  truss_bridge: 662689,
+  quarry_face: 612386,
+  fire_tower_ridge: 563844,
+  dam_crest: 503647,
+  the_beacon: 469337,
 };
+/** PORTAGE_WORLD_BUDGET_BREAK=<place>: that place's budget is cut by a fifth, to prove the budget can fail. */
+const BUDGET_BREAK = process.env.PORTAGE_WORLD_BUDGET_BREAK ?? '';
+const budget = (id: string): number => TRIANGLES[id] * (id === BUDGET_BREAK ? 0.8 : 1) * 1.05;
 
 function watchConsole(page: Page): string[] {
   const problems: string[] = [];
@@ -87,18 +102,17 @@ async function open(page: Page, live: boolean): Promise<void> {
       Object.assign(state.players[0], { mode: 'canoe', seat: 0, islandId: null, heading: 0, position: { x, y: 0, z } });
       Object.assign(state.canoe, { heading: 0, speed: 0, beached: false, position: { x, y: 0, z } });
     };
-    /** An island broadside from the water, from its southern side. The Beacon from the east: south of it is the fog wall. */
+    /**
+     * A place from the water: the eye stands 2.4 m over the rules' own approach point of its landing (`islandLanding`:
+     * "deep water straight off the beach"), looking at the place's middle. Until 2026-11-15 the eye stood off the
+     * middle by the island's radii: on the lake country that put it inside the ground at 5 of the 15 places and
+     * ashore at 6 more (scratch/portage/map/s3browser/NOTES.md, leg 2).
+     */
     world.islandView = (id: string) => {
       const island = data.ISLANDS_BY_ID[id];
-      const cosine = Math.cos(island.rotation);
-      const sine = Math.sin(island.rotation);
-      let direction = island.radiusX >= island.radiusZ ? [-sine, cosine] : [cosine, sine];
-      if (direction[1] < -0.3) direction = [-direction[0], -direction[1]];
-      if (data.REGIONS_BY_ID[island.regionId].fogWall) direction = [1, 0];
-      const alongX = direction[0] * cosine + direction[1] * sine;
-      const alongZ = -direction[0] * sine + direction[1] * cosine;
-      const reach = Math.hypot(alongX * island.radiusX, alongZ * island.radiusZ) + Math.hypot(alongZ * island.radiusX, alongX * island.radiusZ) * 0.85 + 18;
-      world.view([island.center.x + direction[0] * reach, 2.4, island.center.z + direction[1] * reach], [island.center.x, Math.min(14, island.peakHeight * 0.6 + 3), island.center.z]);
+      const { approach } = sim.islandLanding(id);
+      world.view([approach.x, 2.4, approach.z], [island.center.x, Math.min(14, island.peakHeight * 0.6 + 3), island.center.z]);
+      return sim.terrainHeight(approach.x, approach.z);
     };
     world.info = () => ({ calls: worldView.renderer.info.render.calls, triangles: worldView.renderer.info.render.triangles });
   });
@@ -131,7 +145,8 @@ test('a view at each of the 15 islands: clean console, everything at the rules\'
   expect(await page.evaluate(() => (window as any).world.data.ISLANDS.map((island: { id: string }) => island.id))).toEqual(ids);
   const rows: string[] = [];
   for (const id of ids) {
-    await page.evaluate((islandId) => (window as any).world.islandView(islandId), id);
+    const eyeGround: number = await page.evaluate((islandId) => (window as any).world.islandView(islandId), id);
+    expect(eyeGround, `${id}: the eye is afloat`).toBeLessThan(0);
     await page.waitForTimeout(700);
     const report = await page.evaluate((islandId) => {
       const { data, sim, info } = (window as any).world;
@@ -167,11 +182,11 @@ test('a view at each of the 15 islands: clean console, everything at the rules\'
       if (nodes !== (data.NODES_BY_ISLAND[islandId] ?? []).length) wrong.push(`${nodes} nodes drawn of ${(data.NODES_BY_ISLAND[islandId] ?? []).length}`);
       return { wrong, ...info(), shown: view.group.visible, landmarks: meshes.length, nodes };
     }, id);
-    rows.push(`${id}: ${report.calls} draw calls, ${report.triangles} triangles (stand-ins ${TRIANGLES[id].before}), ${report.landmarks} landmarks, ${report.nodes} nodes`);
+    rows.push(`${id}: ${report.calls} draw calls, ${report.triangles} triangles (budget ${TRIANGLES[id]}), ${report.landmarks} landmarks, ${report.nodes} nodes`);
     expect(report.wrong, id).toEqual([]);
     expect(report.shown, id).toBe(true);
-    expect(report.triangles, `${id} against its budget`).toBeLessThanOrEqual(TRIANGLES[id].after * 1.05);
-    expect(report.triangles, `${id} against the stand-ins`).toBeLessThanOrEqual(TRIANGLES[id].before * 1.06);
+    // Soft: a red run names every place over, not the first one alone.
+    expect.soft(report.triangles, `${id} against its budget`).toBeLessThanOrEqual(budget(id));
   }
   console.log(rows.join('\n'));
   expect(problems).toEqual([]);

@@ -272,9 +272,17 @@ test('in a crew, the one who did not build is shown it too, by name, and a key e
     const game = (window as unknown as { portage: any }).portage.session.game;
     const berth = sim.landingBerth('home_knoll', game.canoe.hullTier);
     Object.assign(game.canoe, { position: { x: berth.x, y: 0, z: berth.z }, heading: berth.heading, speed: 0, beached: true, waterLevel: 0, lastBeached: { ...berth, islandId: 'home_knoll' } });
+    // Side by side on the first dry ground ahead of the bow. On the islands that was 2.2 m ahead of the berth; the
+    // lake country's beach is shallower and 2.2 m ahead is still water, so the ground is asked, not a distance.
+    const spots = (ahead: number): { x: number; z: number }[] => [0, 1].map((index) => ({
+      x: berth.x + Math.sin(berth.heading) * ahead + Math.cos(berth.heading) * (index - 0.5) * 1.4,
+      z: berth.z - Math.cos(berth.heading) * ahead + Math.sin(berth.heading) * (index - 0.5) * 1.4,
+    }));
+    let ahead = 2.2;
+    while (ahead < 12 && spots(ahead).some((spot) => sim.terrainHeight(spot.x, spot.z) <= 0)) ahead += 0.2;
+    if (ahead >= 12) throw new Error('no dry ground within 12 m of the bow at Home Knoll\'s berth');
     game.players.forEach((player: any, index: number) => {
-      const x = berth.x + Math.sin(berth.heading) * 2.2 + Math.cos(berth.heading) * (index - 0.5) * 1.4;
-      const z = berth.z - Math.cos(berth.heading) * 2.2 + Math.sin(berth.heading) * (index - 0.5) * 1.4;
+      const { x, z } = spots(ahead)[index]!;
       Object.assign(player, { mode: 'foot', seat: null, islandId: 'home_knoll', heading: berth.heading, position: { x, y: sim.terrainHeight(x, z), z } });
     });
     for (const { itemId, count } of data.HULL_TIERS[1].cost) game.canoe.cargo.push({ itemId, count });

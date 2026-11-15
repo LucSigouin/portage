@@ -1258,11 +1258,19 @@ test('the crew list: no card alone, a row a player for 2, 3 and 4, each row foll
   await stage(page, `${PUT_ASHORE} put(game.players[1], 'cabin_roofs', 4);`);
   await frames(page, 3);
   rows = await page.evaluate(crewRows);
-  expect(rows[1]!.place).toMatch(/^Ashore · Cabin Roofs\d+ m$/);
+  // How far off, in the game's own words for the metres between the two of them. On the islands Cabin Roofs was
+  // under a kilometre from the staged canoe ("NNN m"); on the lake country it is over one ("N.N km").
+  const far = await page.evaluate(async () => {
+    const { distanceText } = await import('/src/client/viewmodels/format.ts' as string);
+    const [you, mate] = (window as any).portage.session.game.players;
+    return distanceText(Math.hypot(mate.position.x - you.position.x, mate.position.z - you.position.z)) as string;
+  });
+  expect(far).toMatch(/^(\d+ m|\d+\.\d km)$/);
+  expect(rows[1]!.place).toBe(`Ashore · Cabin Roofs${far}`);
   await stage(page, 'portage.session.game.players[1].asleep = true;');
   await frames(page, 3);
   rows = await page.evaluate(crewRows);
-  expect(rows[1]!.place).toMatch(/^Asleep · Cabin Roofs\d+ m$/);
+  expect(rows[1]!.place).toBe(`Asleep · Cabin Roofs${far}`);
   expect(await page.locator('.iw-mate[data-player="1"] .iw-mate-asleep svg').count()).toBe(1);
   expect([rows[0], rows[3]]).toEqual([before[0], before[3]]);
   // What is drawn is what the model holds, row for row.

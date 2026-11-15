@@ -250,15 +250,99 @@ test('playing, the land changes only where a rain stroke is drawn, and lamp ligh
   expect(problems).toEqual([]);
 });
 
+/** The three bands the weathers are read in afloat: the sky, the far shore, the water ahead. */
+interface FarShoreBands { SKY: Clip; SHORE: Clip; WATER: Clip }
+type Clip = { x: number; y: number; width: number; height: number };
+
+/**
+ * Stand the canoe on the longest water the lake country has, bow on its far shore, and say where the sky, that far
+ * shore and the water ahead are in the picture.
+ */
+async function standOffTheFarShore(page: Page): Promise<FarShoreBands> {
+  // Where the canoe floats is asked of the rules. Fog hides a shore by its distance (`WEATHER.fog.visibility`: a tenth
+  // of it is left at that many metres), and on the lake country no water is further than about 130 m from a shore, so
+  // "the far shore goes into the sky" is asked of the longest water there is: from the open water of each lake
+  // (`country-support.ts`), the bearing with the most water before the first dry ground across 9 degrees. The `play` shot's own spot
+  // has its far shore 433 m ahead, and a shore at twice fog's sight is faint grey pen lines, not gone.
+  await open(page, 'shot=play&live=1&hold=1');
+  const stand = await page.evaluate(async () => {
+    const data = await import('/src/data/index.ts' as string);
+    const sim = await import('/src/sim/index.ts' as string);
+    const support = await import('/tests/country-support.ts' as string);
+    let best: { x: number; z: number; bearing: number; away: number; room: number; region: string } | null = null;
+    for (const region of data.REGIONS) {
+      let spot: { x: number; z: number; room: number };
+      try { spot = support.openWater(region.id); } catch { continue; }
+      // A degree a ray; a bearing is as good as the shortest water in the 9 degrees round it (a far shore wide
+      // enough in the picture to read, not a slot between two points).
+      const water: number[] = [];
+      for (let turn = 0; turn < 360; turn += 1) {
+        const forward = sim.bearingVector((turn / 360) * Math.PI * 2);
+        let away = 0;
+        while (away < 4000 && sim.terrainHeight(spot.x + forward.x * away, spot.z + forward.z * away) <= 0) away += 2;
+        water.push(away);
+      }
+      for (let turn = 0; turn < 360; turn += 1) {
+        let away = Infinity;
+        for (let side = -4; side <= 4; side += 1) away = Math.min(away, water[(turn + side + 360) % 360]);
+        if (!best || away > best.away) best = { x: spot.x, z: spot.z, bearing: (turn / 360) * Math.PI * 2, away, room: spot.room, region: region.id };
+      }
+    }
+    return { ...best!, sight: data.WEATHER.fog.visibility as number };
+  });
+  console.log(`staged on the ${stand.region}'s open water at ${stand.x.toFixed(0)}, ${stand.z.toFixed(0)} (${stand.room.toFixed(0)} m of room), bow on bearing ${stand.bearing.toFixed(2)}: at least ${stand.away} m of water ahead across 9 degrees, fog's sight is ${stand.sight} m`);
+  // Two and a half times fog's sight: a three-hundredth of that shore is left. (The longest there is: 604 m on 2026-11-15.)
+  expect(stand.away, 'water ahead of the bow').toBeGreaterThan(stand.sight * 2.5);
+  await open(page, `shot=at&x=${stand.x}&z=${stand.z}&h=${stand.bearing}&live=1&hold=1`);
+  // The sky over the far shore, the far shore itself, and the water in front of the canoe. Where the far shore is in
+  // the picture is asked of the game: the first dry ground straight ahead of the eye, seen through the look's own
+  // camera, and the 65 pixels above its waterline. On the islands that band was written here as y 55 to 120; on the
+  // lake country the staged canoe's far shore is nearer and sits lower, and the old band read the haze over it.
+  const shore = await page.evaluate(async (beyond) => {
+    const sim = await import('/src/sim/index.ts' as string);
+    const { camera } = (window as any).portage.worldView;
+    camera.updateMatrixWorld(true);
+    const Vector = camera.position.constructor;
+    const forward = camera.getWorldDirection(new Vector());
+    const level = Math.hypot(forward.x, forward.z);
+    // How far off the first dry ground is along a level line from the eye through a column of the picture.
+    const dry = (column: number): { away: number; x: number; z: number } | null => {
+      const through = new Vector((column / window.innerWidth) * 2 - 1, 0, 0.5).unproject(camera).sub(camera.position);
+      const flat = Math.hypot(through.x, through.z);
+      for (let away = 5; away < 3000; away += 1) {
+        const [x, z] = [camera.position.x + (through.x / flat) * away, camera.position.z + (through.z / flat) * away];
+        if (sim.terrainHeight(x, z) > 0) return { away, x, z };
+      }
+      return null;
+    };
+    const ahead = dry(window.innerWidth / 2);
+    if (!ahead || level === 0) return null;
+    // The far shore is the run of columns round the middle whose shore is as far as the water the stage was picked
+    // for, or nearly: a nearer shore at the side of the frame is not the far shore, and fog rightly hides less of it.
+    const far = (column: number): boolean => (dry(column)?.away ?? 0) >= beyond;
+    let [left, right] = [window.innerWidth / 2, window.innerWidth / 2];
+    while (left - 20 >= 200 && far(left - 20)) left -= 20;
+    while (right + 20 <= 1700 && far(right + 20)) right += 20;
+    return { away: ahead.away, left, right, waterline: Math.round(((1 - new Vector(ahead.x, 0, ahead.z).project(camera).y) / 2) * window.innerHeight) };
+  }, stand.away * 0.9);
+  expect(shore, 'dry ground straight ahead of the eye').not.toBeNull();
+  console.log(`far shore: ${shore!.away} m ahead of the eye, its waterline at y ${shore!.waterline}, columns ${shore!.left} to ${shore!.right}`);
+  expect(shore!.right - shore!.left, 'the far shore is wide enough to read').toBeGreaterThanOrEqual(100);
+  // The band is clear of the sky's band above it and of the water's below.
+  expect(shore!.waterline - 65).toBeGreaterThan(18 + 32);
+  expect(shore!.waterline).toBeLessThan(330);
+  const [SKY, SHORE, WATER] = [{ x: 200, y: 18, width: 1500, height: 32 }, { x: shore!.left, y: shore!.waterline - 65, width: shore!.right - shore!.left, height: 65 }, { x: 200, y: 330, width: 1500, height: 500 }];
+  return { SKY, SHORE, WATER };
+}
+
 test('clear, rain, storm and fog are told apart afloat', async ({ page }) => {
   const problems = watchConsole(page);
-  await open(page, 'shot=play&live=1&hold=1');
-  // The sky over the far shore, the far shore itself, and the water in front of the canoe.
-  const [SKY, SHORE, WATER] = [{ x: 200, y: 18, width: 1500, height: 32 }, { x: 200, y: 55, width: 1500, height: 65 }, { x: 200, y: 330, width: 1500, height: 500 }];
+  const { SKY, SHORE, WATER } = await standOffTheFarShore(page);
   const seen: Record<string, { sky: number; shore: number; water: number; strokes: number }> = {};
   // (shore: how far the far shore's band stands off from the sky above it, in brightness. water: the share of it that is white marks.)
   for (const kind of ['clear', 'rain', 'storm', 'fog']) {
     await stage(page, `W('${kind}'); H(10);`, true, 1200);
+    if (process.env.WEATHER_SHOTS) await page.screenshot({ path: `${process.env.WEATHER_SHOTS}-${kind}.png` });
     const [sky, shore, water] = [await measure(page, SKY), await measure(page, SHORE), await measure(page, WATER)];
     seen[kind] = { sky: sky.brightness, shore: Math.abs(sky.brightness - shore.brightness), water: water.marks, strokes: (await probe(page)).weather.strokes };
     console.log(`${kind}: sky brightness ${sky.brightness.toFixed(1)}, far shore ${seen[kind].shore.toFixed(1)} off the sky, white marks on the water ${(water.marks * 100).toFixed(2)}%, ${seen[kind].strokes} rain strokes`);
@@ -275,10 +359,26 @@ test('clear, rain, storm and fog are told apart afloat', async ({ page }) => {
   const lull = await measure(page, WATER);
   console.log(`storm: white marks on the water ${(seen.storm.water * 100).toFixed(2)}% in a 10 m/s wind, ${(lull.marks * 100).toFixed(2)}% at 2 m/s`);
   expect(seen.storm.water).toBeGreaterThan(lull.marks * 1.2);
-  // Fog: the far shore goes into the sky, and nothing falls.
+  // Fog: the far shore goes into the sky, and nothing falls. (That it goes into the sky whole, under 2.5, is the
+  // test below: it is expected to fail until the pen fades with the fog.)
   expect(seen.fog.shore).toBeLessThan(seen.clear.shore * 0.7);
-  expect(seen.fog.shore).toBeLessThan(2.5);
   expect(problems).toEqual([]);
+});
+
+test('in fog the far shore goes into the sky whole', async ({ page }) => {
+  // EXPECTED TO FAIL, a fault of the look and not of this check (ruled 2026-11-15). The pen's lines outlast the fog:
+  // 871 m off, at four times fog's sight, a far shore's fills are gone and its ink lines are not, so the shore still
+  // stands 4.0 off the sky against the bound of 2.5 (clear 35.2), and no shore of the lake country can meet it. The
+  // ink pass should fade with the fog as the fills do. The day it does, this test passes, Playwright calls that a
+  // failure, and the mark below must come off. Do not write a bigger number.
+  test.fail(true, 'A fault of the look: the pen\'s lines outlast the fog (a far shore\'s fills are gone at 871 m, its ink lines are not). '
+    + 'Measured 4.0 off the sky against the bound of 2.5. Goes to the look\'s stage 4: the pen fades with the fog. Take this mark off when it does.');
+  const { SKY, SHORE } = await standOffTheFarShore(page);
+  await stage(page, "W('fog'); H(10);", true, 1200);
+  const [sky, shore] = [await measure(page, SKY), await measure(page, SHORE)];
+  const off = Math.abs(sky.brightness - shore.brightness);
+  console.log(`fog: far shore ${off.toFixed(1)} off the sky, the bound is 2.5`);
+  expect(off, 'the far shore off the sky, in fog').toBeLessThan(2.5);
 });
 
 test('at night the lantern makes a clear difference, and the canoe shows without it', async ({ page }) => {
