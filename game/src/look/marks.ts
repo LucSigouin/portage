@@ -1,8 +1,9 @@
 /**
  * World-anchored marks, drawn by the view over the finished sheet: island
- * names (the route ahead), a pennant on every landing, a tick over loot that
- * is ready, and survivors' names. Each is a small hand-drawn tag that stays
- * the same size on screen and is pinned to a point in the world.
+ * names (the route ahead), a tick over loot that is ready, and survivors'
+ * names. A landing has no mark: a canoe lands on any shore. Each is a small
+ * hand-drawn tag that stays the same size on screen and is pinned to a point
+ * in the world.
  *
  * They are drawn after the pen and the paper, so they never get an outline
  * and never crawl: a mark only moves when its anchor or the camera does.
@@ -100,41 +101,6 @@ function lootTick(): HTMLCanvasElement {
   return canvas;
 }
 
-/** A landing: a rust pennant on a pole standing in a stroke of water. */
-function landingPennant(): HTMLCanvasElement {
-  const canvas = document.createElement('canvas');
-  canvas.width = 64;
-  canvas.height = 80;
-  const context = canvas.getContext('2d');
-  if (context) {
-    context.lineCap = 'round';
-    context.lineJoin = 'round';
-    context.strokeStyle = PAL.inkBlue;
-    context.lineWidth = 3;
-    context.beginPath();
-    context.moveTo(8, 72);
-    context.quadraticCurveTo(20, 66, 32, 72);
-    context.quadraticCurveTo(44, 78, 56, 71);
-    context.stroke();
-    context.strokeStyle = INK;
-    context.lineWidth = 3.4;
-    context.beginPath();
-    context.moveTo(24, 72);
-    context.quadraticCurveTo(22, 40, 24, 6);
-    context.stroke();
-    context.beginPath();
-    context.moveTo(25, 8);
-    context.quadraticCurveTo(42, 12, 58, 20);
-    context.quadraticCurveTo(42, 27, 25, 34);
-    context.closePath();
-    context.fillStyle = PAL.rust;
-    context.fill();
-    context.lineWidth = 2.6;
-    context.stroke();
-  }
-  return canvas;
-}
-
 export interface Anchor { x: number; y: number; z: number }
 
 interface NamedAnchor extends Anchor { text: string }
@@ -147,27 +113,24 @@ const band = (distance: number, near: number, far: number, soften: number): numb
 /** Share of the view's height each mark takes. */
 const NAME_HEIGHT = 0.034;
 const SURVIVOR_HEIGHT = 0.03;
-const LANDING_HEIGHT = 0.05;
 const LOOT_HEIGHT = 0.032;
-const LOOT_POOL = 28;
+/** How many loot ticks can stand at once. */
+export const LOOT_POOL = 28;
 
 export class Marks {
   /** Drawn over the finished sheet by post.js. */
   readonly scene = new THREE.Scene();
   private readonly islands: { mark: Mark; anchor: Anchor }[] = [];
   private readonly survivors: { mark: Mark; anchor: Anchor }[] = [];
-  private readonly landings: { mark: Mark; anchor: Anchor }[] = [];
   private readonly loot: Mark[] = [];
 
-  constructor(islands: NamedAnchor[], landings: Anchor[], survivors: NamedAnchor[]) {
+  constructor(islands: NamedAnchor[], survivors: NamedAnchor[]) {
     const add = (mark: Mark): Mark => {
       this.scene.add(mark.sprite);
       return mark;
     };
     for (const island of islands) this.islands.push({ mark: add(nameTag(island.text)), anchor: island });
     for (const survivor of survivors) this.survivors.push({ mark: add(nameTag(survivor.text)), anchor: survivor });
-    const pennant = landingPennant();
-    for (const landing of landings) this.landings.push({ mark: add(spriteFrom(pennant)), anchor: landing });
     const tick = lootTick();
     for (let index = 0; index < LOOT_POOL; index += 1) this.loot.push(add(spriteFrom(tick)));
   }
@@ -194,10 +157,6 @@ export class Marks {
     for (const { mark, anchor } of this.islands) {
       const distance = distanceTo(anchor, from);
       this.place(mark, anchor, NAME_HEIGHT * (1.1 - 0.35 * clamp01(distance / 1500)), show && names ? band(distance, 90, 1400, 40) : 0, unit);
-    }
-    for (const { mark, anchor } of this.landings) {
-      const distance = distanceTo(anchor, subject);
-      this.place(mark, anchor, LANDING_HEIGHT, show && afloat ? band(distance, 9, 420, 6) : 0, unit);
     }
     for (const { mark, anchor } of this.survivors) {
       this.place(mark, anchor, SURVIVOR_HEIGHT, show ? band(distanceTo(anchor, subject), 0, 40, 6) : 0, unit);

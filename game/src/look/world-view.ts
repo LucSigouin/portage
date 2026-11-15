@@ -416,15 +416,11 @@ export class InkWashWorldView implements WorldView {
 
   private buildMarks(): Marks {
     const names = ISLANDS.map((island) => ({ text: island.name, x: island.center.x, y: island.peakHeight + 8, z: island.center.z }));
-    const landings = ISLANDS.map((island) => {
-      const shore = spotPosition(island, island.landing);
-      return { x: shore.x, y: 2.4, z: shore.z };
-    });
     const survivors = NPC_IDS.map((npcId) => {
       const spot = spotPosition(ISLANDS_BY_ID[NPCS[npcId].islandId], NPCS[npcId].spot);
       return { text: NPCS[npcId].name, x: spot.x, y: terrainHeight(spot.x, spot.z) + 2.05, z: spot.z };
     });
-    return new Marks(names, landings, survivors);
+    return new Marks(names, survivors);
   }
 
   /** The parts of the water surface that never change: where each roughness band lies. */
