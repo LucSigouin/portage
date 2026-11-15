@@ -446,7 +446,7 @@ describe('a save that is already stuck', () => {
 
   // Luc's save is of the island valley (version 3): the lake country refuses it in the save's own word. It was loaded
   // here and stepped. The rule it proved is held on a save made on the lake country: a new game with Luc's quests,
-  // tools, key items, inventory and node states laid over it (everything of his save but where things stand), written
+  // tools, key items, backpack and node states laid over it (everything of his save but where things stand), written
   // by the game's own `serialize` and read back.
   it('is refused on the lake country in the save\'s own word', () => {
     expect(deserialize(stuckSave)).toEqual({ ok: false, reason: 'no_migration' });
@@ -458,7 +458,7 @@ describe('a save that is already stuck', () => {
     fresh.quests = structuredClone(saved.quests);
     fresh.tools = structuredClone(saved.tools);
     fresh.keyItems = structuredClone(saved.keyItems);
-    fresh.inventory = structuredClone(saved.inventory);
+    fresh.players[0].backpack = structuredClone(saved.players[0].backpack);
     // His version 3 save had no quest card; version 4's migration put his open main quest on it. The same here.
     fresh.players[0].trackedQuestIds = ['a_proper_edge'];
     fresh.nodes = structuredClone(saved.nodes); // a node keeps its id on the lake country; only where it stands changed
