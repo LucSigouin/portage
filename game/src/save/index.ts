@@ -226,12 +226,14 @@ export interface SlotSummary {
  *
  * A save of the old map gets short words of its own here: the note is one unwrapped line beside Continue, in room
  * for about 30 characters, and the full sentence ran off the lobby's page onto the painting. The slot's own row
- * keeps the full sentence (`LOAD_FAILURE_WORDS`).
+ * keeps the full sentence (`LOAD_FAILURE_WORDS`). A broken save's note is its own words alone ("This save cannot be
+ * read."): with " Start a new game." after them the line ran past the page's edge the same way.
  */
 export function nothingToContinueText(summaries: readonly SlotSummary[]): string {
   const refused = summaries.find((summary) => isOfAnOldMap(summary.refusal)) ?? summaries.find((summary) => summary.refusal !== null);
   if (!refused?.refusal) return 'No saved game yet';
-  return isOfAnOldMap(refused.refusal) ? 'The map is new. Start a new game.' : `${LOAD_FAILURE_WORDS[refused.refusal]} Start a new game.`;
+  if (isOfAnOldMap(refused.refusal)) return 'The map is new. Start a new game.';
+  return refused.refusal === 'corrupt' ? LOAD_FAILURE_WORDS.corrupt : `${LOAD_FAILURE_WORDS[refused.refusal]} Start a new game.`;
 }
 
 export interface SaveStore {

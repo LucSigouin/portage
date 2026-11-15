@@ -205,7 +205,7 @@ describe('lobby and save slots', () => {
     const h = harness();
     h.storage.setItem(`${SAVE_KEY_PREFIX}2`, '{not json');
     expect(h.session.slotSummaries()[2].refusal).toBe('corrupt');
-    expect(buildLobbyModel(h.session.slotSummaries(), null).buttons[0].note).toBe('This save cannot be read. Start a new game.');
+    expect(buildLobbyModel(h.session.slotSummaries(), null).buttons[0].note).toBe('This save cannot be read.');
     expect(buildSaveSlot(h.session.slotSummaries()[2], 0, null).buttons[0].label).toBe('New game (overwrite)');
     h.session.handleIntent({ type: 'new_game', slot: 2 });
     expect(h.session.panels.confirm).toEqual({ type: 'overwrite_save', slot: 2 });
