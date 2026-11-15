@@ -2,13 +2,11 @@
  * Pure world functions shared by the simulation and rendering, so the canoe
  * sits on the water you see and feet stand on the ground you see.
  */
-import type { IslandDefinition, IslandId, RegionDefinition } from '../data/types.ts';
+import type { IslandId, RegionDefinition } from '../data/types.ts';
 import { HULL_TIERS } from '../data/canoe.ts';
 import { TUNING } from '../data/tuning.ts';
-import {
-  ISLANDS, ISLANDS_BY_ID, QUARRY_BENCHES, REGIONS, VALLEY_HALF_WIDTH, VALLEY_NORTH_SHORE_Z, VALLEY_SOUTH_SHORE_Z,
-  WAVE_TABLE, spotPosition,
-} from '../data/world.ts';
+import { ISLANDS, QUARRY_BENCHES, REGIONS_BY_ID, VALLEY_HALF_WIDTH, WAVE_TABLE, spotPosition } from '../data/world.ts';
+import { countryCurrentShare, countryHeight, countryRegion, countryRoughness, placeAt, placeLanding, placeNear } from './country.ts';
 import type { Vector3 } from './types.ts';
 
 const smoothstep = (value: number): number => {
@@ -60,29 +58,14 @@ export function waveNormal(x: number, z: number, time: number, roughness: number
 
 // --- Regions ----------------------------------------------------------------
 
-/** The region band a point lies in. Regions depend on z only. */
-export function regionAt(_x: number, z: number): RegionDefinition {
-  for (const region of REGIONS) {
-    if (z > region.northEdgeZ && z <= region.southEdgeZ) return region;
-  }
-  return z > 0 ? REGIONS[0] : REGIONS[REGIONS.length - 1];
+/** The region of the lake under a point; ashore, of the nearest water. South to north: calm, chop, fast, fog. */
+export function regionAt(x: number, z: number): RegionDefinition {
+  return REGIONS_BY_ID[countryRegion(x, z)];
 }
 
-/**
- * How far into the rougher side of its southern boundary a point is, 0 to 1.
- * Roughness and current ramp with this, so the water ahead visibly changes.
- */
-function boundaryBlend(region: RegionDefinition, z: number): number {
-  return smoothstep((region.southEdgeZ - z) / TUNING.world.regionBlendMetres);
-}
-
-/** Region roughness without weather. Ramps up just inside a rougher region. */
+/** Region roughness without weather. Ramps up along a narrows, just inside a rougher lake. */
 export function baseRoughnessAt(x: number, z: number): number {
-  const region = regionAt(x, z);
-  const index = REGIONS.indexOf(region);
-  const southern = index > 0 ? REGIONS[index - 1] : null;
-  if (!southern || southern.roughness >= region.roughness) return region.roughness;
-  return southern.roughness + (region.roughness - southern.roughness) * boundaryBlend(region, z);
+  return countryRoughness(x, z);
 }
 
 /**
@@ -93,37 +76,20 @@ export function waterRoughnessAt(x: number, z: number, stormLevel: number): numb
   return baseRoughnessAt(x, z) + stormLevel;
 }
 
-/** Water current at a point, metres per second. */
+/** Water current at a point, metres per second: its lake's, fading out along a narrows toward another region's lake. */
 export function currentAt(x: number, z: number): { x: number; z: number } {
   const region = regionAt(x, z);
   if (region.current.x === 0 && region.current.z === 0) return { x: 0, z: 0 };
-  const fade = Math.min(
-    boundaryBlend(region, z),
-    smoothstep((z - region.northEdgeZ) / TUNING.world.regionBlendMetres),
-  );
-  return { x: region.current.x * fade, z: region.current.z * fade };
+  const share = countryCurrentShare(x, z);
+  return { x: region.current.x * share, z: region.current.z * share };
 }
 
 // --- Terrain ----------------------------------------------------------------
 
-interface IslandShape {
-  definition: IslandDefinition;
-  cosine: number;
-  sine: number;
-  /** Beyond this distance on either axis the island cannot matter. */
-  reach: number;
-}
-
-const SHELF_OUTER = 1 + TUNING.world.shelfWidth;
-
-const ISLAND_SHAPES: IslandShape[] = ISLANDS.map((definition) => ({
-  definition,
-  cosine: Math.cos(definition.rotation),
-  sine: Math.sin(definition.rotation),
-  reach: Math.max(definition.radiusX, definition.radiusZ) * SHELF_OUTER,
-}));
-
-/** Half-width of the flooded valley floor at z. */
+/**
+ * Half-width of the old flooded valley's floor at z. The ground no longer has a valley: this stands only for the
+ * look and the chart, which still draw walls and far forest from it, until they read the lake country instead.
+ */
 export function valleyHalfWidth(z: number): number {
   const points = VALLEY_HALF_WIDTH;
   if (z <= points[0].z) return points[0].halfWidth;
@@ -137,40 +103,12 @@ export function valleyHalfWidth(z: number): number {
   return points[points.length - 1].halfWidth;
 }
 
-/** Squared elliptical distance from an island centre. 1 is the shoreline. */
-function islandDistanceSquared(shape: IslandShape, x: number, z: number): number {
-  const offsetX = x - shape.definition.center.x;
-  const offsetZ = z - shape.definition.center.z;
-  const along = (offsetX * shape.cosine + offsetZ * shape.sine) / shape.definition.radiusX;
-  const across = (-offsetX * shape.sine + offsetZ * shape.cosine) / shape.definition.radiusZ;
-  return along * along + across * across;
-}
-
 /**
- * Ground height at a point, metres. Negative is under water. Built from the
- * island table (domed islands with an underwater shelf), the seabed, and the
- * valley walls that close the lake.
+ * Ground height at a point, metres. Negative is under water. The lake country's ground (`sim/country.ts`):
+ * the lake data's shores, beaches, hills and lake beds, with a hill added under each tall place.
  */
 export function terrainHeight(x: number, z: number): number {
-  const seabed = -TUNING.world.seabedDepth;
-  const shoreDistance = Math.max(Math.abs(x) - valleyHalfWidth(z), z - VALLEY_SOUTH_SHORE_Z, VALLEY_NORTH_SHORE_Z - z);
-  let height = Math.max(seabed, shoreDistance * TUNING.world.valleyWallSlope);
-  for (const shape of ISLAND_SHAPES) {
-    const center = shape.definition.center;
-    if (Math.abs(x - center.x) > shape.reach || Math.abs(z - center.z) > shape.reach) continue;
-    const distanceSquared = islandDistanceSquared(shape, x, z);
-    if (distanceSquared >= SHELF_OUTER * SHELF_OUTER) continue;
-    let islandHeight: number;
-    if (distanceSquared <= 1) {
-      const dome = 1 - distanceSquared;
-      const bump = TUNING.world.bumpHeight * Math.sin(x * 0.21 + z * 0.13) * Math.sin(z * 0.17 - x * 0.09);
-      islandHeight = dome * (shape.definition.peakHeight + bump);
-    } else {
-      islandHeight = seabed * smoothstep((Math.sqrt(distanceSquared) - 1) / TUNING.world.shelfWidth);
-    }
-    if (islandHeight > height) height = islandHeight;
-  }
-  return height;
+  return countryHeight(x, z);
 }
 
 // --- Ground under feet --------------------------------------------------------
@@ -229,32 +167,14 @@ export function groundHeight(x: number, z: number): number {
   return bench !== null && bench > height ? bench : height;
 }
 
-/** The island a point is on or right beside (inside 1.2 radii), or null. */
+/** The old name of `placeAt`: the place a point is on or right beside, or null. */
 export function islandAt(x: number, z: number): IslandId | null {
-  let best: IslandId | null = null;
-  let bestDistance = 1.2 * 1.2;
-  for (const shape of ISLAND_SHAPES) {
-    const distanceSquared = islandDistanceSquared(shape, x, z);
-    if (distanceSquared < bestDistance) {
-      bestDistance = distanceSquared;
-      best = shape.definition.id;
-    }
-  }
-  return best;
+  return placeAt(x, z);
 }
 
-/** The island whose shoreline is closest to a point. */
+/** The old name of `placeNear`: the place closest to a point. */
 export function nearestIsland(x: number, z: number): IslandId {
-  let best = ISLAND_SHAPES[0];
-  let bestDistance = Infinity;
-  for (const shape of ISLAND_SHAPES) {
-    const distance = (Math.sqrt(islandDistanceSquared(shape, x, z)) - 1) * Math.min(shape.definition.radiusX, shape.definition.radiusZ);
-    if (distance < bestDistance) {
-      bestDistance = distance;
-      best = shape;
-    }
-  }
-  return best.definition.id;
+  return placeNear(x, z);
 }
 
 // --- Bearings ---------------------------------------------------------------
@@ -288,15 +208,9 @@ export interface Landing {
   bearing: number;
 }
 
-/** The landing beach of an island. */
+/** The old name of `placeLanding`: where a canoe comes in at a place. */
 export function islandLanding(islandId: IslandId): Landing {
-  const definition = ISLANDS_BY_ID[islandId];
-  const shore = spotPosition(definition, definition.landing);
-  const approach = spotPosition(definition, {
-    along: definition.landing.along * 1.5,
-    across: definition.landing.across * 1.5,
-  });
-  return { shore, approach, bearing: bearingBetween(approach.x, approach.z, shore.x, shore.z) };
+  return placeLanding(islandId);
 }
 
 /**

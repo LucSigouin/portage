@@ -1,37 +1,206 @@
 /**
- * The country: everything the rules know about shores and about places, behind one door.
+ * The country: everything the rules know about the ground, the shores and the places, behind one door.
  *
- * Today the country is 15 round islands in a valley, and every answer here is worked out from an island's ellipse.
- * When the ground becomes a mainland with a chain of lakes, the bodies in this file change and their callers do not:
- * nothing outside this file (and `sim/world.ts`, the ground itself) should read a place's radii, its centre or its
- * unit landing to learn where a shore is.
+ * The country is a mainland with a chain of lakes cut into it (`COUNTRY` in `data/country.ts`, read with the pure
+ * functions of `sim/lakes.ts`). Walking the lake outlines is far too slow for a ground that is read every step and
+ * every frame, so the answers are worked out once into a lattice and read from it by blend:
  *
+ * - one node every `CELL` metres, baked block by block the first time a block is touched;
+ * - a node holds the ground's height, the metres to the nearest shore, the water's roughness and the current's share;
+ * - a node's numbers depend on its own x and z alone, so the lattice is the same on every machine, whatever was read first.
+ *
+ * What it gives:
+ *
+ * - `countryHeight(x, z)`: the ground. `terrainHeight` in `sim/world.ts` is this.
  * - `shoreGap(x, z)`: metres to the nearest shore, above 0 ashore, below 0 afloat.
- * - `placeShoreGap(placeId, x, z)`: the same, to one place's own shore.
- * - `placeAt(x, z)`: the place whose ground a point is on, or null.
+ * - `countryRegion`, `countryRoughness`, `countryCurrentShare`: the lake a point belongs to, and its water.
+ * - `placeShoreGap(placeId, x, z)`: metres to the rim of one place's own ground plan.
+ * - `placeAt(x, z)`: the place whose ground a point is on or right beside, or null.
  * - `placeNear(x, z)`: the place closest to a point.
  * - `placeLanding(placeId)`: where a canoe comes in.
  * - `placeGround(placeId)`: the box a place's content lies in.
  * - `landingPath(definition, share)`: the way up from the landing toward the middle of a place.
  * - `COUNTRY_BOX`: the edges of the whole country.
  *
- * The old names (`islandAt`, `nearestIsland`, `islandLanding` in `sim/world.ts`, `shoreDistance` in
- * `data/places.ts`) still stand and give the same answers: `tests/country.test.ts` holds the two together.
+ * The old names (`islandAt`, `nearestIsland`, `islandLanding` in `sim/world.ts`) are thin wrappers over this file.
  */
+import { COUNTRY, RISES } from '../data/country.ts';
+import { LAKE_BOX } from '../data/lakes.ts';
 import { placeShoreDistance } from '../data/places.ts';
 import { TUNING } from '../data/tuning.ts';
-import type { IslandDefinition, IslandId } from '../data/types.ts';
-import { ISLANDS, ISLANDS_BY_ID, spotPosition } from '../data/world.ts';
-import { islandAt, islandLanding, nearestIsland } from './world.ts';
+import type { IslandDefinition, IslandId, RegionId } from '../data/types.ts';
+import { ISLANDS, ISLANDS_BY_ID, REGIONS, spotPosition } from '../data/world.ts';
+import { groundFromShore, shoreDistance, waterDistances } from './lakes.ts';
 import type { Landing } from './world.ts';
 
-/** The edges of the country, world metres. Everything the rules search (the bot's water grid) lies inside it. */
-export const COUNTRY_BOX = {
-  westX: -TUNING.world.halfExtent,
-  eastX: TUNING.world.halfExtent,
-  northZ: -TUNING.world.halfExtent,
-  southZ: TUNING.world.halfExtent,
-} as const;
+/** The edges of the country, world metres: the lake data's box. Everything the rules search (the bot's water grid) lies inside it. */
+export const COUNTRY_BOX = LAKE_BOX;
+
+const smoothstep = (value: number): number => {
+  const clamped = value <= 0 ? 0 : value >= 1 ? 1 : value;
+  return clamped * clamped * (3 - 2 * clamped);
+};
+
+// --- The lattice ----------------------------------------------------------------
+
+/** Metres between two nodes. The look's far tiles (12 m) and its shore map (4 m) fall on nodes. */
+export const COUNTRY_CELL = 4;
+const CELL = COUNTRY_CELL;
+/** A block is 32 cells a side: 128 m. */
+const BLOCK_SHIFT = 5;
+const BLOCK_CELLS = 1 << BLOCK_SHIFT;
+const BLOCK_MASK = BLOCK_CELLS - 1;
+const BLOCK_NODES = BLOCK_CELLS + 1;
+/** The lattice reaches past the box on every side: the look draws hills beyond it. Outside the lattice the edge repeats. */
+const BLOCKS_X = 26;
+const BLOCKS_Z = 32;
+const WEST_X = -(BLOCKS_X * BLOCK_CELLS * CELL) / 2;
+const NORTH_Z = -(BLOCKS_Z * BLOCK_CELLS * CELL) / 2;
+const LAST_X = BLOCKS_X * BLOCK_CELLS - 1e-6;
+const LAST_Z = BLOCKS_Z * BLOCK_CELLS - 1e-6;
+
+const HEIGHTS: (Float32Array | undefined)[] = new Array(BLOCKS_X * BLOCKS_Z);
+const SHORES: (Float32Array | undefined)[] = new Array(BLOCKS_X * BLOCKS_Z);
+const ROUGHNESS: (Float32Array | undefined)[] = new Array(BLOCKS_X * BLOCKS_Z);
+const CURRENT_SHARES: (Float32Array | undefined)[] = new Array(BLOCKS_X * BLOCKS_Z);
+const REGION_INDEXES: (Uint8Array | undefined)[] = new Array(BLOCKS_X * BLOCKS_Z);
+
+/** Each water's region, as an index into `REGIONS`, and the waters a canoe can paddle to from it through a narrows. */
+const WATER_REGION: number[] = COUNTRY.waters.map((water) => Math.max(0, REGIONS.findIndex((region) => region.id === water.regionId)));
+const WATER_NEIGHBOURS: number[][] = COUNTRY.waters.map((water) => {
+  const neighbours: number[] = [];
+  for (const link of COUNTRY.links) {
+    if (link.kind !== 'narrows') continue;
+    const other = link.from === water.id ? link.to : link.to === water.id ? link.from : null;
+    if (other === null) continue;
+    const index = COUNTRY.waters.findIndex((candidate) => candidate.id === other);
+    if (index >= 0) neighbours.push(index);
+  }
+  return neighbours;
+});
+
+/** The ground stays the lake data's own this close to a shore, metres: a rise never moves a waterline. */
+const RISE_SHORE_CLEAR = 6;
+/** A rise is whole this much farther in. */
+const RISE_SHORE_RAMP = 40;
+
+/** The hills of the tall places over a point `shore` metres inland. */
+function riseAt(x: number, z: number, shore: number): number {
+  if (shore <= RISE_SHORE_CLEAR) return 0;
+  let rise = 0;
+  for (const hill of RISES) {
+    const offsetX = x - hill.x;
+    const offsetZ = z - hill.z;
+    const share = (offsetX * offsetX + offsetZ * offsetZ) / (hill.radius * hill.radius);
+    if (share >= 1) continue;
+    rise += hill.height * (1 - share) * (1 - share);
+  }
+  return rise === 0 ? 0 : rise * smoothstep((shore - RISE_SHORE_CLEAR) / RISE_SHORE_RAMP);
+}
+
+const distances: number[] = COUNTRY.waters.map(() => 0);
+
+function bakeBlock(blockX: number, blockZ: number): void {
+  const heights = new Float32Array(BLOCK_NODES * BLOCK_NODES);
+  const shores = new Float32Array(BLOCK_NODES * BLOCK_NODES);
+  const roughness = new Float32Array(BLOCK_NODES * BLOCK_NODES);
+  const shares = new Float32Array(BLOCK_NODES * BLOCK_NODES);
+  const regions = new Uint8Array(BLOCK_NODES * BLOCK_NODES);
+  const blend = TUNING.world.regionBlendMetres;
+  for (let row = 0; row < BLOCK_NODES; row += 1) {
+    const z = NORTH_Z + (blockZ * BLOCK_CELLS + row) * CELL;
+    for (let column = 0; column < BLOCK_NODES; column += 1) {
+      const x = WEST_X + (blockX * BLOCK_CELLS + column) * CELL;
+      const index = row * BLOCK_NODES + column;
+      const shore = shoreDistance(COUNTRY, x, z);
+      shores[index] = shore;
+      heights[index] = groundFromShore(COUNTRY, x, z, shore) + riseAt(x, z, shore);
+      // The lake a point belongs to, afloat or ashore: the nearest drawn water.
+      waterDistances(COUNTRY, x, z, distances);
+      let own = 0;
+      for (let water = 1; water < distances.length; water += 1) if (distances[water] < distances[own]) own = water;
+      const region = REGIONS[WATER_REGION[own]];
+      regions[index] = WATER_REGION[own];
+      // Rougher water ramps in along the narrows from a calmer lake: at the middle of the narrows it is the calmer
+      // lake's, `blend` metres farther in it is its own. A calmer lake is never rougher than its own number.
+      let rough = region.roughness;
+      let share = 1;
+      for (const neighbour of WATER_NEIGHBOURS[own]) {
+        if (WATER_REGION[neighbour] === WATER_REGION[own]) continue;
+        const into = smoothstep((distances[neighbour] - distances[own]) / 2 / blend);
+        if (into < share) share = into;
+        const calmer = REGIONS[WATER_REGION[neighbour]].roughness;
+        if (calmer < region.roughness) rough = Math.min(rough, calmer + (region.roughness - calmer) * into);
+      }
+      roughness[index] = rough;
+      shares[index] = share;
+    }
+  }
+  const slot = blockZ * BLOCKS_X + blockX;
+  HEIGHTS[slot] = heights;
+  SHORES[slot] = shores;
+  ROUGHNESS[slot] = roughness;
+  CURRENT_SHARES[slot] = shares;
+  REGION_INDEXES[slot] = regions;
+}
+
+/** One layer of the lattice read at a point by blend between its four nodes. */
+function blended(layer: (Float32Array | undefined)[], x: number, z: number): number {
+  let gridX = (x - WEST_X) / CELL;
+  let gridZ = (z - NORTH_Z) / CELL;
+  if (gridX < 0) gridX = 0; else if (gridX > LAST_X) gridX = LAST_X;
+  if (gridZ < 0) gridZ = 0; else if (gridZ > LAST_Z) gridZ = LAST_Z;
+  const cellX = Math.floor(gridX);
+  const cellZ = Math.floor(gridZ);
+  const slot = (cellZ >> BLOCK_SHIFT) * BLOCKS_X + (cellX >> BLOCK_SHIFT);
+  let block = layer[slot];
+  if (block === undefined) {
+    bakeBlock(cellX >> BLOCK_SHIFT, cellZ >> BLOCK_SHIFT);
+    block = layer[slot] as Float32Array;
+  }
+  const index = (cellZ & BLOCK_MASK) * BLOCK_NODES + (cellX & BLOCK_MASK);
+  const shareX = gridX - cellX;
+  const north = block[index] + (block[index + 1] - block[index]) * shareX;
+  const south = block[index + BLOCK_NODES] + (block[index + BLOCK_NODES + 1] - block[index + BLOCK_NODES]) * shareX;
+  return north + (south - north) * (gridZ - cellZ);
+}
+
+/** Ground height at a point, metres above the water. Negative is lake bed. */
+export function countryHeight(x: number, z: number): number {
+  return blended(HEIGHTS, x, z);
+}
+
+/** Metres from a point to the nearest shore: above 0 ashore, below 0 afloat. True to within the lattice's blend. */
+export function shoreGap(x: number, z: number): number {
+  return blended(SHORES, x, z);
+}
+
+/** Water roughness at a point without weather: its lake's, ramping in along a narrows from a calmer lake. */
+export function countryRoughness(x: number, z: number): number {
+  return blended(ROUGHNESS, x, z);
+}
+
+/** The share of its lake's current a point has, 0 to 1: it fades out along a narrows toward another region's lake. */
+export function countryCurrentShare(x: number, z: number): number {
+  return blended(CURRENT_SHARES, x, z);
+}
+
+/** The region of the lake under a point; ashore, of the nearest water. Read at the nearest node. */
+export function countryRegion(x: number, z: number): RegionId {
+  let gridX = Math.round((x - WEST_X) / CELL);
+  let gridZ = Math.round((z - NORTH_Z) / CELL);
+  if (gridX < 0) gridX = 0; else if (gridX > BLOCKS_X * BLOCK_CELLS - 1) gridX = BLOCKS_X * BLOCK_CELLS - 1;
+  if (gridZ < 0) gridZ = 0; else if (gridZ > BLOCKS_Z * BLOCK_CELLS - 1) gridZ = BLOCKS_Z * BLOCK_CELLS - 1;
+  const slot = (gridZ >> BLOCK_SHIFT) * BLOCKS_X + (gridX >> BLOCK_SHIFT);
+  let block = REGION_INDEXES[slot];
+  if (block === undefined) {
+    bakeBlock(gridX >> BLOCK_SHIFT, gridZ >> BLOCK_SHIFT);
+    block = REGION_INDEXES[slot] as Uint8Array;
+  }
+  return REGIONS[block[(gridZ & BLOCK_MASK) * BLOCK_NODES + (gridX & BLOCK_MASK)]].id;
+}
+
+// --- Places ---------------------------------------------------------------------
 
 /** The box a place's content lies in, and the sizes the rules take from it. */
 export interface PlaceGround {
@@ -74,32 +243,10 @@ export function placeGround(placeId: IslandId): Readonly<PlaceGround> {
   return GROUNDS[placeId];
 }
 
-/** The place whose ground a point is on or right beside, or null: out on the water, or ashore between places. */
-export function placeAt(x: number, z: number): IslandId | null {
-  return islandAt(x, z);
-}
-
-/** The place whose shore is closest to a point. */
-export function placeNear(x: number, z: number): IslandId {
-  return nearestIsland(x, z);
-}
-
-/** Where a canoe comes in at a place: the spot on its shore, the deep water straight off it, the bearing between. */
-export function placeLanding(placeId: IslandId): Landing {
-  return islandLanding(placeId);
-}
-
 /**
- * A point on the straight way between a place's middle (share 0) and its landing on the shore (share 1).
- * Past 1 it runs on out over the water: 1.5 is the landing's deep water.
- */
-export function landingPath(definition: IslandDefinition, share: number): { x: number; z: number } {
-  return spotPosition(definition, { along: definition.landing.along * share, across: definition.landing.across * share });
-}
-
-/**
- * Metres from a point to one place's own shore, along the line to the place's middle:
- * above 0 on its ground, below 0 off it.
+ * Metres from a point to the rim of one place's own ground plan, along the line to the place's middle:
+ * above 0 on its ground, below 0 off it. (A place's ground plan is an ellipse on the mainland or on an island
+ * of a lake: its rim is not a shore. `shoreGap` knows the shores.)
  */
 export function placeShoreGap(placeId: IslandId, x: number, z: number): number {
   const definition = ISLANDS_BY_ID[placeId];
@@ -116,12 +263,94 @@ export function placeShoreGap(placeId: IslandId, x: number, z: number): number {
   return Math.hypot(offsetX, offsetZ) * (1 / share - 1);
 }
 
+/** A point this close to a place's rim is still at the place, metres: its beach lies between its ground and the water. */
+export const PLACE_SKIRT_METRES = 18;
+
+/** The place whose ground a point is on or right beside, or null: out on the water, or ashore between places. */
+export function placeAt(x: number, z: number): IslandId | null {
+  let best: IslandId | null = null;
+  let bestGap = -PLACE_SKIRT_METRES;
+  for (const definition of ISLANDS) {
+    const ground = GROUNDS[definition.id];
+    const far = ground.reach + PLACE_SKIRT_METRES;
+    if (Math.abs(x - ground.x) > far || Math.abs(z - ground.z) > far) continue;
+    const gap = placeShoreGap(definition.id, x, z);
+    if (gap > bestGap) {
+      bestGap = gap;
+      best = definition.id;
+    }
+  }
+  return best;
+}
+
+/** The place whose ground is closest to a point. */
+export function placeNear(x: number, z: number): IslandId {
+  let best = ISLANDS[0].id;
+  let bestGap = -Infinity;
+  for (const definition of ISLANDS) {
+    const gap = placeShoreGap(definition.id, x, z);
+    if (gap > bestGap) {
+      bestGap = gap;
+      best = definition.id;
+    }
+  }
+  return best;
+}
+
+const LANDINGS: Partial<Record<IslandId, Landing>> = {};
+
 /**
- * Metres from a point to the nearest shore: above 0 ashore, below 0 afloat.
- * Today the only shores it knows are the places' own (the valley's walls are no place to land).
+ * Where a canoe comes in at a place: the spot on the shore, the water straight off it, the bearing between.
+ * The water is the landing point of the place's seat in the lake data; the shore is where the straight line from
+ * there to the place's middle leaves the water.
  */
-export function shoreGap(x: number, z: number): number {
-  let gap = -Infinity;
-  for (const definition of ISLANDS) gap = Math.max(gap, placeShoreGap(definition.id, x, z));
-  return gap;
+export function placeLanding(placeId: IslandId): Landing {
+  const known = LANDINGS[placeId];
+  if (known) return known;
+  const definition = ISLANDS_BY_ID[placeId];
+  const approach = { x: definition.approach.x, z: definition.approach.z };
+  const length = Math.hypot(definition.center.x - approach.x, definition.center.z - approach.z) || 1;
+  const stepX = (definition.center.x - approach.x) / length;
+  const stepZ = (definition.center.z - approach.z) / length;
+  // Walk in from the water to the first dry step, then halve down to the waterline.
+  let wet = 0;
+  let dry = length;
+  for (let travelled = 0; travelled <= length; travelled += 1) {
+    if (shoreGap(approach.x + stepX * travelled, approach.z + stepZ * travelled) > 0) { dry = travelled; break; }
+    wet = travelled;
+  }
+  for (let round = 0; round < 20; round += 1) {
+    const middle = (wet + dry) / 2;
+    if (shoreGap(approach.x + stepX * middle, approach.z + stepZ * middle) > 0) dry = middle; else wet = middle;
+  }
+  const landing: Landing = {
+    shore: { x: approach.x + stepX * dry, z: approach.z + stepZ * dry },
+    approach,
+    bearing: Math.atan2(stepX, -stepZ),
+  };
+  LANDINGS[placeId] = landing;
+  return landing;
+}
+
+/**
+ * A point on the straight way between a place's middle (share 0) and its landing on the shore (share 1).
+ * Past 1 it runs on out over the water: 1.5 is the landing's water.
+ */
+export function landingPath(definition: IslandDefinition, share: number): { x: number; z: number } {
+  // A row that is not in the world table (the viewer stages its own) has only its ground plan to go by.
+  if (ISLANDS_BY_ID[definition.id] !== definition) {
+    return spotPosition(definition, { along: definition.landing.along * share, across: definition.landing.across * share });
+  }
+  const landing = placeLanding(definition.id);
+  if (share <= 1) {
+    return {
+      x: definition.center.x + (landing.shore.x - definition.center.x) * share,
+      z: definition.center.z + (landing.shore.z - definition.center.z) * share,
+    };
+  }
+  const out = (share - 1) / 0.5;
+  return {
+    x: landing.shore.x + (landing.approach.x - landing.shore.x) * out,
+    z: landing.shore.z + (landing.approach.z - landing.shore.z) * out,
+  };
 }

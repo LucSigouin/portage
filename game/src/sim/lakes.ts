@@ -112,6 +112,16 @@ export function lakeAt(layout: LakeLayout, x: number, z: number): string | null 
   return found;
 }
 
+/**
+ * Drawn metres (warped, not wobbled) from a point to each water of the layout, in the order of `layout.waters`:
+ * negative inside. The smallest is the lake a point belongs to, afloat or ashore.
+ */
+export function waterDistances(layout: LakeLayout, x: number, z: number, into: number[]): void {
+  const warpedX = x + WARP_METRES * lakeNoise(x, z, WARP_CELL, layout.seed + 11);
+  const warpedZ = z + WARP_METRES * lakeNoise(x, z, WARP_CELL, layout.seed + 23);
+  for (let index = 0; index < layout.waters.length; index += 1) into[index] = unionDistance(layout.waters[index].pieces, warpedX, warpedZ, 0, 0, Infinity);
+}
+
 // --- Ground -----------------------------------------------------------------
 
 /** The lake bed falls to this depth, metres. */
@@ -149,8 +159,18 @@ export function isMarsh(layout: LakeLayout, x: number, z: number): boolean {
  * the shore, hills inland to about 30 m, a valley along each portage trail.
  */
 export function landHeight(layout: LakeLayout, x: number, z: number): number {
-  const shore = shoreDistance(layout, x, z);
-  if (shore <= 0) return -Math.min(LAKE_DEPTH, 0.2 - shore * 0.09);
+  return groundFromShore(layout, x, z, shoreDistance(layout, x, z));
+}
+
+/** How fast the lake bed falls away from the waterline, metres a metre. */
+export const LAKE_BED_SLOPE = 0.09;
+
+/**
+ * `landHeight` for a point whose shore distance is already known. The ground is continuous across the shore:
+ * exactly 0 at the waterline, a beach rising on the land side, the bed falling on the water side.
+ */
+export function groundFromShore(layout: LakeLayout, x: number, z: number, shore: number): number {
+  if (shore <= 0) return -Math.min(LAKE_DEPTH, -shore * LAKE_BED_SLOPE);
   const beach = Math.min(1.2, shore * 0.15);
   const swell = 0.42 + 0.58 * (0.5 + 0.5 * lakeNoise(x, z, 230, layout.seed + 41));
   const rough = 1 + 0.12 * lakeNoise(x, z, 60, layout.seed + 43);

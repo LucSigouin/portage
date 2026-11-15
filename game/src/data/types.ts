@@ -247,6 +247,8 @@ export interface IslandDefinition {
   peakHeight: number;
   /** Direction from the centre to the landing beach. Normalised on load. */
   landing: IslandSpot;
+  /** The water a canoe comes in from: the landing point of the place's seat in the lake data, world metres. */
+  approach: { x: number; z: number };
   camp: CampDefinition | null;
   landmarks: LandmarkDefinition[];
 }

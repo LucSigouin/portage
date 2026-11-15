@@ -1,3 +1,4 @@
+import { COUNTRY, SEATS, seatCenter, seatSlot } from './country.ts';
 import type {
   CampDefinition, IslandDefinition, IslandId, IslandSpot, LandmarkDefinition, LandmarkKind,
   RegionDefinition, RegionId, StationId,
@@ -81,17 +82,47 @@ function island(
   extras: { rotation?: number; camp?: CampDefinition; landmarks?: LandmarkDefinition[] } = {},
 ): IslandDefinition {
   const length = Math.hypot(landing.along, landing.across);
-  return {
+  return seated({
     id, name, description, iconId: `island_${id}`, regionId,
     center: { x: centerX, z: centerZ }, radiusX, radiusZ,
     rotation: extras.rotation ?? 0, peakHeight,
     landing: { along: landing.along / length, across: landing.across / length },
+    approach: { x: centerX, z: centerZ },
     camp: extras.camp ?? null,
     landmarks: extras.landmarks ?? [],
+  });
+}
+
+/** A place's ground plan may reach this share of a seat's `inland` metres past the slot's own dry room. */
+const INLAND_ROOM_SHARE = 0.6;
+
+/**
+ * A place of the old valley, moved to its seat in the lake country (`data/country.ts`). It keeps its furniture, all
+ * of it placed as shares of its two radii. Its middle is the seat's, its radii shrink to the dry room the seat has,
+ * its region is its lake's, and it is turned so that the side its landing was on faces the seat's landing water.
+ */
+function seated(definition: IslandDefinition): IslandDefinition {
+  const slot = seatSlot(definition.id);
+  const center = seatCenter(definition.id);
+  const room = slot.room + (SEATS[definition.id].inland ?? 0) * INLAND_ROOM_SHARE;
+  const radiusX = Math.min(definition.radiusX, room);
+  const radiusZ = Math.min(definition.radiusZ, room);
+  const local = Math.atan2(definition.landing.across * radiusZ, definition.landing.along * radiusX);
+  const world = Math.atan2(slot.landing.z - center.z, slot.landing.x - center.x);
+  const water = COUNTRY.waters.find((candidate) => candidate.id === slot.waterId);
+  return {
+    ...definition,
+    regionId: water ? water.regionId : definition.regionId,
+    center, radiusX, radiusZ,
+    rotation: world - local,
+    approach: { x: slot.landing.x, z: slot.landing.z },
   };
 }
 
-/** Fixed valley layout. Everyone gets the same islands. */
+/**
+ * The 15 places. The numbers in each row (centre, radii) are the old valley's: `seated` moves every row to its seat
+ * in the lake country, so read a place's ground from the built record, never from this table.
+ */
 export const ISLANDS: IslandDefinition[] = [
   // The Shallows
   island('home_knoll', 'Home Knoll', 'shallows', 0, 1150, 58, 46, 7, spot(0, -1),
@@ -226,11 +257,24 @@ export const CAMP_LAYOUTS: Partial<Record<IslandId, CampLayout>> = Object.fromEn
   }),
 );
 
-/** Where a new game starts: afloat, north of Home Knoll, bow toward it. */
-export const START = {
-  islandId: 'home_knoll' as IslandId,
-  canoe: { x: 12, z: 1040, heading: Math.PI },
-};
+/** How far off the launch a new game's canoe floats, metres past the lake data's own landing point. */
+const START_OFFING = 8;
+
+/** Where a new game starts: afloat off the launch on the south shore, bow out onto the lake. Home Knoll is the first camp. */
+export const START = (() => {
+  const { x, z, landing } = COUNTRY.spawn;
+  const outX = landing.x - x;
+  const outZ = landing.z - z;
+  const length = Math.hypot(outX, outZ) || 1;
+  return {
+    islandId: 'home_knoll' as IslandId,
+    canoe: {
+      x: landing.x + (outX / length) * START_OFFING,
+      z: landing.z + (outZ / length) * START_OFFING,
+      heading: Math.atan2(outX, -outZ),
+    },
+  };
+})();
 
 /**
  * Wave components. The water surface is
