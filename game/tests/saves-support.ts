@@ -23,7 +23,7 @@ export const ISLAND_SAVE_NAMES = [
 
 /** Every lake fixture by name, as `make-lake-saves.mjs` writes them. */
 export const LAKE_SAVE_NAMES = [
-  './fixtures/lake-seed3-min008.json', './fixtures/lake-seed3-min030.json',
+  './fixtures/lake-seed3-min014.json', './fixtures/lake-seed3-min032.json',
   './fixtures/lake-seed7-min012.json', './fixtures/lake-seed7-min047.json',
 ];
 

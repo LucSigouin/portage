@@ -17,11 +17,13 @@ const { serialize } = await import(`${game}src/save/index.ts`);
 const { createGame, step, drainEvents, FIXED_STEP } = await import(`${game}src/sim/index.ts`);
 
 /**
- * Seed, then the minutes of play to save at. As the bot plays today: seed 3 is afloat at 8 (early, the leaky hull) and
- * at 30 (mid-game, a built canoe); seed 7 is ashore on Home Knoll at 12 and ashore far up the chain at 47.
- * Two afloat, two ashore: if the bot's road changes, choose marks that keep both kinds.
+ * Seed, then the minutes of play to save at. As the bot plays today: seed 3 is afloat at 14 (early, the leaky hull, its
+ * first crossing from Home Knoll) and at 32 (mid-game); seed 7 is ashore on Home Knoll at 12 and ashore far up the
+ * chain, on Steeple Rock, at 47. Two afloat, two ashore: if the bot's road changes, choose marks that keep both kinds.
+ * (Until the bot was mended and the start moved to 100 m off Home Knoll's beach, seed 3 was afloat at 8 and at 30:
+ * today it is ashore on Home Knoll from 0.7 to 13.1 minutes and ashore at the Boathouse from 25.5 to 30.2.)
  */
-const MARKS = [[3, [8, 30]], [7, [12, 47]]];
+const MARKS = [[3, [14, 32]], [7, [12, 47]]];
 
 for (const [seed, minutes] of MARKS) {
   const state = createGame(seed, { difficulty: 'standard' });

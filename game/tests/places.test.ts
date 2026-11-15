@@ -233,13 +233,13 @@ describe('an old save', () => {
   it('knows every island it left a mark on, and its landmarks: no card for those, ever', () => {
     const state = load('lake-seed7-min047');
     const known = placesKnownFromTraces(state);
-    // The crew stands on Scrapyard Bar and scavenged on four more places (it was the 100 minute island save: Fire
-    // Tower Ridge and nine more). Silo Twins was passed by water and left no mark: it is not asked.
-    for (const islandId of ['home_knoll', 'cabin_roofs', 'the_boathouse', 'steeple_rock', 'scrapyard_bar'] as const) {
+    // The crew stands on Steeple Rock and scavenged on three more places (the bot, mended, is here at 47 minutes: it
+    // was Scrapyard Bar and four more, and before that the 100 minute island save, Fire Tower Ridge and nine more).
+    // Heron Marsh was landed on and left no mark: it is not asked.
+    for (const islandId of ['home_knoll', 'cabin_roofs', 'the_boathouse', 'steeple_rock'] as const) {
       expect(known, islandId).toContain(islandPlaceId(islandId));
     }
-    expect(known).toContain('landmark:steeple_rock:steeple');
-    expect(known).toContain('landmark:scrapyard_bar:forge_hearth'); // it was Fire Tower Ridge's tower
+    expect(known).toContain('landmark:steeple_rock:steeple'); // it was Fire Tower Ridge's tower
     run(state, {}, 0.5);
     drainEvents(state);
     // Back to Steeple Rock, up to the steeple: nothing.
@@ -259,7 +259,7 @@ describe('an old save', () => {
   });
 
   it('a save opened beside an island it never marked does not announce it: the crew is already there', () => {
-    const state = load('lake-seed3-min008');
+    const state = load('lake-seed3-min014');
     afloat(state, offShore('orchard_hill', 10));
     drainEvents(state);
     expect(reached(run(state, {}, 1))).toEqual([]);

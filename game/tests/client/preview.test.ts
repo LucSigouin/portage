@@ -120,7 +120,7 @@ describe('a save of the lake country', () => {
 
   it('finds the four fixtures (`fixtures/make-lake-saves.mjs` makes them)', () => {
     expect(names).toEqual([
-      '../fixtures/lake-seed3-min008.json', '../fixtures/lake-seed3-min030.json',
+      '../fixtures/lake-seed3-min014.json', '../fixtures/lake-seed3-min032.json',
       '../fixtures/lake-seed7-min012.json', '../fixtures/lake-seed7-min047.json',
     ]);
   });

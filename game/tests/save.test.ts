@@ -302,14 +302,14 @@ describe('saves of the island valley', () => {
 
 describe('saves of the lake country', () => {
   // Made by `fixtures/make-lake-saves.mjs`: the bot's own play on the lake country, saved as the game saves.
-  // Seed 3 at 8 and 30 minutes (afloat), seed 7 at 12 and 47 minutes (ashore).
+  // Seed 3 at 14 and 32 minutes (afloat), seed 7 at 12 and 47 minutes (ashore).
 
   it('has the four to test with, two afloat and two ashore, each of this version and this world', () => {
     expect(Object.keys(LAKE_SAVES).sort()).toEqual(LAKE_SAVE_NAMES);
     const saved = LAKE_SAVE_NAMES.map((name) => JSON.parse(LAKE_SAVES[name]!));
     expect(saved.map((save) => [save.version, save.state.worldId])).toEqual(Array.from({ length: 4 }, () => [SAVE_VERSION, WORLD_ID]));
     expect(saved.map((save) => [save.state.seed, Math.round(save.state.playedSeconds / 60), save.state.players[0].mode]))
-      .toEqual([[3, 8, 'canoe'], [3, 30, 'canoe'], [7, 12, 'foot'], [7, 47, 'foot']]);
+      .toEqual([[3, 14, 'canoe'], [3, 32, 'canoe'], [7, 12, 'foot'], [7, 47, 'foot']]);
     for (const save of saved) expect(save.state.flags.beacon_lit ?? false).toBe(false);
   });
 
@@ -329,7 +329,7 @@ describe('saves of the lake country', () => {
 
   it('plays on from a loaded save: afloat it paddles, ashore it walks and gets hungry', () => {
     const saves = Object.fromEntries(loadLakeSaves());
-    const afloat = saves['./fixtures/lake-seed3-min008.json']!;
+    const afloat = saves['./fixtures/lake-seed3-min014.json']!;
     const ashore = saves['./fixtures/lake-seed7-min012.json']!;
     const before = { ...afloat.canoe.position };
     run(afloat, { paddle: 1 }, 5);
