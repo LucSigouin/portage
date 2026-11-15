@@ -3,7 +3,7 @@
  *
  * The tiles know nothing of islands, valleys or lakes. They cover a box, 200 m a tile. Every tile has a
  * far drawing (a 12.5 m cell, built at the start) and, once the eye has come near, a near one (a 3.125 m
- * cell, kept for the 16 tiles last looked at). Ground that lies wholly under opaque water is not built.
+ * cell, shown on the 16 nearest tiles, with a few more kept ready). Ground that lies wholly under opaque water is not built.
  *
  * What the ground wears (which material, how much sand) is not decided here: a `GroundCover` says, point
  * by point. Today's cover is the island world's (`terrain.ts`). The lake country brings its own.
@@ -25,8 +25,15 @@ export const TILE_ROWS = (GROUND_BOX.southZ - GROUND_BOX.northZ) / TILE_SIZE;
 export const FAR_CELLS = 16;
 /** The same from near by: 3.125 m each. A multiple of `FAR_CELLS`, so every far point is also a near point. */
 export const NEAR_CELLS = 64;
-/** Near drawings kept at once. The oldest goes first. */
-export const NEAR_TILES_KEPT = 16;
+/** Near drawings shown at once: the nearest tiles. The frame's cost was measured with 16. */
+export const NEAR_TILES_SHOWN = 16;
+/** Near drawings kept at once, shown or idle, so a tile that loses its place and takes it back is not built again. The oldest idle one goes first. */
+export const NEAR_TILES_KEPT = 20;
+/**
+ * A tile that holds one of the shown places counts as this much nearer, metres: the same gap between on
+ * and off as the range's. Without it two tiles the same distance off trade places each metre the eye moves.
+ */
+export const NEAR_PLACE_GAP = FINE_GROUND[1] - FINE_GROUND[0];
 /** Ground deeper than this is under opaque water and is not built. */
 export const DEEPEST_DRAWN = -1.6;
 
@@ -168,6 +175,8 @@ interface Tile {
   near?: TileDrawing | null;
   /** Whether the eye is near enough for the near drawing (with the gap between on and off). */
   close: boolean;
+  /** Whether it held one of the `NEAR_TILES_SHOWN` places at the last `update`. */
+  held: boolean;
   /** Whether the near drawing is the one shown. */
   shownNear: boolean;
   /** Which sides of the near drawing lie on a far neighbour's line. */
@@ -205,7 +214,7 @@ export function buildGround(cover: GroundCover = groundCover, height: Height = t
   for (let row = 0; row < TILE_ROWS; row += 1) {
     for (let column = 0; column < TILE_COLUMNS; column += 1) {
       const far = drawTile(column, row, FAR_CELLS, cover, height);
-      tiles.push(far ? { column, row, far, close: false, shownNear: false, laid: [false, false, false, false], usedAt: 0, meshes: new Map() } : null);
+      tiles.push(far ? { column, row, far, close: false, held: false, shownNear: false, laid: [false, false, false, false], usedAt: 0, meshes: new Map() } : null);
     }
   }
   const tileAt = (column: number, row: number): Tile | null =>
@@ -234,20 +243,22 @@ export function buildGround(cover: GroundCover = groundCover, height: Height = t
   let updates = 0;
   const update = (eye: { x: number; z: number }): void => {
     updates += 1;
-    // Which tiles the eye is near, nearest first, no more than are kept.
+    // Which tiles the eye is near, nearest first, no more than are shown. A tile that holds a place keeps it
+    // against one the same distance off.
     const wanted: { tile: Tile; distance: number }[] = [];
     for (const tile of tiles) {
       if (!tile) continue;
       const distance = tileDistance(tile.column, tile.row, eye.x, eye.z);
       tile.close = within(tile.close, distance, FINE_GROUND);
-      if (tile.close) wanted.push({ tile, distance });
+      if (tile.close) wanted.push({ tile, distance: distance - (tile.held ? NEAR_PLACE_GAP : 0) });
     }
     wanted.sort((first, second) => first.distance - second.distance);
-    const near = new Set(wanted.slice(0, NEAR_TILES_KEPT).map((entry) => entry.tile));
+    const near = new Set(wanted.slice(0, NEAR_TILES_SHOWN).map((entry) => entry.tile));
     let changed = false;
     for (const tile of tiles) {
       if (!tile) continue;
       const wantsNear = near.has(tile);
+      tile.held = wantsNear;
       if (wantsNear) {
         if (tile.near === undefined) {
           tile.near = drawTile(tile.column, tile.row, NEAR_CELLS, cover, height);
@@ -273,7 +284,7 @@ export function buildGround(cover: GroundCover = groundCover, height: Height = t
         laySide(tile.near!, index, onFarLine);
       });
     }
-    // Keep the near drawings last shown, drop the oldest of the rest.
+    // Keep the idle near drawings last shown, as many as there is room for, and drop the older ones.
     const idle = tiles.filter((tile): tile is Tile => !!tile && !!tile.near && !tile.shownNear).sort((first, second) => second.usedAt - first.usedAt);
     for (const tile of idle.slice(Math.max(0, NEAR_TILES_KEPT - near.size))) {
       disposeDrawing(tile.near);
