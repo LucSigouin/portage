@@ -10,11 +10,12 @@
  *   and `dialogue`'s talk) keeps it open over the place: to see a place, use `?shot=place`.
  *   Where each stands on the lake country (found from the rules, `debug/waters.ts`, never a written-down point):
  *   `play` open water of the Shallows; `storm` and `upgraded` open water of the Reach; `night` open water of the
- *   Narrows; `beacon` afloat off the Beacon's landing, bow to the tower; `island`, `inventory`, `crafting`,
+ *   Narrows; `beacon` afloat on the Fog at the water nearest the tower that no bank of fog covers, the tower a little right of the bow; `island`, `inventory`, `crafting`,
  *   `builder`, `pause` ashore on Home Knoll; `quests`, `map` on Steeple Rock's landing; `dialogue` by Odile on
  *   Orchard Hill.
  * - `?shot=place&id=<place>` (`home_knoll`, `orchard_hill`, ... the ids of `data/world.ts`): a new game with the
- *   player on foot at that place, 8 m from its camp's fire on the landing's side and facing it, the canoe on the
+ *   player on foot at that place, 8 m from its camp's fire and facing it (on the landing's side; on a hillside,
+ *   on the highest clear ground round the camp, with the eye off to one side), the canoe on the
  *   place's landing, 11 in the morning, clear, no sheet open. A place with no camp: facing its first landmark, or
  *   its middle. Without `&id=`, Home Knoll.
  * - `?shot=at&x=<metres>&z=<metres>[&h=<bearing>]`: a new game at that point of the world, 11 in the morning,
