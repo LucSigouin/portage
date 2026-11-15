@@ -20,7 +20,7 @@ import { placeLanding, shoreGap } from '../sim/country.ts';
 import { lakeNoise } from '../sim/lakes.ts';
 import { terrainMaterialFor } from './b2/palette.js';
 import { FITTED_KINDS, landmarkGeometryAt } from './landmarks.ts';
-import { PRESETS, presetIdFor } from './presets.ts';
+import { COUNTRY_TERRAIN, PRESETS, presetIdFor } from './presets.ts';
 import type { PresetId } from './presets.ts';
 import type { GroundCover } from './ground.ts';
 import { CLOSE_DRESSING, FINE_GROUND, FINE_LANDMARKS, clearDistance, eyeHook, watchDistance, within } from './world/distance.ts';
@@ -47,9 +47,13 @@ export function terrainMaterial(presetId: PresetId): THREE.ShaderMaterial {
   return material;
 }
 
+let countryMaterial: THREE.ShaderMaterial | null = null;
+
 export function disposeTerrainMaterials(): void {
   for (const material of materials.values()) material.dispose();
   materials.clear();
+  countryMaterial?.dispose();
+  countryMaterial = null;
   clearDistance();
   disposeDressing();
 }
@@ -244,5 +248,5 @@ export const groundCover: GroundCover = {
     const slopeZ = terrainHeight(x, z - LEVEL_STEP) - terrainHeight(x, z + LEVEL_STEP);
     return (2 * LEVEL_STEP) / Math.hypot(slopeX, 2 * LEVEL_STEP, slopeZ);
   },
-  material: (cover) => terrainMaterial(cover as PresetId),
+  material: () => (countryMaterial ??= terrainMaterialFor(COUNTRY_TERRAIN)),
 };

@@ -8,7 +8,7 @@
 import type { IslandDefinition, LandmarkKind } from '../data/index.ts';
 import type { TerrainPreset } from './b2/palette.js';
 
-export type PresetId = 'knoll' | 'gravel' | 'marsh' | 'granite' | 'ridge' | 'works' | 'valley' | 'country';
+export type PresetId = 'knoll' | 'gravel' | 'marsh' | 'granite' | 'ridge' | 'works' | 'valley';
 
 /** What grows. Densities are per hectare of dry land; shore counts are per 100 m of shoreline. */
 export interface FloraMix {
@@ -68,15 +68,6 @@ export const PRESETS: Record<PresetId, RegionPreset> = {
     flora: { treesPerHectare: 0, spruce: 1, pine: 0, birch: 0, scrubPerHectare: 4, bouldersPerShore: 2, reedsPerShore: 0, sedgePerShore: 2 },
     beachRadius: 10,
   },
-  /**
-   * The lake country's ground, one cover for all of it: forest floor green on the flats, granite where the map
-   * says it is steep and along the water, sand and marsh by their shares from the map (terrain.ts `groundCover`).
-   */
-  country: {
-    terrain: { mossA: '#86a07a', mossB: '#6b8a6a', mossSlope: 0.9, mossFloor: 0.55, mossBias: 0.1, tufts: 0.8, fromMap: 1 },
-    flora: { treesPerHectare: 0, spruce: 1, pine: 0, birch: 0, scrubPerHectare: 0, bouldersPerShore: 0, reedsPerShore: 0, sedgePerShore: 0 },
-    beachRadius: 12,
-  },
   /** The valley walls: forest as one green wash, rock only where it is steep. */
   valley: {
     terrain: { mossA: '#7f977c', mossB: '#5f7a68', mossSlope: 0.55, mossFloor: 1.5, mossBias: 0.12, tufts: 0 },
@@ -84,6 +75,14 @@ export const PRESETS: Record<PresetId, RegionPreset> = {
     beachRadius: 0,
   },
 };
+
+/**
+ * The lake country's ground, one cover for all of it: forest floor green on the flats, granite where the map says
+ * it is steep and along the water, sand and marsh by their shares from the map (terrain.ts `groundCover`).
+ * Not one of `PRESETS`: those pair a ground with a flora, and the rules keep a copy of each (`data/flora.ts`).
+ * (`valley` stays in `PRESETS` only because the rules' copy still lists it: no ground wears it any more.)
+ */
+export const COUNTRY_TERRAIN: Partial<TerrainPreset> = { mossA: '#86a07a', mossB: '#6b8a6a', mossSlope: 0.9, mossFloor: 0.55, mossBias: 0.1, tufts: 0.8, fromMap: 1 };
 
 const has = (island: IslandDefinition, ...kinds: LandmarkKind[]): boolean =>
   island.landmarks.some((landmark) => kinds.includes(landmark.kind));
