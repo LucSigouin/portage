@@ -10,13 +10,14 @@
  * - A tool, a station, a smaller hull or an earlier piece that is missing is said in plain words under the counts.
  */
 import { ATTACHMENTS, HULL_TIERS, ITEMS, RECIPES, STATIONS } from '../../data/index.ts';
-import type { AttachmentId, ItemAmount, ToolId } from '../../data/index.ts';
+import type { AttachmentId, ItemAmount, RecipeId, ToolId } from '../../data/index.ts';
 import { accessibleStations } from '../../sim/crafting.ts';
 import { countAccessible, countInStacks, hasTool } from '../../sim/inventory.ts';
 import { hullTierOf, pinnedBuildsOf, pinnedRecipesOf, playerOf } from '../../sim/index.ts';
 import type { BuildPiece, Command, GameState, PlayerId, PlayerState } from '../../sim/index.ts';
 import { FLAG_SOURCES } from './format.ts';
 import { crewName } from './hud.ts';
+import type { ButtonModel } from './types.ts';
 
 /** One ingredient of a pinned thing: "Plank", "2 / 4". */
 export interface PinLineModel {
@@ -117,3 +118,33 @@ export function buildPinCards(state: GameState, playerId: PlayerId = 0): PinCard
     ...pinnedRecipesOf(player).map((recipeId) => recipeCard(state, player, recipeId)),
   ];
 }
+
+/** The pin on a row: its button, and whether the row's thing is pinned now. */
+export interface PinToggleModel {
+  /** "Pin Rope" or "Unpin Rope": what a press does. */
+  button: ButtonModel;
+  pinned: boolean;
+}
+
+const toggle = (name: string, pinned: boolean, command: Command): PinToggleModel => ({
+  button: { label: `${pinned ? 'Unpin' : 'Pin'} ${name}`, intent: { type: 'command', command }, enabled: true, note: null },
+  pinned,
+});
+
+/** The pin on a recipe's row, for the player whose pinned recipes are `pinned`. */
+export const recipePinToggle = (pinned: readonly RecipeId[], recipeId: RecipeId): PinToggleModel => {
+  const isPinned = pinned.includes(recipeId);
+  return toggle(RECIPES[recipeId].name, isPinned, { type: 'pin_recipe', recipeId, pinned: !isPinned });
+};
+
+/** The pin on a canoe piece's row in the builder. The hull's row stands for the next hull tier. */
+export function buildPinToggle(state: GameState, row: AttachmentId | 'hull'): PinToggleModel | null {
+  const piece: BuildPiece | undefined = row === 'hull' ? HULL_TIERS[state.canoe.hullTier + 1]?.id : row;
+  if (!piece) return null;
+  const isPinned = pinnedBuildsOf(state).some((pin) => pin.piece === piece);
+  const name = hullTierOf(piece)?.name ?? ATTACHMENTS[piece as AttachmentId].name;
+  return toggle(name, isPinned, { type: 'pin_build', piece, pinned: !isPinned });
+}
+
+/** The pinned recipes of one player, for the rows of a crafting list. */
+export const pinnedRecipesFor = (state: GameState, playerId: PlayerId): RecipeId[] => pinnedRecipesOf(playerOf(state, playerId));
