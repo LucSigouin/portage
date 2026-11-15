@@ -5,7 +5,9 @@
  * - tiles meet with no gap: far beside far and near beside near share their edge to the bit, and a near
  *   tile beside a far one lies on the far tile's line;
  * - the whole country from far off is under 100 000 triangles, and nothing is built under open water;
- * - near drawings are built as the eye comes, never more than 16 kept, and a still eye changes nothing;
+ * - near drawings are built as the eye comes, never more than 16 shown or 20 kept, and a still eye changes nothing;
+ * - where more than 16 tiles ask to be near, an eye going back and forth trades none of them;
+ * - every triangle faces up and every vertex normal is the rules' slope;
  * - today's cover is the island world's: each island its own preset, sand at its landing, the wall to its forest.
  */
 import * as THREE from 'three';
@@ -13,10 +15,10 @@ import { describe, expect, it } from 'vitest';
 import { ISLANDS, spotPosition } from '../../src/data/index.ts';
 import { terrainHeight } from '../../src/sim/index.ts';
 import {
-  DEEPEST_DRAWN, FAR_CELLS, GROUND_BOX, NEAR_CELLS, NEAR_TILES_KEPT, TILE_COLUMNS, TILE_ROWS, TILE_SIZE,
+  DEEPEST_DRAWN, FAR_CELLS, GROUND_BOX, NEAR_CELLS, NEAR_TILES_KEPT, NEAR_TILES_SHOWN, TILE_COLUMNS, TILE_ROWS, TILE_SIZE,
   buildGround, drawTile, latticeX, latticeZ, laySide, tileDistance,
 } from '../../src/look/ground.ts';
-import type { TileDrawing } from '../../src/look/ground.ts';
+import type { Ground, TileDrawing } from '../../src/look/ground.ts';
 import { presetIdFor } from '../../src/look/presets.ts';
 import { groundCover } from '../../src/look/terrain.ts';
 
@@ -186,10 +188,146 @@ describe('the ground tiles', () => {
       }
     }
   });
+
+  it('face every triangle up, and give every vertex the normal of the rules\' slope there', () => {
+    // Every far drawing, and the near drawing under each island's middle.
+    const drawings = [...builtFar.map(([, drawing]) => drawing), ...ISLANDS.map((island) => tileOf(island.center.x, island.center.z)).map(({ column, row }) => drawTile(column, row, NEAR_CELLS)!)];
+    let triangles = 0;
+    let vertices = 0;
+    let widest = 0;
+    for (const drawing of drawings) {
+      const step = TILE_SIZE / drawing.cells;
+      const place = (vertex: number): [number, number, number] => [drawing.positions[vertex * 3], drawing.positions[vertex * 3 + 1], drawing.positions[vertex * 3 + 2]];
+      for (const geometry of drawing.parts.values()) {
+        expect(geometry.getAttribute('aColor'), 'the terrain shader reads the sand from aColor').toBeDefined();
+        const index = geometry.getIndex()!.array as ArrayLike<number>;
+        // The triangle's own normal, by its winding: the graphics card throws away a triangle wound the other way.
+        for (let offset = 0; offset < index.length; offset += 3) {
+          const [first, second, third] = [place(index[offset]), place(index[offset + 1]), place(index[offset + 2])];
+          const ownNormalY = (second[2] - first[2]) * (third[0] - first[0]) - (second[0] - first[0]) * (third[2] - first[2]);
+          if (!(ownNormalY > 0)) throw new Error(`a triangle faces down at ${first[0]}, ${first[2]} (${drawing.cells} cells): its own normal's y is ${ownNormalY}`);
+          triangles += 1;
+        }
+      }
+      // The vertex normal against the slope of `terrainHeight` one cell each way: the angle between them.
+      const normal = [...drawing.parts.values()][0].getAttribute('normal');
+      for (const vertex of usedVertices(drawing)) {
+        const [x, , z] = place(vertex);
+        const slope = new THREE.Vector3(terrainHeight(x - step, z) - terrainHeight(x + step, z), 2 * step, terrainHeight(x, z - step) - terrainHeight(x, z + step)).normalize();
+        const drawn = new THREE.Vector3(normal.getX(vertex), normal.getY(vertex), normal.getZ(vertex));
+        expect(Math.abs(drawn.length() - 1)).toBeLessThan(1e-5);
+        expect(drawn.y).toBeGreaterThan(0);
+        widest = Math.max(widest, THREE.MathUtils.radToDeg(drawn.angleTo(slope)));
+        vertices += 1;
+      }
+    }
+    console.log(`facing: ${triangles} triangles all up, ${vertices} vertex normals, widest angle from the rules' slope ${widest.toFixed(4)} degrees`);
+    expect(triangles).toBeGreaterThan(10_000);
+    expect(vertices).toBeGreaterThan(10_000);
+    expect(widest).toBeLessThan(1);
+  });
 });
 
+/** The tiles shown on their near drawing, as "column,row", in order. */
+function fineTiles(ground: Ground): string[] {
+  const fine = new Set<string>();
+  for (const mesh of ground.group.children as THREE.Mesh[]) {
+    const positions = mesh.geometry.getAttribute('position');
+    if (!mesh.visible || Math.sqrt(positions.count) - 1 !== NEAR_CELLS) continue;
+    const tile = tileOf(positions.getX(0) + 1, positions.getZ(0) + 1);
+    fine.add(`${tile.column},${tile.row}`);
+  }
+  return [...fine].sort();
+}
+
+/** How many built tiles are within the fine ground's range of an eye. */
+const tilesInRange = (x: number, z: number): number => builtFar.filter(([key]) => {
+  const [column, row] = key.split(',').map(Number);
+  return tileDistance(column, row, x, z) < 420;
+}).length;
+
 describe('the ground as the eye moves', () => {
-  it('shows near drawings round the eye and far ones elsewhere, keeps no more than 16, and changes nothing for a still eye', () => {
+  // More tiles ask to be near than the 16 that may be. Two of them the same distance off must not trade places
+  // each time the eye moves a few metres: Home Knoll's middle and landing are on x = 0, where a new player stands.
+  // The eye that wants the most (22 tiles) is at 0, -500: the nearest place to it where two tiles tie is 21 m off,
+  // between x = 19 and 20 at z = -510, so the walk goes there. With the gap taken out the first walk trades 40 times and the second 20.
+  for (const [name, x, z] of [['Home Knoll, where a new player stands', 0, 1150], ['21 m from 0, -500, the eye that wants the most', 20, -510]] as const) {
+    it(`trades no tile as the eye goes back and forth across ${x}, ${z} (${name})`, () => {
+      expect(tilesInRange(x, z)).toBeGreaterThan(NEAR_TILES_SHOWN);
+      // Across x first (the review's walk at Home Knoll), then along it, then both diagonals.
+      for (const [alongX, alongZ] of [[1, 0], [0, 1], [1, 1], [1, -1]]) {
+        const ground = buildGround();
+        const eyeAt = (offset: number): { x: number; z: number } => ({ x: x + alongX * offset, z: z + alongZ * offset });
+        ground.update(eyeAt(-6));
+        const first = { count: ground.count(), fine: fineTiles(ground) };
+        expect(first.count.near).toBe(NEAR_TILES_SHOWN);
+        expect(first.fine.length).toBe(NEAR_TILES_SHOWN);
+        // 20 crossings of 12 m, a metre at a time, as a walk would be.
+        let changes = 0;
+        let last = first;
+        for (let crossing = 0; crossing < 20; crossing += 1) {
+          for (let pace = 1; pace <= 12; pace += 1) {
+            ground.update(eyeAt(crossing % 2 === 0 ? -6 + pace : 6 - pace));
+            const now = { count: ground.count(), fine: fineTiles(ground) };
+            if (now.count.triangles !== last.count.triangles || now.count.kept !== last.count.kept || now.fine.join(' ') !== last.fine.join(' ')) changes += 1;
+            last = now;
+          }
+        }
+        expect(changes, `updates that changed the shown ground, walking ${alongX}, ${alongZ}`).toBe(0);
+        expect(last.fine).toEqual(first.fine);
+        expect(last.count).toEqual(first.count);
+        ground.dispose();
+      }
+    });
+  }
+
+  it('keeps a tile that lost its place ready: out 150 m and back builds nothing on the way back', () => {
+    let asked = 0;
+    const ground = buildGround(groundCover, (x, z) => {
+      asked += 1;
+      return terrainHeight(x, z);
+    });
+    const home = { x: 0, z: 1150 };
+    ground.update(home);
+    const atHome = fineTiles(ground);
+    let lostOnTheWay = 0;
+    for (let z = home.z - 5; z >= home.z - 150; z -= 5) {
+      ground.update({ x: home.x, z });
+      lostOnTheWay = Math.max(lostOnTheWay, atHome.filter((key) => !fineTiles(ground).includes(key)).length);
+    }
+    // The walk out did trade tiles: some of home's went far, and wait as idle drawings.
+    expect(lostOnTheWay).toBeGreaterThan(0);
+    expect(ground.count().kept).toBeGreaterThan(ground.count().near);
+    const askedOut = asked;
+    for (let z = home.z - 145; z <= home.z; z += 5) ground.update({ x: home.x, z });
+    // One near tile built is 4489 heights asked (67 by 67).
+    expect(asked - askedOut, 'heights asked of the rules on the way back').toBe(0);
+    ground.dispose();
+  });
+
+  it('still gives the nearest tiles their near drawings on a long paddle, 16 shown and 20 kept at most', () => {
+    const ground = buildGround();
+    let most = { near: 0, kept: 0 };
+    // From Home Knoll up the lake past the eye that wants the most, 25 m at a time.
+    for (let z = 1150; z >= -900; z -= 25) {
+      ground.update({ x: 0, z });
+      const count = ground.count();
+      most = { near: Math.max(most.near, count.near), kept: Math.max(most.kept, count.kept) };
+      expect(count.near).toBeLessThanOrEqual(NEAR_TILES_SHOWN);
+      expect(count.kept).toBeLessThanOrEqual(NEAR_TILES_KEPT);
+      // The gap must not hold a far-off tile's place against the ground under the canoe.
+      const fine = fineTiles(ground);
+      for (const [key] of builtFar) {
+        const [column, row] = key.split(',').map(Number);
+        if (tileDistance(column, row, 0, z) < 50) expect(fine, `tile ${key} with the eye at 0, ${z}`).toContain(key);
+      }
+    }
+    expect(most.near).toBe(NEAR_TILES_SHOWN);
+    expect(most.kept).toBeGreaterThan(NEAR_TILES_SHOWN);
+    ground.dispose();
+  });
+
+  it('shows near drawings round the eye and far ones elsewhere, no more than 16 shown or 20 kept, and changes nothing for a still eye', () => {
     const ground = buildGround();
     const start = ground.count();
     expect(start.near).toBe(0);
@@ -204,7 +342,7 @@ describe('the ground as the eye moves', () => {
     ground.update({ x: home.center.x, z: home.center.z });
     const atHome = ground.count();
     expect(atHome.near).toBeGreaterThan(0);
-    expect(atHome.near).toBeLessThanOrEqual(NEAR_TILES_KEPT);
+    expect(atHome.near).toBeLessThanOrEqual(NEAR_TILES_SHOWN);
     expect(atHome.triangles).toBeGreaterThan(start.triangles);
     // The tile under the eye is drawn near; one far off is not.
     const shown = (ground.group.children as THREE.Mesh[]).filter((mesh) => mesh.visible);
@@ -226,11 +364,11 @@ describe('the ground as the eye moves', () => {
     ground.update({ x: home.center.x, z: home.center.z });
     expect((ground.group.children as THREE.Mesh[]).map((mesh) => [mesh.geometry, mesh.visible] as const)).toEqual(before);
 
-    // Every island in turn: never more than 16 near drawings shown or kept.
+    // Every island in turn: never more than 16 near drawings shown, or 20 kept.
     for (const island of ISLANDS) {
       ground.update({ x: island.center.x, z: island.center.z });
       const count = ground.count();
-      expect(count.near).toBeLessThanOrEqual(NEAR_TILES_KEPT);
+      expect(count.near).toBeLessThanOrEqual(NEAR_TILES_SHOWN);
       expect(count.kept).toBeLessThanOrEqual(NEAR_TILES_KEPT);
     }
     ground.dispose();
