@@ -7,7 +7,7 @@
   ],
   "title": "Portage beta",
   "subtitle": "The new map: one lake chain, south to north",
-  "updated": "2026-11-15, 13:40",
+  "updated": "2026-11-15, 13:45",
   "ask": "Make the map a paper map. Everything is on it: hills, water, marsh, camps, trails. No names. Like a real canoe trip: you have a map and you do not know where you are. Start at the bottom. The main quest takes you to the top. Side quests take you over portages to the side lakes.",
   "now": [
     {
@@ -29,7 +29,7 @@
     },
     {
       "label": "Calls made",
-      "value": "12"
+      "value": "14"
     },
     {
       "label": "Next",
@@ -133,10 +133,11 @@
       "when": "Next",
       "title": "The paper map",
       "state": "next",
-      "asked": "",
+      "asked": "No names until you visit the area. Then the name shows up, like you scribble it in real life.",
       "built": [
         "Drawn from the world itself",
-        "No names on it"
+        "The whole country shows from the start",
+        "A name is scribbled on when you first visit"
       ],
       "proof": [],
       "snags": [],
@@ -234,7 +235,7 @@
     "Our own lake chain, not a traced real map",
     "A portage is walked, canoe carried",
     "The whole map shows from the start",
-    "No names on the map",
+    "No names on the map until you visit. Then the name is scribbled on",
     "Old saves reset on the beta. Ruled on again before it goes live",
     "The beta keeps its own saves. Live saves are untouched",
     "The map viewer starts private and local. Look only, no pins, when it goes live",
@@ -242,7 +243,9 @@
     "The story: you are looking for your brother, a week gone",
     "The three other players are friends helping",
     "The world is dense and full of animals, never empty",
-    "Layout first. Then an enormous asset pass, every asset top tier"
+    "Layout first. Then an enormous asset pass, every asset top tier",
+    "The bush is thick. You walk shores, camps and trails",
+    "A portage is one trip. Gear stays in the canoe"
   ],
   "snags": [
     "The first page had four map pictures. Cut to the one you picked"
