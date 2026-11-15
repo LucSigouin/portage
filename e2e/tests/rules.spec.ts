@@ -64,10 +64,41 @@ async function standAt(page: Page, x: number, z: number, bearing: number): Promi
   await page.waitForTimeout(400);
 }
 
+/**
+ * A lone spruce of Home Knoll, by the rules' own list of solid things (`sim/solids.ts`): nothing else solid within
+ * 8 m of it, and every half metre of the lane from 4 m west of it to 8 m east walkable, a little to each side too.
+ * The first such tree in the list's own order, so every run takes the same one.
+ */
+const loneSpruce = (page: Page): Promise<{ x: number; z: number; radius: number } | null> => page.evaluate(async () => {
+  const solids = await import('/src/sim/solids.ts' as string);
+  const foot = await import('/src/sim/foot.ts' as string);
+  const index = solids.solidIndex();
+  const others = [...index.circles, ...index.footprints.map((placed: any) => ({ x: placed.x, z: placed.z, radius: 4 }))];
+  const lane = (tree: any, south: number): boolean => {
+    for (let east = -4; east < 8; east += 0.5) if (!foot.canWalk(tree.x + east, tree.z + south, tree.x + east + 0.5, tree.z + south)) return false;
+    return true;
+  };
+  const tree = index.circles.find((circle: any) => circle.islandId === 'home_knoll' && circle.kind === 'spruce'
+    && !others.some((other: any) => other !== circle && Math.hypot(other.x - circle.x, other.z - circle.z) < 8 + other.radius)
+    && lane(circle, -1.5) && lane(circle, 0) && lane(circle, 1.5));
+  return tree ? { x: tree.x, z: tree.z, radius: tree.radius } : null;
+});
+
+/** Where Home Knoll's stump bench stands, by the rules' own list of solid things. */
+const stumpBench = (page: Page): Promise<{ x: number; z: number } | null> => page.evaluate(async () => {
+  const solids = await import('/src/sim/solids.ts' as string);
+  const bench = solids.solidIndex().footprints.find((placed: any) => placed.islandId === 'home_knoll' && placed.kind === 'stump_bench');
+  return bench ? { x: bench.x, z: bench.z } : null;
+});
+
 test('line 1: walking into a tree stops you at its trunk, and you slide off it', async ({ page }) => {
   const problems = await open(page, '?shot=island&live=1');
-  // A lone spruce on Home Knoll (trunk and low boughs 0.64 m round), from three and a half metres west of it.
-  const tree = { x: 3.03, z: 1143.56, radius: 0.64 };
+  // A lone spruce on Home Knoll (trunk and low boughs), from three and a half metres west of it. The game is asked
+  // where one stands: on the islands it was written here as 3.03, 1143.56, which is not Home Knoll any more.
+  const tree = await loneSpruce(page);
+  expect(tree, 'a lone spruce on Home Knoll with a dry level lane from the west to the east of it').not.toBeNull();
+  if (!tree) return;
+  expect(tree.radius).toBeGreaterThan(0.5);
   await standAt(page, tree.x - 3.5, tree.z, Math.PI / 2);
   await page.screenshot({ path: `${SHOTS}/fix1-1-before.png` });
   await page.keyboard.down('KeyW');
@@ -124,8 +155,12 @@ test('line 14: Q paddles on its own, and Q, W or S stops it', async ({ page }) =
 
 test('line 21: F at the stump bench says "Use the bench" and opens the stump bench\'s own menu', async ({ page }) => {
   const problems = await open(page, '?shot=island&live=1');
-  // Just south of Home Knoll's stump bench, facing it.
-  await standAt(page, 11.6, 1131.1, 0);
+  // Just south of Home Knoll's stump bench, facing it. The game is asked where the bench stands: on the islands the
+  // spot was written here as 11.6, 1131.1.
+  const bench = await stumpBench(page);
+  expect(bench, 'Home Knoll has a stump bench').not.toBeNull();
+  if (!bench) return;
+  await standAt(page, bench.x, bench.z + 2, 0);
   await expect(page.locator('.iw-prompt')).toContainText('Use the bench');
   await expect(page.locator('.iw-prompt .iw-key')).toHaveText('F');
   await page.screenshot({ path: `${SHOTS}/fix21-1-prompt.png` });
