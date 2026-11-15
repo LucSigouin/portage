@@ -5,8 +5,26 @@ import {
 import { findFootPath, walkGoal } from '../src/bot/navigation.ts';
 import {
   baseRoughnessAt, currentAt, hullGrounding, islandAt, islandLanding, landingBerth, regionAt, terrainHeight,
-  valleyHalfWidth, waterRoughnessAt, waveGradient, waveHeight, waveNormal,
+  waterRoughnessAt, waveGradient, waveHeight, waveNormal,
 } from '../src/sim/index.ts';
+import { COUNTRY_BOX } from '../src/sim/country.ts';
+
+/**
+ * Re-pinned 2026-11-15 to the lake country (layout C, the braid). The old valley was four bands of z between two
+ * walls, with a seabed 6 m down; the lake country is a mainland with a chain of lakes, each lake a region. Every
+ * check below that named a point of the valley (0, 1150 and the like), a band's edge or a wall now names the lake
+ * country's own: a place's landing water, the country's box, a grid of its water. What each check holds is unchanged
+ * unless its comment says why.
+ */
+/** Every point of water on a 10 m grid of the whole country. */
+function waterGrid(): { x: number; z: number }[] {
+  const points: { x: number; z: number }[] = [];
+  for (let x = COUNTRY_BOX.westX; x <= COUNTRY_BOX.eastX; x += 10) {
+    for (let z = COUNTRY_BOX.northZ; z <= COUNTRY_BOX.southZ; z += 10) if (terrainHeight(x, z) < 0) points.push({ x, z });
+  }
+  return points;
+}
+const landingWater = (islandId: Parameters<typeof islandLanding>[0]): { x: number; z: number } => islandLanding(islandId).approach;
 
 describe('water surface', () => {
   it('is exactly the documented sum over the exported wave table', () => {
@@ -64,10 +82,10 @@ describe('regions', () => {
       ['shallows', 1], ['reach', 2], ['narrows', 3], ['fog', 3],
     ]);
     expect(REGIONS.filter((region) => region.fogWall).map((region) => region.id)).toEqual(['fog']);
-    expect(regionAt(0, 1150).id).toBe('shallows');
-    expect(regionAt(0, 0).id).toBe('reach');
-    expect(regionAt(0, -700).id).toBe('narrows');
-    expect(regionAt(0, -1200).id).toBe('fog');
+    // South to north up the chain: the water off the first camp, Steeple Rock, the dam and the Beacon.
+    const chain = (['home_knoll', 'steeple_rock', 'dam_crest', 'the_beacon'] as const).map(landingWater);
+    expect(chain.map((water) => regionAt(water.x, water.z).id)).toEqual(['shallows', 'reach', 'narrows', 'fog']);
+    for (let index = 1; index < chain.length; index += 1) expect(chain[index].z).toBeLessThan(chain[index - 1].z - 100);
   });
 
   it('puts every island in the region the table says, apart from the bridge that spans two', () => {
@@ -79,88 +97,121 @@ describe('regions', () => {
     }
   });
 
-  it('ramps roughness up only on the rough side of a boundary', () => {
-    const edge = REGIONS[1].southEdgeZ;
-    expect(baseRoughnessAt(0, edge + 1)).toBe(1);
-    expect(baseRoughnessAt(0, edge)).toBeCloseTo(1, 6);
-    const partWay = baseRoughnessAt(0, edge - TUNING.world.regionBlendMetres / 2);
-    expect(partWay).toBeGreaterThan(1.3);
-    expect(partWay).toBeLessThan(1.7);
-    expect(baseRoughnessAt(0, edge - TUNING.world.regionBlendMetres - 1)).toBe(2);
-    // Never above the rougher region, never below the calmer one.
-    for (let z = 1400; z > -1400; z -= 7) {
-      const roughness = baseRoughnessAt(0, z);
+  it('ramps roughness up along a narrows and nowhere else: a lake is one roughness, its own', () => {
+    // A band's edge at one z is gone: a region is a lake, and the ramp lies along the narrows between two lakes.
+    // The water at every landing is its lake's own roughness, exactly.
+    for (const island of ISLANDS) {
+      const water = landingWater(island.id);
+      expect(baseRoughnessAt(water.x, water.z), island.id).toBe(regionAt(water.x, water.z).roughness);
+    }
+    // Never above the rougher region, never below the calmer one, on all the water there is.
+    const grid = waterGrid();
+    expect(grid.length).toBeGreaterThan(13000);
+    let ramping = 0;
+    for (const point of grid) {
+      const roughness = baseRoughnessAt(point.x, point.z);
       expect(roughness).toBeGreaterThanOrEqual(1);
       expect(roughness).toBeLessThanOrEqual(3);
+      if (roughness !== Math.round(roughness)) ramping += 1;
     }
+    // There is a ramp, and it is a small part of the water: 211 of 13 471 grid points when this was written.
+    expect(ramping).toBeGreaterThan(100);
+    expect(ramping / grid.length).toBeLessThan(0.03);
   });
 
   it('adds the storm level to roughness everywhere', () => {
-    expect(waterRoughnessAt(0, 1100, 0)).toBe(1);
-    expect(waterRoughnessAt(0, 1100, 1)).toBe(2);
-    expect(waterRoughnessAt(0, 0, 0.5)).toBe(2.5);
+    const calm = landingWater('home_knoll');
+    const chop = landingWater('steeple_rock');
+    expect(waterRoughnessAt(calm.x, calm.z, 0)).toBe(1);
+    expect(waterRoughnessAt(calm.x, calm.z, 1)).toBe(2);
+    expect(waterRoughnessAt(chop.x, chop.z, 0.5)).toBe(2.5);
   });
 
   it('runs a current only in the Narrows', () => {
-    expect(currentAt(0, 1100)).toEqual({ x: 0, z: 0 });
-    expect(currentAt(0, 0)).toEqual({ x: 0, z: 0 });
-    expect(currentAt(0, -1200)).toEqual({ x: 0, z: 0 });
-    const current = currentAt(150, -650);
-    expect(current.z).toBeCloseTo(0.6, 6);
-    expect(current.x).toBe(0);
+    const speedAt = (point: { x: number; z: number }): number => Math.hypot(currentAt(point.x, point.z).x, currentAt(point.x, point.z).z);
+    // Still water off every landing outside the Narrows; the full 0.6 m a second off the three in it, running south.
+    for (const island of ISLANDS) {
+      const water = landingWater(island.id);
+      if (island.regionId === 'narrows') {
+        expect(currentAt(water.x, water.z).z, island.id).toBeCloseTo(0.6, 6);
+        expect(currentAt(water.x, water.z).x, island.id).toBe(0);
+      } else expect(currentAt(water.x, water.z), island.id).toEqual({ x: 0, z: 0 });
+    }
+    // On all the water: never faster than the Narrows' own, and outside the Narrows only where it fades out along a
+    // narrows into the next lake (22 of 13 471 grid points when this was written), slower than the full current.
+    let outside = 0;
+    for (const point of waterGrid()) {
+      const speed = speedAt(point);
+      expect(speed).toBeLessThanOrEqual(0.6 + 1e-6);
+      if (speed > 0 && regionAt(point.x, point.z).id !== 'narrows') {
+        expect(speed).toBeLessThan(0.6);
+        outside += 1;
+      }
+    }
+    expect(outside).toBeLessThan(40);
   });
 });
 
 describe('terrain', () => {
-  it('raises every island above the water and drops to the seabed between them', () => {
+  it('stands every place above the water, the tall three at their full rise, and floors the lakes at 4.5 m', () => {
     for (const island of ISLANDS) {
-      expect(terrainHeight(island.center.x, island.center.z), island.id).toBeGreaterThan(island.peakHeight * 0.9);
+      const middle = terrainHeight(island.center.x, island.center.z);
+      // A tall place is a rise built onto the country (the quarry, the ridge, the Beacon): whole at its middle, as
+      // every island was. A low place stands on the country's own ground and adds nothing to it, so its middle is
+      // as high as the land there is, not its old island's peak: dry by a metre and a half (1.6 to 8.0 m measured;
+      // `tests/seats.test.ts` holds each plan whole on dry ground).
+      if (island.peakHeight >= 20) expect(middle, island.id).toBeGreaterThan(island.peakHeight * 0.9);
+      else expect(middle, island.id).toBeGreaterThan(1.5);
     }
-    expect(terrainHeight(0, 900)).toBe(-TUNING.world.seabedDepth);
-    expect(terrainHeight(150, 500)).toBe(-TUNING.world.seabedDepth);
+    // The valley's flat seabed 6 m down is gone: a lake deepens from its shores to 4.5 m and no further.
+    const depths = waterGrid().map((point) => terrainHeight(point.x, point.z));
+    expect(Math.min(...depths)).toBe(-4.5);
+    expect(depths.filter((depth) => depth === -4.5).length).toBeGreaterThan(depths.length / 4);
   });
 
-  it('has fifteen islands, none overlapping, all inside the valley', () => {
+  it('has fifteen places, none overlapping, all inside the country', () => {
     expect(ISLANDS).toHaveLength(15);
     for (const island of ISLANDS) {
       const reach = Math.max(island.radiusX, island.radiusZ);
-      expect(Math.abs(island.center.x) + reach, island.id).toBeLessThan(valleyHalfWidth(island.center.z));
+      expect(island.center.x - reach, island.id).toBeGreaterThan(COUNTRY_BOX.westX);
+      expect(island.center.x + reach, island.id).toBeLessThan(COUNTRY_BOX.eastX);
+      expect(island.center.z - reach, island.id).toBeGreaterThan(COUNTRY_BOX.northZ);
+      expect(island.center.z + reach, island.id).toBeLessThan(COUNTRY_BOX.southZ);
       for (const other of ISLANDS) {
         if (other === island) continue;
-        // Somewhere on the line between two islands the water is seabed deep.
-        let deepest = 0;
-        for (let step = 0; step <= 200; step += 1) {
-          const share = step / 200;
-          deepest = Math.min(deepest, terrainHeight(
-            island.center.x + (other.center.x - island.center.x) * share,
-            island.center.z + (other.center.z - island.center.z) * share,
-          ));
-        }
-        expect(deepest, `${island.id} / ${other.id}`).toBeLessThan(-5);
+        // Two places on one mainland need no water between them (two islands had seabed there). What keeps them
+        // apart is ground: more than 80 m of it between the widest circles round their plans (86.7 m at the
+        // nearest pair, the Boathouse and Heron Marsh).
+        const between = Math.hypot(island.center.x - other.center.x, island.center.z - other.center.z) - reach - Math.max(other.radiusX, other.radiusZ);
+        expect(between, `${island.id} / ${other.id}`).toBeGreaterThan(80);
       }
     }
   });
 
-  it('closes the lake with valley walls too steep to climb', () => {
-    for (const z of [1200, 300, -600, -1200]) {
-      const shore = valleyHalfWidth(z);
-      expect(terrainHeight(shore - 30, z)).toBeLessThan(-1);
-      expect(terrainHeight(shore + 10, z)).toBeGreaterThan(5);
-      const slope = (terrainHeight(shore + 6, z) - terrainHeight(shore + 5, z)) / 1;
-      expect(slope).toBeGreaterThan(TUNING.foot.slopeLimit);
+  it('closes the lakes with land: no water runs off the edge of the country', () => {
+    // The valley's two walls are gone, and nothing stands in for "too steep to climb": the mainland is walked, and
+    // what holds a walker to shores, camps and trails is the bush of stage 4. What is left of this check is that the
+    // water is shut in: all round the country's box the ground is dry and high (8.5 m at its lowest).
+    for (let share = 0; share <= 1; share += 0.002) {
+      const x = COUNTRY_BOX.westX + (COUNTRY_BOX.eastX - COUNTRY_BOX.westX) * share;
+      const z = COUNTRY_BOX.northZ + (COUNTRY_BOX.southZ - COUNTRY_BOX.northZ) * share;
+      for (const [edgeX, edgeZ] of [[x, COUNTRY_BOX.northZ], [x, COUNTRY_BOX.southZ], [COUNTRY_BOX.westX, z], [COUNTRY_BOX.eastX, z]]) {
+        expect(terrainHeight(edgeX, edgeZ), `${edgeX.toFixed(0)}, ${edgeZ.toFixed(0)}`).toBeGreaterThan(5);
+      }
     }
-    expect(valleyHalfWidth(-650)).toBeLessThan(valleyHalfWidth(0) / 2);
-    expect(terrainHeight(0, 1420)).toBeGreaterThan(0);
-    expect(terrainHeight(0, -1470)).toBeGreaterThan(0);
   });
 
   it('gives every island a landing: shore at the waterline, deep water off it, a free berth', () => {
     for (const island of ISLANDS) {
       const landing = islandLanding(island.id);
       expect(Math.abs(terrainHeight(landing.shore.x, landing.shore.z)), island.id).toBeLessThan(0.05);
-      expect(terrainHeight(landing.approach.x, landing.approach.z), island.id).toBeLessThan(-3);
+      // An island's side fell to a 6 m seabed and its landing water was 3 m deep. A lake's landing water lies on a
+      // shelving shore: 0.65 m (the quarry) to 1.83 m. What "deep water off it" is for is a hull afloat, so that is
+      // held: the smallest and the largest hull float at the landing's water, bow to the shore.
+      expect(terrainHeight(landing.approach.x, landing.approach.z), island.id).toBeLessThan(-0.6);
       for (const tier of [0, 3]) {
         const berth = landingBerth(island.id, tier);
+        expect(hullGrounding(landing.approach.x, landing.approach.z, berth.heading, tier), `${island.id} afloat at its landing water`).toBeLessThanOrEqual(0);
         expect(hullGrounding(berth.x, berth.z, berth.heading, tier), island.id).toBeLessThanOrEqual(0);
         expect(Math.hypot(berth.x - landing.shore.x, berth.z - landing.shore.z), island.id).toBeLessThan(25);
       }
@@ -208,12 +259,16 @@ describe('node placement', () => {
     }
   });
 
-  it('lands the Truss Bridge in the Reach and puts its signal hut in the Narrows', () => {
+  it('lands the Truss Bridge in the Reach, signal hut and all', () => {
     const landing = islandLanding('truss_bridge');
     expect(regionAt(landing.approach.x, landing.approach.z).id).toBe('reach');
     expect(baseRoughnessAt(landing.approach.x, landing.approach.z)).toBe(2);
+    // The old bridge spanned two bands: landed in the Reach, its signal hut stood in the Narrows at its far end.
+    // On the lake country a place is in one lake. The bridge has a seat of its own on the Reach's bank
+    // (`OWN_SLOTS` `s-01`), because the radio's crystal, found only in this hut, is asked for before any hull
+    // takes the Narrows (`tests/seats.test.ts`, "within reach of the hull the old valley asked for").
     const hut = NODES_BY_ID[NODE_IDS.signalHut];
-    expect(regionAt(hut.position.x, hut.position.z).id).toBe('narrows');
-    expect(ISLANDS_BY_ID.truss_bridge.regionId).toBe('narrows');
+    expect(regionAt(hut.position.x, hut.position.z).id).toBe('reach');
+    expect(ISLANDS_BY_ID.truss_bridge.regionId).toBe('reach');
   });
 });

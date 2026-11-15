@@ -118,11 +118,14 @@ describe('every tree and stone counts', () => {
     expect(findWildNode('home_knoll.spruce.1')).toBeUndefined();
   });
 
-  it('can be stood next to and used: all but two of them, on foot', () => {
+  it('can be stood next to and used: every one of them, on foot', () => {
     const state = ashore();
     const shut = wildIndex().nodes.filter((node) => !standBy(state, node)).map((node) => node.definition.id);
-    // Two spruces on the Beacon: one boxed in by its neighbours, one against a crag that is always the nearer.
-    expect(shut).toEqual(['the_beacon.scatter.143', 'the_beacon.scatter.237']);
+    // None. The islands had two spruces on the Beacon that could not be used, one boxed in by its neighbours and one
+    // against a crag that was always the nearer. On the plans of the lake country there were three, all against a
+    // crag (Fire Tower Ridge's `scatter.14`, the Beacon's `scatter.32` and `scatter.70`), until the scatter kept its
+    // trunks 2.5 m off a crag's rock (`CRAG_TREE_GAP`, 2026-11-15).
+    expect(shut).toEqual([]);
   });
 });
 

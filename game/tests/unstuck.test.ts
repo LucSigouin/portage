@@ -85,24 +85,27 @@ describe('stepping ashore', () => {
   it('anywhere round every island: wherever the rules offer "Land", the step ashore is onto clear ground', () => {
     let landings = 0;
     const byIsland: Record<string, number> = {};
+    // Every bit of water by a shore, on a 4 m grid out to 60 m past each plan. An island had water all round, and
+    // 48 bearings in from 1.35 radii met its shore every time; a place on the mainland has water on one side and a
+    // beach up to 48 m from its plan, so the bearings found 92 landings where there had been over 450 (re-pinned
+    // 2026-11-15: the sweep is the shore itself now, the two counts below are the old ones, unchanged).
     for (const island of ISLANDS) {
-      for (let turn = 0; turn < 48; turn += 1) {
-        const angle = (turn / 48) * Math.PI * 2;
-        // In from open water along this bearing, to the first place the rules let anyone step out.
-        for (let reach = 1.35; reach >= 0.6; reach -= 0.004) {
-          const point = spotPosition(island, { along: Math.cos(angle) * reach, across: Math.sin(angle) * reach });
-          if (terrainHeight(point.x, point.z) > -0.3) break;
+      const reach = Math.max(island.radiusX, island.radiusZ) + 60;
+      for (let x = island.center.x - reach; x <= island.center.x + reach; x += 4) {
+        for (let z = island.center.z - reach; z <= island.center.z + reach; z += 4) {
+          if (terrainHeight(x, z) > -0.3) continue;
+          if (![[8, 0], [-8, 0], [0, 8], [0, -8]].some(([offX, offZ]) => terrainHeight(x + offX, z + offZ) > 0)) continue;
           const state = newGame(7);
-          floatCanoeAt(state, point.x, point.z, Math.atan2(island.center.x - point.x, -(island.center.z - point.z)));
+          floatCanoeAt(state, x, z, Math.atan2(island.center.x - x, -(island.center.z - z)));
           if (!disembarkSpot(state)) continue;
           expect(dispatch(state, { type: 'disembark' }).ok).toBe(true);
-          expectFree(state.players[0], `${island.id}, bearing ${turn} of 48`);
+          expectFree(state.players[0], `${island.id}, from the water at ${x.toFixed(0)}, ${z.toFixed(0)}`);
           landings += 1;
           byIsland[island.id] = (byIsland[island.id] ?? 0) + 1;
-          break;
         }
       }
     }
+    // 1807 landings when this was written, 38 (the Beacon) to 185 (the dam) a place.
     expect(landings).toBeGreaterThan(ISLANDS.length * 30);
     for (const island of ISLANDS) expect(byIsland[island.id] ?? 0, island.id).toBeGreaterThan(20);
   });
@@ -140,7 +143,10 @@ describe('waking after a fail', () => {
   it.each(camps.map((island) => island.id))('%s: washed ashore at this camp, the player wakes on clear ground', (islandId) => {
     const state = newGame(7);
     state.respawnCampIslandId = islandId;
-    floatCanoeAt(state, 200, 1300, 0);
+    // Swamped where a new game floats, at the launch. The old valley's open water at 200, 1300 is 12 m up a hill in
+    // the lake country, where a canoe full of water sinks nobody (re-pinned 2026-11-15, the check is the same).
+    expect(terrainHeight(state.canoe.position.x, state.canoe.position.z)).toBeLessThan(-1);
+    floatCanoeAt(state, state.canoe.position.x, state.canoe.position.z, 0);
     state.canoe.waterLevel = 99;
     runUntilFail(state, {}, 5);
     expect(state.statistics.fails).toBe(1);

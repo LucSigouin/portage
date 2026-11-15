@@ -9,10 +9,11 @@ import { HULL_TIERS } from '../src/data/canoe.ts';
 import { COUNTRY, SEATS, WORLD_ID, seatSlot } from '../src/data/country.ts';
 import { NPCS } from '../src/data/dialogue.ts';
 import { LAKE_BOX } from '../src/data/lakes.ts';
+import { NODES_BY_ISLAND } from '../src/data/nodes.ts';
 import { MAIN_QUESTS } from '../src/data/quests.ts';
 import type { IslandId } from '../src/data/types.ts';
 import { ISLANDS, ISLANDS_BY_ID, REGIONS, START, spotPosition } from '../src/data/world.ts';
-import { placeAt, placeLanding, shoreGap } from '../src/sim/country.ts';
+import { PLACE_SKIRT_METRES, placeAt, placeLanding, shoreGap } from '../src/sim/country.ts';
 import { canWalk } from '../src/sim/foot.ts';
 import { lakeGrid, landHeight, shoreDistance } from '../src/sim/lakes.ts';
 import { createGame } from '../src/sim/step.ts';
@@ -71,8 +72,11 @@ function walkable(fromX: number, fromZ: number, reach: number, cell = 1.5): (x: 
   };
 }
 
-/** The water a canoe of the deepest draft can paddle to from the start, on a grid of 4 m over the whole box. */
-const paddled = (() => {
+/**
+ * The water a canoe of the deepest draft can paddle to from the start, on a grid of 4 m over the whole box, keeping to
+ * water no rougher than `roughest`.
+ */
+const paddledWithin = (roughest: number) => {
   const cell = 4;
   const columns = Math.round((LAKE_BOX.eastX - LAKE_BOX.westX) / cell);
   const rows = Math.round((LAKE_BOX.southZ - LAKE_BOX.northZ) / cell);
@@ -81,7 +85,11 @@ const paddled = (() => {
     const row = Math.floor((z - LAKE_BOX.northZ) / cell);
     return column < 0 || column >= columns || row < 0 || row >= rows ? -1 : row * columns + column;
   };
-  const floats = (index: number): boolean => terrainHeight(LAKE_BOX.westX + ((index % columns) + 0.5) * cell, LAKE_BOX.northZ + (Math.floor(index / columns) + 0.5) * cell) < -(DEEPEST_DRAFT + 0.1);
+  const floats = (index: number): boolean => {
+    const x = LAKE_BOX.westX + ((index % columns) + 0.5) * cell;
+    const z = LAKE_BOX.northZ + (Math.floor(index / columns) + 0.5) * cell;
+    return terrainHeight(x, z) < -(DEEPEST_DRAFT + 0.1) && baseRoughnessAt(x, z) <= roughest + 1e-6;
+  };
   const reached = new Uint8Array(columns * rows);
   const start = cellOf(START.canoe.x, START.canoe.z);
   const queue = [start];
@@ -102,7 +110,10 @@ const paddled = (() => {
     const index = cellOf(x, z);
     return index >= 0 && reached[index] === 1;
   };
-})();
+};
+
+/** Any water at all a canoe reaches from the start. */
+const paddled = paddledWithin(Infinity);
 
 describe('the seats of the 15 places', () => {
   it('seats every place on its own slot of the layout Luc picked', () => {
@@ -144,6 +155,51 @@ describe('the seats of the 15 places', () => {
     }
   });
 
+  it('keeps every place within reach of the hull the old valley asked for', () => {
+    // The roughest water on the way to each landing. The quests hand out steadier hulls in the old order, so a place
+    // that was reached across the Shallows (1) or the Reach (2) must not now lie behind rougher water: Truss Bridge,
+    // its south end in the Reach, holds the radio's crystal, wanted before any hull takes the Narrows (3).
+    const hulls: Record<IslandId, number> = {
+      home_knoll: 1, cabin_roofs: 1, birch_islet: 1, orchard_hill: 1, the_boathouse: 1,
+      steeple_rock: 2, silo_twins: 2, pylon_line: 2, scrapyard_bar: 2, heron_marsh: 2, truss_bridge: 2,
+      quarry_face: 3, fire_tower_ridge: 3, dam_crest: 3, the_beacon: 3,
+    };
+    const within = [1, 2, 3].map((roughest) => paddledWithin(roughest));
+    for (const definition of ISLANDS) {
+      const { approach } = placeLanding(definition.id);
+      expect(within[hulls[definition.id] - 1](approach.x, approach.z), `${definition.id}: by water no rougher than ${hulls[definition.id]}`).toBe(true);
+    }
+  });
+
+  it('puts every gathering node where it can be used: on dry ground of its place a walker reaches, or afloat off its landing', () => {
+    let onFoot = 0;
+    let afloat = 0;
+    for (const definition of ISLANDS) {
+      const landing = placeLanding(definition.id);
+      const nodes = NODES_BY_ISLAND[definition.id] ?? [];
+      const far = Math.max(...nodes.map((node) => Math.hypot(node.position.x - landing.shore.x, node.position.z - landing.shore.z)));
+      const reached = walkable(landing.shore.x, landing.shore.z, far + 40);
+      for (const node of nodes) {
+        const { x, z } = node.position;
+        if (node.reach === 'canoe') {
+          afloat += 1;
+          // Water for the deepest hull with room to turn, on the water a canoe reaches from the start, in sight of the landing.
+          expect(terrainHeight(x, z), `${node.id}: depth`).toBeLessThan(-0.8);
+          expect(shoreGap(x, z), `${node.id}: off the shore`).toBeLessThan(-12);
+          expect(paddled(x, z), `${node.id}: by water from the start`).toBe(true);
+          expect(Math.hypot(x - landing.approach.x, z - landing.approach.z), `${node.id}: from its landing`).toBeLessThan(100);
+          continue;
+        }
+        onFoot += 1;
+        expect(terrainHeight(x, z), `${node.id}: dry`).toBeGreaterThan(0.3);
+        expect(placeAt(x, z), `${node.id}: its place`).toBe(definition.id);
+        expect(reached(x, z), `${node.id}: a walker from the landing`).toBe(true);
+      }
+    }
+    expect(afloat).toBe(4);
+    expect(onFoot).toBe(177);
+  });
+
   it('gives every place a landing a canoe can reach from the start: a berth afloat, within 12 m of dry ground', () => {
     for (const definition of ISLANDS) {
       // Stepping ashore there is landing on the place: the quests' "land" steps read the place under the feet.
@@ -178,11 +234,80 @@ describe('the seats of the 15 places', () => {
       const at = spotPosition(definition, landmark.spot);
       expect(groundHeight(at.x, at.z), `${placeId} ${kind}`).toBeGreaterThanOrEqual(height * 0.8);
     }
-    // And no other place was lifted: a low place stays a shore.
+    // And no other place was lifted: a low place stands on the lake country's own ground. (Stage 3a pinned "under 4 m"
+    // when every low place sat on its slot at the water. A place with room stands inland, where the country's own
+    // ground is higher: 5.9 m under Cabin Roofs, 8.0 m under Orchard Hill. So the check is the true one, nothing
+    // added to the lake data's ground, and no low place higher than the old valley's tallest low island, 10 m.)
     for (const definition of ISLANDS) {
       if (SEATS[definition.id].rise) continue;
-      expect(terrainHeight(definition.center.x, definition.center.z), definition.id).toBeLessThan(4);
+      const { x, z } = definition.center;
+      expect(Math.abs(terrainHeight(x, z) - landHeight(COUNTRY, x, z)), `${definition.id}: nothing added`).toBeLessThan(0.5);
+      expect(terrainHeight(x, z), definition.id).toBeLessThan(10);
     }
+  });
+
+  it('gives every place the room it had: its old plan, cut only where its ground is an islet or a hill', () => {
+    // Half sizes along and across, metres. The old valley's rows (git show 8b59613:game/src/data/world.ts) unless a reason is given.
+    const plans: Record<IslandId, [number, number]> = {
+      home_knoll: [58, 46], cabin_roofs: [46, 36], birch_islet: [42, 40], orchard_hill: [72, 56], the_boathouse: [52, 36],
+      steeple_rock: [46, 46],
+      // Islet c-i8, 0.5 ha: 62 by 36 does not fit. The lore lets this place go.
+      silo_twins: [20, 22],
+      // Islet c-i4, 0.44 ha: its ridge was 95 long. The lore keeps the struck rock on this islet.
+      pylon_line: [32, 26],
+      // The bar was 82 long: 72 is what lies dry behind c-07 before the ground climbs.
+      scrapyard_bar: [72, 40],
+      // The marsh was 76 by 60: island c-i1 holds a round 60.
+      heron_marsh: [60, 60],
+      // A bridge deck 160 long and a dam 150 long, both let go by the lore: cut to the land behind their slots.
+      truss_bridge: [17, 60], dam_crest: [72, 15],
+      // The three tall places stand on rises that stage 3a sized: 100 by 38, 95 by 48 and 150 by 110 in the old valley.
+      quarry_face: [45, 38], fire_tower_ridge: [40, 40], the_beacon: [55, 55],
+    };
+    for (const definition of ISLANDS) {
+      expect([definition.radiusX, definition.radiusZ], definition.id).toEqual(plans[definition.id]);
+      // Never the 8 m of an islet's slot again: a plan a camp, its nodes and its trees can share.
+      expect(Math.min(definition.radiusX, definition.radiusZ), definition.id).toBeGreaterThanOrEqual(15);
+    }
+  });
+
+  it('keeps every place to its own ground: no plan runs into another, and the way up from the landing is dry', () => {
+    const beaches: string[] = [];
+    for (const definition of ISLANDS) {
+      // Every point of the plan is this place's and no other's.
+      for (let ring = 1; ring <= 10; ring += 1) {
+        for (let turn = 0; turn < 48; turn += 1) {
+          const angle = (turn / 48) * Math.PI * 2;
+          const spot = spotPosition(definition, { along: (Math.cos(angle) * ring) / 10, across: (Math.sin(angle) * ring) / 10 });
+          expect(placeAt(spot.x, spot.z), `${definition.id} at ${spot.x.toFixed(0)}, ${spot.z.toFixed(0)}`).toBe(definition.id);
+        }
+      }
+      // And the plans stand apart by more than both their skirts, so the ground between two places is neither's by a coin toss.
+      for (const other of ISLANDS) {
+        if (other.id <= definition.id) continue;
+        const apart = Math.hypot(other.center.x - definition.center.x, other.center.z - definition.center.z)
+          - Math.max(definition.radiusX, definition.radiusZ) - Math.max(other.radiusX, other.radiusZ);
+        expect(apart, `${definition.id} and ${other.id}`).toBeGreaterThan(2 * PLACE_SKIRT_METRES);
+      }
+      // The straight way from the landing's shore to the middle: dry at every metre, each step one a walker can take.
+      const shore = placeLanding(definition.id).shore;
+      const length = Math.hypot(definition.center.x - shore.x, definition.center.z - shore.z);
+      // The plan reaches to within a beach of the water: nobody walks a field to get to a camp.
+      // A tall place stands farther back: its hill must not move a shore (the quarry's plan begins 48 m from the water).
+      const beach = length - Math.max(definition.radiusX, definition.radiusZ);
+      beaches.push(`${definition.id} ${beach.toFixed(0)}`);
+      expect(beach, `${definition.id}: from the shore to the plan`).toBeLessThan(SEATS[definition.id].rise ? 60 : 25);
+      for (let travelled = 1; travelled <= length; travelled += 1) {
+        const x = shore.x + ((definition.center.x - shore.x) * travelled) / length;
+        const z = shore.z + ((definition.center.z - shore.z) * travelled) / length;
+        const before = { x: shore.x + ((definition.center.x - shore.x) * (travelled - 1)) / length, z: shore.z + ((definition.center.z - shore.z) * (travelled - 1)) / length };
+        expect(terrainHeight(x, z), `${definition.id}: the way up, ${travelled} m in`).toBeGreaterThan(0);
+        // A tall place's straight way climbs its hill and, at the quarry, meets a cut bench 57 m in: there the walk
+        // check above (a flood by the game's own step rule) is what holds that a way round exists.
+        if (!SEATS[definition.id].rise) expect(canWalk(before.x, before.z, x, z), `${definition.id}: the way up, ${travelled} m in`).toBe(true);
+      }
+    }
+    console.log(`from the landing's shore to the plan's long radius, metres (under 0: the plan reaches past the shore line's foot): ${beaches.join(', ')}`);
   });
 
   it('keeps the main line in its order, south to north', () => {

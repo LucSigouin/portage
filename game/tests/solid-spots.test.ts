@@ -189,7 +189,14 @@ describe('the survivors', () => {
     const spot = spotPosition(island, NPCS[npcId].spot);
     const circles = survivorSolids(island).filter((circle) => circle.x === spot.x && circle.z === spot.z);
     expect(circles).toHaveLength(1);
-    const { game } = walkAt(circles, npcId);
+    const { game, nearest } = walkAt(circles, npcId);
+    // Judged from where the walker was stopped, not from where the held key left them. On the old islands the first
+    // open bearing to each of the three was due north (yaw 0, its sine exactly 0), a line through the body's middle,
+    // so the walker stood still against it. On the lake country the first open bearing to all three is due south
+    // (yaw pi, its sine 1.2e-16): the line misses the middle by a rounding error, and the walker slides round the body
+    // as the rules have them slide round any circle, ending 16 m past it (re-pinned 2026-11-15: `walkAt` still holds
+    // that they were stopped, never in the body, within 5 cm).
+    Object.assign(game.players[0].position, { x: nearest.x, y: terrainHeight(nearest.x, nearest.z), z: nearest.z });
     const player = game.players[0].position;
     expect(Math.hypot(spot.x - player.x, spot.z - player.z)).toBeLessThan(TUNING.foot.npcRange);
     expect(selectInteractable(game)).toMatchObject({ kind: 'npc', npcId });

@@ -1,4 +1,4 @@
-import { COUNTRY, seatCenter, seatRoom, seatSlot } from './country.ts';
+import { COUNTRY, seatCenter, seatRoom, seatRoomAcross, seatSlot } from './country.ts';
 import type {
   CampDefinition, IslandDefinition, IslandId, IslandSpot, LandmarkDefinition, LandmarkKind,
   RegionDefinition, RegionId, StationId,
@@ -95,7 +95,7 @@ function island(
 
 /**
  * A place of the old valley, moved to its seat in the lake country (`data/country.ts`). It keeps its furniture, all
- * of it placed as shares of its two radii. Its middle is the seat's, its radii shrink to the dry room the seat has,
+ * of it placed as shares of its two radii. Its middle is the seat's, its radii are its own up to the dry room the seat has,
  * its region is its lake's, and it is turned so that the side its landing was on faces the seat's landing water.
  */
 function seated(definition: IslandDefinition): IslandDefinition {
@@ -103,7 +103,7 @@ function seated(definition: IslandDefinition): IslandDefinition {
   const center = seatCenter(definition.id);
   const room = seatRoom(definition.id);
   const radiusX = Math.min(definition.radiusX, room);
-  const radiusZ = Math.min(definition.radiusZ, room);
+  const radiusZ = Math.min(definition.radiusZ, seatRoomAcross(definition.id));
   const local = Math.atan2(definition.landing.across * radiusZ, definition.landing.along * radiusX);
   const world = Math.atan2(slot.landing.z - center.z, slot.landing.x - center.x);
   const water = COUNTRY.waters.find((candidate) => candidate.id === slot.waterId);
