@@ -96,7 +96,7 @@ describe.each(LAKE_LAYOUTS.map((layout) => [layout.id, layout] as const))('lake 
     expect(checkCounts(layout)).toEqual([]);
     expect(checkCounts(broken(layout, (copy) => { copy.places = copy.places.slice(0, 17); })).join('\n')).toContain('17 places');
     expect(checkCounts(broken(layout, (copy) => { copy.islands = copy.islands.slice(0, 5); })).join('\n')).toContain('5 islands');
-    expect(checkCounts(broken(layout, (copy) => { copy.waters = copy.waters.filter((water) => water.id !== copy.mainLine[4]); })).join('\n')).toContain('main lakes');
+    expect(checkCounts(broken(layout, (copy) => { copy.waters = copy.waters.filter((water) => !copy.mainLine.slice(4).includes(water.id)); })).join('\n')).toContain('4 main lakes');
     const sides = layout.waters.filter((water) => water.kind === 'side');
     expect(checkCounts(broken(layout, (copy) => { copy.waters = copy.waters.filter((water) => !sides.slice(3).includes(water) && !sides.slice(3).some((side) => side.id === water.id)); })).join('\n')).toContain('3 side lakes');
   });

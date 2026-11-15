@@ -163,6 +163,68 @@ const SHAPE_A: LakeShape = {
   ],
 };
 
+/**
+ * B, the string. Six separate lakes, each its own room and its own shape, joined by short
+ * creeks: a pond, a long lake, a round lake, a crooked lake, a wide water, a last lake.
+ */
+const SHAPE_B: LakeShape = {
+  id: 'b',
+  name: 'The string',
+  seed: 9311,
+  mainLine: ['put-in', 'long-lake', 'round-lake', 'crooked-lake', 'wide-water', 'last-lake'],
+  waters: [
+    { id: 'put-in', kind: 'main', regionId: 'shallows', pieces: [
+      [-420, 1290, 70, -300, 1200, 90], [-300, 1200, 90, -170, 1240, 52],
+    ] },
+    { id: 'long-lake', kind: 'main', regionId: 'shallows', pieces: [
+      [-200, 930, 70, 150, 700, 95], [150, 700, 95, 420, 560, 80], [150, 700, 95, 40, 540, 48], [-200, 930, 70, -60, 1010, 42],
+    ] },
+    { id: 'round-lake', kind: 'main', regionId: 'reach', pieces: [
+      [380, 250, 150, 300, 150, 150], [300, 150, 150, 80, 220, 60], [380, 250, 150, 570, 180, 58],
+    ] },
+    { id: 'crooked-lake', kind: 'main', regionId: 'reach', pieces: [
+      [20, -130, 70, -250, -200, 85], [-250, -200, 85, -380, -420, 75], [-380, -420, 75, -200, -560, 65], [-250, -200, 85, -420, -110, 45],
+    ] },
+    { id: 'wide-water', kind: 'main', regionId: 'narrows', pieces: [
+      [-80, -780, 95, 250, -820, 110], [250, -820, 110, 480, -740, 70], [-80, -780, 95, -260, -870, 52],
+    ] },
+    { id: 'last-lake', kind: 'main', regionId: 'fog', pieces: [
+      [180, -1150, 85, -40, -1260, 100], [-40, -1260, 100, -230, -1190, 52],
+    ] },
+    { id: 'b-west', kind: 'side', regionId: 'shallows', pieces: [
+      [-520, 900, 65, -600, 720, 80], [-600, 720, 80, -760, 700, 45],
+    ] },
+    { id: 'b-south-east', kind: 'side', regionId: 'shallows', pieces: [
+      [640, 760, 70, 760, 900, 75], [760, 900, 75, 880, 860, 42],
+    ] },
+    { id: 'b-east', kind: 'side', regionId: 'reach', pieces: [
+      [800, 330, 70, 860, 120, 85], [860, 120, 85, 760, -20, 50],
+    ] },
+    { id: 'b-far-west', kind: 'side', regionId: 'narrows', pieces: [
+      [-670, -240, 75, -760, -460, 85], [-760, -460, 85, -670, -600, 50],
+    ] },
+    { id: 'b-north-east', kind: 'side', regionId: 'fog', pieces: [
+      [700, -880, 75, 790, -1090, 80], [790, -1090, 80, 680, -1220, 50],
+    ] },
+  ],
+  narrows: [
+    { id: 'b-n1', kind: 'narrows', from: 'put-in', to: 'long-lake', pieces: [[-280, 1130, 32, -200, 960, 32]] },
+    { id: 'b-n2', kind: 'narrows', from: 'long-lake', to: 'round-lake', pieces: [[450, 500, 32, 430, 380, 32]] },
+    { id: 'b-n3', kind: 'narrows', from: 'round-lake', to: 'crooked-lake', pieces: [[230, 50, 32, 60, -80, 32]] },
+    { id: 'b-n4', kind: 'narrows', from: 'crooked-lake', to: 'wide-water', pieces: [[-170, -590, 32, -60, -700, 32]] },
+    { id: 'b-n5', kind: 'narrows', from: 'wide-water', to: 'last-lake', pieces: [[260, -930, 32, 200, -1070, 32]] },
+  ],
+  islands: [
+    { id: 'b-i1', waterId: 'long-lake', pieces: [[100, 720, 22, 150, 690, 18]] },
+    { id: 'b-i2', waterId: 'round-lake', pieces: [[350, 210, 36, 300, 160, 28]] },
+    { id: 'b-i3', waterId: 'round-lake', pieces: [[440, 310, 18, 440, 310, 18]] },
+    { id: 'b-i4', waterId: 'crooked-lake', pieces: [[-250, -210, 24, -250, -210, 24]] },
+    { id: 'b-i5', waterId: 'wide-water', pieces: [[150, -800, 30, 220, -820, 24]] },
+    { id: 'b-i6', waterId: 'last-lake', pieces: [[-40, -1250, 26, -40, -1250, 26]] },
+    { id: 'b-i7', waterId: 'b-east', pieces: [[850, 150, 22, 850, 150, 22]] },
+  ],
+};
+
 function build(shape: LakeShape): LakeLayout {
   const spots = LAKE_SPOTS[shape.id];
   return {
@@ -179,6 +241,6 @@ function build(shape: LakeShape): LakeLayout {
   };
 }
 
-export const LAKE_LAYOUTS: readonly LakeLayout[] = [build(SHAPE_A)];
+export const LAKE_LAYOUTS: readonly LakeLayout[] = [build(SHAPE_A), build(SHAPE_B)];
 
 export const LAKE_LAYOUTS_BY_ID: Readonly<Record<string, LakeLayout>> = Object.fromEntries(LAKE_LAYOUTS.map((layout) => [layout.id, layout]));
