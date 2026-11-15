@@ -7,7 +7,7 @@ import { ChaseCamera } from '../../src/client/camera.ts';
 import type { CameraSubject } from '../../src/client/camera.ts';
 import { parseDebugParameters, SHOT_NAMES } from '../../src/client/debug/parameters.ts';
 import type { ShotName } from '../../src/client/debug/parameters.ts';
-import { BEACON_SHOT_BACK, BEACON_SHOT_BOW_OFF, EYE_CLEARANCE_METRES, PLACE_SHOT_METRES, placeSight, stageShot } from '../../src/client/debug/staging.ts';
+import { BEACON_SHOT_BACK, BEACON_SHOT_BOW_OFF, EYE_CLEARANCE_METRES, PLACE_SHOT_METRES, addIdleCrew, placeSight, stageShot } from '../../src/client/debug/staging.ts';
 import { clearOfFog, inFog, offLanding, openWater } from '../../src/client/debug/waters.ts';
 import { ISLAND_IDS, ISLANDS_BY_ID, TUNING } from '../../src/data/index.ts';
 import type { IslandId, RegionId } from '../../src/data/index.ts';
@@ -166,6 +166,24 @@ describe('the point shot (?shot=at&x=&z=&h=)', () => {
     expect(state.canoe.position.z).toBe(water.z);
     expect(state.canoe.heading).toBe(1.25);
     expect(state.canoe.beached).toBe(false);
+  });
+
+  it('held still, it is in the region of the point and not the new game\'s (the review\'s point by the Narrows, and afloat on it)', () => {
+    // The review's point: -132, -50 said "THE SHALLOWS" where the country answers the Narrows.
+    expect(countryRegion(-132, -50)).toBe('narrows');
+    const high = staged('at', { point: { x: -132, z: -50, heading: 0 } });
+    expect(high.players[0].regionId).toBe(countryRegion(high.players[0].position.x, high.players[0].position.z));
+    expect(high.players[0].regionId).toBe('narrows');
+    const afloat = staged('at', { point: { ...openWater('narrows'), heading: 0 } });
+    expect(afloat.players[0].mode).toBe('canoe');
+    expect(afloat.players[0].regionId).toBe('narrows');
+    // Every other shot too, and everyone in a staged crew: where they are is the region they carry.
+    for (const name of SHOT_NAMES) {
+      const state = stageShot(name).state;
+      if (!state) continue;
+      addIdleCrew(state, 3, null);
+      for (const player of state.players) expect(player.regionId, name).toBe(countryRegion(player.position.x, player.position.z));
+    }
   });
 
   it('on land it is on foot within 4 m of the point, facing as asked', () => {
