@@ -106,6 +106,9 @@ const FAILURE_TEXT: Record<FailureReason, string> = {
   invalid_amount: 'That is not an amount.',
   off_the_map: 'That spot is off the map.',
   ping_too_soon: 'One mark a second. Try again.',
+  vote_open: 'The crew is voting already. Wait for it to end.',
+  no_vote_open: 'No vote is open.',
+  own_vote: 'You asked. Your yes stands.',
 };
 
 /** Why a command failed, as one sentence. Names what is missing when the engine says. */

@@ -8,6 +8,7 @@ import { selectTimeOfDay } from '../../sim/index.ts';
 import { countedName, itemName, needsText } from './format.ts';
 import { crewName } from './hud.ts';
 import { takeBackAction } from './takeback.ts';
+import { voteEndedText } from './vote.ts';
 import type { ToastModel, Tone } from './types.ts';
 
 export interface ToastInput {
@@ -152,6 +153,11 @@ export function toastForEvent(event: GameEvent, state: GameState, readerId: Play
       if (event.who === readerId) return null;
       const marker = crewName(state, event.who);
       return naming(toast(`${marker} marked a spot on the map`), marker);
+    case 'vote_ended': {
+      // The crew's vote on a canoe build ended without the piece (`vote.ts`): everyone reads why.
+      const ended = voteEndedText(event, state, readerId);
+      return naming(toast(ended.text, 'warning'), ended.name);
+    }
     case 'crew_changed': {
       // Your own coming and going is no news to you.
       if (event.who === readerId) return null;

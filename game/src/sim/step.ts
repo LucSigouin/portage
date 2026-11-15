@@ -16,6 +16,7 @@ import { settleCanoe, stepCanoe } from './canoe.ts';
 import { createWeather, rollNextWeather, updateWeather } from './weather.ts';
 import { revealAround, seenAround } from './fog.ts';
 import { updatePings } from './pings.ts';
+import { settleVote } from './vote.ts';
 import { defaultTracking } from './tracking.ts';
 import { islandAt, landingBerth, regionAt, waterRoughnessAt, waveHeight } from './world.ts';
 
@@ -283,6 +284,8 @@ function fixedStep(state: GameState, inputs: readonly (StepInput | undefined)[])
     updateQuests(state);
     updatePings(state);
   }
+  // The crew's vote on a canoe build: its clock, and anyone who went away (`vote.ts`).
+  if (state.vote !== undefined) settleVote(state);
 
   // A capsize takes everyone aboard. A player out of energy fails alone.
   // An away player cannot fail: a capsize leaves them in their seat, and their energy stands still.

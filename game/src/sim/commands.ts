@@ -6,7 +6,8 @@ import { QUESTS } from '../data/quests.ts';
 import { TUNING } from '../data/tuning.ts';
 import { ISLANDS_BY_ID, spotPosition } from '../data/world.ts';
 import { beachCanoe } from './canoe.ts';
-import { buildAttachment, craft, failure, success, upgradeHull } from './crafting.ts';
+import { craft, failure, success } from './crafting.ts';
+import { askToBuild, castVote } from './vote.ts';
 import { PICK_UP_ACTION, clearSpot, completeHarvest, disembarkSpot, distanceToHull, findInteractable } from './interact.ts';
 import {
   addToStacks, cargoAccessible, countAccessible, countInStacks, emit, emptyMissing, freeSeat, grantItems,
@@ -138,10 +139,12 @@ export function dispatch(state: GameState, command: Command, playerId: PlayerId 
   switch (command.type) {
     case 'craft':
       return craft(state, player, command.recipeId, command.count ?? 1);
+    // A build on the canoe: at once alone, by the crew's vote with two or more here (`vote.ts`).
     case 'upgrade_hull':
-      return upgradeHull(state, player);
     case 'build_attachment':
-      return buildAttachment(state, player, command.attachmentId);
+      return askToBuild(state, player, command);
+    case 'vote_build':
+      return castVote(state, player, command.yes);
 
     case 'stow_backpack': {
       if (!cargoAccessible(state, player)) return failure('not_at_canoe');

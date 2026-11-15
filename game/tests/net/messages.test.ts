@@ -89,7 +89,7 @@ describe('a command from the wire', () => {
     { type: 'move_tool', toolId: 'hatchet', slot: 0 }, { type: 'move_tool', toolId: 'bailing_can', slot: 7 },
     { type: 'set_sail', raised: true }, { type: 'claim_rewards' }, { type: 'set_difficulty', difficulty: 'relaxed' },
     { type: 'take_back', drop: 1 }, { type: 'ping', x: 120.5, z: -900 }, { type: 'clear_ping', playerId: 3 },
-    { type: 'give', to: 1, itemId: 'plank', count: 5 },
+    { type: 'give', to: 1, itemId: 'plank', count: 5 }, { type: 'vote_build', yes: true }, { type: 'vote_build', yes: false },
   ];
 
   it('reads every command the game has, unchanged', () => {
@@ -137,7 +137,8 @@ describe('a command from the wire', () => {
     const bad: unknown[] = [
       { type: 'craft', recipeId: 'gold_bar' }, { type: 'craft', recipeId: 'constructor' }, { type: 'craft', recipeId: '__proto__' },
       { type: 'craft', recipeId: 'stone_knife', count: 0 }, { type: 'craft', recipeId: 'stone_knife', count: 1e9 },
-      { type: 'build_attachment', attachmentId: 'cannon' }, { type: 'transfer', from: 'pocket', itemId: 'driftwood', count: 1 },
+      { type: 'build_attachment', attachmentId: 'cannon' }, { type: 'vote_build' }, { type: 'vote_build', yes: 1 }, { type: 'vote_build', yes: true, playerId: 2 },
+      { type: 'transfer', from: 'pocket', itemId: 'driftwood', count: 1 },
       { type: 'transfer', from: 'backpack', itemId: 'driftwood', count: -1 }, { type: 'discard', from: 'cargo', itemId: 'nothing', count: 1 },
       { type: 'eat', itemId: 'toString' }, { type: 'fill_water', count: 1.5 }, { type: 'talk', npcId: 'nobody' },
       { type: 'choose_dialogue_option', optionIndex: -1 }, { type: 'accept_quest', questId: 'hasOwnProperty' },

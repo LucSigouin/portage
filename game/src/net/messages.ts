@@ -178,6 +178,8 @@ const COMMAND_READERS: { [Type in Command['type']]: (raw: Raw) => Command | null
   upgrade_hull: bare('upgrade_hull'),
   build_attachment: (raw) => (hasOnly(raw, ['type', 'attachmentId']) && isIdOf(ATTACHMENTS, raw.attachmentId)
     ? { type: 'build_attachment', attachmentId: raw.attachmentId } as Command : null),
+  // A yes or a no and nothing else: which vote, and whose answer counts, is the host's to say (`src/sim/vote.ts`).
+  vote_build: (raw) => (hasOnly(raw, ['type', 'yes']) && typeof raw.yes === 'boolean' ? { type: 'vote_build', yes: raw.yes } : null),
   stow_backpack: bare('stow_backpack'),
   transfer: (raw) => readMove(raw, 'transfer'),
   discard: (raw) => readMove(raw, 'discard'),

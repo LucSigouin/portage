@@ -230,6 +230,9 @@ export { MAXIMUM_TRACKED, defaultTracking } from './tracking.ts';
 // `state.pings` is the spots the crew marked on the map, one a player: a column of light in the world.
 export { PING, pingColour, pingInBounds, standingPings } from './pings.ts';
 export type { Ping } from './pings.ts';
+// `state.vote` is the crew's open vote on a canoe build: in a crew a build asks first.
+export { VOTE, voteSteps, openVote, countVote } from './vote.ts';
+export type { BuildCommand, BuildVote, VoteCount, VoteEnded, VoteOutcome } from './vote.ts';
 
 // --- World functions shared with rendering ----------------------------------
 export {
