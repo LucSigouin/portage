@@ -8,7 +8,9 @@ import {
   savedAgoText, settingsRows, toastForEvent, toastsFromEvents,
 } from '../../src/client/viewmodels/index.ts';
 import type { InterfaceModelInput } from '../../src/client/viewmodels/index.ts';
-import { ISLANDS, NODES_BY_ISLAND, TUNING } from '../../src/data/index.ts';
+import { ISLANDS, ISLANDS_BY_ID, NODES_BY_ISLAND, REGIONS, TUNING } from '../../src/data/index.ts';
+import { CHART, valleyChart } from '../../src/client/viewmodels/chart.ts';
+import { countryRegion, shoreGap } from '../../src/sim/country.ts';
 import type { SlotSummary } from '../../src/save/index.ts';
 import { INPUT_ACTIONS, createDefaultSettings } from '../../src/settings/index.ts';
 import { buildSettingsPanel } from '../../src/client/viewmodels/settings.ts';
@@ -476,7 +478,8 @@ describe('the panels', () => {
     expect(map.islands.map((island) => island.islandId)).toEqual(['home_knoll']);
     expect(map.summary).toMatch(new RegExp(`^1 of ${ISLANDS.length} islands charted, \\d+% of the lake seen$`));
     const home = map.islands[0];
-    expect(home.left).toBeCloseTo(0.5);
+    // Where the country seats it across the chart's square (the islands' Home Knoll was at x = 0, so 0.5).
+    expect(home.left).toBeCloseTo((ISLANDS_BY_ID.home_knoll.center.x - (CHART.centerX - CHART.radius)) / (CHART.radius * 2));
     expect(home.top).toBeGreaterThan(0.8); // far south: low on the chart
     expect(home.bearingText).toBe('');
     const player = map.markers.find((marker) => marker.kind === 'player')!;
@@ -488,8 +491,27 @@ describe('the panels', () => {
       expect(marker.top).toBeLessThanOrEqual(1);
     }
     expect(map.regions.map((region) => region.name)).toEqual(['The Shallows', 'The Reach', 'The Narrows', 'The Fog']);
-    // The four bands run from the north shore to the south shore, end to end.
-    expect(map.regions.reduce((sum, region) => sum + region.height, 0)).toBeCloseTo((1400 + 1450) / 3300);
+    // A region is a lake of the country, not a band of z across a valley: its name is written on its own water
+    // (20 m and more from any shore, the middle of a wide part), inside its own span north to south.
+    const side = CHART.radius * 2;
+    REGIONS.forEach((region, index) => {
+      const shown = map.regions[index];
+      const x = CHART.centerX - CHART.radius + shown.labelLeft * side;
+      const z = CHART.centerZ - CHART.radius + shown.labelTop * side;
+      expect(countryRegion(x, z), region.id).toBe(region.id);
+      expect(shoreGap(x, z), region.id).toBeLessThan(-20);
+      expect(shown.labelTop, region.id).toBeGreaterThan(shown.top);
+      expect(shown.labelTop, region.id).toBeLessThan(shown.top + shown.height);
+      // The span is the lake's own: water of the region on its first and last row, none of it past them.
+      expect(shown.height * side, region.id).toBeGreaterThan(200);
+    });
+    // The braid: the chain runs south to north, so each lake's name is north of the one before it, and the lakes
+    // do not stack end to end as the bands did (they summed to the valley's 2850 m): neighbours overlap or part.
+    const tops = map.regions.map((region) => region.labelTop);
+    expect([...tops].sort((first, second) => second - first)).toEqual(tops);
+    expect(map.regions.reduce((sum, region) => sum + region.height, 0)).not.toBeCloseTo((1400 + 1450) / 3300, 2);
+    // No line of z is ruled across the chart between regions.
+    expect(valleyChart().regionEdges).toEqual([]);
     // Only the Shallows has been seen at the start: the others are not named yet.
     expect(map.regions.map((region) => region.seen)).toEqual([true, false, false, false]);
 

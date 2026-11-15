@@ -7,7 +7,9 @@
  * (`state.seen`), handed to the interface unpacked one byte a cell (`seenCells`).
  */
 import { REGIONS } from '../../data/index.ts';
-import { FOG, cellSeen, pingColour, standingPings, terrainHeight, valleyHalfWidth } from '../../sim/index.ts';
+import { FOG, cellSeen, pingColour, standingPings, terrainHeight } from '../../sim/index.ts';
+import { countryRegion, shoreGap } from '../../sim/country.ts';
+import type { RegionId } from '../../data/index.ts';
 import type { GameState, PlayerId } from '../../sim/index.ts';
 
 /** The round chart: a circle over the valley, north up. It holds the whole lake but the far corners of the Shallows. */
@@ -126,11 +128,9 @@ export function valleyChart(): ChartGeometry {
       lakeCells[row * FOG.columns + column] = terrainHeight(x, z) < 0 ? 1 : 0;
     }
   }
-  // The regions are ordered south to north; each one's north edge is where the next begins.
-  const regionEdges = REGIONS.slice(0, -1).map((region) => {
-    const halfWidth = valleyHalfWidth(region.northEdgeZ);
-    return { z: region.northEdgeZ, minimumX: -halfWidth, maximumX: halfWidth };
-  });
+  // No line between regions: a region was a band of the valley between two lines of z, and is a lake now. Two
+  // lakes meet at a narrows, which the shore's own line already draws.
+  const regionEdges: ChartGeometry['regionEdges'] = [];
   chart = {
     minimumX, minimumZ, sideMetres, samples, sampleMetres: CHART_SAMPLE_METRES, heights,
     shore: contour(0), depths, regionEdges,
@@ -200,4 +200,51 @@ export function chartPings(state: GameState): ChartPingModel[] {
     playerId: ping.playerId, x: ping.x, z: ping.z, color: pingColour(ping.playerId),
   }));
   return lastPingModels;
+}
+
+/** One region's lake on the chart: the fog's cells that are its water, how far it runs, and where its name goes. */
+export interface RegionLake {
+  /** One for each of the fog's cells whose middle is water of this region. */
+  cells: Uint8Array;
+  /** The lake's northmost and southmost water, metres. */
+  northZ: number;
+  southZ: number;
+  /** The middle of its widest water (the cell furthest from any shore): where its name is written. */
+  labelX: number;
+  labelZ: number;
+}
+
+let regionLakes: Map<RegionId, RegionLake> | null = null;
+
+/**
+ * Each region as the lake country has it: the water that is that region's (`countryRegion`), not a band of z across
+ * a valley. Worked out once, on the fog's own cells, so "has anyone seen this lake" is a walk of two arrays.
+ */
+export function regionLake(regionId: RegionId): RegionLake {
+  if (!regionLakes) {
+    regionLakes = new Map();
+    const widest = new Map<RegionId, number>();
+    for (const region of REGIONS) {
+      regionLakes.set(region.id, { cells: new Uint8Array(FOG.columns * FOG.rows), northZ: Infinity, southZ: -Infinity, labelX: 0, labelZ: 0 });
+    }
+    for (let row = 0; row < FOG.rows; row += 1) {
+      for (let column = 0; column < FOG.columns; column += 1) {
+        const x = FOG.minimumX + (column + 0.5) * FOG.cellMetres;
+        const z = FOG.minimumZ + (row + 0.5) * FOG.cellMetres;
+        const room = -shoreGap(x, z);
+        if (room <= 0) continue;
+        const id = countryRegion(x, z);
+        const lake = regionLakes.get(id)!;
+        lake.cells[row * FOG.columns + column] = 1;
+        lake.northZ = Math.min(lake.northZ, z - FOG.cellMetres / 2);
+        lake.southZ = Math.max(lake.southZ, z + FOG.cellMetres / 2);
+        if (room > (widest.get(id) ?? 0)) {
+          widest.set(id, room);
+          lake.labelX = x;
+          lake.labelZ = z;
+        }
+      }
+    }
+  }
+  return regionLakes.get(regionId)!;
 }
