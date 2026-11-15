@@ -115,8 +115,11 @@ const DELAY_ROOM_STEPS = 4;
 /** The view's clock never runs more than this much slower or faster to change its delay: no jump the eye can see. */
 const DELAY_SLOWER = 0.08;
 const DELAY_FASTER = 0.03;
-/** With no newer state to show, the canoe and those aboard run on along its course for this many steps at most. */
-const RUN_ON_STEPS = 12;
+/**
+ * With no newer state to show, the canoe and those aboard run on along its course for this many steps at most.
+ * With the beat that rides out a line silent for 300 ms, which is what one lost packet costs on a relay's line.
+ */
+const RUN_ON_STEPS = 16;
 /** The two newest states are this many steps apart at most for the canoe's course to be read from them. */
 const RUN_ON_GAP_STEPS = 16;
 /** What is left of a run-on's miss each step after the truth lands: half is gone in a tenth of a second. */
@@ -446,7 +449,12 @@ export class GuestLink {
     if (ranOn) {
       const now = this.placed()!.canoe;
       const was = ranOn.canoe;
-      const nudge = { x: was.position.x - now.position.x, z: was.position.z - now.position.z, turn: Math.atan2(Math.sin(was.heading - now.heading), Math.cos(was.heading - now.heading)) };
+      // On top of what was still being eased: several late states may land in one frame.
+      const nudge = {
+        x: this.nudge.x + was.position.x - now.position.x,
+        z: this.nudge.z + was.position.z - now.position.z,
+        turn: this.nudge.turn + Math.atan2(Math.sin(was.heading - now.heading), Math.cos(was.heading - now.heading)),
+      };
       this.nudge = Math.hypot(nudge.x, nudge.z) <= NUDGE_METRES ? nudge : { x: 0, z: 0, turn: 0 };
     }
     // Only what the host confirmed is kept as this guest's own things.

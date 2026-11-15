@@ -26,10 +26,12 @@ interface Line {
   weave?: number;
 }
 
-const LINES: Record<'good' | 'jitter' | 'holes' | 'slowHost' | 'rough' | 'weaveJitter' | 'weaveHoles', Line> = {
+const LINES: Record<'good' | 'jitter' | 'holes' | 'longHoles' | 'slowHost' | 'rough' | 'weaveJitter' | 'weaveHoles' | 'weaveLongHoles', Line> = {
   good: { conditions: { delay: 0.03 }, holeEvery: 0, holeSeconds: 0 },
   jitter: { conditions: { delay: 0.03, jitter: 0.06 }, holeEvery: 0, holeSeconds: 0 },
   holes: { conditions: { delay: 0.03, jitter: 0.005 }, holeEvery: 1.7, holeSeconds: 0.15 },
+  /** Silent for 300 ms: a lost packet on a line that sends everything again in order, as a relay's does. */
+  longHoles: { conditions: { delay: 0.04, jitter: 0.01 }, holeEvery: 2.3, holeSeconds: 0.3 },
   /** The host's own screen at twenty frames a second: it steps and sends on its own frames. */
   slowHost: { conditions: { delay: 0.03, jitter: 0.01 }, holeEvery: 0, holeSeconds: 0, hostFrameSteps: 3 },
   /** Jitter and holes together, and a host at thirty frames a second. */
@@ -37,6 +39,8 @@ const LINES: Record<'good' | 'jitter' | 'holes' | 'slowHost' | 'rough' | 'weaveJ
   /** The canoe thrown from side to side: a run-on guesses its course wrong here, so the less of it the better. */
   weaveJitter: { conditions: { delay: 0.03, jitter: 0.06 }, holeEvery: 0, holeSeconds: 0, weave: 0.6 },
   weaveHoles: { conditions: { delay: 0.03, jitter: 0.005 }, holeEvery: 0.85, holeSeconds: 0.15, weave: 0.6 },
+  /** After 250 ms of silence four states land in one frame, each moving the truth under a canoe that ran on. */
+  weaveLongHoles: { conditions: { delay: 0.04, jitter: 0.01 }, holeEvery: 2.3, holeSeconds: 0.25, weave: 0.6 },
 };
 
 export interface Smoothness {
@@ -142,10 +146,10 @@ export function measure(line: Line, seconds = 24, guest: Partial<GuestOptions> =
 }
 
 /** The furthest behind the host's canoe the guest may draw it on each line, in milliseconds. The line's own delay is in it. */
-const BEHIND_MS: Record<keyof typeof LINES, number> = { good: 135, jitter: 190, holes: 200, slowHost: 170, rough: 250, weaveJitter: 190, weaveHoles: 200 };
+const BEHIND_MS: Record<keyof typeof LINES, number> = { good: 135, jitter: 190, holes: 200, longHoles: 215, slowHost: 170, rough: 250, weaveJitter: 190, weaveHoles: 200, weaveLongHoles: 215 };
 
 describe('a guest watching the canoe at sail speed', () => {
-  for (const name of ['good', 'jitter', 'holes', 'slowHost', 'rough'] as const) {
+  for (const name of ['good', 'jitter', 'holes', 'longHoles', 'slowHost', 'rough'] as const) {
     it(`never sees it stand or lurch on the ${name} line`, () => {
       const seen = measure(LINES[name]);
       expect(seen.sound).toBe(true);
@@ -186,6 +190,18 @@ describe('a guest watching the canoe at sail speed', () => {
     expect(seen.behindWorstMs).toBeLessThan(BEHIND_MS.weaveHoles);
   });
 
+  it('eases every late state in when several land in one frame', () => {
+    const seen = measure(LINES.weaveLongHoles);
+    expect(seen.sound).toBe(true);
+    expect(seen.stood).toBe(0);
+    expect(seen.largestStep).toBeLessThan(1.1);
+    expect(seen.smallestStep).toBeGreaterThan(0.85);
+    // Each one's miss is added to what is still being eased. Dropped instead: 19 times the host's sharpest turn, a whole step sideways.
+    expect(seen.largestTurn).toBeLessThan(4);
+    expect(seen.largestSideStep).toBeLessThan(0.6);
+    expect(seen.behindWorstMs).toBeLessThan(BEHIND_MS.weaveLongHoles);
+  });
+
   it('gives the same numbers on other draws of the same lines', () => {
     for (const seed of [3, 29, 101]) {
       for (const name of ['jitter', 'holes', 'rough'] as const) {
@@ -224,7 +240,7 @@ function underWay() {
 }
 
 describe('a guest whose line goes silent under way', () => {
-  it('sees the canoe run on along its course for twelve steps, then stand', () => {
+  it('sees the canoe run on along its course for sixteen steps, then stand', () => {
     const { link, frame } = underWay();
     const truthBefore = hashState(link.truth!);
     let last = frame(true, true);
@@ -236,15 +252,15 @@ describe('a guest whose line goes silent under way', () => {
     }
     // It keeps its pace through the cushion and the run-on: no stop when the last state is reached.
     const moving = steps.findIndex((moved) => moved < 0.9);
-    // What was left of the beat when the line went silent (2 to 6 steps of the 6), then the twelve.
-    expect(moving).toBeGreaterThanOrEqual(12 + 2);
-    expect(moving).toBeLessThanOrEqual(12 + 7);
+    // What was left of the beat when the line went silent (2 to 6 steps of the 6), then the sixteen.
+    expect(moving).toBeGreaterThanOrEqual(16 + 2);
+    expect(moving).toBeLessThanOrEqual(16 + 7);
     // Then it stands: it does not sail off on a guess.
     expect(Math.max(...steps.slice(moving + 1))).toBeLessThan(0.01);
     const truth = link.truth!.canoe.position;
     const ahead = Math.hypot(last.x - truth.x, last.z - truth.z) / EVEN_STEP;
-    expect(ahead).toBeGreaterThan(11);
-    expect(ahead).toBeLessThan(12.5);
+    expect(ahead).toBeGreaterThan(15);
+    expect(ahead).toBeLessThan(16.5);
     // The view alone ran on: the truth is the state the host sent.
     expect(hashState(link.truth!)).toBe(truthBefore);
     expect(link.mismatches).toBe(0);
