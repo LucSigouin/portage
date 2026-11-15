@@ -230,6 +230,10 @@ export { MAXIMUM_TRACKED, defaultTracking } from './tracking.ts';
 // `state.pings` is the spots the crew marked on the map, one a player: a column of light in the world.
 export { PING, pingColour, pingInBounds, standingPings } from './pings.ts';
 export type { Ping } from './pings.ts';
+// Pins: a player's own recipes (`player.pinnedRecipeIds`) and the crew's canoe pieces (`state.pinnedBuilds`).
+export { MAXIMUM_PINNED_BUILDS, MAXIMUM_PINNED_RECIPES, hullTierOf, isBuildPiece, isBuilt, pinnedBuildsOf, pinnedRecipesOf } from './pins.ts';
+export type { BuildPiece } from './pins.ts';
+export type { PinnedBuild } from './types.ts';
 
 // --- World functions shared with rendering ----------------------------------
 export {

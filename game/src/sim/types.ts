@@ -1,7 +1,7 @@
 import type { Ping } from './pings.ts';
 import type { DropLedger } from './takeback.ts';
 import type {
-  AttachmentId, BottleId, Difficulty, FlagId, IslandId, ItemAmount, ItemId, NodeId, NpcId, QuestId,
+  AttachmentId, BottleId, Difficulty, FlagId, HullTierId, IslandId, ItemAmount, ItemId, NodeId, NpcId, QuestId,
   QuestStatus, RecipeId, RegionId, StationId, ToolId, WeatherKind,
 } from '../data/types.ts';
 import type { CharacterId } from '../data/cast.ts';
@@ -174,6 +174,19 @@ export interface PlayerState {
    * first drop, and in every save from before it existed.
    */
   drops?: DropLedger;
+  /**
+   * The recipes this player keeps on their screen, oldest first, up to three (`src/sim/pins.ts`). Their own.
+   * Absent until the first pin, and in every save from before pins.
+   */
+  pinnedRecipeIds?: RecipeId[];
+}
+
+/** A canoe piece the crew keeps on every screen until it is built (`src/sim/pins.ts`). */
+export interface PinnedBuild {
+  /** An attachment, or the hull tier to build up to. */
+  piece: AttachmentId | HullTierId;
+  /** Who pinned it. */
+  by: PlayerId;
 }
 
 export interface CanoeState {
@@ -296,6 +309,8 @@ export interface GameState {
    * cards has no such list: `sim/places.ts` then works out what that crew already knows.
    */
   reachedPlaces?: string[];
+  /** The canoe pieces the crew has pinned, oldest first, up to two (`src/sim/pins.ts`). Absent until the first pin. */
+  pinnedBuilds?: PinnedBuild[];
   bottlesFound: BottleId[];
   /** Island of the last camp slept at. */
   respawnCampIslandId: IslandId;
@@ -348,7 +363,11 @@ export type Command =
   | { type: 'set_difficulty'; difficulty: Difficulty }
   /** Mark a spot on the map for the crew, or take a ping down: this player's or a crewmate's (`src/sim/pings.ts`). */
   | { type: 'ping'; x: number; z: number }
-  | { type: 'clear_ping'; playerId: PlayerId };
+  | { type: 'clear_ping'; playerId: PlayerId }
+  /** Keep a recipe on this player's own screen (`pinned` true) or take it down (`src/sim/pins.ts`). */
+  | { type: 'pin_recipe'; recipeId: RecipeId; pinned: boolean }
+  /** Keep a canoe piece (an attachment or a hull tier) on the whole crew's screens, or take it down. */
+  | { type: 'pin_build'; piece: AttachmentId | HullTierId; pinned: boolean };
 
 export type FailureReason =
   | 'unknown_id'

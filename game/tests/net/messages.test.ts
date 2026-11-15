@@ -90,6 +90,8 @@ describe('a command from the wire', () => {
     { type: 'set_sail', raised: true }, { type: 'claim_rewards' }, { type: 'set_difficulty', difficulty: 'relaxed' },
     { type: 'take_back', drop: 1 }, { type: 'ping', x: 120.5, z: -900 }, { type: 'clear_ping', playerId: 3 },
     { type: 'give', to: 1, itemId: 'plank', count: 5 },
+    { type: 'pin_recipe', recipeId: 'stone_knife', pinned: true }, { type: 'pin_build', piece: 'canopy', pinned: false },
+    { type: 'pin_build', piece: 'patched_canoe', pinned: true },
   ];
 
   it('reads every command the game has, unchanged', () => {

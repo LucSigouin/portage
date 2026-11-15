@@ -5,6 +5,7 @@ import {
   atCanoe, campInReach, emit, emptyMissing, exchangeItems, hasMissing, hasTool, itemsShort, spendItems,
 } from './inventory.ts';
 import { notifyCrafted, updateQuests } from './quests.ts';
+import { afterBuilt } from './pins.ts';
 import type { CommandResult, GameState, Missing, PlayerState } from './types.ts';
 
 export const success = (gained: ItemAmount[] = [], spent: ItemAmount[] = []): CommandResult => ({ ok: true, gained, spent });
@@ -120,6 +121,7 @@ export function upgradeHull(state: GameState, player: PlayerState): CommandResul
   spendItems(state, player, next.cost);
   state.canoe.hullTier = next.tier;
   emit(state, { type: 'hull_upgraded', tier: next.tier });
+  afterBuilt(state);
   updateQuests(state, player);
   return success([], next.cost);
 }
@@ -146,6 +148,7 @@ export function buildAttachment(state: GameState, player: PlayerState, attachmen
   spendItems(state, player, definition.cost);
   state.canoe.attachments.push(attachmentId);
   emit(state, { type: 'attachment_built', attachmentId });
+  afterBuilt(state);
   updateQuests(state, player);
   return success([], definition.cost);
 }
