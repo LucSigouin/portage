@@ -51,7 +51,7 @@ for block in "$BASE" "${BASE}assets/*" "${BASE}workbench"; do
   grep -qxF "$block" "$SITE/site/_headers" || fail "sigouin-net/site/_headers has no $block block."
 done
 # The one folder of the site this script ever writes. A dry run must leave it exactly as it found it.
-beta_folder() { { git -C "$SITE" status --porcelain -- site/portage-beta; [ -d "$SITE/site/portage-beta" ] && find "$SITE/site/portage-beta" -type f -exec shasum -a 256 {} + ; } | shasum -a 256 | cut -d' ' -f1; }
+beta_folder() { { git -C "$SITE" status --porcelain -- site/portage-beta; if [ -d "$SITE/site/portage-beta" ]; then find "$SITE/site/portage-beta" -type f -exec shasum -a 256 {} + ; fi; } | shasum -a 256 | cut -d' ' -f1; }
 site_before="$(beta_folder)"
 
 # The relay's first line is its word that it is up.
