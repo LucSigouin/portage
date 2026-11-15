@@ -119,6 +119,43 @@ export interface DressingAnchor {
   scale: number;
 }
 
+/** How far inside and past a place's rim the water's edge is looked for, metres, and on how many bearings round the plan. */
+const SHORE_SEARCH = { inside: 20, past: 40, step: 2, bearings: 72 } as const;
+const WATERLINES = new Map<IslandId, { x: number; z: number; outX: number; outZ: number }[]>();
+
+/**
+ * The real waterline off a place: for each bearing round its plan, the first point from just inside the rim outward
+ * where dry ground gives way to water, and the unit bearing out. Bearings that find no water (the inland sides of a
+ * place on the mainland) are left out. In order of bearing, worked out once a place.
+ */
+export function waterlines(island: IslandDefinition): readonly { x: number; z: number; outX: number; outZ: number }[] {
+  const known = WATERLINES.get(island.id);
+  if (known) return known;
+  const found: { x: number; z: number; outX: number; outZ: number }[] = [];
+  for (let bearing = 0; bearing < SHORE_SEARCH.bearings; bearing += 1) {
+    const angle = (bearing / SHORE_SEARCH.bearings) * Math.PI * 2;
+    const rim = spotPosition(island, { along: Math.cos(angle), across: Math.sin(angle) });
+    const span = Math.hypot(rim.x - island.center.x, rim.z - island.center.z) || 1;
+    const outX = (rim.x - island.center.x) / span;
+    const outZ = (rim.z - island.center.z) / span;
+    let dry = -SHORE_SEARCH.inside;
+    if (terrainHeight(rim.x + outX * dry, rim.z + outZ * dry) < 0) continue;
+    let wet = NaN;
+    for (let travelled = dry + SHORE_SEARCH.step; travelled <= SHORE_SEARCH.past; travelled += SHORE_SEARCH.step) {
+      if (terrainHeight(rim.x + outX * travelled, rim.z + outZ * travelled) < 0) { wet = travelled; break; }
+      dry = travelled;
+    }
+    if (Number.isNaN(wet)) continue;
+    for (let round = 0; round < 8; round += 1) {
+      const middle = (dry + wet) / 2;
+      if (terrainHeight(rim.x + outX * middle, rim.z + outZ * middle) < 0) wet = middle; else dry = middle;
+    }
+    found.push({ x: rim.x + outX * wet, z: rim.z + outZ * wet, outX, outZ });
+  }
+  WATERLINES.set(island.id, found);
+  return found;
+}
+
 /**
  * The solid part of the look's dressing on one island, by its own seeded rules and in its own order: crags on the
  * slopes of high ground, skerries off rough-water rock, drowned snags round wet ground and in the Fog, and the
@@ -149,17 +186,35 @@ export function dressingAnchors(island: IslandDefinition): DressingAnchor[] {
       ring('crag', variant, Math.round(shoreLength(island) / 75), 0.4, 0.92, (x, z, height) => height > 2 && clear(x, z, 3), () => 0.9 + random() * 0.9);
     }
   }
+  // What stands in the water stands off the real waterline. A plan's rim was an island's shore; on the mainland the
+  // water is a beach away and on one side only. So the bearings round the plan that find water within `SHORE_SEARCH`
+  // of the rim are found first (`waterlines`), and a ring's `count` is spread over those: `nearest` to `farthest`
+  // metres out past the waterline, where the old rings stood as shares of an island's radius (about 50 m).
+  const shores = waterlines(island);
+  const offshore = (kind: DressingAnchor['kind'], variant: number, count: number, nearest: number, farthest: number, accept: (x: number, z: number, height: number) => boolean, scaleOf: () => number): void => {
+    for (let index = 0; index < count; index += 1) {
+      const pick = (index + random()) / count;
+      const past = nearest + random() * (farthest - nearest);
+      const yaw = random() * 6.28;
+      const scale = scaleOf();
+      if (shores.length === 0) continue;
+      const shore = shores[Math.min(shores.length - 1, Math.floor(pick * shores.length))];
+      const x = shore.x + shore.outX * past;
+      const z = shore.z + shore.outZ * past;
+      if (accept(x, z, terrainHeight(x, z))) anchors.push({ kind, variant, x, z, yaw, scale });
+    }
+  };
   if (region.roughness >= 3 && preset !== 'works') {
-    ring('skerry', 1, Math.round(shoreLength(island) / 55), 1.04, 1.13, (x, z) => clear(x, z, 7), () => 0.7 + random() * 0.7);
+    offshore('skerry', 1, Math.round(shoreLength(island) / 55), 2, 6.5, (x, z, height) => height < 0 && clear(x, z, 7), () => 0.7 + random() * 0.7);
   }
   if (preset === 'marsh' || region.fogWall) {
     for (let variant = 0; variant < 2; variant += 1) {
-      ring('snag', variant, Math.round(shoreLength(island) / (region.fogWall ? 60 : 55)), 1.03, 1.11, (x, z) => clear(x, z, 6), () => 0.8 + random() * 0.5);
+      offshore('snag', variant, Math.round(shoreLength(island) / (region.fogWall ? 60 : 55)), 1.5, 5.5, (x, z, height) => height < 0 && clear(x, z, 6), () => 0.8 + random() * 0.5);
     }
   }
-  // Herons come after the snags in the look's own order, so no crag, skerry or snag changes its place in this list.
+  // Herons come after the snags, so no crag, skerry or snag changes its place in this list.
   if (island.landmarks.some((landmark) => landmark.kind === 'reed_bed')) {
-    ring('heron', 0, 7, 1.012, 1.04, (x, z, height) => height < 0 && height > -0.4 && clear(x, z, 6), () => 1);
+    offshore('heron', 0, 7, 0.6, 2, (x, z, height) => height < 0 && height > -0.4 && clear(x, z, 6), () => 1);
   }
   if (island.id === START.islandId) {
     const top = spotPosition(island, { along: 0.02, across: 0.05 });

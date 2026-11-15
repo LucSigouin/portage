@@ -14,6 +14,8 @@ import { NODES_BY_ISLAND, REGIONS_BY_ID, START, spotPosition } from '../../data/
 import type { IslandDefinition, LandmarkDefinition, RegionId } from '../../data/index.ts';
 import { COUNTRY_BOX, countryRegion, shoreGap } from '../../sim/country.ts';
 import { terrainHeight } from '../../sim/index.ts';
+import { dressingAnchors } from '../../sim/solids.ts';
+import type { DressingAnchor } from '../../sim/solids.ts';
 import { KIND } from '../b2/detail.js';
 import { snag, whitePine } from '../b2/flora.js';
 import { Builder } from '../b2/geo.js';
@@ -24,7 +26,7 @@ import type { Direction } from '../daylight.ts';
 import { presetIdFor } from '../presets.ts';
 import { instancedMesh } from '../props.ts';
 import type { InstanceTransform } from '../props.ts';
-import { hashText, keepOutCircles, seededRandom, shoreLength } from '../scatter.ts';
+import { hashText, seededRandom } from '../scatter.ts';
 import { LANDMARK_SUNK, PEN, TONE } from './kit.ts';
 
 export interface Dressing {
@@ -260,23 +262,15 @@ export function dressIsland(island: IslandDefinition): Dressing {
   const counts: Record<string, number> = {};
   const random = seededRandom(hashText(`${island.id}.dressing`));
   const seed = hashText(island.id);
-  const circles = keepOutCircles(island);
-  const clear = (x: number, z: number, margin: number): boolean => !circles.some((circle) => Math.hypot(circle.x - x, circle.z - z) < circle.radius + margin);
   const has = (kind: LandmarkDefinition['kind']): boolean => island.landmarks.some((landmark) => landmark.kind === kind);
   const region = REGIONS_BY_ID[island.regionId];
   const preset = presetIdFor(island);
-  const ring = (count: number, nearest: number, farthest: number, accept: (x: number, z: number, height: number) => boolean, make: (x: number, z: number, height: number) => InstanceTransform): InstanceTransform[] => {
-    const placed: InstanceTransform[] = [];
-    for (let index = 0; index < count; index += 1) {
-      const angle = ((index + random()) / count) * Math.PI * 2;
-      const reach = nearest + random() * (farthest - nearest);
-      const point = spotPosition(island, { along: Math.cos(angle) * reach, across: Math.sin(angle) * reach });
-      const height = terrainHeight(point.x, point.z);
-      const made = make(point.x, point.z, height);
-      if (accept(point.x, point.z, height)) placed.push(made);
-    }
-    return placed;
-  };
+  // Where the crags, skerries, snags and herons stand is the rules' own answer (`dressingAnchors` in `sim/solids.ts`):
+  // one list, so what is drawn is what is solid, at the real waterline.
+  const anchors = dressingAnchors(island);
+  const standing = (kind: DressingAnchor['kind'], variant: number, lift: (height: number) => number): InstanceTransform[] => anchors
+    .filter((anchor) => anchor.kind === kind && anchor.variant === variant)
+    .map((anchor) => ({ x: anchor.x, y: lift(terrainHeight(anchor.x, anchor.z)), z: anchor.z, yaw: anchor.yaw, scale: anchor.scale }));
   const add = (target: THREE.Group, name: string, geometry: THREE.BufferGeometry, transforms: InstanceTransform[], salt: number): void => {
     counts[name] = (counts[name] ?? 0) + transforms.length;
     if (transforms.length > 0) target.add(instancedMesh(geometry, transforms, seed + salt));
@@ -286,30 +280,26 @@ export function dressIsland(island: IslandDefinition): Dressing {
   if (island.peakHeight >= 20) {
     const tones = preset === 'ridge' ? ['#a7a6a6', '#b4a9a6', '#8f9092'] : ['#b3aba3', '#c3a79c', '#a59f9b'];
     for (let variant = 0; variant < 3; variant += 1) {
-      const transforms = ring(Math.round(shoreLength(island) / 75), 0.4, 0.92, (x, z, height) => height > 2 && clear(x, z, 3),
-        (x, z, height) => ({ x, y: height - 0.3, z, yaw: random() * 6.28, scale: 0.9 + random() * 0.9 }));
+      const transforms = standing('crag', variant, (height) => height - 0.3);
       add(always, 'crag', shape(`crag.${preset}.${variant}`, 2420 + variant, (builder) => crag(builder, variant, tones)), transforms, 11 + variant);
     }
   }
   // Rough water breaks on rock: skerries stand off every island of rock where the roughness is 3.
   if (region.roughness >= 3 && preset !== 'works') {
     const tones = preset === 'ridge' ? ['#a7a6a6', '#8f9092'] : ['#b3aba3', '#a59f9b'];
-    const transforms = ring(Math.round(shoreLength(island) / 55), 1.04, 1.13, (x, z) => clear(x, z, 7),
-      (x, z, height) => ({ x, y: Math.max(height, -1.1) - 0.2, z, yaw: random() * 6.28, scale: 0.7 + random() * 0.7 }));
+    const transforms = standing('skerry', 1, (height) => Math.max(height, -1.1) - 0.2);
     add(always, 'skerry', shape(`crag.${preset}.skerry`, 2424, (builder) => crag(builder, 1, tones)), transforms, 21);
   }
   // Drowned trees stand dead in the shallows round wet ground and in the Fog.
   if (preset === 'marsh' || region.fogWall) {
     for (let variant = 0; variant < 2; variant += 1) {
-      const transforms = ring(Math.round(shoreLength(island) / (region.fogWall ? 60 : 55)), 1.03, 1.11, (x, z) => clear(x, z, 6),
-        (x, z) => ({ x, y: 0, z, yaw: random() * 6.28, scale: 0.8 + random() * 0.5 }));
+      const transforms = standing('snag', variant, () => 0);
       add(always, 'snag', shape(`snag.${variant}`, 2430 + variant, (builder) => snag(builder, 0, 0, 5 + variant * 2.2, seededRandom(88 + variant))), transforms, 31 + variant);
     }
   }
   // Herons stand in the shallows off a reed bed, and do not move.
   if (has('reed_bed')) {
-    const transforms = ring(7, 1.012, 1.04, (x, z, height) => height < 0 && height > -0.4 && clear(x, z, 6),
-      (x, z) => ({ x, y: 0, z, yaw: random() * 6.28, scale: 1 }));
+    const transforms = standing('heron', 0, () => 0);
     add(close, 'heron', shape('heron', 2440, heron), transforms, 41);
   }
   // The island a game starts on is marked by one great pine over the camp.

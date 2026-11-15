@@ -257,12 +257,17 @@ describe('dressing', () => {
       const buoys = (NODES_BY_ISLAND[island.id] ?? []).filter((node) => node.typeId === 'wreck_buoy').length;
       expect(counts[island.id].wreck ?? 0, island.id).toBe(buoys);
       expect(counts[island.id].crag ?? 0, island.id).toBe(island.peakHeight >= 20 ? counts[island.id].crag : 0);
-      if (island.peakHeight >= 20) expect(counts[island.id].crag).toBeGreaterThan(8);
+      // "Over 8" was an island's count: a crag ring's size goes by the length of the plan's rim (one crag to 75 m, three
+      // rings), and the tall places' plans are 0.5 to 0.95 ha where their islands were up to 5.2 ha. Measured: the
+      // quarry 7, Fire Tower Ridge 5, the Beacon 12. Held at 5 a tall place and 24 over the three: a ring that
+      // lost its ground would still be red. More rock on the hills between places is stage 4's.
+      if (island.peakHeight >= 20) expect(counts[island.id].crag).toBeGreaterThanOrEqual(5);
       // Nothing an island's data does not call for.
       if (island.regionId !== 'fog') expect(counts[island.id].fog_heap).toBeUndefined();
       if (!island.landmarks.some((landmark) => landmark.kind === 'pylon')) expect(counts[island.id].wire_span).toBeUndefined();
       if (!island.landmarks.some((landmark) => landmark.kind === 'reed_bed')) expect(counts[island.id].heron).toBeUndefined();
     }
+    expect(counts.quarry_face.crag + counts.fire_tower_ridge.crag + counts.the_beacon.crag).toBe(24);
     expect(counts.the_beacon.snag).toBeGreaterThan(10);
     expect(counts.quarry_face.skerry).toBeGreaterThan(3);
     expect(counts.dam_crest.skerry).toBeUndefined();
