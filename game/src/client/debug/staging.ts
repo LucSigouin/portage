@@ -401,7 +401,9 @@ export function stageShot(name: ShotName, seed: number = BOT_SEED, ask: ShotAsk 
       // and the camp is cut off at the top of the picture (seen at the Beacon and Fire Tower Ridge). There the
       // figure stands on the highest clear ground 8 m round the camp, and the picture is the camp from above it.
       const sightHeight = terrainHeight(sight.x, sight.z);
+      let uphill = false;
       if (sightHeight - terrainHeight(wantX, wantZ) > PLACE_SHOT_STEP_UP) {
+        uphill = true;
         let top = terrainHeight(wantX, wantZ);
         for (let index = 0; index < 16; index += 1) {
           const bearing = (index / 16) * 2 * Math.PI;
@@ -418,7 +420,9 @@ export function stageShot(name: ShotName, seed: number = BOT_SEED, ask: ShotAsk 
       state.players[0].heading = Math.atan2(sight.x - stand.x, -(sight.z - stand.z));
       settle(state, 0.2);
       // A low camera: on a tall place the camp is uphill of the figure, and a camera that looks down shows the slope and cuts the camp off.
-      return game(state, null, { pitch: 0.22, distance: 7 });
+      // From uphill the camp is below the figure and straight behind it in the picture (seen at Fire Tower Ridge:
+      // the fire hidden by the figure's legs): there the eye stands off to one side and a little higher.
+      return game(state, null, uphill ? { yawOffset: 0.5, pitch: 0.3, distance: 7 } : { pitch: 0.22, distance: 7 });
     }
     // A chosen point of the world: afloat where it is water, on foot where it is land (the canoe stays at home).
     case 'at': {
