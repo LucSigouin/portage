@@ -42,11 +42,13 @@
   font-size: 0.92rem;
   line-height: 1.25;
 }
-.iw-vote-count {
+.iw-vote-top {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
   gap: 0.6rem;
+}
+.iw-vote-count {
   margin-top: 0.25rem;
   padding-top: 0.25rem;
   border-top: 0.07rem dashed var(--iw-ink);

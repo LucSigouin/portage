@@ -16,12 +16,12 @@ import { keyFace } from './keycaps.ts';
 
 export function voteView(card: VoteCardModel): ViewNode[] {
   return [h('div.iw-vote-card.iw-paper', { key: 'vote', role: 'status' },
-    h('small.iw-vote-title', null, card.title),
+    h('div.iw-vote-top', null,
+      h('small.iw-vote-title', null, card.title),
+      h('span.iw-vote-time', { 'aria-label': `${card.secondsLeft} seconds left` }, `${card.secondsLeft} s`)),
     h('b.iw-vote-piece', null, card.piece),
     h('span.iw-vote-cost', null, card.cost.join(', ')),
-    h('div.iw-vote-count', null,
-      h('span', null, card.tally),
-      h('span.iw-vote-time', { 'aria-label': `${card.secondsLeft} seconds left` }, `${card.secondsLeft} s`)),
+    h('span.iw-vote-count', null, card.tally),
     card.buttons.length > 0
       ? h('div.iw-vote-buttons', null, card.buttons.map((button) => control(h('button.iw-vote-act', {
         key: button.label, type: 'button', tabindex: -1, class: button.chosen ? 'iw-vote-chosen' : '',
