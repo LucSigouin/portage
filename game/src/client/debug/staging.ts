@@ -221,6 +221,9 @@ export const BEACON_SHOT_BACK = 13;
 /** How far the beacon shot's bow is turned off the tower, radians (negative is to the left): the tower stands right of the mast. */
 export const BEACON_SHOT_BOW_OFF = -0.22;
 
+/** How far below its sight a place shot's figure may stand, metres, before it is moved to the uphill side. */
+export const PLACE_SHOT_STEP_UP = 1.2;
+
 /** How far from its sight a place shot stands, metres. */
 export const PLACE_SHOT_METRES = 8;
 
@@ -392,8 +395,24 @@ export function stageShot(name: ShotName, seed: number = BOT_SEED, ask: ShotAsk 
       const span = Math.hypot(shore.x - sight.x, shore.z - sight.z) || 1;
       // Never past the landing's shore: a camp closer to it than 8 m is seen from the waterline.
       const back = Math.min(PLACE_SHOT_METRES, span);
-      const wantX = sight.x + ((shore.x - sight.x) / span) * back;
-      const wantZ = sight.z + ((shore.z - sight.z) / span) * back;
+      let wantX = sight.x + ((shore.x - sight.x) / span) * back;
+      let wantZ = sight.z + ((shore.z - sight.z) / span) * back;
+      // On a hillside the landing's side is downhill of the camp: the eye behind the figure looks into the slope
+      // and the camp is cut off at the top of the picture (seen at the Beacon and Fire Tower Ridge). There the
+      // figure stands on the highest clear ground 8 m round the camp, and the picture is the camp from above it.
+      const sightHeight = terrainHeight(sight.x, sight.z);
+      if (sightHeight - terrainHeight(wantX, wantZ) > PLACE_SHOT_STEP_UP) {
+        let top = terrainHeight(wantX, wantZ);
+        for (let index = 0; index < 16; index += 1) {
+          const bearing = (index / 16) * 2 * Math.PI;
+          const x = sight.x + Math.sin(bearing) * PLACE_SHOT_METRES;
+          const z = sight.z - Math.cos(bearing) * PLACE_SHOT_METRES;
+          if (placeAt(x, z) !== placeId || bodyBlocked(x, z) || terrainHeight(x, z) <= top) continue;
+          top = terrainHeight(x, z);
+          wantX = x;
+          wantZ = z;
+        }
+      }
       const stand = freeSpotNear(wantX, wantZ, 6) ?? { x: wantX, z: wantZ };
       teleport(state, placeId, stand.x, stand.z);
       state.players[0].heading = Math.atan2(sight.x - stand.x, -(sight.z - stand.z));

@@ -132,6 +132,19 @@ describe('the place shot (?shot=place&id=)', () => {
     expect(state.canoe.lastBeached.islandId).toBe(placeId);
   });
 
+  it('on a hillside the figure stands uphill of the camp, not below it looking into the slope', () => {
+    const below: string[] = [];
+    for (const placeId of ISLAND_IDS) {
+      const lead = stageShot('place', undefined, { placeId }).state!.players[0];
+      const sight = placeSight(placeId);
+      const drop = terrainHeight(sight.x, sight.z) - terrainHeight(lead.position.x, lead.position.z);
+      // 1.2 m is the step the rule allows; the 6 m a figure may step aside for a solid can cost a little more on a
+      // slope, and a camp on the very top of its hill has no higher ground: 2.5 m is the most a figure is below.
+      if (drop > 2.5) below.push(`${placeId} ${drop.toFixed(1)}`);
+    }
+    expect(below).toEqual([]);
+  });
+
   it('looks at the camp where there is one', () => {
     const camp = ISLANDS_BY_ID.orchard_hill.camp;
     if (!camp) throw new Error('Orchard Hill has a camp');
