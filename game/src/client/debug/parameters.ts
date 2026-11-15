@@ -21,6 +21,7 @@
  * join panel with the code filled in. It touches nothing else: the player's own saves stay as they are.
  */
 import { isCharacterId } from '../../data/cast.ts';
+import { stagedVoteFrom } from './votestage.ts';
 import type { CharacterId } from '../../data/cast.ts';
 import { penFrom } from '../../look/b2/pens.js';
 import type { PenName } from '../../look/b2/pens.js';
@@ -45,6 +46,8 @@ export interface DebugParameters {
   seed: number | null;
   /** Players in the game, 1 to 4. Above 1 the extra ones are idle stand-ins. */
   crew: number;
+  /** `&vote=ask|asked`: a staged shot with the crew's vote on a canoe build open (`votestage.ts`), or null. */
+  vote?: import('./votestage.ts').StagedVote | null;
   /** Who a staged game's local player is drawn as, `mix` for a crew of four with one of each, or null. */
   cast: CharacterId | 'mix' | null;
   /** The room to host for other tabs, or null. Letters, digits, `_` and `-`, 32 at most. */
@@ -96,6 +99,7 @@ export function parseDebugParameters(query: string): DebugParameters {
     showFrameRate: flag('fps'),
     seed: whole('seed'),
     crew,
+    vote: stagedVoteFrom(values.get('vote')),
     cast,
     host,
     join,

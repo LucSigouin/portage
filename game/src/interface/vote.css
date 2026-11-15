@@ -1,0 +1,111 @@
+/* The crew's vote on a canoe build (vote.ts): one slip on the right edge, under the minimap and over the notes.
+
+   It stands over an open panel's wash, like a note that offers something, so it can be read and answered with a
+   panel open. Written once and whole: there is no transition and no animation here, and there must never be.
+   Only its numbers change. */
+.iw-vote {
+  position: absolute;
+  top: 16.4rem;
+  right: 1.6rem;
+  width: 15rem;
+  z-index: 4;
+  pointer-events: none;
+}
+/* Under the built view the screen is the canoe's alone. */
+.iw.iw-holding .iw-vote {
+  visibility: hidden;
+}
+.iw-vote-card {
+  display: grid;
+  gap: 0.1rem;
+  padding: 0.5rem 0.8rem 0.55rem;
+  font-family: var(--iw-hand);
+  color: var(--iw-ink);
+  background-color: var(--iw-paper);
+  background-image: var(--iw-tex);
+  border: 0.09rem solid var(--iw-ink);
+  border-radius: 0.5rem 0.3rem 0.55rem 0.3rem;
+  box-shadow: 0.08rem 0.14rem 0 rgba(42, 43, 51, 0.2);
+  pointer-events: auto;
+}
+.iw-vote-title {
+  font-size: 0.92rem;
+  line-height: 1.2;
+  color: var(--iw-sage-deep);
+}
+.iw-vote-piece {
+  font-size: 1.3rem;
+  font-weight: 700;
+  line-height: 1.15;
+}
+.iw-vote-cost {
+  font-size: 0.92rem;
+  line-height: 1.25;
+}
+.iw-vote-count {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.6rem;
+  margin-top: 0.25rem;
+  padding-top: 0.25rem;
+  border-top: 0.07rem dashed var(--iw-ink);
+  font-size: 0.92rem;
+  line-height: 1.25;
+}
+/* The seconds: every digit as wide as the next, so the number counts down without the line moving. */
+.iw-vote-time {
+  flex: none;
+  min-width: 2.4rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.iw-vote-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  margin-top: 0.35rem;
+}
+.iw-vote-act {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.16rem 0.55rem 0.06rem 0.4rem;
+  font: inherit;
+  font-family: var(--iw-hand);
+  font-size: 1.02rem;
+  line-height: 1.25;
+  color: var(--iw-ink);
+  background-color: var(--iw-paper);
+  border: 0.09rem solid var(--iw-ink);
+  border-radius: 0.4rem 0.28rem 0.42rem 0.28rem;
+  box-shadow: 0.06rem 0.1rem 0 rgba(42, 43, 51, 0.2);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.iw-vote-act:hover,
+.iw-vote-act:focus-visible,
+.iw-vote-act.iw-vote-chosen {
+  background-color: var(--iw-ink);
+  color: var(--iw-paper);
+  outline: none;
+}
+.iw-vote-key {
+  min-width: 1.15rem;
+  padding: 0 0.22rem;
+  font-family: var(--iw-hand);
+  /* As heavy as every other key cap. */
+  font-weight: 700;
+  font-size: 0.86rem;
+  line-height: 1.2;
+  text-align: center;
+  border: 0.08rem solid currentColor;
+  border-radius: 0.22rem;
+}
+.iw-vote-waiting {
+  margin-top: 0.3rem;
+  font-size: 0.98rem;
+  line-height: 1.25;
+}

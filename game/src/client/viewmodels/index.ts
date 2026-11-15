@@ -23,6 +23,7 @@ import {
 } from './menus.ts';
 import { buildSettingsPanel } from './settings.ts';
 import type { ArrivalModel } from './arrival.ts';
+import { voteCard } from './vote.ts';
 import type { DebugModel, InterfaceModel, PanelModel, ToastModel } from './types.ts';
 
 export * from './types.ts';
@@ -33,6 +34,7 @@ export * from './shore.ts';
 export * from './toasts.ts';
 export * from './takeback.ts';
 export * from './arrival.ts';
+export * from './vote.ts';
 export * from './gamepanels.ts';
 export * from './stations.ts';
 export * from './handcraft.ts';
@@ -172,6 +174,8 @@ export function buildInterfaceModel(input: InterfaceModelInput): InterfaceModel 
       pings: chartPings(game),
     } : null,
     arrival: input.arrival ?? null,
+    // The crew's vote on a canoe build (`vote.ts`): Y and N are the card's, unless the player put a key of their own there.
+    vote: game && panels.screen === 'game' ? voteCard(game, input.playerId ?? 0, Object.values(settings.controls.keyBindings).flat()) : null,
     debug: input.debug,
   };
 }
