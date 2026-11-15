@@ -24,7 +24,7 @@ import {
 } from '../sim/index.ts';
 import type { Command, CommandResult, GameState, StepInput } from '../sim/index.ts';
 import { isWildNodeId, wildIndex, wildNodesOn } from '../sim/gathering.ts';
-import { SOLID_CLEARANCE, canReachIsland, clearGround, findFootPath, findWaterPath, footReachable, routeLength, walkGoal } from './navigation.ts';
+import { SOLID_CLEARANCE, canReachIsland, clearGround, clearWater, findFootPath, findWaterPath, footReachable, routeLength, walkGoal } from './navigation.ts';
 import type { Point, Seaworthiness } from './navigation.ts';
 
 /** Bot extras on top of the quest objectives: attachments a sensible player builds early. */
@@ -824,7 +824,12 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
         const waypoint = route[index];
         const tolerance = index === route.length - 1 ? 8 : 14;
         const giveUpTick = state.tick + 30 * 60 * 60;
-        while (distance(canoe.position, waypoint) > tolerance) {
+        // A waypoint is turned at from 14 m out only when the run from here to the next one is clear: the route was
+        // checked from waypoint to waypoint, and a canoe that backed off a point of land is not on it yet.
+        const turnsEarly = (): boolean => index === route.length - 1 || index === route.length - 2
+          || clearWater(canoe.position, route[index + 1], limits());
+        while (distance(canoe.position, waypoint) > tolerance
+          || (distance(canoe.position, waypoint) > 5 && !turnsEarly())) {
           if (state.tick > giveUpTick) throw new BotStuck(`never reached a waypoint toward ${islandId}`);
           if (mayDivert && state.tick % 60 === 0) {
             const refuge = stormRefuge(islandId);
@@ -841,7 +846,7 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
         }
       }
       if (grounded) {
-        log(`grounded on the way to ${islandId}, backing off`);
+        log(`grounded at ${canoe.position.x.toFixed(0)}, ${canoe.position.z.toFixed(0)} on the way to ${islandId}, backing off`);
         continue;
       }
       // Run the bow up the beach.

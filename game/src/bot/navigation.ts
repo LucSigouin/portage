@@ -207,14 +207,27 @@ function nearestWaterCell(grid: WaterGrid, point: Point, limits: Seaworthiness):
   return best;
 }
 
-/** True when a straight run between two points stays in deep, allowed water. */
-export function clearWater(from: Point, to: Point, limits: Seaworthiness): boolean {
+/**
+ * Metres of water a pulled-tight leg keeps on each side. A mainland's shore has headlands, and a straight run that
+ * only just clears one puts a canoe that drifts or cuts its corner onto the point (seed 7 sat on the head at
+ * 341, -526 on its way to Fire Tower Ridge). The islands were round and far apart, and never asked for this.
+ */
+const ROUTE_ROOM = 8;
+
+/**
+ * True when a straight run between two points stays in deep, allowed water. With `room`, the water that many metres
+ * to each side of the run is deep enough to float in too.
+ */
+export function clearWater(from: Point, to: Point, limits: Seaworthiness, room = 0): boolean {
   const distance = Math.hypot(to.x - from.x, to.z - from.z);
   const steps = Math.max(1, Math.ceil(distance / 6));
+  const sideX = distance > 1e-6 ? (-(to.z - from.z) / distance) * room : 0;
+  const sideZ = distance > 1e-6 ? ((to.x - from.x) / distance) * room : 0;
   for (let step = 0; step <= steps; step += 1) {
     const x = from.x + ((to.x - from.x) * step) / steps;
     const z = from.z + ((to.z - from.z) * step) / steps;
     if (terrainHeight(x, z) > -1.2) return false;
+    if (room > 0 && (terrainHeight(x + sideX, z + sideZ) > -0.8 || terrainHeight(x - sideX, z - sideZ) > -0.8)) return false;
     const region = regionAt(x, z);
     if (region.roughness > limits.stability || (region.fogWall && !limits.fogGear)) return false;
   }
@@ -241,7 +254,7 @@ export function findWaterPath(from: Point, to: Point, limits: Seaworthiness): Po
   while (index < points.length) {
     let furthest = index;
     for (let candidate = points.length - 1; candidate > index; candidate -= 1) {
-      if (clearWater(anchor, points[candidate], limits)) {
+      if (clearWater(anchor, points[candidate], limits, ROUTE_ROOM)) {
         furthest = candidate;
         break;
       }
