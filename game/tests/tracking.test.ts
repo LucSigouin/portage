@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { NPCS, ISLANDS_BY_ID, spotPosition } from '../src/data/index.ts';
 import { readCommand } from '../src/net/index.ts';
 import { PROTOCOL_VERSION } from '../src/net/messages.ts';
-import { deserialize } from '../src/save/index.ts';
+import { deserialize, serialize } from '../src/save/index.ts';
 import { MAXIMUM_TRACKED, addPlayer, dispatch, selectActiveQuests, selectTrackedQuestTarget } from '../src/sim/index.ts';
 import type { GameState } from '../src/sim/index.ts';
 import { buildHudModel, buildQuestLogPanel, TRACKING_FULL_NOTE } from '../src/client/viewmodels/index.ts';
@@ -16,7 +16,9 @@ import { newGame, run, standOn, teleport } from './support.ts';
 
 const DEFAULT_SETTINGS = createDefaultSettings();
 
-const liveSaves = import.meta.glob<string>('./fixtures/save-live-*.json', { eager: true, query: '?raw', import: 'default' });
+import { ISLAND_SAVES, ISLAND_SAVE_NAMES, loadLakeSaves, migratedToValley } from './saves-support.ts';
+
+const LIVE_SAVE_NAMES = ISLAND_SAVE_NAMES.filter((name) => name.includes('save-live-'));
 
 /** A game with the main line and three side quests open, nobody following any side quest. */
 function openSideQuests(crew = 1): GameState {
@@ -172,23 +174,33 @@ describe('in a crew, the card is each player\'s own', () => {
 });
 
 describe('an old save\'s tracked quest', () => {
-  it.each(Object.keys(liveSaves).sort())('%s: stays tracked, on every player\'s card', (name) => {
-    const old = JSON.parse(liveSaves[name]!);
-    const loaded = deserialize(liveSaves[name]!);
-    if (!loaded.ok) throw new Error(`${name} did not load`);
+  // The saves made on the live site are island saves: refused now (`save.test.ts`). The step to version 4 that
+  // moved the one tracked quest onto every card is still there, and is held as a step.
+  it.each(LIVE_SAVE_NAMES)('%s: the step to version 4 keeps it tracked, on every player\'s card', (name) => {
+    const old = JSON.parse(ISLAND_SAVES[name]!);
+    const { state } = migratedToValley(ISLAND_SAVES[name]!);
     expect(old.state.trackedQuestId).toBeTruthy();
-    for (const player of loaded.state.players) expect(player.trackedQuestIds).toEqual([old.state.trackedQuestId]);
-    expect('trackedQuestId' in loaded.state).toBe(false);
-    expect(buildHudModel(loaded.state, DEFAULT_SETTINGS, 0).tracker!.questId).toBe(old.state.trackedQuestId);
+    for (const player of state.players) expect(player.trackedQuestIds).toEqual([old.state.trackedQuestId]);
+    expect('trackedQuestId' in state).toBe(false);
   });
 
-  it('a save that tracked nothing loads with an empty card, and the card shows the first active quest', () => {
-    const name = Object.keys(liveSaves).sort()[0]!;
-    const old = JSON.parse(liveSaves[name]!);
+  it('the step to version 4 gives a save that tracked nothing an empty card', () => {
+    const old = JSON.parse(ISLAND_SAVES[LIVE_SAVE_NAMES[0]!]!);
     old.state.trackedQuestId = null;
-    const loaded = deserialize(JSON.stringify(old));
-    if (!loaded.ok) throw new Error('did not load');
-    expect(loaded.state.players[0]!.trackedQuestIds).toEqual([]);
-    expect(buildHudModel(loaded.state, DEFAULT_SETTINGS, 0).trackers).toHaveLength(1);
+    expect(migratedToValley(JSON.stringify(old)).state.players[0]!.trackedQuestIds).toEqual([]);
+  });
+
+  // What the HUD makes of a loaded card is shown on saves that load: the four lake fixtures.
+  it('a loaded save shows its card: the first tracked quest leads the HUD, and an empty card shows the first active quest', () => {
+    for (const [name, state] of loadLakeSaves()) {
+      const tracked = state.players[0]!.trackedQuestIds;
+      expect(tracked.length, name).toBeGreaterThan(0);
+      expect(buildHudModel(state, DEFAULT_SETTINGS, 0).tracker!.questId, name).toBe(tracked[0]);
+      state.players[0]!.trackedQuestIds = [];
+      const again = deserialize(serialize(state, 0));
+      if (!again.ok) throw new Error(`${name} did not load again: ${again.reason}`);
+      expect(again.state.players[0]!.trackedQuestIds, name).toEqual([]);
+      expect(buildHudModel(again.state, DEFAULT_SETTINGS, 0).trackers, name).toHaveLength(1);
+    }
   });
 });

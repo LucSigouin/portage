@@ -9,7 +9,7 @@
  * bot's own play: two afloat, two ashore). A test that needs a saved game to load and play from takes these.
  */
 import { expect } from 'vitest';
-import { deserialize } from '../src/save/index.ts';
+import { SAVE_MIGRATIONS, deserialize } from '../src/save/index.ts';
 import type { GameState } from '../src/sim/index.ts';
 
 export const ISLAND_SAVES = import.meta.glob<string>('./fixtures/save-*.json', { eager: true, query: '?raw', import: 'default' });
@@ -26,6 +26,24 @@ export const LAKE_SAVE_NAMES = [
   './fixtures/lake-seed3-min008.json', './fixtures/lake-seed3-min030.json',
   './fixtures/lake-seed7-min012.json', './fixtures/lake-seed7-min047.json',
 ];
+
+/** The last version of the island valley. The lake country is the next one, and no step leads to it. */
+export const VALLEY_VERSION = 4;
+
+/**
+ * An island save taken through every step there is, as far as they go: to version 4, the valley's last. `deserialize`
+ * runs the same steps and then refuses it; the steps are kept and tested because Luc rules on live saves again
+ * before the lake country goes live, and a step from 4 would stand on them.
+ */
+export function migratedToValley(text: string): { state: GameState; from: number } {
+  let envelope = JSON.parse(text) as { version: number; savedAt: number; state: unknown };
+  const from = envelope.version;
+  while (envelope.version < VALLEY_VERSION) envelope = SAVE_MIGRATIONS[envelope.version]!(envelope);
+  expect(envelope.version).toBe(VALLEY_VERSION);
+  // No step from 4: the chain ends here.
+  expect(SAVE_MIGRATIONS[VALLEY_VERSION]).toBeUndefined();
+  return { state: envelope.state as GameState, from };
+}
 
 /** The lake fixtures, loaded: name and state. Fails the test if the set is not the four named, or one does not load as it was saved. */
 export function loadLakeSaves(): [name: string, state: GameState][] {

@@ -13,6 +13,7 @@ import { dispatch, selectBuildOptions, selectCanoeStats, selectInventory } from 
 import type { GameState } from '../src/sim/index.ts';
 import { canoeStability } from '../src/sim/canoe.ts';
 import { cargoSlots } from '../src/sim/inventory.ts';
+import { loadLakeSaves } from './saves-support.ts';
 import { build, countIn, give, newGame, run, standOn } from './support.ts';
 import { createRig } from './net/rig.ts';
 
@@ -232,18 +233,13 @@ describe('a guest', () => {
 });
 
 describe('saves', () => {
-  const fixtures = import.meta.glob<string>('./fixtures/save-*.json', { eager: true, query: '?raw', import: 'default' });
-
-  it('loads every old save as it was: no chest appears, and its cargo room is its hull and rack', () => {
-    expect(Object.keys(fixtures).length).toBeGreaterThanOrEqual(7);
-    for (const [name, text] of Object.entries(fixtures)) {
-      const loaded = deserialize(text);
-      expect(loaded.ok, name).toBe(true);
-      if (!loaded.ok) continue;
-      const { canoe } = loaded.state;
+  it('loads every saved game as it was: no chest appears, and its cargo room is its hull and rack', () => {
+    // The four lake fixtures (it was the seven island saves: those are refused now, `save.test.ts`). The bot builds no chest.
+    for (const [name, state] of loadLakeSaves()) {
+      const { canoe } = state;
       for (const attachmentId of CHESTS) expect(canoe.attachments, name).not.toContain(attachmentId);
-      expect(cargoSlots(loaded.state), name).toBe(HULL_TIERS[canoe.hullTier].cargoSlots + (canoe.attachments.includes('cargo_rack') ? 6 : 0));
-      expect(canoe.cargo.length, name).toBeLessThanOrEqual(cargoSlots(loaded.state));
+      expect(cargoSlots(state), name).toBe(HULL_TIERS[canoe.hullTier].cargoSlots + (canoe.attachments.includes('cargo_rack') ? 6 : 0));
+      expect(canoe.cargo.length, name).toBeLessThanOrEqual(cargoSlots(state));
     }
   });
 

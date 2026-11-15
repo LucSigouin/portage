@@ -10,7 +10,7 @@ import type { GameState } from '../src/sim/index.ts';
 import { newGame, run } from './support.ts';
 
 const simulation = import.meta.glob('../src/sim/**/*.ts', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
-const fixtures = import.meta.glob<string>('./fixtures/save-*.json', { eager: true, query: '?raw', import: 'default' });
+import { ISLAND_SAVES, ISLAND_SAVE_NAMES, loadLakeSaves, migratedToValley } from './saves-support.ts';
 
 /** Source with comments and string literals removed, so prose cannot trip the check. */
 const code = (source: string): string => source
@@ -71,9 +71,10 @@ describe('the pick lives on the player', () => {
 });
 
 describe('the save keeps the pick', () => {
-  it('is still version 4, and a pick comes back from a save as it went in', () => {
-    expect(STATE_VERSION).toBe(4);
-    expect(SAVE_VERSION).toBe(4);
+  it('adds nothing to the version (5, the lake country), and a pick comes back from a save as it went in', () => {
+    // The pins were 4: the pick never moved the version, and the switch to the lake country took it to 5.
+    expect(STATE_VERSION).toBe(5);
+    expect(SAVE_VERSION).toBe(5);
     const state = newGame(7, { crew: 3 });
     setPlayerCharacter(state, 0, 'trapper');
     setPlayerCharacter(state, 2, 'angler');
@@ -102,22 +103,22 @@ describe('the save keeps the pick', () => {
     }
   });
 
-  it('every save from before the screen loads with nobody picked for', () => {
-    const names = Object.keys(fixtures).sort();
-    expect(names).toEqual([
-      './fixtures/save-live-seed3-min008.json', './fixtures/save-live-seed3-min030.json', './fixtures/save-live-seed7-min100.json',
-      './fixtures/save-v1-afloat.json', './fixtures/save-v1-ashore.json', './fixtures/save-v1-endgame.json', './fixtures/save-v3-ashore.json',
-    ]);
-    for (const name of names) {
-      const loaded = deserialize(fixtures[name]!);
-      expect(loaded.ok, name).toBe(true);
-      if (!loaded.ok) continue;
-      for (const player of loaded.state.players) expect('character' in player, name).toBe(false);
+  it('every save with nobody picked for loads that way: the lake fixtures, and the island saves as far as their steps go', () => {
+    // The seven island saves were this test's "saves from before the screen". They are refused now (`save.test.ts`):
+    // what they still show is that no step to version 4 picks for anybody.
+    expect(Object.keys(ISLAND_SAVES).sort()).toEqual(ISLAND_SAVE_NAMES);
+    for (const name of ISLAND_SAVE_NAMES) {
+      const { state } = migratedToValley(ISLAND_SAVES[name]!);
+      for (const player of state.players) expect('character' in player, name).toBe(false);
+    }
+    // The bot never picks: the four lake saves are saves with nobody picked for, and they load.
+    for (const [name, state] of loadLakeSaves()) {
+      for (const player of state.players) expect('character' in player, name).toBe(false);
       // Seat 0 with no pick is the lone paddler the game always drew.
-      expect(characterOf(loaded.state.players[0]!), name).toBe('voyageur');
+      expect(characterOf(state.players[0]!), name).toBe('voyageur');
       // And what it loads as is what today's build saves and loads again, to the letter.
-      const again = deserialize(serialize(loaded.state, 5));
-      expect(again.ok && again.state, name).toEqual({ ...loaded.state, events: [] });
+      const again = deserialize(serialize(state, 5));
+      expect(again.ok && again.state, name).toEqual({ ...state, events: [] });
     }
   });
 });

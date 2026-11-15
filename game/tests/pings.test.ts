@@ -9,7 +9,7 @@ import { FIXED_STEP, NEUTRAL_INPUT, PING, dispatch, hashState, pingInBounds, set
 import type { GameState } from '../src/sim/index.ts';
 import { newGame, run } from './support.ts';
 
-const saves = import.meta.glob<string>('./fixtures/save-*.json', { eager: true, query: '?raw', import: 'default' });
+import { loadLakeSaves } from './saves-support.ts';
 
 /** A crew afloat south of Home Knoll, on water that holds still enough to count steps on. */
 function crewGame(crew = 2): GameState {
@@ -220,15 +220,12 @@ describe('a ping and the rest of the game', () => {
     expect(spots(loaded.state)).toEqual([[1, 0, 600]]);
   });
 
-  it('is not in any save from before: each loads with no ping and plays on', () => {
-    expect(Object.keys(saves).length).toBeGreaterThanOrEqual(7);
-    for (const [name, text] of Object.entries(saves)) {
-      const loaded = deserialize(text);
-      expect(loaded.ok, name).toBe(true);
-      if (!loaded.ok) continue;
-      expect(standingPings(loaded.state), name).toEqual([]);
-      wait(loaded.state, 0.5);
-      expect('pings' in loaded.state, name).toBe(false);
+  it('is not in a save of a game where nobody pinged: each loads with no ping and plays on', () => {
+    // The four lake fixtures (it was the seven island saves: those are refused now, `save.test.ts`). The bot never pings.
+    for (const [name, state] of loadLakeSaves()) {
+      expect(standingPings(state), name).toEqual([]);
+      wait(state, 0.5);
+      expect('pings' in state, name).toBe(false);
     }
   });
 

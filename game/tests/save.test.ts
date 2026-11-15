@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  LOAD_FAILURE_WORDS, SAVE_KEY_PREFIX, SAVE_MIGRATIONS, SAVE_SLOT_COUNT, SAVE_VERSION, createAutosaver, createSaveStore, deserialize,
+  LOAD_FAILURE_WORDS, SAVE_KEY_PREFIX, SAVE_SLOT_COUNT, SAVE_VERSION, createAutosaver, createSaveStore, deserialize,
   serialize,
 } from '../src/save/index.ts';
 import type { SaveMigration, SaveStore } from '../src/save/index.ts';
@@ -9,11 +9,10 @@ import type { GameState } from '../src/sim/index.ts';
 import { MAIN_QUESTS, TUNING } from '../src/data/index.ts';
 import { WORLD_ID } from '../src/data/country.ts';
 import { createBotDriver } from '../src/bot/bot.ts';
-import { ISLAND_SAVES, ISLAND_SAVE_NAMES, LAKE_SAVES, LAKE_SAVE_NAMES, loadLakeSaves } from './saves-support.ts';
+import {
+  ISLAND_SAVES, ISLAND_SAVE_NAMES, LAKE_SAVES, LAKE_SAVE_NAMES, VALLEY_VERSION, loadLakeSaves, migratedToValley,
+} from './saves-support.ts';
 import { FakeStorage, give, newGame, run, standOn, teleportToBed } from './support.ts';
-
-/** The last version of the island valley. The lake country is the next one, and no step leads to it. */
-const VALLEY_VERSION = 4;
 
 /**
  * The canoe brought in to Home Knoll's landing, still afloat with everyone aboard in their seats, ready to step
@@ -43,21 +42,6 @@ function playedGame() {
 
 /** The main line's quests, first to last. */
 const MAIN_QUEST_ORDER = MAIN_QUESTS.map((quest) => quest.id);
-
-/**
- * An island save taken through every step there is, as far as they go: to version 4, the valley's last. `deserialize`
- * runs the same steps and then refuses it; these steps are kept and tested because Luc rules on live saves again
- * before the lake country goes live, and a step from 4 would stand on them.
- */
-function migratedToValley(text: string): { state: GameState; from: number } {
-  let envelope = JSON.parse(text) as { version: number; savedAt: number; state: unknown };
-  const from = envelope.version;
-  while (envelope.version < VALLEY_VERSION) envelope = SAVE_MIGRATIONS[envelope.version]!(envelope);
-  expect(envelope.version).toBe(VALLEY_VERSION);
-  // No step from 4: the chain ends here.
-  expect(SAVE_MIGRATIONS[VALLEY_VERSION]).toBeUndefined();
-  return { state: envelope.state as GameState, from };
-}
 
 /**
  * A version 4 state put back in the shape of version 3: no chart, the first player's card as the crew's one

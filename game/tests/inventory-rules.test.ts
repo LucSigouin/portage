@@ -11,7 +11,7 @@ import {
 import type { GameState } from '../src/sim/index.ts';
 import { countIn, floatCanoeAt, give, newGame, standOn, teleport } from './support.ts';
 
-const fixtures = import.meta.glob<string>('./fixtures/save-live-*.json', { eager: true, query: '?raw', import: 'default' });
+import { loadLakeSaves } from './saves-support.ts';
 
 /** Ashore at Home Knoll beside the canoe, with a second player aboard nobody's keys drive. */
 function crewOfTwo(): GameState {
@@ -89,16 +89,12 @@ describe('the tool belt, in each player\'s own order', () => {
     expect(loaded.state.players[1].toolSlots).toEqual(['bailing_can', null, null, 'hatchet', null, null, null, null]);
     expect('toolSlots' in loaded.state.players[0]).toBe(false);
 
-    // The three saves made on the live site have no such field: they load, and their belts are the crew's order.
-    expect(Object.keys(fixtures)).toHaveLength(3);
-    for (const [name, text] of Object.entries(fixtures)) {
-      const old = deserialize(text);
-      if (!old.ok) throw new Error(`${name}: ${old.reason}`);
-      // The belt's order needed no migration of its own. With the map's save version 4 these come through that one, from 3.
-      expect([null, 3], name).toContain(old.migratedFrom);
-      for (const player of old.state.players) {
+    // The four lake saves have no such field (the bot never moves a tool): they load, and their belts are the crew's
+    // order. It was the three saves made on the live site: island saves, refused now (`save.test.ts`).
+    for (const [name, state] of loadLakeSaves()) {
+      for (const player of state.players) {
         expect('toolSlots' in player, name).toBe(false);
-        expect(beltOf(old.state, player).filter(Boolean), name).toEqual(old.state.tools);
+        expect(beltOf(state, player).filter(Boolean), name).toEqual(state.tools);
       }
     }
   });
