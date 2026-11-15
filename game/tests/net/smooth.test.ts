@@ -153,3 +153,68 @@ describe('a guest watching the canoe at sail speed', () => {
     }
   });
 });
+
+/** A host and a guest that have sailed five seconds on a good line, and what moves them a frame at a time. */
+function underWay() {
+  const game = calmGame(1);
+  const host = new HostLink({ game, hostPlayerId: 0, session: 42 });
+  const pair = createLoopbackPair({ delay: 0.03 }, 11);
+  host.accept(pair.host);
+  const link = new GuestLink(pair.guest, { name: 'Mate', key: key('Mate') });
+  /** One frame. `line`: messages cross. `hostSteps`: the host's game runs. The host sends either way. */
+  const frame = (line: boolean, hostSteps: boolean): { x: number; z: number } => {
+    if (line) pair.advance(FIXED_STEP);
+    if (hostSteps) {
+      game.canoe.speed = SPEED;
+      step(game, host.crewInput({ ...NEUTRAL_INPUT, steer: 0.25 }, 0), FIXED_STEP);
+    }
+    host.afterFrame(drainEvents(game), FIXED_STEP);
+    link.update(FIXED_STEP);
+    link.sendInput({ ...NEUTRAL_INPUT });
+    const canoe = (link.view() ?? game).canoe;
+    return { x: canoe.position.x, z: canoe.position.z };
+  };
+  for (let count = 0; count < 300; count += 1) frame(true, true);
+  return { game, link, frame };
+}
+
+describe('a guest whose line goes silent under way', () => {
+  it('sees the canoe run on along its course for twelve steps, then stand', () => {
+    const { link, frame } = underWay();
+    const truthBefore = hashState(link.truth!);
+    let last = frame(true, true);
+    const steps: number[] = [];
+    for (let count = 0; count < 90; count += 1) {
+      const drawn = frame(false, true);
+      steps.push(Math.hypot(drawn.x - last.x, drawn.z - last.z) / EVEN_STEP);
+      last = drawn;
+    }
+    // It keeps its pace through the cushion and the run-on: no stop when the last state is reached.
+    const moving = steps.findIndex((moved) => moved < 0.9);
+    // What was left of the beat when the line went silent (2 to 6 steps of the 6), then the twelve.
+    expect(moving).toBeGreaterThanOrEqual(12 + 2);
+    expect(moving).toBeLessThanOrEqual(12 + 7);
+    // Then it stands: it does not sail off on a guess.
+    expect(Math.max(...steps.slice(moving + 1))).toBeLessThan(0.01);
+    const truth = link.truth!.canoe.position;
+    const ahead = Math.hypot(last.x - truth.x, last.z - truth.z) / EVEN_STEP;
+    expect(ahead).toBeGreaterThan(11);
+    expect(ahead).toBeLessThan(12.5);
+    // The view alone ran on: the truth is the state the host sent.
+    expect(hashState(link.truth!)).toBe(truthBefore);
+    expect(link.mismatches).toBe(0);
+  });
+
+  it('sees the canoe come to rest on the truth, exactly, when the host\'s game stands', () => {
+    const { link, frame } = underWay();
+    let last = frame(true, true);
+    let largest = 0;
+    for (let count = 0; count < 180; count += 1) {
+      const drawn = frame(true, false);
+      largest = Math.max(largest, Math.hypot(drawn.x - last.x, drawn.z - last.z) / EVEN_STEP);
+      last = drawn;
+    }
+    expect(largest).toBeLessThan(1.06);
+    expect(link.view()).toBe(link.truth);
+  });
+});
