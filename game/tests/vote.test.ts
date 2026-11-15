@@ -354,14 +354,14 @@ describe('where the vote meets the pins (round 7, the merge)', () => {
     expect(pinned(game)).toEqual(['outrigger_port', 'cargo_rack']);
     // The crew says no: not built, still pinned.
     expect(dispatch(game, no, 1).ok).toBe(true);
-    run(game, 0.1);
+    run(game, {}, 0.1);
     expect(openVote(game)).toBeNull();
     expect(built(game)).toBe(false);
     expect(pinned(game)).toEqual(['outrigger_port', 'cargo_rack']);
     // Asked again, and the crew says yes: built as the asker's, and the crewmate's pin for it comes down. The other pin stays.
     expect(dispatch(game, OUTRIGGER, 0)).toEqual(OK);
     expect(dispatch(game, yes, 1).ok).toBe(true);
-    run(game, 0.1);
+    run(game, {}, 0.1);
     expect(built(game)).toBe(true);
     expect(pinned(game)).toEqual(['cargo_rack']);
   });

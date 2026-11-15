@@ -347,6 +347,10 @@ describe('on the screen', () => {
     app.frame(FIXED_STEP);
     app.session.handleIntent({ type: 'command', command: { type: 'upgrade_hull' } });
     app.frame(FIXED_STEP);
+    // In a crew a build asks first (`sim/vote.ts`, round 7): nothing is shown until the crewmate says yes.
+    expect(app.session.builtView).toBeNull();
+    expect(dispatch(game, { type: 'vote_build', yes: true }, 1).ok).toBe(true);
+    app.frame(FIXED_STEP);
     expect(app.session.builtView).not.toBeNull();
     // The crewmate walks up to Cabin Roofs meanwhile.
     const near = offShore('cabin_roofs', 5);
