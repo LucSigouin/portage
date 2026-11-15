@@ -193,7 +193,10 @@ ${DETAIL}
 ${WAVES}
 #ifdef TERRAIN
 // the region preset (presets.ts): which stone, which green, where the moss grows, how the rock is bedded
-uniform vec3 uRockA, uRockB, uRockDark, uLichen, uMossA, uMossB, uSand;
+uniform vec3 uRockA, uRockB, uRockDark, uLichen, uMossA, uMossB, uSand, uMarshA, uMarshB;
+// 1 on the lake country's ground: how steep it is and how much marsh come from the map (aColor b and g), so a
+// patch keeps its shape when a tile swaps its fine and coarse drawing. 0: steepness from the mesh's own normal.
+uniform float uFromMap;
 uniform vec4 uMoss;   // flattest slope moss grows on (normal.y), lowest height, bias, tuft strength
 uniform vec2 uBeds;   // bedding spacing, joint spacing (metres)
 #endif
@@ -217,9 +220,14 @@ void main(){
 #ifdef TERRAIN
   float h = P.y;
   float n2 = vnoise(P.xz * .55 + 9.);
-  float mossV = (n.y - uMoss.x) + (fbm(P.xz * .33 + 20.) - .5) * .42 + (h - 1.6) * .03 + uMoss.z;
-  float mossM = step(0., mossV) * step(uMoss.y, h);
-  float sandV = vColor.r * (1. - smoothstep(.75, 1.15, h + (n2 - .5) * .5));
+  float up = mix(n.y, vColor.b, uFromMap);
+  // marsh: a share from the map, its edge broken by noise. Green to the waterline, no sand.
+  float marshV = vColor.g * uFromMap + (vnoise(P.xz * .21 + 33.) - .5) * .24 * step(.02, vColor.g);
+  float marshS = smoothstep(.42, .58, marshV);
+  float mossFloor = mix(uMoss.y, .04, marshS);
+  float mossV = (up - uMoss.x) + (fbm(P.xz * .33 + 20.) - .5) * .42 + (h - 1.6) * .03 + uMoss.z + marshS * .5;
+  float mossM = step(0., mossV) * step(mossFloor, h);
+  float sandV = max(vColor.r, 0.) * (1. - marshS) * (1. - smoothstep(.75, 1.15, h + (n2 - .5) * .5));
   float sand = step(.5, sandV);
   id = mix(mix(.11, .35, mossM), .52, sand);
   glow = 0.;
@@ -228,7 +236,9 @@ void main(){
   if (uPass == 1) {
     // ---- ink buffer: what the pen needs ----
     vec3 vn = normalize(mat3(viewMatrix) * gn);
-    float nearWater = step(abs(P.y - waveSurface(P.xz)), .11);
+    // (the surface is read only where it can be: no wave stands 2 m off the still water, and the read is a texture's)
+    float nearWater = 0.;
+    if (abs(P.y) < 2.) nearWater = step(abs(P.y - waveSurface(P.xz)), .11);
     // How the pen wavers on this object: noise on the object itself, at whichever scale spans about
     // 160 pixels from here (two octaves cross-faded by distance). So it is slow enough that a line
     // bends but never doubles, near or far, and it rides with the object when the camera turns.
@@ -257,7 +267,7 @@ void main(){
   float gq = length(fwidth(Q)) * .7071;
   float n1 = fbm(Q * .11 + 3.);
   float sandC = washSoft(sandV, .5, fwidth(sandV));
-  float mossC = washSoft(mossV, 0., fwidth(mossV)) * washSoft(h, uMoss.y, fwidth(h)) * (1. - sandC);
+  float mossC = washSoft(mossV, 0., fwidth(mossV)) * washSoft(h, mossFloor, fwidth(h)) * (1. - sandC);
   float rockC = (1. - mossC) * (1. - sandC);
   // granite: two washes, darker seams of mineral, lichen
   vec3 rock = mix(uRockA, uRockB, washSoft(n1, .5, fwidth(n1)));
@@ -267,6 +277,11 @@ void main(){
   float mv = vnoise(Q * .7 + 70.);
   vec3 moss = mix(uMossA, uMossB, washSoft(mv, .51, fwidth(mv)));
   float mv2 = vnoise(Q * 2.4 + 13.);
+  moss = mix(moss, mix(uMarshA, uMarshB, washSoft(mv, .51, fwidth(mv))), washSoft(marshV, .5, fwidth(marshV)) * uFromMap);
+  // canopy: the map's share inland (the vertex colour's red below 0), a darker, cooler green with a broken edge.
+  float canopyV = max(-vColor.r, 0.) * uFromMap;
+  canopyV += (vnoise(P.xz * .07 + 71.) - .5) * .5 * step(.02, canopyV);
+  moss = mix(moss, moss * vec3(.62, .73, .78), washSoft(canopyV, .5, fwidth(canopyV)));
   moss = mix(moss, moss * 1.09, washSoft(mv2, .66, fwidth(mv2)) * .7);
   vec3 sandCol = uSand;
   float sv = vnoise(Q * 1.3 + 51.);
@@ -413,6 +428,8 @@ export const TERRAIN_DEFAULTS = {
   rockA: PAL.granite, rockB: PAL.granitePink, rockDark: PAL.graniteDark, lichen: PAL.lichen,
   mossA: PAL.moss, mossB: PAL.mossDeep, sand: PAL.sand,
   mossSlope: 0.86, mossFloor: 0.8, mossBias: 0, tufts: 1, bedSpacing: 1.25, jointSpacing: 1.1,
+  // marsh green, and whether steepness and marsh are read from the map (the lake country's tiles) or from the mesh
+  marshA: '#9aa873', marshB: '#7f9163', fromMap: 0,
 };
 
 // A terrain material for one preset. Every preset shares the palette, the noise and the pass switches.
@@ -426,6 +443,9 @@ export function terrainMaterialFor(preset = {}) {
     uMossA: { value: new THREE.Color(p.mossA) },
     uMossB: { value: new THREE.Color(p.mossB) },
     uSand: { value: new THREE.Color(p.sand) },
+    uMarshA: { value: new THREE.Color(p.marshA) },
+    uMarshB: { value: new THREE.Color(p.marshB) },
+    uFromMap: { value: p.fromMap },
     uMoss: { value: new THREE.Vector4(p.mossSlope, p.mossFloor, p.mossBias, p.tufts) },
     uBeds: { value: new THREE.Vector2(p.bedSpacing, p.jointSpacing) },
   });

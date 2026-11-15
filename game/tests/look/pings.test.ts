@@ -4,12 +4,19 @@
  */
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { CREW_MARKS, ISLANDS_BY_ID, WEATHER } from '../../src/data/index.ts';
+import { CREW_MARKS, ISLANDS_BY_ID, START, WEATHER } from '../../src/data/index.ts';
 import { mistDensity } from '../../src/look/daylight.ts';
 import { BEAM, PingBeams, beamColour, beamHalfWidth, beamThroughMist, beamsOf, brightness, colourOf } from '../../src/look/pings.ts';
 import source from '../../src/look/pings.ts?raw';
 import { dispatch, terrainHeight } from '../../src/sim/index.ts';
 import { newGame, run } from '../support.ts';
+
+/**
+ * A point of open water on the lake country, in whole metres as a ping is: where a new game's canoe floats.
+ * (These checks pinned 200, 1300 and 300, -500, open water of the old valley. Both are dry ground now, 12.0 m and
+ * 0.18 m up, so a beam's foot there is rightly on the ground and no longer shows what the checks are about.)
+ */
+const AFLOAT = { x: Math.round(START.canoe.x), z: Math.round(START.canoe.z) };
 
 const hex = (colour: readonly [number, number, number]): string =>
   `#${colour.map((share) => Math.round(share * 255).toString(16).padStart(2, '0')).join('')}`;
@@ -47,10 +54,10 @@ describe('the beams', () => {
   it('have their foot on the water out on the lake, and on the ground on an island', () => {
     const game = newGame(7, { crew: 2 });
     const knoll = ISLANDS_BY_ID.home_knoll.center;
-    dispatch(game, { type: 'ping', x: 200, z: 1300 }, 0);
+    dispatch(game, { type: 'ping', x: AFLOAT.x, z: AFLOAT.z }, 0);
     dispatch(game, { type: 'ping', x: knoll.x, z: knoll.z }, 1);
     const [afloat, ashore] = beamsOf(game);
-    expect(terrainHeight(200, 1300)).toBeLessThan(0);
+    expect(terrainHeight(AFLOAT.x, AFLOAT.z)).toBeLessThan(-1);
     expect(afloat!.y).toBe(0);
     expect(ashore!.y).toBeGreaterThan(0.5);
     expect(ashore!.y).toBe(terrainHeight(Math.round(knoll.x), Math.round(knoll.z)));
@@ -135,11 +142,11 @@ describe('still', () => {
     beams.sync(game);
     expect(beams.mesh.visible).toBe(false);
     expect(beams.mesh.count).toBe(0);
-    dispatch(game, { type: 'ping', x: 300, z: -500 }, 1);
+    dispatch(game, { type: 'ping', x: AFLOAT.x, z: AFLOAT.z }, 1);
     beams.sync(game);
     expect(beams.mesh.visible).toBe(true);
     expect(beams.mesh.count).toBe(1);
-    expect([feet.getX(0), feet.getY(0), feet.getZ(0)]).toEqual([300, 0, -500]);
+    expect([feet.getX(0), feet.getY(0), feet.getZ(0)]).toEqual([AFLOAT.x, 0, AFLOAT.z]);
     const written = feet.version;
     for (let frame = 0; frame < 120; frame += 1) {
       run(game, { paddle: 1 }, 1 / 60);

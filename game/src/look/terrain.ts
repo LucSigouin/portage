@@ -2,10 +2,8 @@
  * What the ground wears, and what stands on a place.
  *
  * The ground itself is drawn as tiles (ground.ts), every vertex at the rules engine's `terrainHeight`.
- * This file says what those tiles wear in today's world (`groundCover`): B2's terrain shader draws the
- * rock, moss and sand from the preset of the island a point belongs to, and the valley's green on the walls.
- * It is the one place the ground's drawing still knows of islands and a valley. The lake country replaces
- * `groundCover` and nothing else here (stages 3 and 4 of the map plan).
+ * This file says what those tiles wear (`groundCover`): one cover for the whole lake country, with the
+ * shares of sand, marsh and rock read from the map and blended by B2's terrain shader.
  *
  * A place also has its dressing (world/dressing.ts), and watches the eye for it: the small dressing and
  * the landmarks' strokes are only drawn from near by (world/distance.ts).
@@ -14,12 +12,16 @@
  * asset viewer does, to stand one island alone in a room.
  */
 import * as THREE from 'three';
-import { ISLANDS, TUNING, VALLEY_NORTH_SHORE_Z, VALLEY_SOUTH_SHORE_Z, spotPosition } from '../data/index.ts';
+import { ISLANDS, TUNING, spotPosition } from '../data/index.ts';
+import { COUNTRY } from '../data/country.ts';
 import type { IslandDefinition, LandmarkKind } from '../data/index.ts';
-import { terrainHeight, valleyHalfWidth } from '../sim/index.ts';
+import { terrainHeight } from '../sim/index.ts';
+import { placeAt, placeLanding, shoreGap } from '../sim/country.ts';
+import { lakeNoise } from '../sim/lakes.ts';
 import { terrainMaterialFor } from './b2/palette.js';
 import { FITTED_KINDS, landmarkGeometryAt } from './landmarks.ts';
-import { PRESETS, presetIdFor } from './presets.ts';
+import { COUNTRY_TERRAIN, PRESETS, presetIdFor } from './presets.ts';
+import { SHORE_FOREST_BAND } from './props.ts';
 import type { PresetId } from './presets.ts';
 import type { GroundCover } from './ground.ts';
 import { CLOSE_DRESSING, FINE_GROUND, FINE_LANDMARKS, clearDistance, eyeHook, watchDistance, within } from './world/distance.ts';
@@ -46,9 +48,13 @@ export function terrainMaterial(presetId: PresetId): THREE.ShaderMaterial {
   return material;
 }
 
+let countryMaterial: THREE.ShaderMaterial | null = null;
+
 export function disposeTerrainMaterials(): void {
   for (const material of materials.values()) material.dispose();
   materials.clear();
+  countryMaterial?.dispose();
+  countryMaterial = null;
   clearDistance();
   disposeDressing();
 }
@@ -199,58 +205,59 @@ export function buildIslandDressing(island: IslandDefinition): THREE.Group {
   return holder;
 }
 
-// --- What the tiles wear, in the world of islands in a valley -----------------
+// --- What the tiles wear, on the lake country -----------------------------------
 
-/** The valley walls are drawn this far past their shoreline, metres: to the height of their forest. Above that, B2's painted ridges carry on into the mist. */
-const WALL_DRAWN = 62;
+/** Sand lies from the waterline this far inland where a beach is (metres), fading out over the last half. */
+const BEACH_METRES = 9;
+/** The marsh's own reach from the shore in the lake data (`isMarsh`), and the noise line it is cut on. */
+const MARSH_METRES = 42;
+const MARSH_LINE = 0.34;
+/** The step the ground's steepness is read at, metres, whatever a tile's cell is. */
+const LEVEL_STEP = 6;
 
-const COVERED = ISLANDS.map((island) => {
-  const presetId = presetIdFor(island);
-  return {
-    island,
-    presetId,
-    cosine: Math.cos(island.rotation),
-    sine: Math.sin(island.rotation),
-    landing: spotPosition(island, island.landing),
-    beachRadius: PRESETS[presetId].beachRadius,
-    /** No point of the island or its shelf is farther from its centre than this. */
-    reach: Math.max(island.radiusX, island.radiusZ) * (1 + TUNING.world.shelfWidth),
-  };
-});
+const LANDINGS = ISLANDS.map((island) => ({ shore: placeLanding(island.id).shore, radius: PRESETS[presetIdFor(island)].beachRadius }));
 
-/** The island whose dome or shelf a point lies on: the nearest, in its own radii. */
-function coveredBy(x: number, z: number): (typeof COVERED)[number] | null {
-  let best: (typeof COVERED)[number] | null = null;
-  let bestDistance = (1 + TUNING.world.shelfWidth) ** 2;
-  for (const covered of COVERED) {
-    const offsetX = x - covered.island.center.x;
-    const offsetZ = z - covered.island.center.z;
-    if (Math.abs(offsetX) > covered.reach || Math.abs(offsetZ) > covered.reach) continue;
-    const along = (offsetX * covered.cosine + offsetZ * covered.sine) / covered.island.radiusX;
-    const across = (-offsetX * covered.sine + offsetZ * covered.cosine) / covered.island.radiusZ;
-    const distance = along * along + across * across;
-    if (distance < bestDistance) {
-      bestDistance = distance;
-      best = covered;
-    }
-  }
-  return best;
-}
+/** Metres from the shore where the ground is all canopy: it darkens from the shore forest's inland edge to here. */
+export const CANOPY_FULL_METRES = 110;
 
 /**
- * Today's cover: an island's own preset on its dome and shelf with sand round its landing, the valley's
- * green on the walls as high as their forest, nothing above that.
+ * The lake country's cover: one material for every bit of ground, and three shares the shader blends
+ * (sand at the water, marsh where the lake data says, rock where the ground is steep). Nothing is chosen
+ * square by square, so no cover ends on a staircase, and each share is read from the place on the map,
+ * so a patch does not move when a tile swaps its fine and coarse drawing.
  */
 export const groundCover: GroundCover = {
-  coverAt(x, z) {
-    const covered = coveredBy(x, z);
-    if (covered) return covered.presetId;
-    const pastShore = Math.max(Math.abs(x) - valleyHalfWidth(z), z - VALLEY_SOUTH_SHORE_Z, VALLEY_NORTH_SHORE_Z - z);
-    return pastShore > WALL_DRAWN ? null : 'valley';
-  },
+  coverAt: () => 'country',
   sandAt(x, z) {
-    const covered = coveredBy(x, z);
-    return covered ? smoothstep(covered.beachRadius, covered.beachRadius * 0.45, Math.hypot(x - covered.landing.x, z - covered.landing.z)) : 0;
+    const gap = shoreGap(x, z);
+    // A beach on about half the shores (the rest is rock or green to the water), and always at a place's landing.
+    const beach = smoothstep(0.42, 0.52, lakeNoise(x, z, 140, COUNTRY.seed + 57)) * smoothstep(BEACH_METRES, BEACH_METRES / 2, gap);
+    let landing = 0;
+    for (const { shore, radius } of LANDINGS) {
+      const offsetX = x - shore.x;
+      const offsetZ = z - shore.z;
+      if (Math.abs(offsetX) > radius || Math.abs(offsetZ) > radius) continue;
+      landing = Math.max(landing, smoothstep(radius, radius * 0.45, Math.hypot(offsetX, offsetZ)));
+    }
+    return Math.max(beach, landing);
   },
-  material: (cover) => terrainMaterial(cover as PresetId),
+  marshAt(x, z) {
+    const gap = shoreGap(x, z);
+    if (gap > MARSH_METRES || gap < -8) return 0;
+    // A half at the lake data's own line, so the drawn marsh ends where `isMarsh` does.
+    return smoothstep(MARSH_LINE - 0.04, MARSH_LINE + 0.04, lakeNoise(x, z, 170, COUNTRY.seed + 31)) * smoothstep(MARSH_METRES, MARSH_METRES - 10, gap);
+  },
+  canopyAt(x, z) {
+    const gap = shoreGap(x, z);
+    if (gap <= SHORE_FOREST_BAND.to) return 0;
+    // A place is a clearing: its own ground and skirt stay light.
+    if (placeAt(x, z) !== null) return 0;
+    return smoothstep(SHORE_FOREST_BAND.to, CANOPY_FULL_METRES, gap);
+  },
+  levelAt(x, z) {
+    const slopeX = terrainHeight(x - LEVEL_STEP, z) - terrainHeight(x + LEVEL_STEP, z);
+    const slopeZ = terrainHeight(x, z - LEVEL_STEP) - terrainHeight(x, z + LEVEL_STEP);
+    return (2 * LEVEL_STEP) / Math.hypot(slopeX, 2 * LEVEL_STEP, slopeZ);
+  },
+  material: () => (countryMaterial ??= terrainMaterialFor(COUNTRY_TERRAIN)),
 };

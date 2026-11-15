@@ -5,20 +5,26 @@
  * - tiles meet with no gap: far beside far and near beside near share their edge to the bit, and a near
  *   tile beside a far one lies on the far tile's line;
  * - the whole country from far off is under 100 000 triangles, and nothing is built under open water;
- * - near drawings are built as the eye comes, never more than 16 kept, and a still eye changes nothing;
- * - today's cover is the island world's: each island its own preset, sand at its landing, the wall to its forest.
+ * - near drawings are built as the eye comes, for every tile the fine range can hold and no more, and a still
+ *   eye changes nothing;
+ * - the cover is the lake country's: one cover on every bit of dry ground, sand at each landing, marsh where the
+ *   lake data says, and how level the ground is read from the map and not from a tile's cell.
  */
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { ISLANDS, spotPosition } from '../../src/data/index.ts';
+import { ISLANDS } from '../../src/data/index.ts';
+import { COUNTRY } from '../../src/data/country.ts';
+import { COUNTRY_BOX, placeAt, placeLanding, shoreGap } from '../../src/sim/country.ts';
+import { isMarsh } from '../../src/sim/lakes.ts';
 import { terrainHeight } from '../../src/sim/index.ts';
 import {
   DEEPEST_DRAWN, FAR_CELLS, GROUND_BOX, NEAR_CELLS, NEAR_TILES_KEPT, TILE_COLUMNS, TILE_ROWS, TILE_SIZE,
-  buildGround, drawTile, latticeX, latticeZ, laySide, tileDistance,
+  buildGround, drawTile, latticeX, latticeZ, laySide, tileDistance, tilesInReach,
 } from '../../src/look/ground.ts';
 import type { TileDrawing } from '../../src/look/ground.ts';
-import { presetIdFor } from '../../src/look/presets.ts';
-import { groundCover } from '../../src/look/terrain.ts';
+import { FINE_GROUND } from '../../src/look/world/distance.ts';
+import { SHORE_FOREST_BAND } from '../../src/look/props.ts';
+import { CANOPY_FULL_METRES, groundCover } from '../../src/look/terrain.ts';
 
 /** A small seeded generator (mulberry32): the same points on every run. */
 function seeded(seed: number): () => number {
@@ -66,6 +72,10 @@ describe('the ground tiles', () => {
   it('cover the box in whole tiles on one lattice', () => {
     expect(TILE_COLUMNS).toBe(14);
     expect(TILE_ROWS).toBe(18);
+    // One box: the tiles cover the country's own box and the same margin on every side.
+    expect(GROUND_BOX.westX - COUNTRY_BOX.westX).toBe(COUNTRY_BOX.eastX - GROUND_BOX.eastX);
+    expect(GROUND_BOX.northZ - COUNTRY_BOX.northZ).toBe(COUNTRY_BOX.southZ - GROUND_BOX.southZ);
+    expect(GROUND_BOX.westX - COUNTRY_BOX.westX).toBe(GROUND_BOX.northZ - COUNTRY_BOX.northZ);
     expect(NEAR_CELLS % FAR_CELLS).toBe(0);
     // A tile's last point is its neighbour's first, to the bit, at both cell sizes. Every far point is a near point.
     for (const cells of [FAR_CELLS, NEAR_CELLS]) {
@@ -77,25 +87,35 @@ describe('the ground tiles', () => {
     expect(latticeZ(TILE_ROWS - 1, NEAR_CELLS, NEAR_CELLS)).toBe(GROUND_BOX.southZ);
   });
 
-  it('stand every vertex at the rules\' height: 500 seeded vertices, far and near', () => {
+  it('stand every vertex at the rules\' height: 800 seeded vertices, far and near', () => {
     const random = seeded(20261115);
     let checked = 0;
-    const check = (drawing: TileDrawing): void => {
+    const check = (drawing: TileDrawing, key: string): void => {
       const used = usedVertices(drawing);
       const vertex = used[Math.floor(random() * used.length)];
-      const [x, y, z] = [drawing.positions[vertex * 3], drawing.positions[vertex * 3 + 1], drawing.positions[vertex * 3 + 2]];
+      const [column, row] = key.split(',').map(Number);
+      // The point's own place on the lattice, not the mesh's 32-bit copy of it: at 14 cells a side a lattice
+      // point is no binary fraction, and the rules read 0.00006 m to one side would be 0.000002 m off in height.
+      const x = latticeX(column, drawing.cells, vertex % (drawing.cells + 1));
+      const z = latticeZ(row, drawing.cells, Math.floor(vertex / (drawing.cells + 1)));
+      expect(Math.abs(drawing.positions[vertex * 3] - x)).toBeLessThan(1e-4);
+      expect(Math.abs(drawing.positions[vertex * 3 + 2] - z)).toBeLessThan(1e-4);
       // The mesh holds 32-bit numbers: the rules' height, rounded to one.
-      expect(Math.abs(y - Math.fround(terrainHeight(x, z)))).toBeLessThan(1e-6);
+      expect(drawing.positions[vertex * 3 + 1]).toBe(Math.fround(terrainHeight(x, z)));
       checked += 1;
     };
-    // 300 from the far drawings: two from every tile that is built, so no tile goes unlooked at, the rest from anywhere.
-    expect(builtFar.length * 2).toBeLessThanOrEqual(300);
-    for (const [, drawing] of builtFar) for (let count = 0; count < 2; count += 1) check(drawing);
-    while (checked < 300) check(builtFar[Math.floor(random() * builtFar.length)][1]);
+    // 600 from the far drawings: two from every tile that is built, so no tile goes unlooked at, the rest from anywhere.
+    // (It was 300 when 112 tiles were built. On the mainland all 252 are, and two each is 504.)
+    expect(builtFar.length * 2).toBeLessThanOrEqual(600);
+    for (const [key, drawing] of builtFar) for (let count = 0; count < 2; count += 1) check(drawing, key);
+    while (checked < 600) {
+      const [key, drawing] = builtFar[Math.floor(random() * builtFar.length)];
+      check(drawing, key);
+    }
     // 200 from near drawings: the tile under each island's middle, in turn.
-    const near = ISLANDS.map((island) => tileOf(island.center.x, island.center.z)).map(({ column, row }) => drawTile(column, row, NEAR_CELLS)!);
-    for (let count = 0; count < 200; count += 1) check(near[count % near.length]);
-    expect(checked).toBe(500);
+    const near = ISLANDS.map((island) => tileOf(island.center.x, island.center.z)).map(({ column, row }) => [`${column},${row}`, drawTile(column, row, NEAR_CELLS)!] as const);
+    for (let count = 0; count < 200; count += 1) check(near[count % near.length][1], near[count % near.length][0]);
+    expect(checked).toBe(800);
   });
 
   it('meet with no gap: far beside far, near beside near, and near beside far on the far tile\'s line', () => {
@@ -136,18 +156,25 @@ describe('the ground tiles', () => {
           const before = farPoints[Math.floor(along / span)];
           const after = farPoints[Math.min(FAR_CELLS, Math.floor(along / span) + 1)];
           const share = (along % span) / span;
-          expect(point.x).toBeCloseTo(before.x + (after.x - before.x) * share, 5);
-          expect(point.z).toBeCloseTo(before.z + (after.z - before.z) * share, 5);
+          // To a tenth of a millimetre, not a hundredth as at 16 cells a side: a 14.29 m step is not a whole number
+          // of binary fractions, so a 32-bit x or z is rounded by up to 0.00006 m this far from the middle.
+          expect(Math.abs(point.x - (before.x + (after.x - before.x) * share))).toBeLessThan(1e-4);
+          expect(Math.abs(point.z - (before.z + (after.z - before.z) * share))).toBeLessThan(1e-4);
           expect(Math.abs(point.y - (before.y + (after.y - before.y) * share))).toBeLessThan(1e-4);
         });
         // And laid back, it is the rules' own height again.
         laySide(here, side, false);
-        for (const point of sidePoints(here, side)) expect(Math.abs(point.y - Math.fround(terrainHeight(point.x, point.z)))).toBeLessThan(1e-6);
+        // (Read at the lattice point's own place, not the mesh's 32-bit copy of it: see the vertex check above.)
+        sidePoints(here, side).forEach((point, along) => {
+          const indexX = side === 2 ? 0 : side === 3 ? NEAR_CELLS : along;
+          const indexZ = side === 0 ? 0 : side === 1 ? NEAR_CELLS : along;
+          expect(point.y).toBe(Math.fround(terrainHeight(latticeX(column, NEAR_CELLS, indexX), latticeZ(row, NEAR_CELLS, indexZ))));
+        });
       }
     }
   });
 
-  it('draw the whole country from far off in under 100 000 triangles, and a near tile in no more than 8192', () => {
+  it('draw the whole country from far off in under 100 000 triangles, and a near tile in no more than 6272', () => {
     const total = builtFar.reduce((sum, [, drawing]) => sum + trianglesOf(drawing), 0);
     expect(total).toBeGreaterThan(1000);
     expect(total).toBeLessThan(100_000);
@@ -172,9 +199,13 @@ describe('the ground tiles', () => {
         expect(drawTile(column, row, NEAR_CELLS), `tile ${column},${row}`).toBeNull();
       }
     }
-    // The old lake is mostly open water.
-    expect(open).toBeGreaterThanOrEqual(50);
+    // The old lake was mostly open water: 50 tiles and more were wholly deep. The lake country's lakes are narrower
+    // than a tile or two, so few tiles are (the count is printed), and the saving is square by square: at least a
+    // twentieth of a box of nothing but land is not built.
+    console.log(`open water: ${open} tiles wholly deeper than ${-DEEPEST_DRAWN} m`);
     expect(builtFar.length).toBeLessThanOrEqual(TILE_COLUMNS * TILE_ROWS - open);
+    const builtTriangles = builtFar.reduce((sum, [, drawing]) => sum + trianglesOf(drawing), 0);
+    expect(builtTriangles).toBeLessThan(TILE_COLUMNS * TILE_ROWS * FAR_CELLS * FAR_CELLS * 2 * 0.95);
     for (const [, drawing] of builtFar) {
       for (const geometry of drawing.parts.values()) {
         const index = geometry.getIndex()!.array as ArrayLike<number>;
@@ -189,8 +220,16 @@ describe('the ground tiles', () => {
 });
 
 describe('the ground as the eye moves', () => {
-  it('shows near drawings round the eye and far ones elsewhere, keeps no more than 16, and changes nothing for a still eye', () => {
+  it('shows near drawings round the eye and far ones elsewhere, keeps no more than the range can hold, and changes nothing for a still eye', () => {
     const ground = buildGround();
+    // The cap is set from the range: every tile within the fine range is drawn near, with none to spare.
+    expect(NEAR_TILES_KEPT).toBe(tilesInReach(FINE_GROUND[1]));
+    expect(tilesInReach(0)).toBe(4);
+    expect(tilesInReach(1)).toBe(4);
+    // An eye at a corner where four tiles meet: the four by four tiles round it, less the four whose nearest corner is 283 m off.
+    expect(tilesInReach(TILE_SIZE)).toBe(12);
+    // The fine range's outer edge is 470 m: 32 tiles (the islands' cap was 16, and 23 to 28 land tiles lie in reach on a mainland).
+    expect(NEAR_TILES_KEPT).toBe(32);
     const start = ground.count();
     expect(start.near).toBe(0);
     expect(start.tiles).toBe(builtFar.length);
@@ -226,13 +265,25 @@ describe('the ground as the eye moves', () => {
     ground.update({ x: home.center.x, z: home.center.z });
     expect((ground.group.children as THREE.Mesh[]).map((mesh) => [mesh.geometry, mesh.visible] as const)).toEqual(before);
 
-    // Every island in turn: never more than 16 near drawings shown or kept.
+    // Every place in turn: never more near drawings shown or kept than the cap, and every tile within the
+    // range's inner edge is drawn near (on the islands' cap of 16 a mainland left 7 to 12 of them coarse).
+    let mostNear = 0;
+    let mostTriangles = 0;
     for (const island of ISLANDS) {
       ground.update({ x: island.center.x, z: island.center.z });
       const count = ground.count();
       expect(count.near).toBeLessThanOrEqual(NEAR_TILES_KEPT);
       expect(count.kept).toBeLessThanOrEqual(NEAR_TILES_KEPT);
+      mostNear = Math.max(mostNear, count.near);
+      mostTriangles = Math.max(mostTriangles, count.triangles);
+      for (const mesh of (ground.group.children as THREE.Mesh[]).filter((candidate) => candidate.visible)) {
+        const tile = tileOfMesh(mesh);
+        if (tileDistance(tile.column, tile.row, island.center.x, island.center.z) < FINE_GROUND[0]) expect(cellOf(mesh), `${island.id}: tile ${tile.column},${tile.row}`).toBeCloseTo(TILE_SIZE / NEAR_CELLS, 6);
+      }
     }
+    console.log(`near ground: cap ${NEAR_TILES_KEPT}, most shown at a place ${mostNear}, most triangles at a place ${mostTriangles}`);
+    // The whole ground at its dearest place: far tiles and every near tile in reach.
+    expect(mostTriangles).toBeLessThan(300_000);
     ground.dispose();
     expect(ground.group.children.length).toBe(0);
   });
@@ -278,18 +329,161 @@ describe('the ground as the eye moves', () => {
   });
 });
 
-describe('what the ground wears today', () => {
-  it('is each island\'s own preset on its dome, sand at its landing, and the valley\'s green on the wall as high as its forest', () => {
-    for (const island of ISLANDS) {
-      expect(groundCover.coverAt(island.center.x, island.center.z)).toBe(presetIdFor(island));
-      const landing = spotPosition(island, island.landing);
-      expect(groundCover.sandAt(landing.x, landing.z)).toBe(1);
-      expect(groundCover.sandAt(island.center.x + 4000, island.center.z)).toBe(0);
+describe('what the ground wears on the lake country', () => {
+  it('is one cover on every bit of dry ground in the box, with nothing left bare', () => {
+    const random = seeded(31);
+    let dry = 0;
+    for (let count = 0; count < 4000; count += 1) {
+      const x = GROUND_BOX.westX + random() * (GROUND_BOX.eastX - GROUND_BOX.westX);
+      const z = GROUND_BOX.northZ + random() * (GROUND_BOX.southZ - GROUND_BOX.northZ);
+      if (terrainHeight(x, z) < DEEPEST_DRAWN) continue;
+      dry += 1;
+      expect(groundCover.coverAt(x, z), `${x.toFixed(0)}, ${z.toFixed(0)}`).toBe('country');
     }
-    // The east wall at z = 0: the shore is at x = 1100.
-    expect(groundCover.coverAt(1130, 0)).toBe('valley');
-    expect(groundCover.coverAt(1161, 0)).toBe('valley');
-    expect(groundCover.coverAt(1163, 0)).toBeNull();
-    expect(groundCover.coverAt(1390, 0)).toBeNull();
+    // Most of the box is land: 89% of it stands above the deepest ground drawn.
+    expect(dry).toBeGreaterThan(3200);
+    // And every square of every tile that is not wholly deep is built: no hole in the ground.
+    for (const [key, drawing] of builtFar) {
+      const [column, row] = key.split(',').map(Number);
+      let shows = 0;
+      for (let indexZ = 0; indexZ < FAR_CELLS; indexZ += 1) {
+        for (let indexX = 0; indexX < FAR_CELLS; indexX += 1) {
+          const corners = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([stepX, stepZ]) => terrainHeight(latticeX(column, FAR_CELLS, indexX + stepX), latticeZ(row, FAR_CELLS, indexZ + stepZ)));
+          if (Math.max(...corners) >= DEEPEST_DRAWN) shows += 1;
+        }
+      }
+      expect(trianglesOf(drawing), `tile ${key}`).toBe(shows * 2);
+      expect([...drawing.parts.keys()]).toEqual(['country']);
+    }
+  });
+
+  it('lays sand at every landing, marsh where the lake data says, and neither far inland', () => {
+    for (const island of ISLANDS) {
+      const { shore } = placeLanding(island.id);
+      expect(groundCover.sandAt(shore.x, shore.z), island.id).toBe(1);
+    }
+    const random = seeded(57);
+    let marsh = 0;
+    let beach = 0;
+    let shoreline = 0;
+    for (let count = 0; count < 60000; count += 1) {
+      const x = COUNTRY_BOX.westX + random() * (COUNTRY_BOX.eastX - COUNTRY_BOX.westX);
+      const z = COUNTRY_BOX.northZ + random() * (COUNTRY_BOX.southZ - COUNTRY_BOX.northZ);
+      const gap = shoreGap(x, z);
+      const share = groundCover.marshAt!(x, z);
+      expect(share).toBeGreaterThanOrEqual(0);
+      expect(share).toBeLessThanOrEqual(1);
+      if (gap > 60) {
+        expect(share, `${x.toFixed(0)}, ${z.toFixed(0)}`).toBe(0);
+        expect(groundCover.sandAt(x, z) === 0 || ISLANDS.some((island) => Math.hypot(placeLanding(island.id).shore.x - x, placeLanding(island.id).shore.z - z) < 20), `${x.toFixed(0)}, ${z.toFixed(0)}`).toBe(true);
+      }
+      // Clear of the marsh's outer fade (its last 10 m) and of the lattice's blend at the waterline: the drawn marsh is the lake data's.
+      if (gap > 3 && gap < 30) {
+        shoreline += 1;
+        expect(share >= 0.5, `${x.toFixed(0)}, ${z.toFixed(0)}: gap ${gap.toFixed(1)}`).toBe(isMarsh(COUNTRY, x, z));
+        if (share >= 0.5) marsh += 1;
+      }
+      if (gap > 0 && gap < 4 && groundCover.sandAt(x, z) > 0.5) beach += 1;
+    }
+    console.log(`cover: of ${shoreline} seeded shore points ${marsh} are marsh; ${beach} beach points within 4 m of the water`);
+    expect(marsh).toBeGreaterThan(30);
+    expect(beach).toBeGreaterThan(30);
+  });
+
+  it('reads how level the ground is from the map, the same whatever a tile\'s cell: flat is 1, a steep bank is less', () => {
+    const quarry = ISLANDS.find((island) => island.id === 'quarry_face')!;
+    let steepest = 1;
+    for (let angle = 0; angle < 6.28; angle += 0.2) {
+      for (const reach of [15, 30, 45]) steepest = Math.min(steepest, groundCover.levelAt!(quarry.center.x + Math.cos(angle) * reach, quarry.center.z + Math.sin(angle) * reach));
+    }
+    expect(steepest).toBeLessThan(0.9);
+    const random = seeded(77);
+    for (let count = 0; count < 500; count += 1) {
+      const x = GROUND_BOX.westX + random() * (GROUND_BOX.eastX - GROUND_BOX.westX);
+      const z = GROUND_BOX.northZ + random() * (GROUND_BOX.southZ - GROUND_BOX.northZ);
+      const level = groundCover.levelAt!(x, z);
+      expect(level).toBeGreaterThan(0);
+      expect(level).toBeLessThanOrEqual(1);
+    }
+    // A far tile and a near tile give a shared point the same three shares: the shader's patches do not move at a swap.
+    const { column, row } = tileOf(quarry.center.x, quarry.center.z);
+    const farColours = drawTile(column, row, FAR_CELLS)!.parts.get('country')!.getAttribute('aColor');
+    const nearColours = drawTile(column, row, NEAR_CELLS)!.parts.get('country')!.getAttribute('aColor');
+    const span = NEAR_CELLS / FAR_CELLS;
+    let differing = 0;
+    for (let indexZ = 0; indexZ <= FAR_CELLS; indexZ += 1) {
+      for (let indexX = 0; indexX <= FAR_CELLS; indexX += 1) {
+        const farVertex = indexZ * (FAR_CELLS + 1) + indexX;
+        const nearVertex = indexZ * span * (NEAR_CELLS + 1) + indexX * span;
+        for (const channel of [0, 1, 2]) expect(nearColours.getComponent(nearVertex, channel)).toBe(farColours.getComponent(farVertex, channel));
+        if (farColours.getZ(farVertex) < 0.999) differing += 1;
+      }
+    }
+    expect(differing).toBeGreaterThan(10);
+  });
+
+  it('darkens the ground to a canopy past the shore forest, and leaves the shore band and every place light', () => {
+    let [inland, band, onPlace, wet] = [0, 0, 0, 0];
+    for (let z = COUNTRY_BOX.northZ + 30; z < COUNTRY_BOX.southZ; z += 61) {
+      for (let x = COUNTRY_BOX.westX + 30; x < COUNTRY_BOX.eastX; x += 61) {
+        const gap = shoreGap(x, z);
+        const share = groundCover.canopyAt!(x, z);
+        // Never sand and canopy at one point: the two ride one number of the vertex colour, sand above 0 and canopy below.
+        expect(share * groundCover.sandAt(x, z)).toBe(0);
+        if (gap <= 0) { expect(share, 'on water').toBe(0); wet += 1; }
+        else if (placeAt(x, z) !== null) { expect(share, 'on a place').toBe(0); onPlace += 1; }
+        else if (gap <= SHORE_FOREST_BAND.to) { expect(share, 'in the shore band').toBe(0); band += 1; }
+        else if (gap >= CANOPY_FULL_METRES) { expect(share, `inland at ${x}, ${z}`).toBe(1); inland += 1; }
+      }
+    }
+    console.log(`canopy share: ${inland} points inland at 1, ${band} in the shore band and ${onPlace} on a place at 0, ${wet} on water`);
+    expect(inland).toBeGreaterThan(300);
+    expect(band).toBeGreaterThan(100);
+    expect(onPlace).toBeGreaterThan(3);
+    // And the tile carries it: on a far tile the vertex colour's red is below 0 under the canopy and above 0 on a beach.
+    let [dark, sandy] = [0, 0];
+    for (let row = 0; row < TILE_ROWS; row += 3) {
+      for (let column = 0; column < TILE_COLUMNS; column += 3) {
+        const colours = drawTile(column, row, FAR_CELLS)?.parts.get('country')?.getAttribute('aColor');
+        if (!colours) continue;
+        for (let vertex = 0; vertex < colours.count; vertex += 1) {
+          if (colours.getX(vertex) < -0.5) dark += 1;
+          if (colours.getX(vertex) > 0.5) sandy += 1;
+        }
+      }
+    }
+    expect(dark).toBeGreaterThan(500);
+    expect(sandy).toBeGreaterThan(20);
+  });
+
+  it('draws every islet of the lake data far away: the far lattice has dry points on the smallest of them', () => {
+    // A far cell is drawn when one of its corners is over DEEPEST_DRAWN, and shows over the water only where a corner is
+    // dry. An islet narrower than a far cell (14.3 m) could fall between the lattice's points and be a lake from afar.
+    const step = TILE_SIZE / FAR_CELLS;
+    const found: { id: string; dry: number; drawn: number; radius: number }[] = [];
+    for (const islet of COUNTRY.islands) {
+      let [dry, drawn, radius] = [0, 0, 0];
+      for (const [fromX, fromZ, fromRadius, toX, toZ, toRadius] of islet.pieces) {
+        radius = Math.max(radius, fromRadius, toRadius);
+        const reach = Math.max(fromRadius, toRadius) + step;
+        const firstX = Math.ceil((Math.min(fromX, toX) - reach - GROUND_BOX.westX) / step);
+        const lastX = Math.floor((Math.max(fromX, toX) + reach - GROUND_BOX.westX) / step);
+        const firstZ = Math.ceil((Math.min(fromZ, toZ) - reach - GROUND_BOX.northZ) / step);
+        const lastZ = Math.floor((Math.max(fromZ, toZ) + reach - GROUND_BOX.northZ) / step);
+        for (let indexZ = firstZ; indexZ <= lastZ; indexZ += 1) {
+          for (let indexX = firstX; indexX <= lastX; indexX += 1) {
+            const height = terrainHeight(GROUND_BOX.westX + indexX * step, GROUND_BOX.northZ + indexZ * step);
+            if (height > 0.3) dry += 1;
+            if (height >= DEEPEST_DRAWN) drawn += 1;
+          }
+        }
+      }
+      found.push({ id: islet.id, dry, drawn, radius });
+    }
+    found.sort((first, second) => first.dry - second.dry);
+    console.log(`islets far away: ${found.length} in the lake data; fewest dry far-lattice points ${found.slice(0, 3).map((entry) => `${entry.id} ${entry.dry} (radius ${entry.radius} m, ${entry.drawn} over ${DEEPEST_DRAWN} m)`).join(', ')}`);
+    expect(found.length).toBeGreaterThan(0);
+    // The smallest (26 and 28 m across their piece) keep 2 dry points and 6 drawn ones: none is a lake from afar.
+    for (const entry of found) expect(entry.dry, entry.id).toBeGreaterThanOrEqual(2), expect(entry.drawn, entry.id).toBeGreaterThanOrEqual(6);
   });
 });

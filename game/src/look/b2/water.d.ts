@@ -7,7 +7,6 @@ export interface Water {
     /** The shore map: ground height and roughness, baked by `look/shoremap.ts`. */
     tShore: IUniform<Texture>;
     /** Read by no shader any more. Kept until `world-view.ts` stops setting it. */
-    uGround: IUniform<Vector4>;
     uReflect: IUniform<number>;
   } & Record<string, IUniform>;
   /** Metres between vertices where the waves are drawn. */

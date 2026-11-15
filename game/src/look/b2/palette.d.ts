@@ -71,6 +71,10 @@ export interface TerrainPreset {
   tufts: number;
   /** Metres between bedding lines, and between joints on steep faces. */
   bedSpacing: number; jointSpacing: number;
+  /** The two greens of marsh, drawn where the map's marsh share (aColor.g) is over a half. */
+  marshA: string; marshB: string;
+  /** 1: steepness and marsh are read from the map (aColor b and g, the lake country's tiles). 0: from the mesh's normal. */
+  fromMap: number;
 }
 export const TERRAIN_DEFAULTS: TerrainPreset;
 export function terrainMaterialFor(preset?: Partial<TerrainPreset>): ShaderMaterial & { uniforms: { uMoss: IUniform<Vector4> } };

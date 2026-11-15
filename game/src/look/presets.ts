@@ -76,6 +76,14 @@ export const PRESETS: Record<PresetId, RegionPreset> = {
   },
 };
 
+/**
+ * The lake country's ground, one cover for all of it: forest floor green on the flats, granite where the map says
+ * it is steep and along the water, sand and marsh by their shares from the map (terrain.ts `groundCover`).
+ * Not one of `PRESETS`: those pair a ground with a flora, and the rules keep a copy of each (`data/flora.ts`).
+ * (`valley` stays in `PRESETS` only because the rules' copy still lists it: no ground wears it any more.)
+ */
+export const COUNTRY_TERRAIN: Partial<TerrainPreset> = { mossA: '#86a07a', mossB: '#6b8a6a', mossSlope: 0.9, mossFloor: 0.55, mossBias: 0.1, tufts: 0.8, fromMap: 1 };
+
 const has = (island: IslandDefinition, ...kinds: LandmarkKind[]): boolean =>
   island.landmarks.some((landmark) => kinds.includes(landmark.kind));
 

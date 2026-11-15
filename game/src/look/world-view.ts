@@ -11,7 +11,7 @@
  * own, at the window's full size with every stroke; marks on top. See LOOK.md.
  */
 import * as THREE from 'three';
-import { ISLANDS, ISLANDS_BY_ID, NODES_BY_ID, NODES_BY_ISLAND, NPCS, NPC_IDS, TUNING, spotPosition } from '../data/index.ts';
+import { ISLANDS, ISLANDS_BY_ID, NODES_BY_ID, NODES_BY_ISLAND, NPCS, NPC_IDS, spotPosition } from '../data/index.ts';
 import type { IslandDefinition, NodeDefinition, NodeTypeId } from '../data/index.ts';
 import type { Settings } from '../settings/index.ts';
 import { bearingBetween, islandCharted, regionAt, selectTimeOfDay, terrainHeight, waterRoughnessAt, waveHeight } from '../sim/index.ts';
@@ -29,7 +29,7 @@ import type { PenName } from './b2/pens.js';
 import { createSky } from './b2/sky.js';
 import { createWater } from './b2/water.js';
 import type { Water } from './b2/water.js';
-import { WAVES } from './b2/waves.js';
+import { WAVES, setShoreMap } from './b2/waves.js';
 import { CanoeView } from './canoe.ts';
 import type { FigureReport } from './canoe.ts';
 import { buildCharacter } from './characters.ts';
@@ -47,7 +47,7 @@ import type { Anchor } from './marks.ts';
 import { NODE_MARK_HEIGHT, disposeNodes, nodeGeometry } from './nodes.ts';
 import { PingBeams } from './pings.ts';
 import { floraFor } from './presets.ts';
-import { buildIslandProps, buildValleyForest, disposePropLibrary, instancedMesh } from './props.ts';
+import { buildIslandProps, buildShoreForest, disposePropLibrary, instancedMesh } from './props.ts';
 import type { IslandProps } from './props.ts';
 import { RAIN_SHED_SHARE, Rain } from './rain.ts';
 import {
@@ -56,7 +56,7 @@ import {
 } from './quality.ts';
 import type { LadderChange, Quality } from './quality.ts';
 import { hashText, scatterIsland } from './scatter.ts';
-import { GROUND_UNIFORM, regionUniforms, waveUniforms } from './surface.ts';
+import { waveUniforms } from './surface.ts';
 import { bakeShoreMap, shoreMapTexture } from './shoremap.ts';
 import { buildGround } from './ground.ts';
 import type { Ground } from './ground.ts';
@@ -241,7 +241,7 @@ export class InkWashWorldView implements WorldView {
   private readonly beacon = new THREE.Group();
   private readonly matrix = new THREE.Matrix4();
   private readonly mirrorHidden: THREE.Object3D[] = [];
-  /** Stands of trees along the valley walls, each with the point they are culled from. */
+  /** Stands of trees along the lakes' shores, each with the point they are culled from. */
   private readonly forest: { mesh: THREE.InstancedMesh; x: number; z: number; shown: boolean; distance?: number }[] = [];
   private cullDue = true;
 
@@ -321,23 +321,24 @@ export class InkWashWorldView implements WorldView {
     post.hullWater.keep = switches.get('hullwater') === '1';
     const sky = createSky();
     this.sky = sky;
-    const water = createWater(post.reflection, post.resolution, shoreMapTexture(bakeShoreMap()));
+    const shore = shoreMapTexture(bakeShoreMap());
+    // Everything else that knows where the water is reads its roughness from the same map (b2/waves.js).
+    setShoreMap(shore);
+    const water = createWater(post.reflection, post.resolution, shore);
     this.water = water;
     post.linkWater(water.uniforms.uDrift);
-    water.uniforms.uGround.value.set(...GROUND_UNIFORM);
 
     this.heroes.add(this.canoe.group, this.canoe.ashore);
     this.ground = buildGround();
     this.scene.add(sky.mesh, water.mesh, this.ground.group, this.heroes, this.effects.group, this.beacon, this.glows.mesh);
     this.scene.add(this.beams.mesh);
-    for (const stand of buildValleyForest()) {
+    for (const stand of buildShoreForest()) {
       this.scene.add(stand.mesh);
       this.forest.push({ ...stand, shown: true });
     }
     for (const definition of ISLANDS) this.islands.push(this.buildIsland(definition));
     this.buildBeacon();
     this.marks = this.buildMarks();
-    this.setWaveTable();
 
     this.showStage(this.stage);
     this.resize(container.clientWidth || 1, container.clientHeight || 1, window.devicePixelRatio || 1);
@@ -428,12 +429,6 @@ export class InkWashWorldView implements WorldView {
       return { text: NPCS[npcId].name, x: spot.x, y: terrainHeight(spot.x, spot.z) + 2.05, z: spot.z };
     });
     return new Marks(names, survivors);
-  }
-
-  /** The parts of the water surface that never change: where each roughness band lies. */
-  private setWaveTable(): void {
-    regionUniforms().forEach((region, index) => GU.uRegion.value[index].set(...region));
-    GU.uRegionBlend.value = TUNING.world.regionBlendMetres;
   }
 
   // --- Sizing and quality -----------------------------------------------------
@@ -910,7 +905,7 @@ export class InkWashWorldView implements WorldView {
       geometry.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0], 3));
       const points = new THREE.Points(geometry, new THREE.ShaderMaterial({
         glslVersion: THREE.GLSL3,
-        uniforms: { uWave: GU.uWave, uRegion: GU.uRegion, uWaveArea: GU.uWaveArea, uRegionBlend: GU.uRegionBlend, uStorm: GU.uStorm, uAt: this.probeAt },
+        uniforms: { uWave: GU.uWave, tShore: GU.tShore, uShoreMap: GU.uShoreMap, uShoreSize: GU.uShoreSize, uWaveArea: GU.uWaveArea, uStorm: GU.uStorm, uAt: this.probeAt },
         vertexShader: `${WAVES}
           uniform vec2 uAt;
           out float vHeight;
