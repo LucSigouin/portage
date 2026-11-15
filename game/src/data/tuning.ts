@@ -86,6 +86,11 @@ export const TUNING = {
     sailDrivePerWind: 0.75,
     /** Without a rudder the sail only pulls downwind. */
     rudderReachShare: 0.45,
+    /**
+     * With a rudder, what the sail draws at the edge of the dead zone (round 7, a friend: "minimum sail draw should
+     * be 5% instead of 45%"). From across the wind to that edge the draw falls evenly from `rudderReachShare` to this.
+     */
+    rudderCloseShare: 0.05,
     /** With a rudder, the sail stalls inside this angle of dead upwind. */
     noGoAngle: Math.PI / 4,
     luffingDragSpeed: 0.3,
