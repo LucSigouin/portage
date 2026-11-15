@@ -15,11 +15,11 @@
   ],
   "title": "Portage",
   "subtitle": "Feedback: every note from play testers",
-  "updated": "2026-11-15, 10:40",
+  "updated": "2026-11-15, 12:10",
   "intro": "Every note play testers have sent from the game’s Feedback menu, newest first. A note that is crossed out is fixed and live. Each open note names its planned fix.",
   "plan": {
     "heading": "The plan",
-    "intro": "Every open note, sorted into jobs. Each job says what was asked, the fix, and where it stands. Luc said yes to twelve of them on 2026-11-15: those are being built now.",
+    "intro": "Every open note, sorted into jobs. Each job says what was asked, the fix, and where it stands. Eleven jobs from this list went live in Version 1.0.524: their notes are crossed out below.",
     "sizes": {
       "small": "Small",
       "medium": "Medium",
@@ -34,117 +34,23 @@
     },
     "jobs": [
       {
-        "id": "flags",
-        "title": "The red flags come off the islands",
-        "notes": [24, 13],
-        "asked": "Two of you: the red flags on the landings are clutter. One note also names the yellow sand.",
-        "fix": "The red pennants go. You can land on any shore, so they point at nothing you need. The pale sand at a landing stays: it is the ground itself, and it shows where the slope is easy.",
-        "size": "small",
-        "waits": "Being built. Luc: the flags go, the sand stays."
-      },
-      {
-        "id": "names",
-        "title": "An island's name shows once it is charted",
-        "notes": [25, 14],
-        "asked": "Names hang over islands you have not reached yet.",
-        "fix": "Today every name shows from 1,400 m off. After: a name shows from the moment the island is charted, about 260 m from its shore, and not before.",
-        "size": "small",
-        "waits": "Being built."
-      },
-      {
-        "id": "stacks",
-        "title": "99 to a stack",
-        "notes": [28, 23],
-        "asked": "The pack fills too fast. A stack holds 20.",
-        "fix": "A stack holds 99: in the pack, in the canoe and in every chest. The pack keeps its 8 places. Storage builds will matter less after this.",
-        "size": "small",
-        "waits": "Being built."
-      },
-      {
-        "id": "wellfed",
-        "title": "Well fed, less tired",
-        "notes": [27],
-        "asked": "With hunger and thirst at 75 or more, energy should drain half as fast.",
-        "fix": "While both are at 75 or more, everything that costs energy costs half: hard paddling, running, bailing, a cold night, a storm. A word on the screen says when it is on.",
-        "size": "small",
-        "waits": "Being built."
-      },
-      {
-        "id": "sail",
-        "title": "The sail fades out near the wind",
-        "notes": [29],
-        "asked": "The sail should draw as little as 5%. Today its least is 45%.",
-        "fix": "With a rudder the sail draws 45% on every course until the dead zone, then nothing. After: across the wind it still draws 45%, and from there it falls evenly to 5% at the edge of the dead zone.",
-        "size": "small",
-        "waits": "Being built: the even fall. The other reading, 5% on every course off the wind, would make the rudder worth far less."
-      },
-      {
-        "id": "showcase",
-        "title": "A new piece is shown to the whole crew, for longer",
-        "notes": [21],
-        "asked": "The view of a new build should show for everyone, and last 3 to 5 seconds longer.",
-        "fix": "The still view of the canoe after a build holds 6 seconds, up from 2. Everyone in the crew gets it, not only the builder. Any key still ends it.",
-        "size": "small",
-        "waits": "Being built."
-      },
-      {
-        "id": "pins",
-        "title": "Pin a recipe or a canoe piece",
-        "notes": [19, 20],
-        "asked": "Pinning recipes is a must. A pinned canoe build should show for everyone.",
-        "fix": "A pin on every recipe and every canoe piece. A pinned one stays on the screen with what you have and what is still missing. A pinned recipe is yours alone. A pinned canoe piece shows for the whole crew.",
-        "size": "medium",
-        "waits": "Being built."
-      },
-      {
-        "id": "rejoin",
-        "title": "Left on an island: swim out to the canoe",
-        "notes": [15],
-        "asked": "When a teammate leaves the island with the canoe, go in the water and press F to be put in the boat.",
-        "fix": "When the crew takes the canoe off your island, wade into the water and press F. You are put in the canoe, wherever it is. It works only in a crew.",
-        "size": "medium",
-        "waits": "Being built."
-      },
-      {
-        "id": "stutter",
-        "title": "A guest's canoe stutters at speed",
-        "notes": [30],
-        "asked": "The game stutters a lot for a guest when the canoe goes fast.",
-        "fix": "Likely cause, not measured yet: a guest draws the canoe a tenth of a second behind the host. When the host's word comes late the canoe stops, then catches up. At sail speed that shows. The fix: the guest waits a little longer on an uneven line, and the canoe runs on along its course where today it stops.",
-        "size": "medium",
-        "waits": "Being measured, then fixed."
-      },
-      {
-        "id": "vote",
-        "title": "The crew votes on canoe builds",
-        "notes": [20],
-        "asked": "In a crew, anything that upgrades the canoe needs a majority vote.",
-        "fix": "In a crew, a build on the canoe asks first. A card on every screen names the piece and its cost, with yes and no. More than half say yes: it is built. A tie, or no answer in 20 seconds: it is not. Alone, nothing changes.",
-        "size": "medium",
-        "waits": "Being built. With two players, more than half means both."
-      },
-      {
-        "id": "barrels",
-        "title": "Rain barrels",
-        "notes": [22],
-        "asked": "Rain barrels do not make sense right now.",
-        "fix": "The note does not say what is wrong. Best guess: a barrel on an island fills again every 10 minutes, rain or no rain. If that is it: a barrel fills only while it rains, and reads empty until then.",
-        "size": "small",
-        "waits": "Being built on that guess. A word from the sender on what did not make sense is still welcome."
-      },
-      {
         "id": "bigknoll",
         "title": "A much bigger first island",
-        "notes": [16],
+        "notes": [
+          16
+        ],
         "asked": "The first island should be five times the size, with the first 3 to 5 quests on it.",
         "fix": "Home Knoll grows to five times its ground: from about 116 by 92 m to about 260 by 205 m, which still fits between its neighbours. What the first five quests need moves onto it, so the first crossing comes once you can patch and bail.",
         "size": "big",
-        "waits": "Being built. The ground, the trees, the quests' places and old saves all move, so it gets its own review before it goes live."
+        "waits": "Built. It goes live once its frame rate is measured."
       },
       {
         "id": "opeongo",
         "title": "Lake Opeongo",
-        "notes": [18, 26],
+        "notes": [
+          18,
+          26
+        ],
         "asked": "Make the lake the real Lake Opeongo in Algonquin Park, with its own map and new systems.",
         "fix": "Future plans, not in this round. The map, the story and every quest stand on the flooded valley today, so a new lake is a big job of its own.",
         "size": "big",
@@ -153,20 +59,13 @@
       {
         "id": "oneframe",
         "title": "One frame at a time",
-        "notes": [10],
+        "notes": [
+          10
+        ],
         "asked": "The game ran at about one frame.",
         "fix": "Cause found: that browser was drawing the game without the graphics card. Since Version 1.0.477 the menu and the join card say so, and name the setting to turn on.",
         "size": "answered",
         "waits": "Open until it is seen working on the computer that had it."
-      },
-      {
-        "id": "tracker",
-        "title": "A place to track bugs and ideas",
-        "notes": [31],
-        "asked": "A way to log and track bugs and ideas, sorted and marked by how much they matter.",
-        "fix": "This page is that place now. Every open note has a job, a size and where it stands. A fixed note is crossed out with the version that fixed it.",
-        "size": "answered",
-        "waits": "Nothing."
       }
     ]
   },
@@ -180,9 +79,9 @@
       "quest": "",
       "where": "The lobby",
       "text": "You need a Workload Management framework where you can log/track your bugs and enhancements.  You can include timeline, categorize them, and mark them by severity as well.",
-      "state": "open",
-      "fixed": "",
-      "tag": "",
+      "state": "handled",
+      "fixed": "1.0.484",
+      "tag": "This page is the tracker: each open note names its planned fix",
       "related": [],
       "shortened": false
     },
@@ -195,9 +94,9 @@
       "quest": "The Beacon",
       "where": "On the water, The Fog",
       "text": "game stutters alot as non host going fast on boat",
-      "state": "open",
-      "fixed": "",
-      "tag": "",
+      "state": "handled",
+      "fixed": "1.0.524",
+      "tag": "A guest's canoe now runs on when the line goes quiet. Say so if it still stutters",
       "related": [],
       "shortened": false
     },
@@ -210,9 +109,9 @@
       "quest": "The Beacon",
       "where": "On the water, The Narrows",
       "text": "minimum sail draw should be 5% instead of 45%",
-      "state": "open",
-      "fixed": "",
-      "tag": "",
+      "state": "handled",
+      "fixed": "1.0.524",
+      "tag": "The sail now falls evenly from 45% to 5% as you turn toward the wind",
       "related": [],
       "shortened": false
     },
@@ -225,8 +124,8 @@
       "quest": "Catch the wind",
       "where": "On the water, The Reach",
       "text": "the stack limit should be 99x not 20",
-      "state": "open",
-      "fixed": "",
+      "state": "handled",
+      "fixed": "1.0.524",
       "tag": "",
       "related": [],
       "shortened": false
@@ -240,8 +139,8 @@
       "quest": "Catch the wind",
       "where": "Home Knoll",
       "text": "when hunger adn thirst and 75%+ then your enevergy drain is 50% less",
-      "state": "open",
-      "fixed": "",
+      "state": "handled",
+      "fixed": "1.0.524",
       "tag": "",
       "related": [],
       "shortened": false
@@ -272,9 +171,9 @@
       "quest": "Catch the wind",
       "where": "On the water, The Reach",
       "text": "the moment the island becomes charted is when it's name should appear",
-      "state": "open",
-      "fixed": "",
-      "tag": "",
+      "state": "handled",
+      "fixed": "1.0.524",
+      "tag": "A name now shows once its island is charted",
       "related": [
         14
       ],
@@ -289,8 +188,8 @@
       "quest": "Catch the wind",
       "where": "On the water, The Reach",
       "text": "remove the red flags for the islands",
-      "state": "open",
-      "fixed": "",
+      "state": "handled",
+      "fixed": "1.0.524",
       "tag": "",
       "related": [
         13
@@ -306,8 +205,8 @@
       "quest": "The bellkeeper",
       "where": "Steeple Rock",
       "text": "inventory gets filled up really quickly",
-      "state": "open",
-      "fixed": "",
+      "state": "handled",
+      "fixed": "1.0.524",
       "tag": "",
       "related": [],
       "shortened": false
@@ -321,9 +220,9 @@
       "quest": "The bellkeeper",
       "where": "Steeple Rock",
       "text": "rain barrels don't make sense right now",
-      "state": "open",
-      "fixed": "",
-      "tag": "",
+      "state": "handled",
+      "fixed": "1.0.524",
+      "tag": "Fixed on a best guess: a barrel now fills only with rain. Say so if that was not it",
       "related": [],
       "shortened": false
     },
@@ -336,8 +235,8 @@
       "quest": "The bellkeeper",
       "where": "On the water, The Shallows",
       "text": "the showcase of the build should show for everyone and should be at least 3-5 seconds longer",
-      "state": "open",
-      "fixed": "",
+      "state": "handled",
+      "fixed": "1.0.524",
       "tag": "",
       "related": [],
       "shortened": false
@@ -351,8 +250,8 @@
       "quest": "Steady now",
       "where": "On the water, The Shallows",
       "text": "when in co-op anything involving upgrading the canoe has to have majority vote to actually build it. also if someone pins a cano build it shoes for everyone",
-      "state": "open",
-      "fixed": "",
+      "state": "handled",
+      "fixed": "1.0.524",
       "tag": "",
       "related": [],
       "shortened": false
@@ -366,8 +265,8 @@
       "quest": "Steady now",
       "where": "On the water, The Shallows",
       "text": "pin recipes is a must",
-      "state": "open",
-      "fixed": "",
+      "state": "handled",
+      "fixed": "1.0.524",
       "tag": "",
       "related": [],
       "shortened": false
@@ -428,8 +327,8 @@
       "quest": "Ribs and rails",
       "where": "On the water, The Shallows",
       "text": "if a teamate leaves the island if you go in the water you can press F to spawn in th boat",
-      "state": "open",
-      "fixed": "",
+      "state": "handled",
+      "fixed": "1.0.524",
       "tag": "",
       "related": [],
       "shortened": false
@@ -443,9 +342,9 @@
       "quest": "Ribs and rails",
       "where": "On the water, The Shallows",
       "text": "only show island names once you reach a certain distance (i.e. 50-100m from the island).",
-      "state": "open",
-      "fixed": "",
-      "tag": "",
+      "state": "handled",
+      "fixed": "1.0.524",
+      "tag": "A name now shows once its island is charted",
       "related": [
         25
       ],
@@ -460,9 +359,9 @@
       "quest": "Ribs and rails",
       "where": "On the water, The Shallows",
       "text": "remove flag and yellow landing zones on the islands - those are redundant and just cause visual clutter",
-      "state": "open",
-      "fixed": "",
-      "tag": "",
+      "state": "handled",
+      "fixed": "1.0.524",
+      "tag": "The flags are gone. The sand stays: Luc's call",
       "related": [
         24
       ],

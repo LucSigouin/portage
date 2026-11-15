@@ -6,7 +6,7 @@
   ],
   "title": "Portage",
   "subtitle": "The workbench: every step so far",
-  "updated": "2026-11-15, 11:40",
+  "updated": "2026-11-15, 12:10",
   "ask": "A flooded world and all you have is a canoe. Scavenge islands, craft, and build a crazy impressive canoe.",
   "now": [
     {
@@ -16,27 +16,27 @@
     },
     {
       "label": "Stage",
-      "value": "Feedback plan live: Version 1.0.484"
+      "value": "Round 7 live: Version 1.0.524"
     },
     {
       "label": "Tests",
-      "value": "2683 unit, 178 in a browser: all pass"
+      "value": "2805 unit, 178 in a browser: all pass"
     },
     {
       "label": "Running",
-      "value": "Round 7: 12 fixes from your notes"
+      "value": "The bigger first island, in test"
     },
     {
       "label": "Live now",
-      "value": "Calmer pen. A plan for every note"
+      "value": "11 fixes from your notes"
     },
     {
       "label": "Not live yet",
-      "value": "12 fixes, in test"
+      "value": "The bigger first island"
     },
     {
       "label": "Waiting on you",
-      "value": "Read the plan on the feedback page"
+      "value": "Play it with a crew"
     }
   ],
   "steps": [
@@ -964,6 +964,46 @@
         }
       ],
       "report": "review-r5/"
+    },
+    {
+      "when": "Nov 15",
+      "title": "Round 7: the play testers' notes",
+      "state": "done",
+      "asked": "Fix everything but 13, that's future plans. Keep sand.",
+      "built": [
+        "The red flags are off the islands. A name shows once charted",
+        "99 to a stack. Well fed: energy costs half",
+        "The sail fades from 45% to 5% near the wind",
+        "Rain barrels fill with rain, not the clock",
+        "Pin a recipe or a canoe piece: what you have, what is missing",
+        "In a crew, a canoe build asks for a vote",
+        "A new piece is shown to the whole crew, for 6 seconds",
+        "Left on an island: wade in, press F, you are aboard",
+        "A guest's canoe runs on when the line goes quiet"
+      ],
+      "proof": [
+        "2805 unit tests and 178 in a browser pass on the final tree",
+        "Six bot runs reach the Beacon, 0 fails",
+        "Stutter test: frames stood still went 99 to 0 on a 300 ms silence"
+      ],
+      "snags": [
+        "You said make everything live. No review round",
+        "Nobody has tried the vote or the pins in a real crew yet",
+        "Rain barrels were fixed on a best guess of the note",
+        "The bigger first island is built. It waits on a frame rate check",
+        "Old tabs reload once: the co-op wire is version 9"
+      ],
+      "pictures": [
+        {
+          "src": "../scratch/portage/r7-vote/shots/l3-voter-builder.png",
+          "alt": "A crew vote: the card beside the canoe builder, Yes on Y and No on N"
+        },
+        {
+          "src": "../scratch/portage/r7-pins/shots/builder-1366.png",
+          "alt": "A pin on each canoe piece in the builder"
+        }
+      ],
+      "report": ""
     }
   ],
   "calls": [
