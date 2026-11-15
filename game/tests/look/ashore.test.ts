@@ -32,9 +32,12 @@ function run(view: CanoeView, state: GameState, seconds: number, start = 0): voi
 const figureOf = (view: CanoeView, playerId: number): Figure =>
   (view as unknown as { members: Map<number, { figure: Figure }> }).members.get(playerId)!.figure;
 
-/** Put a player on the ground beside the canoe, `metres` out to the side. */
+/**
+ * Put a player on the ground beside the canoe, `metres` out to the side, facing north: a heading of the staging's own,
+ * because the checks below compare boxes square to the world and a new game's canoe may face any way.
+ */
 function ashore(state: GameState, playerId: number, metres = 4): void {
-  Object.assign(state.players[playerId], { mode: 'foot', seat: null, position: { x: state.canoe.position.x + metres, y: 1, z: state.canoe.position.z } });
+  Object.assign(state.players[playerId], { mode: 'foot', seat: null, heading: 0, position: { x: state.canoe.position.x + metres, y: 1, z: state.canoe.position.z } });
 }
 
 /** True when `object` is `ancestor` or sits under it. */
