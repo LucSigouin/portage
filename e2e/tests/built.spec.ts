@@ -3,13 +3,13 @@
  * aside and holds one still, framed view of the canoe with the new piece on it, then gives the screen back.
  *
  * - a build cuts to the view: the panel, the HUD and the notes are put away, a slip names the piece, the whole
- *   canoe is in the frame, and it lasts about two seconds;
+ *   canoe is in the frame, and it lasts about six seconds;
  * - nothing in it moves by itself: two captures 0.3 s apart are the same, pixel for pixel, and the camera pose
  *   is one pose from the first frame to the last;
  * - the screen comes back as it was: the panel where it was scrolled to, the notes, and the camera pose to the digit;
  * - any key ends it at once and does nothing else; so does a click;
  * - a build draws no puff of smoke;
- * - in a crew, the one who did not build keeps their screen, even with the builder open: the piece appears, a note says so, nothing else.
+ * - in a crew, the one who did not build is shown it too, with the builder's name on the slip; a key ends it for them alone and their panel comes back.
  *
  * Needs the dev server (PORTAGE_URL, default http://localhost:5221).
  * To prove a check can fail, break the line it guards: the list is in scratch/portage/fix-canoe/tools/break-sets.py.
@@ -185,11 +185,11 @@ test('a build cuts to a still, framed view of the canoe with the new piece, then
   const moved = await differingPixels(page, first, second);
   expect(moved, 'pixels that changed in 0.3 s of the held view').toBe(0);
 
-  // About two seconds, then the screen is given back.
-  await expect.poll(async () => (await see(page)).built, { message: 'the view ends by itself', timeout: 5000, intervals: [16] }).toBeNull();
+  // About six seconds (round 7: it was two), then the screen is given back.
+  await expect.poll(async () => (await see(page)).built, { message: 'the view ends by itself', timeout: 10000, intervals: [16] }).toBeNull();
   const lasted = (Date.now() - began) / 1000;
-  expect(lasted).toBeGreaterThan(1.7);
-  expect(lasted).toBeLessThan(3);
+  expect(lasted).toBeGreaterThan(5.5);
+  expect(lasted).toBeLessThan(7.5);
   const after = await see(page);
   expect(after.panels).toBe('canoe_builder');
   expect(after.panelShown).toBe(true);
@@ -254,7 +254,7 @@ test('a build draws no puff of smoke over the hull', async ({ page }) => {
   expect(most).toBe(0);
 });
 
-test('in a crew, the one who did not build keeps their screen: the piece, a note, and nothing else', async ({ browser }) => {
+test('in a crew, the one who did not build is shown it too, by name, and a key ends it for them alone', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const room = `built-${Date.now().toString(36)}`;
   const inGame = (page: Page): Promise<unknown> => page.waitForFunction(() => (window as unknown as { portage?: any }).portage?.session.screen === 'game', undefined, { timeout: 30000 });
@@ -279,7 +279,7 @@ test('in a crew, the one who did not build keeps their screen: the piece, a note
     for (const { itemId, count } of data.HULL_TIERS[1].cost) game.canoe.cargo.push({ itemId, count });
   });
   await expect.poll(async () => (await see(guest)).notes.length === 0 && (await guest.evaluate(() => (window as unknown as { portage: any }).portage.session.game.canoe.beached)), { timeout: 15000 }).toBe(true);
-  // The guest has the canoe builder open too: the likeliest screen to be taken by mistake.
+  // The guest has the canoe builder open too: a crewmate with a sheet open gets the view, and the sheet back after it.
   await guest.keyboard.press('KeyB');
   await expect(guest.locator('.iw-panel-canoe_builder')).toBeVisible();
   await guest.waitForTimeout(800);
@@ -299,20 +299,22 @@ test('in a crew, the one who did not build keeps their screen: the piece, a note
   await expect.poll(async () => (await see(host)).built?.piece, { timeout: 3000, intervals: [16] }).toEqual({ kind: 'hull', tier: 1 });
   await expect.poll(async () => (await see(host)).slip ?? '', { timeout: 3000, intervals: [16] }).toMatch(/^Hull rebuilt \| Patched canoe \| /);
 
-  // The guest sees the hull change and reads the note. Their screen is theirs: no view, no slip, their own panel
-  // still up (it now reads "Patched canoe"), the HUD and the camera as they were.
-  await expect.poll(async () => (await see(guest)).hullTier, { timeout: 5000 }).toBe(1);
-  await expect.poll(async () => (await see(guest)).notes, { timeout: 5000 }).toContain('Hull rebuilt: Patched canoe');
+  // Round 7: the guest is shown it too, as the build's event reaches their screen. Their slip says who built it.
+  await expect.poll(async () => (await see(guest)).built?.piece, { timeout: 5000, intervals: [16] }).toEqual({ kind: 'hull', tier: 1 });
+  await expect.poll(async () => (await see(guest)).slip ?? '', { timeout: 3000, intervals: [16] }).toMatch(/^Hull rebuilt by Luc \| Patched canoe \| /);
+  const held = await see(guest);
+  expect(held.panelShown, 'the guest\'s panel is put away for the view').toBe(false);
+  expect(held.pose.fieldOfView).not.toBe(before.pose.fieldOfView);
+  expect(held.puffs).toBe(0);
+  // Any key ends it for the guest alone, and does nothing else: the host's view holds, the guest's panel is back.
+  await guest.keyboard.press('Space');
+  await expect.poll(async () => (await see(guest)).built, { message: 'a key ends the guest\'s view', timeout: 1000, intervals: [16] }).toBeNull();
+  expect((await see(host)).built, 'the host\'s view is the host\'s to end').not.toBeNull();
+  const after = await see(guest);
+  expect(after.panelShown).toBe(true);
+  expect(after.hudShown, 'the guest\'s HUD as it was').toBe(before.hudShown);
+  expect(after.pose.fieldOfView).toBe(before.pose.fieldOfView);
+  expect(after.hullTier).toBe(1);
   await expect(guest.locator('.iw-panel-canoe_builder .iw-stats')).toContainText('Patched canoe');
-  for (let look = 0; look < 12; look += 1) {
-    const now = await see(guest);
-    expect(now.built, 'the guest is not shown the built view').toBeNull();
-    expect(now.slip).toBeNull();
-    expect(now.panelShown).toBe(true);
-    expect(now.hudShown, 'the guest\'s HUD as it was').toBe(before.hudShown);
-    expect(now.pose.fieldOfView).toBe(before.pose.fieldOfView);
-    expect(now.puffs).toBe(0);
-    await guest.waitForTimeout(100);
-  }
   await context.close();
 });

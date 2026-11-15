@@ -120,7 +120,7 @@ export function upgradeHull(state: GameState, player: PlayerState): CommandResul
   if (hasMissing(missing)) return failure('missing_requirements', missing);
   spendItems(state, player, next.cost);
   state.canoe.hullTier = next.tier;
-  emit(state, { type: 'hull_upgraded', tier: next.tier });
+  emit(state, { type: 'hull_upgraded', tier: next.tier, builtBy: player.id });
   afterBuilt(state);
   updateQuests(state, player);
   return success([], next.cost);
@@ -147,7 +147,7 @@ export function buildAttachment(state: GameState, player: PlayerState, attachmen
   if (hasMissing(missing)) return failure('missing_requirements', missing);
   spendItems(state, player, definition.cost);
   state.canoe.attachments.push(attachmentId);
-  emit(state, { type: 'attachment_built', attachmentId });
+  emit(state, { type: 'attachment_built', attachmentId, builtBy: player.id });
   afterBuilt(state);
   updateQuests(state, player);
   return success([], definition.cost);

@@ -112,6 +112,8 @@ export const TUNING = {
     /** How far from the hull the player can step ashore, metres. */
     disembarkReach: 3.5,
     boardRange: 3.2,
+    /** In a crew, a player wading may board a canoe that is further from them than this, metres (`sim/swimout.ts`). */
+    swimOutRange: 30,
     /** Cargo and aboard stations can be used within this distance, metres. */
     accessRange: 8,
     buoyancyResponse: 6,
@@ -146,6 +148,8 @@ export const TUNING = {
     /** Steepest climb, as rise over run (tan 40 degrees). */
     slopeLimit: 0.839,
     wadeDepth: 0.6,
+    /** To swim out to the canoe a player stands in at least this much water, metres. Less than `wadeDepth`. */
+    swimOutDepth: 0.3,
     /**
      * The jump (Luc's list, Round 3: "character need to jump"). The feet leave the ground on the step the key
      * arrives, top out at `jumpHeight` metres after `jumpRiseSeconds` and are down again `jumpFallSeconds` later:

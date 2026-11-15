@@ -242,7 +242,7 @@ export class App {
       feedback: session.feedback,
       cast: session.cast,
       fullscreen: session.fullscreen?.view ?? null,
-      built: built ? builtWords(built.piece) : null,
+      built: built ? builtWords(built.piece, built.by) : null,
       arrival: this.arrivals.model(),
       debug: showFrameRate || debugLines.length > 0 ? {
         showFrameRate,
