@@ -111,7 +111,7 @@ for (const [layoutId, draft] of Object.entries(DRAFTS)) {
   const layout = LAKE_LAYOUTS_BY_ID[layoutId];
   if (!layout) { warnings.push(`no layout ${layoutId}`); continue; }
   const places = [];
-  for (const [id, waterId, where, x, z, headingX, headingZ, room] of draft.places) {
+  for (const [id, waterId, where, x, z, headingX, headingZ, room, onIsland] of draft.places) {
     let snapped;
     if (where === 'shore') snapped = snapShore(layout, id, x, z, headingX, headingZ, room);
     else {
@@ -119,7 +119,7 @@ for (const [layoutId, draft] of Object.entries(DRAFTS)) {
       snapped = island ? snapIsland(layout, id, island, headingX, headingZ, room) : (warnings.push(`${layoutId} ${id}: no island ${where}`), null);
     }
     if (!snapped) continue;
-    places.push({ id, waterId, ...(where === 'shore' ? {} : { islandId: where }), x: snapped.spot.x, z: snapped.spot.z, room, landing: snapped.landing });
+    places.push({ id, waterId, ...(where === 'shore' ? (onIsland ? { islandId: onIsland } : {}) : { islandId: where }), x: snapped.spot.x, z: snapped.spot.z, room, landing: snapped.landing });
   }
   spots[layoutId] = {
     portages: draft.portages.map((portage) => snapPortage(layout, portage)).filter(Boolean),

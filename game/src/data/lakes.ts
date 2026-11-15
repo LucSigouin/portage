@@ -236,50 +236,64 @@ const SHAPE_C: LakeShape = {
   mainLine: ['c-foot', 'c-braid-south', 'c-waist', 'c-braid-north', 'c-head'],
   waters: [
     { id: 'c-foot', kind: 'main', regionId: 'shallows', pieces: [
-      [-480, 1290, 70, -300, 1180, 90], [-300, 1180, 90, -150, 1235, 50],
+      [-480, 1290, 70, -300, 1180, 90], [-300, 1180, 90, -150, 1235, 50], [-300, 1180, 90, -400, 1090, 38],
     ] },
+    // No oval: a tight crooked west channel, a wide east channel, a basin at each end. The land between them is the big island.
     { id: 'c-braid-south', kind: 'main', regionId: 'shallows', pieces: [
-      [100, 800, 250, 100, 470, 250], [100, 800, 250, 330, 1010, 60],
+      [150, 1000, 130, 330, 960, 110], [150, 1000, 130, 200, 1130, 45],
+      [40, 950, 70, -40, 780, 55], [-40, 780, 55, 60, 620, 50], [60, 620, 50, 30, 480, 70],
+      [330, 960, 110, 480, 760, 120], [480, 760, 120, 420, 540, 110], [480, 760, 120, 610, 840, 45],
+      [30, 480, 70, 250, 440, 120], [250, 440, 120, 420, 540, 110], [250, 440, 120, 330, 300, 42],
     ] },
     { id: 'c-waist', kind: 'main', regionId: 'reach', pieces: [
-      [60, 260, 90, -150, 60, 95], [-150, 60, 95, -330, 130, 48],
+      [-270, 330, 80, -470, 170, 95], [-470, 170, 95, -520, 310, 45], [-470, 170, 95, -420, 40, 60],
     ] },
+    // The other way round: the west channel is the wide one, the east channel the tight crooked one.
     { id: 'c-braid-north', kind: 'main', regionId: 'narrows', pieces: [
-      [200, -180, 240, 220, -500, 230], [200, -180, 240, 430, 40, 55],
+      [60, -110, 90, 300, -90, 110], [300, -90, 110, 430, 10, 45],
+      [60, -110, 90, 20, -330, 110], [20, -330, 110, 120, -560, 100], [20, -330, 110, -120, -400, 45],
+      [300, -90, 110, 480, -200, 55], [480, -200, 55, 430, -380, 50], [430, -380, 50, 520, -520, 55], [520, -520, 55, 380, -640, 70],
+      [120, -560, 100, 380, -640, 70],
     ] },
     { id: 'c-head', kind: 'main', regionId: 'fog', pieces: [
-      [-150, -900, 90, -250, -1100, 100], [-250, -1100, 100, -150, -1260, 80], [-250, -1100, 100, -430, -1040, 48], [-150, -900, 90, 20, -1000, 50],
+      [-300, -900, 90, -400, -1100, 100], [-400, -1100, 100, -300, -1260, 80], [-400, -1100, 100, -580, -1040, 48], [-300, -900, 90, -130, -1000, 50],
     ] },
+    // A narrow waist between two rooms.
     { id: 'c-s1', kind: 'side', regionId: 'shallows', pieces: [
-      [-380, 800, 70, -470, 580, 85], [-470, 580, 85, -640, 620, 45],
+      [-330, 800, 65, -420, 660, 34], [-420, 660, 34, -520, 540, 80], [-520, 540, 80, -680, 560, 40],
     ] },
+    // A fat lake with an islet and a ragged north end.
     { id: 'c-s2', kind: 'side', regionId: 'shallows', pieces: [
-      [590, 720, 70, 680, 500, 85], [680, 500, 85, 840, 440, 45],
+      [790, 730, 65, 840, 540, 85], [840, 540, 85, 760, 420, 42],
     ] },
+    // A point between a bay and a tail.
     { id: 'c-s3', kind: 'side', regionId: 'narrows', pieces: [
-      [700, -200, 70, 770, -420, 85], [770, -420, 85, 680, -570, 50],
+      [760, -150, 60, 800, -330, 80], [800, -330, 80, 720, -470, 48], [800, -330, 80, 900, -250, 40],
     ] },
+    // Long, thin and crooked, with a notch on the west.
     { id: 'c-s4', kind: 'side', regionId: 'reach', pieces: [
-      [-640, 200, 70, -700, -20, 85], [-700, -20, 85, -600, -160, 50],
+      [-760, 280, 55, -800, 100, 70], [-800, 100, 70, -720, -60, 45], [-800, 100, 70, -900, 60, 38],
     ] },
+    // A tarn with two ears.
     { id: 'c-s5', kind: 'side', regionId: 'fog', pieces: [
-      [250, -1050, 70, 330, -1250, 80], [330, -1250, 80, 480, -1200, 45],
+      [150, -1040, 75, 220, -1200, 60], [220, -1200, 60, 350, -1230, 38], [150, -1040, 75, 250, -960, 36],
     ] },
   ],
   narrows: [
-    { id: 'c-n1', kind: 'narrows', from: 'c-foot', to: 'c-braid-south', pieces: [[-300, 1180, 50, -60, 960, 50]] },
-    { id: 'c-n2', kind: 'narrows', from: 'c-braid-south', to: 'c-waist', pieces: [] },
-    { id: 'c-n3', kind: 'narrows', from: 'c-waist', to: 'c-braid-north', pieces: [[-150, 60, 55, 40, -80, 55]] },
-    { id: 'c-n4', kind: 'narrows', from: 'c-braid-north', to: 'c-head', pieces: [[100, -660, 50, -150, -900, 50]] },
+    { id: 'c-n1', kind: 'narrows', from: 'c-foot', to: 'c-braid-south', pieces: [[-300, 1180, 50, -20, 1000, 50]] },
+    { id: 'c-n2', kind: 'narrows', from: 'c-braid-south', to: 'c-waist', pieces: [[30, 480, 55, -270, 330, 55]] },
+    { id: 'c-n3', kind: 'narrows', from: 'c-waist', to: 'c-braid-north', pieces: [[-420, 40, 50, 60, -110, 50]] },
+    { id: 'c-n4', kind: 'narrows', from: 'c-braid-north', to: 'c-head', pieces: [[180, -620, 50, -280, -880, 50]] },
   ],
   islands: [
-    { id: 'c-i1', waterId: 'c-braid-south', pieces: [[100, 790, 85, 90, 480, 85], [95, 640, 85, 170, 600, 60]] },
-    { id: 'c-i2', waterId: 'c-braid-north', pieces: [[200, -190, 80, 215, -490, 85], [210, -340, 80, 140, -300, 55]] },
-    { id: 'c-i3', waterId: 'c-foot', pieces: [[-330, 1200, 20, -330, 1200, 20]] },
-    { id: 'c-i4', waterId: 'c-waist', pieces: [[-60, 170, 22, -60, 170, 22]] },
-    { id: 'c-i5', waterId: 'c-head', pieces: [[-230, -1090, 26, -230, -1090, 26]] },
-    { id: 'c-i6', waterId: 'c-s2', pieces: [[650, 610, 20, 650, 610, 20]] },
-    { id: 'c-i7', waterId: 'c-braid-north', pieces: [[220, -650, 22, 220, -650, 22]] },
+    { id: 'c-i1', waterId: 'c-braid-south', pieces: [[200, 790, 60, 220, 640, 70]] },
+    { id: 'c-i2', waterId: 'c-braid-north', pieces: [[240, -250, 60, 270, -430, 70]] },
+    { id: 'c-i3', waterId: 'c-foot', pieces: [[-310, 1190, 28, -310, 1190, 28]] },
+    { id: 'c-i4', waterId: 'c-waist', pieces: [[-460, 180, 28, -460, 180, 28]] },
+    { id: 'c-i5', waterId: 'c-head', pieces: [[-380, -1090, 28, -380, -1090, 28]] },
+    { id: 'c-i6', waterId: 'c-s2', pieces: [[835, 560, 26, 835, 560, 26]] },
+    { id: 'c-i7', waterId: 'c-braid-north', pieces: [[20, -340, 28, 20, -340, 28]] },
+    { id: 'c-i8', waterId: 'c-braid-south', pieces: [[470, 720, 30, 500, 650, 26]] },
   ],
 };
 
