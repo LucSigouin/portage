@@ -374,6 +374,26 @@ export function placeAt(x: number, z: number): IslandId | null {
       best = definition.id;
     }
   }
+  if (best !== null) return best;
+  // Not on any plan: the way up from a landing is its place's too. A place set back from the water (the three tall
+  // ones, and a seat whose slot has little room) has its beach farther from its plan than the skirt, and stepping
+  // ashore there must still be landing on it: a quest's "land" step reads the place under the feet.
+  let bestWay = PLACE_SKIRT_METRES * PLACE_SKIRT_METRES;
+  for (const definition of ISLANDS) {
+    const shore = placeLanding(definition.id).shore;
+    const spanX = definition.center.x - shore.x;
+    const spanZ = definition.center.z - shore.z;
+    const length = spanX * spanX + spanZ * spanZ;
+    let along = length === 0 ? 0 : ((x - shore.x) * spanX + (z - shore.z) * spanZ) / length;
+    if (along < 0) along = 0; else if (along > 1) along = 1;
+    const offX = x - (shore.x + spanX * along);
+    const offZ = z - (shore.z + spanZ * along);
+    const way = offX * offX + offZ * offZ;
+    if (way < bestWay) {
+      bestWay = way;
+      best = definition.id;
+    }
+  }
   return best;
 }
 

@@ -146,6 +146,9 @@ describe('the seats of the 15 places', () => {
 
   it('gives every place a landing a canoe can reach from the start: a berth afloat, within 12 m of dry ground', () => {
     for (const definition of ISLANDS) {
+      // Stepping ashore there is landing on the place: the quests' "land" steps read the place under the feet.
+      const ashore = placeLanding(definition.id).shore;
+      expect(placeAt(ashore.x, ashore.z), `${definition.id}: the place at its landing's shore`).toBe(definition.id);
       const landing = placeLanding(definition.id);
       expect(shoreGap(landing.approach.x, landing.approach.z), `${definition.id} approach`).toBeLessThan(0);
       expect(Math.abs(terrainHeight(landing.shore.x, landing.shore.z)), `${definition.id} shore`).toBeLessThan(0.1);
