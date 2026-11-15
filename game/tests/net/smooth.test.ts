@@ -1,0 +1,144 @@
+/**
+ * A guest's canoe at sail speed, drawn at sixty frames a second, on three lines: a good one, one with 60 ms of
+ * jitter, and one that goes silent for 150 ms now and then. The host's canoe runs at about 5 m/s on a slow turn.
+ * What counts is what the guest's eye sees: a frame where the canoe stood while the host's moved, and the largest
+ * step between two frames against the even step.
+ *
+ * `PORTAGE_SMOOTH_PRINT=1` prints the numbers for each line.
+ */
+import { describe, expect, it } from 'vitest';
+import { GuestLink, HostLink, createLoopbackPair } from '../../src/net/index.ts';
+import type { GuestOptions, LoopbackConditions } from '../../src/net/index.ts';
+import { FIXED_STEP, NEUTRAL_INPUT, drainEvents, hashState, step } from '../../src/sim/index.ts';
+import { calmGame, key } from './rig.ts';
+
+const SPEED = 5;
+const EVEN_STEP = SPEED * FIXED_STEP;
+
+interface Line {
+  conditions: Partial<LoopbackConditions>;
+  /** Every this many seconds the line goes silent, both ways, for `holeSeconds`. 0: never. */
+  holeEvery: number;
+  holeSeconds: number;
+  /** Steps the host runs in one of its frames: 1 is sixty frames a second, 3 is twenty. Left out: 1. */
+  hostFrameSteps?: number;
+}
+
+const LINES: Record<'good' | 'jitter' | 'holes' | 'slowHost' | 'rough', Line> = {
+  good: { conditions: { delay: 0.03 }, holeEvery: 0, holeSeconds: 0 },
+  jitter: { conditions: { delay: 0.03, jitter: 0.06 }, holeEvery: 0, holeSeconds: 0 },
+  holes: { conditions: { delay: 0.03, jitter: 0.005 }, holeEvery: 1.7, holeSeconds: 0.15 },
+  /** The host's own screen at twenty frames a second: it steps and sends on its own frames. */
+  slowHost: { conditions: { delay: 0.03, jitter: 0.01 }, holeEvery: 0, holeSeconds: 0, hostFrameSteps: 3 },
+  /** Jitter and holes together, and a host at thirty frames a second. */
+  rough: { conditions: { delay: 0.05, jitter: 0.06 }, holeEvery: 1.3, holeSeconds: 0.15, hostFrameSteps: 2 },
+};
+
+export interface Smoothness {
+  frames: number;
+  /** Frames where the guest's canoe moved under a tenth of the even step while the host's moved. */
+  stood: number;
+  /** Frames where the guest's canoe went backwards along its course. */
+  backwards: number;
+  /** The largest step between two frames, as a multiple of the even step. */
+  largestStep: number;
+  /** The smallest step between two frames, as a multiple of the even step. */
+  smallestStep: number;
+  /** How far behind the host's canoe the guest draws it, in milliseconds: the mean and the worst frame. */
+  behindMs: number;
+  behindWorstMs: number;
+  /** The guest held the host's state exactly at the end, and threw no state away. */
+  sound: boolean;
+}
+
+/** Run a host and one guest for `seconds` on a line and measure where the guest draws the canoe each frame. */
+export function measure(line: Line, seconds = 24, guest: Partial<GuestOptions> = {}, seed = 11): Smoothness {
+  const game = calmGame(1);
+  const host = new HostLink({ game, hostPlayerId: 0, session: 42 });
+  const pair = createLoopbackPair(line.conditions, seed);
+  host.accept(pair.host);
+  const link = new GuestLink(pair.guest, { name: 'Mate', key: key('Mate'), ...guest });
+
+  const result: Smoothness = { frames: 0, stood: 0, backwards: 0, largestStep: 0, smallestStep: Infinity, behindMs: 0, behindWorstMs: 0, sound: true };
+  const warmUp = 4;
+  let held = 0;
+  let last: { x: number; z: number } | null = null;
+  let behindSum = 0;
+  const frames = Math.round(seconds / FIXED_STEP);
+  for (let frame = 0; frame < frames; frame += 1) {
+    const clock = frame * FIXED_STEP;
+    // The line: silent through a hole, then everything that was held arrives at once.
+    const inHole = line.holeEvery > 0 && clock > warmUp / 2 && clock % line.holeEvery < line.holeSeconds;
+    held += FIXED_STEP;
+    if (!inHole) {
+      pair.advance(held);
+      held = 0;
+    }
+    // The host: a canoe at sail speed on a slow turn.
+    const hostSteps = line.hostFrameSteps ?? 1;
+    const before = { ...game.canoe.position };
+    if (frame % hostSteps === hostSteps - 1) {
+      for (let count = 0; count < hostSteps; count += 1) {
+        game.canoe.speed = SPEED;
+        step(game, host.crewInput({ ...NEUTRAL_INPUT, steer: 0.25 }, 0), FIXED_STEP);
+      }
+      host.afterFrame(drainEvents(game), FIXED_STEP * hostSteps);
+    }
+    const hostMoved = hostSteps > 1 ? EVEN_STEP : Math.hypot(game.canoe.position.x - before.x, game.canoe.position.z - before.z);
+    // The guest: one frame.
+    link.update(FIXED_STEP);
+    link.sendInput({ ...NEUTRAL_INPUT });
+    link.takeEvents();
+    const view = link.view();
+    if (!view) continue;
+    const drawn = { x: view.canoe.position.x, z: view.canoe.position.z };
+    if (last && clock >= warmUp) {
+      const moved = Math.hypot(drawn.x - last.x, drawn.z - last.z);
+      const along = (drawn.x - last.x) * Math.sin(view.canoe.heading) - (drawn.z - last.z) * Math.cos(view.canoe.heading);
+      result.frames += 1;
+      if (hostMoved > EVEN_STEP / 2 && moved < EVEN_STEP / 10) result.stood += 1;
+      if (along < -EVEN_STEP / 10) result.backwards += 1;
+      result.largestStep = Math.max(result.largestStep, moved / EVEN_STEP);
+      result.smallestStep = Math.min(result.smallestStep, moved / EVEN_STEP);
+      const behind = Math.hypot(game.canoe.position.x - drawn.x, game.canoe.position.z - drawn.z) / SPEED * 1000;
+      behindSum += behind;
+      result.behindWorstMs = Math.max(result.behindWorstMs, behind);
+    }
+    last = drawn;
+  }
+  result.behindMs = behindSum / Math.max(1, result.frames);
+  // Let the line empty with the host standing: the truth must be the host's state, exactly.
+  for (let frame = 0; frame < 120; frame += 1) {
+    pair.advance(FIXED_STEP);
+    host.afterFrame([], FIXED_STEP);
+    link.update(FIXED_STEP);
+    link.sendInput({ ...NEUTRAL_INPUT });
+  }
+  result.sound = link.mismatches === 0 && link.truth !== null && hashState(link.truth) === hashState({ ...game, events: [] });
+  if (process.env.PORTAGE_SMOOTH_PRINT) {
+    console.log(`smooth ${JSON.stringify(line.conditions)} hole ${line.holeSeconds}/${line.holeEvery}: stood ${result.stood}/${result.frames}, backwards ${result.backwards}, `
+      + `step ${result.smallestStep.toFixed(2)}x to ${result.largestStep.toFixed(2)}x, behind ${result.behindMs.toFixed(0)} ms (worst ${result.behindWorstMs.toFixed(0)}), sound ${result.sound}`);
+  }
+  return result;
+}
+
+describe('a guest watching the canoe at sail speed', () => {
+  for (const name of ['good', 'jitter', 'holes', 'slowHost', 'rough'] as const) {
+    it(`never sees it stand or lurch on the ${name} line`, () => {
+      const seen = measure(LINES[name]);
+      expect(seen.sound).toBe(true);
+      expect(seen.frames).toBeGreaterThan(1000);
+      expect(seen.stood).toBe(0);
+      expect(seen.backwards).toBe(0);
+      // No frame's step is far off the even one: the eye reads a step half again as long as a lurch.
+      expect(seen.largestStep).toBeLessThan(1.35);
+      expect(seen.smallestStep).toBeGreaterThan(0.65);
+      // Friends talk while they play: the canoe is never drawn a quarter of a second behind the host's.
+      expect(seen.behindWorstMs).toBeLessThan(250);
+    });
+  }
+
+  it('is drawn no further behind on a good line than it was', () => {
+    expect(measure(LINES.good).behindMs).toBeLessThan(175);
+  });
+});
