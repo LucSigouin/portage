@@ -463,8 +463,9 @@ type GameEventBody =
   | { type: 'quest_advanced'; questId: QuestId; objectiveIndex: number; progress: number; required: number }
   | { type: 'quest_ready'; questId: QuestId }
   | { type: 'quest_completed'; questId: QuestId }
-  | { type: 'hull_upgraded'; tier: number }
-  | { type: 'attachment_built'; attachmentId: AttachmentId }
+  /** `builtBy`: the player who built it. The event is still the whole crew's (no `playerId`): each screen shows the piece (`client/builtview.ts`). */
+  | { type: 'hull_upgraded'; tier: number; builtBy?: PlayerId }
+  | { type: 'attachment_built'; attachmentId: AttachmentId; builtBy?: PlayerId }
   | { type: 'weather_changed'; kind: WeatherKind }
   | { type: 'storm_warning'; secondsUntilStorm: number }
   | { type: 'rough_water'; roughness: number; stability: number }

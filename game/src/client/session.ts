@@ -21,7 +21,7 @@ import {
 import type { Command, CommandResult, GameEvent, GameState, PlayerId, StepInput } from '../sim/index.ts';
 import { standClear } from '../sim/index.ts';
 import { BackdropCanoe } from './backdrop.ts';
-import { BUILT_VIEW_FRAME_CAP, BUILT_VIEW_SECONDS, BUILT_VIEW_WAIT_SECONDS, builtPieceOf, isBuildCommand, showsPiece } from './builtview.ts';
+import { BUILT_VIEW_FRAME_CAP, BUILT_VIEW_SECONDS, BUILT_VIEW_WAIT_SECONDS, builtPieceOf, crewBuilt, isBuildCommand, showsPiece } from './builtview.ts';
 import type { BuiltPiece, BuiltView } from './builtview.ts';
 import { CarryStore } from './carrystore.ts';
 import { InputController } from './input.ts';
@@ -166,8 +166,9 @@ export class Session {
   /** What the last rebind did, for the controls tab. */
   bindingNotice = '';
   /**
-   * The built view, while it holds the screen: the player just built this piece from the canoe builder, the panel
-   * has stepped aside and the canoe is shown still, framed, for two seconds (`builtview.ts`). Null the rest of the time.
+   * The built view, while it holds the screen: the player just built this piece from the canoe builder, or a
+   * crewmate did (`by`). The panel has stepped aside and the canoe is shown still, framed, for six seconds
+   * (`builtview.ts`). Null the rest of the time.
    */
   builtView: BuiltView | null = null;
 
@@ -525,6 +526,7 @@ export class Session {
     // The guests get the frame's events and, about 15 times a second, the state.
     this.host?.afterFrame(events, frameSeconds);
     this.followEvents(game, events);
+    this.followCrewBuilds(game, events);
     const reason = this.autosaver?.update(game, events, frameSeconds) ?? null;
     if (reason !== null && this.slot !== null) {
       this.summaries = null;
@@ -619,6 +621,7 @@ export class Session {
     }
     const events = guest.takeEvents();
     this.followEvents(walked, events);
+    this.followCrewBuilds(walked, events);
     return events;
   }
 
@@ -702,7 +705,8 @@ export class Session {
   /**
    * The player asked to build something. If it came from the canoe builder, and by their own hand, the built view
    * is due as soon as the state shows the piece: at once here, a beat later on a guest (`done` false: the host has
-   * yet to run it). The bot's builds, a staged game's and a crewmate's take nobody's screen.
+   * yet to run it). The bot's builds and a staged game's take nobody's screen. A crewmate's build comes by its
+   * event (`followCrewBuilds`).
    */
   private wantBuiltView(command: Command, done: boolean): void {
     const game = this.game;
@@ -716,11 +720,15 @@ export class Session {
 
   /** Once a frame: begin the built view when its piece shows, run its clock, and end it when its time or its panel is gone. */
   private followBuiltView(frameSeconds: number): void {
-    const atBuilder = this.game !== null && this.screen === 'game' && topPanel(this.panels) === 'canoe_builder' && !this.hidden;
+    const onScreen = this.game !== null && this.screen === 'game' && !this.hidden;
+    const atBuilder = onScreen && topPanel(this.panels) === 'canoe_builder';
     if (!atBuilder) {
       this.builtWanted = null;
-      this.endBuiltView();
-      return;
+      // A crewmate's piece is shown whatever this player has open. Their own, only at the builder.
+      if (!onScreen || this.builtView?.by === undefined) {
+        this.endBuiltView();
+        return;
+      }
     }
     const wanted = this.builtWanted;
     if (wanted && this.game) {
@@ -736,6 +744,21 @@ export class Session {
     if (!this.builtView) return;
     this.builtView.secondsLeft -= Math.min(frameSeconds, BUILT_VIEW_FRAME_CAP);
     if (this.builtView.secondsLeft <= 0) this.endBuiltView();
+  }
+
+  /**
+   * A crewmate built a piece: its event has reached this screen, and the built view begins here too, whatever this
+   * player is doing. Every key is let go as it begins and a held key does not come back by itself (a key's repeats
+   * are not presses), so a walker or a paddler comes out of the view standing still, with nothing stuck. The bot's
+   * screen is left alone.
+   */
+  private followCrewBuilds(game: GameState, events: readonly GameEvent[]): void {
+    if (this.driver || this.hidden || this.screen !== 'game') return;
+    const built = crewBuilt(events, game, this.localPlayerId);
+    if (!built) return;
+    this.builtWanted = null;
+    this.builtView = { piece: built.piece, secondsLeft: BUILT_VIEW_SECONDS, by: built.by };
+    this.input.releaseAll();
   }
 
   /** Give the screen back: the panel, the HUD and the camera are as they were. */

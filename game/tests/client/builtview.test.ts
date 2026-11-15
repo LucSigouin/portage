@@ -1,6 +1,6 @@
 /**
  * The built view: building from the canoe builder steps the panel aside and holds one still, framed view of the
- * canoe for two seconds, then gives the screen back. Checked here with no browser: when it begins and for whom,
+ * canoe for six seconds, then gives the screen back. In a crew every player gets it. Checked here with no browser: when it begins and for whom,
  * what ends it, that the camera pose is one pose and frames the canoe, and that the screen comes back as it was.
  */
 import { describe, expect, it } from 'vitest';
@@ -8,18 +8,19 @@ import { createApp } from '../../src/client/app.ts';
 import type { App } from '../../src/client/app.ts';
 import {
   BUILT_VIEW_FIELD, BUILT_VIEW_FILL, BUILT_VIEW_RISE, BUILT_VIEW_SECONDS, builtPieceOf, builtViewPose, builtViewSide, builtWords, framedPoints, hullBounds,
-  showsPiece,
+  crewBuilt, showsPiece,
 } from '../../src/client/builtview.ts';
 import type { CanoeBounds } from '../../src/client/builtview.ts';
 import { surfaceFromState } from '../../src/client/camera.ts';
 import type { CameraPose } from '../../src/client/camera.ts';
 import { createSilentAudio } from '../../src/client/contracts.ts';
 import type { FrameInfo, GameInterface, InterfaceModel, WorldView } from '../../src/client/contracts.ts';
+import { crewName } from '../../src/client/viewmodels/hud.ts';
 import { ATTACHMENTS, HULL_TIERS } from '../../src/data/index.ts';
 import { builtView } from '../../src/interface/views.ts';
 import { createLoopbackPair } from '../../src/net/index.ts';
 import type { HostLink } from '../../src/net/index.ts';
-import { FIXED_STEP, addPlayer, attachmentTransformForHull, dispatch, drainEvents, setConnected } from '../../src/sim/index.ts';
+import { FIXED_STEP, NEUTRAL_INPUT, addPlayer, attachmentTransformForHull, dispatch, drainEvents, setConnected } from '../../src/sim/index.ts';
 import type { GameState } from '../../src/sim/index.ts';
 import { FakeStorage, give, newGame, standOn } from '../support.ts';
 
@@ -78,15 +79,15 @@ const run = (app: App, seconds: number, frame = FIXED_STEP): void => {
 };
 
 describe('the built view begins when the player builds from the canoe builder', () => {
-  it('holds the screen for two seconds, with the panel still open behind it and the game still frozen', () => {
+  it('holds the screen for six seconds, with the panel still open behind it and the game still frozen', () => {
     const { app, models } = atBuilder(readyToPatch());
     const session = app.session;
     session.handleIntent({ type: 'command', command: { type: 'upgrade_hull' } });
     expect(session.game!.canoe.hullTier).toBe(1);
     expect(session.builtView).toEqual({ piece: { kind: 'hull', tier: 1 }, secondsLeft: BUILT_VIEW_SECONDS });
-    // About two seconds: Luc's number.
-    expect(BUILT_VIEW_SECONDS).toBeGreaterThanOrEqual(1.8);
-    expect(BUILT_VIEW_SECONDS).toBeLessThanOrEqual(2.5);
+    // Six seconds: Luc asked for three to five more than the old two.
+    expect(BUILT_VIEW_SECONDS).toBeGreaterThanOrEqual(5);
+    expect(BUILT_VIEW_SECONDS).toBeLessThanOrEqual(7);
     expect(session.panels.stack).toEqual(['canoe_builder']);
     expect(session.paused).toBe(true);
     run(app, BUILT_VIEW_SECONDS - 0.2);
@@ -425,8 +426,8 @@ describe('the pose frames the canoe', () => {
   });
 });
 
-describe('the built view is the builder\'s alone', () => {
-  it('a crewmate\'s build takes nobody else\'s screen: the piece, the note and nothing more', () => {
+describe('in a crew the built view is everyone\'s', () => {
+  it('a crewmate\'s build begins the view on another player\'s screen, with the builder\'s name, and gives their panel back', () => {
     const game = readyToPatch();
     const mate = addPlayer(game)!;
     setConnected(game, mate.id, true, true);
@@ -436,15 +437,91 @@ describe('the built view is the builder\'s alone', () => {
     const before = poses.at(-1)!;
     // The crewmate builds, through the rules, as the host's link does for a guest.
     expect(dispatch(game, { type: 'upgrade_hull' }, mate.id).ok).toBe(true);
+    app.frame(FIXED_STEP);
+    const by = crewName(game, mate.id);
+    expect(app.session.builtView).toEqual({ piece: { kind: 'hull', tier: 1 }, secondsLeft: BUILT_VIEW_SECONDS, by });
     run(app, 0.5);
+    expect(models.at(-1)!.built).toMatchObject({ kicker: `Hull rebuilt by ${by}`, title: 'Patched canoe', hint: 'Any key' });
+    // One still pose, and not the chase camera's.
+    expect(poses.at(-1)!.fieldOfView).toBe(BUILT_VIEW_FIELD);
+    expect(poses.at(-1)).toEqual(poses.at(-2));
+    // Six seconds, then the screen is theirs again: the panel they had, the camera they had.
+    run(app, BUILT_VIEW_SECONDS - 0.7);
+    expect(app.session.builtView).not.toBeNull();
+    run(app, 0.3);
     expect(app.session.builtView).toBeNull();
     expect(models.at(-1)!.built).toBeNull();
     expect(models.at(-1)!.panel?.id).toBe('canoe_builder');
+    expect(app.session.panels.stack).toEqual(['canoe_builder']);
     expect(poses.at(-1)).toEqual(before);
     expect(models.at(-1)!.toasts.map((toast) => toast.text)).toContain('Hull rebuilt: Patched canoe');
   });
 
-  it('a guest who builds is shown it once the host has built it, and the host\'s screen is left alone', () => {
+  /** A host on foot on Home Knoll with no panel open, and a crewmate beside them who can pay for the patched hull. */
+  const withMate = (): { made: Client; game: GameState; mateId: number } => {
+    const game = readyToPatch();
+    const mate = addPlayer(game)!;
+    setConnected(game, mate.id, true, true);
+    Object.assign(mate, { mode: 'foot', seat: null, islandId: 'home_knoll', position: { ...game.players[0].position } });
+    const made = client();
+    made.app.session.adoptGame(game);
+    made.app.frame(FIXED_STEP);
+    return { made, game, mateId: mate.id };
+  };
+
+  it('a crewmate who was walking stands still through the view and after it, until they press again', () => {
+    const { made: { app }, game, mateId } = withMate();
+    const walking = (): boolean => app.session.lastInput.moveX !== 0 || app.session.lastInput.moveY !== 0;
+    app.session.keyDown('KeyW');
+    run(app, 0.2);
+    expect(walking()).toBe(true);
+    expect(dispatch(game, { type: 'upgrade_hull' }, mateId).ok).toBe(true);
+    app.frame(FIXED_STEP);
+    expect(app.session.builtView?.by).toBe(crewName(game, mateId));
+    // The key is still down under their finger: its repeats are not presses, and nothing walks.
+    app.session.keyDown('KeyW', true);
+    run(app, 0.5);
+    expect(app.session.builtView).not.toBeNull();
+    expect(walking()).toBe(false);
+    run(app, BUILT_VIEW_SECONDS);
+    expect(app.session.builtView).toBeNull();
+    app.session.keyDown('KeyW', true);
+    run(app, 0.2);
+    expect(walking()).toBe(false);
+    // Let go and press again: they walk.
+    app.session.keyUp('KeyW');
+    app.session.keyDown('KeyW');
+    run(app, 0.2);
+    expect(walking()).toBe(true);
+  });
+
+  it('the bot\'s screen is left alone, and so is a hidden tab', () => {
+    const bot = withMate();
+    bot.made.app.session.attachDriver({ next: () => ({ ...NEUTRAL_INPUT }) });
+    expect(dispatch(bot.game, { type: 'upgrade_hull' }, bot.mateId).ok).toBe(true);
+    run(bot.made.app, 0.5);
+    expect(bot.made.app.session.builtView).toBeNull();
+    const hidden = withMate();
+    hidden.made.app.setHidden(true);
+    expect(dispatch(hidden.game, { type: 'upgrade_hull' }, hidden.mateId).ok).toBe(true);
+    run(hidden.made.app, 0.5);
+    expect(hidden.made.app.session.builtView).toBeNull();
+  });
+
+  it('`crewBuilt` reads the build events: a crewmate\'s yes, the player\'s own no, one that does not say who no', () => {
+    const { game, mateId } = withMate();
+    const by = crewName(game, mateId);
+    expect(crewBuilt([{ type: 'hull_upgraded', tier: 2, builtBy: mateId }], game, 0)).toEqual({ piece: { kind: 'hull', tier: 2 }, by });
+    expect(crewBuilt([{ type: 'attachment_built', attachmentId: 'rudder', builtBy: mateId }], game, 0)).toEqual({ piece: { kind: 'attachment', attachmentId: 'rudder' }, by });
+    expect(crewBuilt([{ type: 'hull_upgraded', tier: 2, builtBy: 0 }], game, 0)).toBeNull();
+    expect(crewBuilt([{ type: 'hull_upgraded', tier: 2 }], game, 0)).toBeNull();
+    expect(crewBuilt([{ type: 'weather_changed', kind: 'rain' }], game, 0)).toBeNull();
+    // The rules say who built it.
+    expect(dispatch(game, { type: 'upgrade_hull' }, mateId).ok).toBe(true);
+    expect(game.events).toContainEqual({ type: 'hull_upgraded', tier: 1, builtBy: mateId });
+  });
+
+  it('a guest who builds is shown it once the host has built it, the host is shown it too, and a key ends it for one of them only', () => {
     const host = client();
     const guest = client();
     let link: HostLink | null = null;
@@ -480,10 +557,18 @@ describe('the built view is the builder\'s alone', () => {
     expect(game.canoe.hullTier).toBe(1);
     expect(guest.app.session.builtView?.piece).toEqual({ kind: 'hull', tier: 1 });
     expect(guest.models.at(-1)!.built?.title).toBe('Patched canoe');
-    // The host sees the hull change and reads the note. Their panel and their camera are theirs.
+    // The builder's own slip names nobody. The host's says who.
+    expect(guest.app.session.builtView?.by).toBeUndefined();
+    expect(guest.models.at(-1)!.built?.kicker).toBe('Hull rebuilt');
+    expect(host.app.session.builtView).toMatchObject({ piece: { kind: 'hull', tier: 1 }, by: 'Sam' });
+    expect(host.models.at(-1)!.built?.kicker).toBe('Hull rebuilt by Sam');
+    // The host presses a key: their screen is given back, their panel with it. The guest's view holds.
+    host.app.session.keyDown('Space');
+    host.app.session.keyUp('Space');
+    tick(0.2);
     expect(host.app.session.builtView).toBeNull();
-    expect(host.models.at(-1)!.built).toBeNull();
     expect(host.app.session.panels.stack).toEqual(['canoe_builder']);
+    expect(guest.app.session.builtView).not.toBeNull();
     tick(BUILT_VIEW_SECONDS);
     expect(guest.app.session.builtView).toBeNull();
     expect(guest.app.session.panels.stack).toEqual(['canoe_builder']);
@@ -519,11 +604,18 @@ describe('the built view is the builder\'s alone', () => {
     tick(1);
     expect(game.canoe.hullTier).toBe(0);
     expect(guest.app.session.builtView).toBeNull();
-    // And a hull a crewmate then rebuilds is not taken for the guest's own.
+    // A hull the host then rebuilds is shown to the guest as the host's, over the wire, for its six seconds.
     for (const { itemId, count } of HULL_TIERS[1].cost) give(game, itemId, count, 'cargo');
     expect(dispatch(game, { type: 'upgrade_hull' }, 0).ok).toBe(true);
     tick(1);
+    expect(guest.app.session.builtView).toMatchObject({ piece: { kind: 'hull', tier: 1 }, by: crewName(game, 0) });
+    expect(guest.models.at(-1)!.built?.kicker).toBe(`Hull rebuilt by ${crewName(game, 0)}`);
+    expect(guest.app.session.panels.stack).toEqual(['canoe_builder']);
+    tick(BUILT_VIEW_SECONDS - 1.5);
+    expect(guest.app.session.builtView).not.toBeNull();
+    tick(1);
     expect(guest.app.session.builtView).toBeNull();
+    expect(guest.app.session.panels.stack).toEqual(['canoe_builder']);
   });
 });
 

@@ -354,7 +354,7 @@ describe('on the screen', () => {
     run(app, 1);
     expect(game.reachedPlaces).toContain('island:cabin_roofs');
     expect(models.at(-1)!.built).not.toBeNull();
-    run(app, 4);
+    run(app, 6);
     // The view is over and the builder is back: still not over a panel.
     expect(app.session.builtView).toBeNull();
     expect(cardsShown(models)).toEqual([]);

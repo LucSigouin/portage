@@ -1,21 +1,23 @@
 /**
  * The built view: the payoff for building a piece. When the player builds from the canoe builder, the panel steps
- * aside and the screen holds one still, framed view of the canoe with the new piece on it, for two seconds. Then
+ * aside and the screen holds one still, framed view of the canoe with the new piece on it, for six seconds. Then
  * the screen is given back as it was: the panel, the HUD, the camera.
  *
  * It is a cut both ways. The camera does not travel, shake or fade: one pose is worked out when the view begins
  * and held until it ends. Any key or a click ends it at once. Alone, the builder panel keeps the game frozen
  * behind it, so nothing in the picture moves.
  *
- * Only the player who built gets it, and only from the panel: a crewmate's build, the bot's and a staged game's
- * take nobody's screen.
+ * The player who built gets it from the panel. In a crew every other player gets it too, whatever they are doing,
+ * when the build's event reaches their screen (`crewBuilt`): their keys are let go as it begins, their panel is put
+ * away and given back. The bot's builds and a staged game's take nobody's screen.
  *
  * No Three.js and no DOM in here. The session keeps the state (`Session.builtView`), the app asks for the pose.
  */
 import { ATTACHMENTS, HULL_TIERS } from '../data/index.ts';
 import type { AttachmentId } from '../data/index.ts';
 import { attachmentTransformForHull, playerOf } from '../sim/index.ts';
-import type { Command, GameState, PlayerId, Vector3 } from '../sim/index.ts';
+import type { Command, GameEvent, GameState, PlayerId, Vector3 } from '../sim/index.ts';
+import { crewName } from './viewmodels/hud.ts';
 import { SURFACE_CLEARANCE, orbitPosition } from './camera.ts';
 import type { CameraPose, CameraSurface } from './camera.ts';
 
@@ -26,10 +28,12 @@ export interface BuiltView {
   piece: BuiltPiece;
   /** Real seconds until the screen is given back. */
   secondsLeft: number;
+  /** A crewmate built it: their name, as the crew reads it. Absent on the builder's own screen. */
+  by?: string;
 }
 
 /** How long the view is held, in real seconds. */
-export const BUILT_VIEW_SECONDS = 2;
+export const BUILT_VIEW_SECONDS = 6;
 /** One frame takes at most this much off the clock: a long frame as the view begins must not eat it. */
 export const BUILT_VIEW_FRAME_CAP = 0.1;
 /** A guest's build is run by the host: this long is waited for the piece to show before the view is given up. */
@@ -84,10 +88,30 @@ export function showsPiece(state: GameState, piece: BuiltPiece): boolean {
   return piece.kind === 'hull' ? state.canoe.hullTier >= piece.tier : state.canoe.attachments.includes(piece.attachmentId);
 }
 
-/** The words for the slip under the canoe: what it was, its name, and the builder's own line about it. */
-export function builtWords(piece: BuiltPiece): { kicker: string; title: string; text: string } {
-  if (piece.kind === 'hull') return { kicker: 'Hull rebuilt', title: HULL_TIERS[piece.tier].name, text: HULL_TIERS[piece.tier].description };
-  return { kicker: 'Built', title: ATTACHMENTS[piece.attachmentId].name, text: ATTACHMENTS[piece.attachmentId].description };
+/**
+ * The words for the slip under the canoe: what it was, its name, and the builder's own line about it.
+ * `by`: the crewmate who built it, on every screen but their own.
+ */
+export function builtWords(piece: BuiltPiece, by?: string): { kicker: string; title: string; text: string } {
+  const who = by ? ` by ${by}` : '';
+  if (piece.kind === 'hull') return { kicker: `Hull rebuilt${who}`, title: HULL_TIERS[piece.tier].name, text: HULL_TIERS[piece.tier].description };
+  return { kicker: `Built${who}`, title: ATTACHMENTS[piece.attachmentId].name, text: ATTACHMENTS[piece.attachmentId].description };
+}
+
+/**
+ * The piece a crewmate just built, from a frame's events as they reach this player's screen, with the builder's
+ * name. Null when nothing was built, when this player built it (their own view comes from the panel), and when the
+ * event does not say who built it. The last build of the frame wins.
+ */
+export function crewBuilt(events: readonly GameEvent[], state: GameState, playerId: PlayerId): { piece: BuiltPiece; by: string } | null {
+  let built: { piece: BuiltPiece; by: string } | null = null;
+  for (const event of events) {
+    if (event.type !== 'hull_upgraded' && event.type !== 'attachment_built') continue;
+    if (event.builtBy === undefined || event.builtBy === playerId) continue;
+    const piece: BuiltPiece = event.type === 'hull_upgraded' ? { kind: 'hull', tier: event.tier } : { kind: 'attachment', attachmentId: event.attachmentId };
+    built = { piece, by: crewName(state, event.builtBy) };
+  }
+  return built;
 }
 
 /** The hull alone, with headroom: what is framed when the look cannot say how big the fitted canoe is. */

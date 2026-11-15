@@ -165,7 +165,7 @@ The rules own the weather. `weather.ts` turns `state.weather` into a handful of 
 
 ## The built view
 
-When the player builds from the canoe builder, the client holds one still, framed view of the canoe for two seconds (`client/builtview.ts`, `BUILT_VIEW_SECONDS`). The look's part in it:
+When the player builds from the canoe builder, the client holds one still, framed view of the canoe for six seconds (`client/builtview.ts`, `BUILT_VIEW_SECONDS`). The look's part in it:
 
 - `WorldView.canoeBounds()` says how big the canoe is as drawn, in canoe space, with everything bolted on and the crew left out (`CanoeView.bounds`). The client frames that box.
 - The pose has its own lens (34 degrees, `BUILT_VIEW_FIELD`). It is one pose: the client works it out once and hands it over every frame until the view ends.

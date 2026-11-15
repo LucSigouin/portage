@@ -69,7 +69,7 @@ export type InterfaceIntent =
   | { type: 'feedback_field'; field: 'note' | 'name'; value: string }
   | { type: 'feedback_kind'; kind: 'bug' | 'idea' | 'other' }
   | { type: 'feedback_send' }
-  // the built view (builtview.ts): a click gives the screen back before its two seconds are up
+  // the built view (builtview.ts): a click gives the screen back before its six seconds are up
   | { type: 'end_built_view' }
   // feedback only: the pointer moved onto a control
   | { type: 'hover' };
