@@ -5,13 +5,14 @@
  */
 import { describe, expect, it } from 'vitest';
 import { BACKDROP_RESET_SECONDS, Session } from '../../src/client/session.ts';
-import { ATTACHMENT_IDS, HULL_TIERS } from '../../src/data/index.ts';
+import { ATTACHMENT_IDS, HULL_TIERS, START } from '../../src/data/index.ts';
 import { SAVE_KEY_PREFIX, createSaveStore, serialize } from '../../src/save/index.ts';
 import { hashState } from '../../src/sim/index.ts';
 import type { CanoeState, GameState } from '../../src/sim/index.ts';
 import { FakeStorage, newGame } from '../support.ts';
 
-const fixtures = import.meta.glob<string>('../fixtures/save-live-*.json', { eager: true, query: '?raw', import: 'default' });
+const islandSaves = import.meta.glob<string>('../fixtures/save-live-*.json', { eager: true, query: '?raw', import: 'default' });
+const lakeSaves = import.meta.glob<string>('../fixtures/lake-*.json', { eager: true, query: '?raw', import: 'default' });
 
 /** A storage that counts every write and every delete it is asked for. */
 class WatchedStorage extends FakeStorage {
@@ -91,8 +92,13 @@ describe('the canoe behind the menu is the one of the save played last', () => {
     expect(session.backdrop.canoe.sailRaised).toBe(true);
   });
 
-  for (const [name, text] of Object.entries(fixtures).sort()) {
-    it(`${name.split('/').pop()}: a save from a live build is shown with its own hull and attachments`, () => {
+  it('has its saves to test with: three of the island valley from live builds, four of the lake country', () => {
+    expect(Object.keys(islandSaves)).toHaveLength(3);
+    expect(Object.keys(lakeSaves)).toHaveLength(4);
+  });
+
+  for (const [name, text] of Object.entries(lakeSaves).sort()) {
+    it(`${name.split('/').pop()}: a save of the lake country is shown with its own hull and attachments`, () => {
       const saved = (JSON.parse(text) as { state: { canoe: CanoeState } }).state.canoe;
       const storage = new WatchedStorage();
       storage.entries.set(`${SAVE_KEY_PREFIX}1`, text);
@@ -101,7 +107,24 @@ describe('the canoe behind the menu is the one of the save played last', () => {
       expect(dressOn(session.backdrop.canoe)).toEqual({
         hullTier: saved.hullTier, attachments: saved.attachments, sailRaised: saved.sailRaised, lanternLit: saved.lanternLit, rainProgress: saved.rainProgress ?? 0,
       });
-      // An old save is brought up to this build's shape in memory only: the text in the slot is as it was saved.
+      // Showing it writes nothing: the text in the slot is as it was saved.
+      expect(storage.writes).toEqual([]);
+      expect(storage.entries.get(`${SAVE_KEY_PREFIX}1`)).toBe(text);
+    });
+  }
+
+  // A save from a live build was shown with its own hull while it loaded. It is of the island valley: refused now
+  // (`tests/save.test.ts`), nothing to continue, so the menu's canoe is the scene's own, as with no save at all.
+  for (const [name, text] of Object.entries(islandSaves).sort()) {
+    it(`${name.split('/').pop()}: a save of the island valley is not shown, and is left in its slot untouched`, () => {
+      const empty = sessionOn(new WatchedStorage());
+      lobby(empty, 1);
+      const storage = new WatchedStorage();
+      storage.entries.set(`${SAVE_KEY_PREFIX}1`, text);
+      const session = sessionOn(storage);
+      lobby(session, 1);
+      expect(session.latestSlot()).toBeNull();
+      expect(dressOn(session.backdrop.canoe)).toEqual(dressOn(empty.backdrop.canoe));
       expect(storage.writes).toEqual([]);
       expect(storage.entries.get(`${SAVE_KEY_PREFIX}1`)).toBe(text);
     });
@@ -183,7 +206,8 @@ describe('as calm as it always was: the rules never see the saved canoe', () => 
     it(`the ${hull.name.toLowerCase()} with everything built and its sail up drifts exactly as the scene's own canoe, for 600 s and over the fresh staging`, () => {
       let far = 0;
       let checks = 0;
-      const start = { x: 12, z: 1040 };
+      // Where a new game starts: the launch on the south shore (it was 12, 1040, the island valley's start).
+      const start = START.canoe;
       sideBySide(storageWith(fullest(hull.tier)), BACKDROP_RESET_SECONDS + 30, 0.25, (dressed, plain) => {
         checks += 1;
         expect(dressed.backdrop.canoe.hullTier).toBe(hull.tier);

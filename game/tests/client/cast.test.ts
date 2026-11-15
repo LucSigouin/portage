@@ -27,6 +27,7 @@ import { FakeStorage, newGame } from '../support.ts';
 import { ADDRESS, FakeRelay } from '../net/relay-rig.ts';
 
 const liveSaves = import.meta.glob<string>('../fixtures/save-live-*.json', { eager: true, query: '?raw', import: 'default' });
+const lakeSaves = import.meta.glob<string>('../fixtures/lake-*.json', { eager: true, query: '?raw', import: 'default' });
 
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
@@ -265,12 +266,31 @@ describe('the doors that do not', () => {
     expect(each.app.session.cast).toBeNull();
   });
 
-  it('an old save, from before the screen: no screen, nobody picked for, and `characterOf` decides', () => {
+  it('a save of the island valley: "Continue" is not offered, and no screen comes up for it', () => {
+    // These three were this file's "old saves, from before the screen". The lake country refuses them
+    // (`tests/save.test.ts`), so the menu has nothing to continue: the button is off, as with no save at all.
     const names = Object.keys(liveSaves).sort();
     expect(names).toHaveLength(3);
     for (const name of names) {
       const storage = new FakeStorage();
       storage.setItem(`${SAVE_KEY_PREFIX}0`, liveSaves[name]!);
+      const each = client(null, { storage });
+      expect(lobbyButton(each, 'Continue').enabled, name).toBe(false);
+      expect(each.app.session.screen, name).not.toBe('game');
+      expect(each.app.session.game, name).toBeNull();
+      expect(each.open(), name).toEqual([]);
+      // The old journey's text stays in its slot, untouched.
+      expect(storage.getItem(`${SAVE_KEY_PREFIX}0`), name).toBe(liveSaves[name]);
+    }
+  });
+
+  it('a save with nobody picked for (the bot never picks): no screen, nobody picked for, and `characterOf` decides', () => {
+    // The four lake fixtures, made by `fixtures/make-lake-saves.mjs`.
+    const names = Object.keys(lakeSaves).sort();
+    expect(names).toHaveLength(4);
+    for (const name of names) {
+      const storage = new FakeStorage();
+      storage.setItem(`${SAVE_KEY_PREFIX}0`, lakeSaves[name]!);
       const each = client(null, { storage });
       each.press(lobbyButton(each, 'Continue'));
       expect(each.app.session.screen, name).toBe('game');
