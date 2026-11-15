@@ -234,6 +234,9 @@ export type { Ping } from './pings.ts';
 export { MAXIMUM_PINNED_BUILDS, MAXIMUM_PINNED_RECIPES, hullTierOf, isBuildPiece, isBuilt, pinnedBuildsOf, pinnedRecipesOf } from './pins.ts';
 export type { BuildPiece } from './pins.ts';
 export type { PinnedBuild } from './types.ts';
+// `state.vote` is the crew's open vote on a canoe build: in a crew a build asks first.
+export { VOTE, voteSteps, openVote, countVote } from './vote.ts';
+export type { BuildCommand, BuildVote, VoteCount, VoteEnded, VoteOutcome } from './vote.ts';
 
 // --- World functions shared with rendering ----------------------------------
 export {

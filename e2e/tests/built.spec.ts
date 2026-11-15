@@ -293,6 +293,9 @@ test('in a crew, the one who did not build keeps their screen: the piece, a note
   await host.keyboard.press('KeyB');
   await expect(host.locator('.iw-panel-canoe_builder')).toBeVisible();
   await buildButtons(host).first().click();
+  // In a crew a build asks first (round 7, `sim/vote.ts`): the guest's card has Yes on Y, over their open builder.
+  await expect(guest.locator('.iw-vote-card')).toBeVisible();
+  await guest.keyboard.press('KeyY');
   await expect.poll(async () => (await see(host)).built?.piece, { timeout: 3000, intervals: [16] }).toEqual({ kind: 'hull', tier: 1 });
   await expect.poll(async () => (await see(host)).slip ?? '', { timeout: 3000, intervals: [16] }).toMatch(/^Hull rebuilt \| Patched canoe \| /);
 

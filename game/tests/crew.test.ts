@@ -514,7 +514,10 @@ describe('tools are the crew\'s', () => {
     yard.canoe.cargo.push({ itemId: 'plank', count: 8 }, { itemId: 'nails', count: 6 }, { itemId: 'rope', count: 2 });
     expect(dispatch(yard, { type: 'upgrade_hull' }, 1)).toMatchObject({ ok: false, reason: 'missing_requirements', missing: { tools: ['hammer'] } });
     yard.tools.push('hammer');
+    // In a crew a build asks first (`sim/vote.ts`, round 7): the other one says yes, and it is built.
     expect(dispatch(yard, { type: 'upgrade_hull' }, 1).ok).toBe(true);
+    expect(yard.canoe.hullTier).toBe(1);
+    expect(dispatch(yard, { type: 'vote_build', yes: true }, 0).ok).toBe(true);
     expect(yard.canoe.hullTier).toBe(2);
 
     // The bailing can: one for the crew, and scooping water needs it whoever scoops.

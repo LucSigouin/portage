@@ -1,0 +1,177 @@
+/* The crew's vote on a canoe build (vote.ts): one slip on the right edge, under the minimap and over the notes.
+
+   It stands over an open panel's wash, like a note that offers something, so it can be read and answered with a
+   panel open. Written once and whole: there is no transition and no animation here, and there must never be.
+   Only its numbers change. */
+.iw-vote {
+  position: absolute;
+  top: 16.4rem;
+  right: 1.6rem;
+  width: 15rem;
+  z-index: 4;
+  pointer-events: none;
+}
+/* Under the built view the screen is the canoe's alone. */
+.iw.iw-holding .iw-vote {
+  visibility: hidden;
+}
+.iw-vote-card {
+  display: grid;
+  gap: 0.1rem;
+  padding: 0.5rem 0.8rem 0.55rem;
+  font-family: var(--iw-hand);
+  color: var(--iw-ink);
+  background-color: var(--iw-paper);
+  background-image: var(--iw-tex);
+  border: 0.09rem solid var(--iw-ink);
+  border-radius: 0.5rem 0.3rem 0.55rem 0.3rem;
+  box-shadow: 0.08rem 0.14rem 0 rgba(42, 43, 51, 0.2);
+  pointer-events: auto;
+}
+.iw-vote-title {
+  font-size: 0.92rem;
+  line-height: 1.2;
+  color: var(--iw-sage-deep);
+}
+.iw-vote-piece {
+  font-size: 1.3rem;
+  font-weight: 700;
+  line-height: 1.15;
+}
+.iw-vote-cost {
+  font-size: 0.92rem;
+  line-height: 1.25;
+}
+.iw-vote-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.6rem;
+}
+.iw-vote-count {
+  margin-top: 0.25rem;
+  padding-top: 0.25rem;
+  border-top: 0.07rem dashed var(--iw-ink);
+  font-size: 0.92rem;
+  line-height: 1.25;
+}
+/* The seconds: every digit as wide as the next, so the number counts down without the line moving. */
+.iw-vote-time {
+  flex: none;
+  min-width: 2.4rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.iw-vote-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  margin-top: 0.35rem;
+}
+.iw-vote-act {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.16rem 0.55rem 0.06rem 0.4rem;
+  font: inherit;
+  font-family: var(--iw-hand);
+  font-size: 1.02rem;
+  line-height: 1.25;
+  color: var(--iw-ink);
+  background-color: var(--iw-paper);
+  border: 0.09rem solid var(--iw-ink);
+  border-radius: 0.4rem 0.28rem 0.42rem 0.28rem;
+  box-shadow: 0.06rem 0.1rem 0 rgba(42, 43, 51, 0.2);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.iw-vote-act:hover,
+.iw-vote-act:focus-visible,
+.iw-vote-act.iw-vote-chosen {
+  background-color: var(--iw-ink);
+  color: var(--iw-paper);
+  outline: none;
+}
+.iw-vote-key {
+  min-width: 1.15rem;
+  padding: 0 0.22rem;
+  font-family: var(--iw-hand);
+  /* As heavy as every other key cap. */
+  font-weight: 700;
+  font-size: 0.86rem;
+  line-height: 1.2;
+  text-align: center;
+  border: 0.08rem solid currentColor;
+  border-radius: 0.22rem;
+}
+.iw-vote-waiting {
+  margin-top: 0.3rem;
+  font-size: 0.98rem;
+  line-height: 1.25;
+}
+
+/* With a sheet open the slip must lie on none of the sheet's boxes or buttons.
+
+   Every sheet but the pack is 60 rem wide or less (theme.css, .iw-panel) and stands in the middle: the slip keeps
+   its place on the right edge, a little narrower, in the strip the sheet leaves free. Those sheets are tall (the
+   builder and the map reach down past the tool belt), so there is no room under them.
+
+   The pack is 77 rem wide and short (inventoryview.css): nothing is free beside it. There the slip is drawn slim,
+   in one row in the strip under the sheet, right of the tool belt, the way the health card stands small on the
+   left (edgecards.css). Same words, same buttons, same keys. Drawn slim or full, never between. */
+.iw.iw-sheet-open > .iw-vote {
+  width: 14rem;
+}
+.iw:has(.iw-panel-inventory) > .iw-vote {
+  top: auto;
+  bottom: 1.5rem;
+  width: auto;
+  max-width: 34rem;
+}
+.iw:has(.iw-panel-inventory) .iw-vote-card {
+  grid-template-columns: auto auto auto;
+  grid-template-areas: 'top cost act' 'piece count act';
+  align-items: center;
+  column-gap: 0.9rem;
+  row-gap: 0;
+  padding: 0.3rem 0.7rem 0.28rem;
+}
+.iw:has(.iw-panel-inventory) .iw-vote-top {
+  grid-area: top;
+}
+.iw:has(.iw-panel-inventory) .iw-vote-piece {
+  grid-area: piece;
+  font-size: 1.1rem;
+}
+.iw:has(.iw-panel-inventory) .iw-vote-cost {
+  grid-area: cost;
+  max-width: 13rem;
+}
+.iw:has(.iw-panel-inventory) .iw-vote-count {
+  grid-area: count;
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+  white-space: nowrap;
+}
+.iw:has(.iw-panel-inventory) .iw-vote-buttons {
+  grid-area: act;
+  grid-template-columns: 1fr;
+  gap: 0.22rem;
+  margin-top: 0;
+}
+.iw:has(.iw-panel-inventory) .iw-vote-act {
+  padding-top: 0.04rem;
+  padding-bottom: 0;
+}
+.iw:has(.iw-panel-inventory) .iw-vote-waiting {
+  grid-area: act;
+  margin-top: 0;
+  max-width: 6.5rem;
+}
+/* The notes in that corner start above the slim slip while it stands. */
+.iw:has(.iw-panel-inventory):has(> .iw-vote > .iw-vote-card) > .iw-toasts {
+  bottom: 6rem;
+}

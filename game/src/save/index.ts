@@ -114,9 +114,11 @@ export type LoadResult =
   | { ok: true; state: GameState; savedAt: number; migratedFrom: number | null }
   | { ok: false; reason: LoadFailure };
 
-/** Turn a state into a save string. Queued events are not saved. */
+/** Turn a state into a save string. Queued events are not saved. Neither is the crew's open vote (`sim/vote.ts`). */
 export function serialize(state: GameState, savedAt: number): string {
-  const envelope: SaveEnvelope = { version: SAVE_VERSION, savedAt, state: { ...state, events: [] } };
+  const kept: GameState = { ...state, events: [] };
+  delete kept.vote;
+  const envelope: SaveEnvelope = { version: SAVE_VERSION, savedAt, state: kept };
   return JSON.stringify(envelope);
 }
 
@@ -165,6 +167,8 @@ export function deserialize(
   for (const player of envelope.state.players as unknown[]) {
     if (typeof player === 'object' && player !== null && 'character' in player && !isCharacterId(player.character)) delete player.character;
   }
+  // A vote is never kept over a save: one found in a hand-edited save is dropped.
+  delete envelope.state.vote;
   envelope.state.version = SAVE_VERSION;
   return { ok: true, state: envelope.state, savedAt: envelope.savedAt, migratedFrom };
 }

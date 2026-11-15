@@ -7,6 +7,7 @@ import type { App } from '../app.ts';
 import { subjectFromState } from '../camera.ts';
 import type { DebugParameters } from './parameters.ts';
 import { addIdleCrew, gameAtQuest, stageShot } from './staging.ts';
+import { stageVote } from './votestage.ts';
 
 // `?perf=1`: the performance readout rides in this chunk. A second on-demand chunk would make the bundler
 // split the game's data out of the first download, and every normal game would then fetch one file more.
@@ -22,7 +23,7 @@ export function applyDebugParameters(app: App, parameters: DebugParameters): voi
 
   if (parameters.shot) {
     const shot = stageShot(parameters.shot, seed);
-    if (shot.state) session.adoptGame(addIdleCrew(shot.state, parameters.crew));
+    if (shot.state) session.adoptGame(stageVote(addIdleCrew(shot.state, parameters.crew), parameters.vote ?? null));
     if (shot.panel) session.handleIntent({ type: 'open_panel', panel: shot.panel });
     // `?shot=cast`: the first slot's "New game here", which leads to the pick screen.
     if (parameters.shot === 'cast') session.handleIntent({ type: 'new_game', slot: 0 });

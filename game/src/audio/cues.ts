@@ -956,6 +956,8 @@ export const EVENT_CUES: { [Type in GameEventType]: CueName | CueResolver<Type> 
   crew_changed: null,
   // A crewmate's mark on the map is told by a note, with no sound (the master review, finding 4).
   spot_marked: null,
+  // The end of a vote that built nothing is told by a note, with no sound.
+  vote_ended: null,
 };
 
 /** Event types that are silent on purpose. */

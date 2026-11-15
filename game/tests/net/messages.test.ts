@@ -92,6 +92,7 @@ describe('a command from the wire', () => {
     { type: 'give', to: 1, itemId: 'plank', count: 5 },
     { type: 'pin_recipe', recipeId: 'stone_knife', pinned: true }, { type: 'pin_build', piece: 'canopy', pinned: false },
     { type: 'pin_build', piece: 'patched_canoe', pinned: true },
+    { type: 'vote_build', yes: true }, { type: 'vote_build', yes: false },
   ];
 
   it('reads every command the game has, unchanged', () => {
@@ -139,7 +140,8 @@ describe('a command from the wire', () => {
     const bad: unknown[] = [
       { type: 'craft', recipeId: 'gold_bar' }, { type: 'craft', recipeId: 'constructor' }, { type: 'craft', recipeId: '__proto__' },
       { type: 'craft', recipeId: 'stone_knife', count: 0 }, { type: 'craft', recipeId: 'stone_knife', count: 1e9 },
-      { type: 'build_attachment', attachmentId: 'cannon' }, { type: 'transfer', from: 'pocket', itemId: 'driftwood', count: 1 },
+      { type: 'build_attachment', attachmentId: 'cannon' }, { type: 'vote_build' }, { type: 'vote_build', yes: 1 }, { type: 'vote_build', yes: true, playerId: 2 },
+      { type: 'transfer', from: 'pocket', itemId: 'driftwood', count: 1 },
       { type: 'transfer', from: 'backpack', itemId: 'driftwood', count: -1 }, { type: 'discard', from: 'cargo', itemId: 'nothing', count: 1 },
       { type: 'eat', itemId: 'toString' }, { type: 'fill_water', count: 1.5 }, { type: 'talk', npcId: 'nobody' },
       { type: 'choose_dialogue_option', optionIndex: -1 }, { type: 'accept_quest', questId: 'hasOwnProperty' },

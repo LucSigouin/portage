@@ -636,5 +636,7 @@ export interface InterfaceModel {
   chart: ChartModel | null;
   /** The arrival card, while one is on the screen (`arrival.ts`). Null or absent: none. */
   arrival?: ArrivalModel | null;
+  /** The crew's vote on a canoe build, while one is open (`vote.ts`). Null or absent: none. */
+  vote?: import('./vote.ts').VoteCardModel | null;
   debug: DebugModel | null;
 }

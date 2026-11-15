@@ -1,5 +1,6 @@
 import type { Ping } from './pings.ts';
 import type { DropLedger } from './takeback.ts';
+import type { BuildVote, VoteEnded } from './vote.ts';
 import type {
   AttachmentId, BottleId, Difficulty, FlagId, HullTierId, IslandId, ItemAmount, ItemId, NodeId, NpcId, QuestId,
   QuestStatus, RecipeId, RegionId, StationId, ToolId, WeatherKind,
@@ -298,6 +299,8 @@ export interface GameState {
   seen: string;
   /** The spots the crew has marked on the map, one a player (`src/sim/pings.ts`). Absent until the first ping. */
   pings?: Ping[];
+  /** The crew's open vote on a canoe build (`src/sim/vote.ts`). Absent unless one is open. Never saved. */
+  vote?: BuildVote;
   /** The crew's tool belt: a tool anyone finds, makes or is given is everyone's at once. Takes no slot, never lost. */
   tools: ToolId[];
   /** Unique finds and quest items, held by the crew as one. Take no slot, never lost. */
@@ -330,6 +333,8 @@ export type Command =
   | { type: 'craft'; recipeId: RecipeId; count?: number }
   | { type: 'upgrade_hull' }
   | { type: 'build_attachment'; attachmentId: AttachmentId }
+  /** This player's answer to the crew's open vote on a canoe build (`src/sim/vote.ts`). */
+  | { type: 'vote_build'; yes: boolean }
   | { type: 'stow_backpack' }
   | { type: 'transfer'; from: Container; itemId: ItemId; count: number }
   | { type: 'discard'; from: Container; itemId: ItemId; count: number }
@@ -420,7 +425,11 @@ export type FailureReason =
   | 'tracking_full'
   /** A ping off the round chart, and a ping within a second of this player's last. */
   | 'off_the_map'
-  | 'ping_too_soon';
+  | 'ping_too_soon'
+  /** The crew's vote on a canoe build (`src/sim/vote.ts`): a second ask while one is open, an answer with none open, the asker's own answer. */
+  | 'vote_open'
+  | 'no_vote_open'
+  | 'own_vote';
 
 /**
  * What a failed command still needs. The UI turns this into
@@ -514,6 +523,8 @@ type GameEventBody =
   | { type: 'game_completed' }
   /** `who` marked a spot on the map for the crew (`sim/pings.ts`). Crew-wide: it carries no `playerId`. */
   | { type: 'spot_marked'; who: PlayerId }
+  /** The crew's vote on a canoe build ended without the piece (`sim/vote.ts`). Crew-wide: it carries no `playerId`. */
+  | VoteEnded
   /** The crew changed: `who` joined, went away or came back. Crew-wide: it carries no `playerId`. */
   | { type: 'crew_changed'; who: PlayerId; change: 'joined' | 'away' | 'back' };
 

@@ -20,6 +20,7 @@ import { intentOf, reconcile } from './dom.ts';
 import { DROP_KEY_CODE, quickIntent } from './inventoryview.ts';
 import { TileMenu } from './inventorymenu.ts';
 import { toastKeyIntent } from './takeback.ts';
+import { voteKeyIntent, voteView } from './vote.ts';
 import type { ViewNode } from './dom.ts';
 import './edgecards.css';
 import { edgeCardsFor, setEdgeCardsHidden } from './edgecards.ts';
@@ -34,7 +35,7 @@ import {
   vitalsView,
 } from './views.ts';
 
-type PartName = 'lobby' | 'vitals' | 'notes' | 'hint' | 'prompt' | 'hotbar' | 'toasts' | 'arrival' | 'panel' | 'confirm' | 'built' | 'debug';
+type PartName = 'lobby' | 'vitals' | 'notes' | 'hint' | 'prompt' | 'hotbar' | 'toasts' | 'vote' | 'arrival' | 'panel' | 'confirm' | 'built' | 'debug';
 
 interface Part {
   element: HTMLElement;
@@ -200,6 +201,7 @@ export class InkInterface implements GameInterface {
   private lastPanel: PanelModel | null = null;
   /** The notes last drawn: one of them may offer a key (takeback.ts). */
   private toasts: InterfaceModel['toasts'] = [];
+  private vote: NonNullable<InterfaceModel['vote']> | null = null;
 
   // The keyboard.
   /** The top thing with controls on it: `confirm`, `panel:<id>`, `lobby`, or nothing. */
@@ -237,6 +239,7 @@ export class InkInterface implements GameInterface {
     part('prompt', 'iw-part', this.hud);
     part('hotbar', 'iw-part', this.hud);
     part('toasts', 'iw-toasts', root);
+    part('vote', 'iw-vote', root);
     part('arrival', 'iw-arrival', root);
     part('panel', 'iw-veil', root);
     part('confirm', 'iw-confirm', root);
@@ -428,7 +431,9 @@ export class InkInterface implements GameInterface {
     const target = event.target instanceof Element ? event.target : null;
     // A note that offers a key (a dropped stack's way back) has it for as long as it stands, in a panel and in play.
     // Not while a line is being typed on, and the game never sees the key.
-    const offered = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement ? null : toastKeyIntent(this.toasts, event.code);
+    const typing = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
+    // The vote card's Yes and No keys are the card's while it stands (vote.ts), in a panel and in play.
+    const offered = typing ? null : toastKeyIntent(this.toasts, event.code) ?? voteKeyIntent(this.vote, event.code);
     if (offered) {
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -604,6 +609,9 @@ export class InkInterface implements GameInterface {
     for (const toast of model.toasts) toastSignature += `${toast.id}|${toast.tone}|${toast.text}|${toast.action ? `${toast.action.label}|${toast.action.keyLabel}` : ''}\n`;
     this.toasts = model.toasts;
     this.draw('toasts', toastSignature, () => toastsView(model.toasts));
+    // The crew's vote on a canoe build (vote.ts): drawn again only when a word or a number on it changes.
+    this.vote = model.vote ?? null;
+    this.draw('vote', this.vote ? JSON.stringify(this.vote) : '', () => voteView(this.vote!));
     // The arrival card (arrival.ts): its words are written once, and only its ink's styles change from frame to frame.
     this.draw('arrival', model.arrival ? JSON.stringify(model.arrival) : '', () => arrivalView(model.arrival!));
 

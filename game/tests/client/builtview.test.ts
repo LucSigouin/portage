@@ -436,6 +436,8 @@ describe('the built view is the builder\'s alone', () => {
     const before = poses.at(-1)!;
     // The crewmate builds, through the rules, as the host's link does for a guest.
     expect(dispatch(game, { type: 'upgrade_hull' }, mate.id).ok).toBe(true);
+    // In a crew a build asks first (`sim/vote.ts`, round 7): the host says yes.
+    expect(dispatch(game, { type: 'vote_build', yes: true }, 0).ok).toBe(true);
     run(app, 0.5);
     expect(app.session.builtView).toBeNull();
     expect(models.at(-1)!.built).toBeNull();
@@ -476,7 +478,11 @@ describe('the built view is the builder\'s alone', () => {
     guest.app.session.handleIntent({ type: 'command', command: { type: 'upgrade_hull' } });
     // Not yet: the host has not run it.
     expect(guest.app.session.builtView).toBeNull();
-    tick(0.6);
+    // In a crew a build asks first (`sim/vote.ts`, round 7): the ask reaches the host, and the host says yes.
+    tick(0.2);
+    expect(game.vote).toMatchObject({ asker: sam.id, yes: [sam.id] });
+    expect(dispatch(game, { type: 'vote_build', yes: true }, 0).ok).toBe(true);
+    tick(0.4);
     expect(game.canoe.hullTier).toBe(1);
     expect(guest.app.session.builtView?.piece).toEqual({ kind: 'hull', tier: 1 });
     expect(guest.models.at(-1)!.built?.title).toBe('Patched canoe');
@@ -558,5 +564,25 @@ describe('the built view\'s words and its slip', () => {
     const tags = (node: typeof slip): string[] => [node.tag, ...node.children.flatMap(tags)];
     expect(tags(slip)).not.toContain('button');
     expect(slip.intent).toBeNull();
+  });
+});
+
+describe('the built view and the crew\'s vote', () => {
+  it('a host who asks is shown nothing until the crew has said yes and the hull is built', () => {
+    const game = readyToPatch();
+    const mate = addPlayer(game)!;
+    setConnected(game, mate.id, true, true);
+    const { app } = atBuilder(game);
+    run(app, 0.3);
+    app.session.handleIntent({ type: 'command', command: { type: 'upgrade_hull' } });
+    run(app, 0.3);
+    // Asked, not built (`sim/vote.ts`): the screen is not taken by a hull that is still the old one.
+    expect(game.vote).toMatchObject({ asker: 0 });
+    expect(game.canoe.hullTier).toBe(0);
+    expect(app.session.builtView).toBeNull();
+    expect(dispatch(game, { type: 'vote_build', yes: true }, mate.id).ok).toBe(true);
+    run(app, 0.3);
+    expect(game.canoe.hullTier).toBe(1);
+    expect(app.session.builtView?.piece).toEqual({ kind: 'hull', tier: 1 });
   });
 });
