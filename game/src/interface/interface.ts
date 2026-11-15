@@ -590,7 +590,7 @@ export class InkInterface implements GameInterface {
     const vitalsSmall = edges === 'small';
     this.draw('vitals', hud ? JSON.stringify([hud.meters, hud.water, hud.canoeLines, model.patternedMeters, hud.crew, vitalsSmall]) : '',
       () => vitalsView(hud!, model.patternedMeters, vitalsSmall));
-    this.draw('notes', hud ? JSON.stringify([hud.clockText, hud.night, hud.weatherText, hud.stormWarning, hud.placeText, hud.trackers]) : '',
+    this.draw('notes', hud ? JSON.stringify([hud.clockText, hud.night, hud.weatherText, hud.stormWarning, hud.placeText, hud.trackers, hud.pins]) : '',
       () => notesView(hud!));
     // One standing slip under the prompt: the line's trouble when there is any, the tip otherwise.
     const lineNote = hud?.lineNote ?? null;

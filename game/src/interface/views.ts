@@ -24,6 +24,7 @@ import { craftDoorsView, craftRestView } from './craftdoors.ts';
 import { NOTHING_SHOWN, inventoryBodyView, inventoryHintView, tileMenuView } from './inventoryview.ts';
 import type { InventoryShown } from './inventoryview.ts';
 import { toastActionView } from './takeback.ts';
+import { pinCardsView } from './pins.ts';
 import { keyFace, keyedText } from './keycaps.ts';
 import { mapHintView, markLegendRows } from './mapmarks.ts';
 
@@ -179,7 +180,8 @@ export function notesView(hud: HudModel): ViewNode[] {
     h('i.iw-tape'),
     h('div.iw-over', null, icon(hud.night ? ICON.moon : ICON.sun, 'iw-sky'), h('span', null, hud.clockText), h('span', null, hud.placeText)),
     h('div.iw-weather', { class: hud.stormWarning ? 'iw-tone-danger' : '' }, hud.weatherText),
-    hud.trackers.map((tracker, index) => trackerView(tracker, index === 0)))];
+    hud.trackers.map((tracker, index) => trackerView(tracker, index === 0)),
+    pinCardsView(hud.pins, hud.trackers.length))];
 }
 
 /**
