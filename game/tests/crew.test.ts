@@ -11,6 +11,7 @@ import {
   step, terrainHeight,
 } from '../src/sim/index.ts';
 import type { GameEvent, GameState, PlayerState, StepInput } from '../src/sim/index.ts';
+import { openWater } from './country-support.ts';
 import { bedSide, countIn, floatCanoeAt, newGame, standOn } from './support.ts';
 
 const DAY = TUNING.time.daySeconds;
@@ -27,11 +28,15 @@ function runCrew(state: GameState, inputs: Partial<StepInput>[], seconds: number
   return events;
 }
 
-/** A crew afloat on calm water south of Home Knoll, in a tight dry hull, under a sky that holds. */
+/**
+ * A crew afloat on calm open water of the Shallows, in a tight dry hull, under a sky that holds. The spot is asked of
+ * the lake country (it was 200, 1300 in the old valley, which is dry land now: a canoe set there sat beached).
+ */
 function crewAfloat(crew: number): GameState {
   const state = newGame(7, { crew });
   state.canoe.hullTier = 1;
-  floatCanoeAt(state, 200, 1300, 0);
+  const calm = openWater('shallows');
+  floatCanoeAt(state, calm.x, calm.z, 0);
   for (const player of state.players) player.position = { ...state.canoe.position };
   state.weather.secondsRemaining = 99999;
   drainEvents(state);
@@ -682,7 +687,8 @@ describe('failing in a crew', () => {
     const state = newGame(7, { crew: 3 });
     pastFirstQuest(state);
     state.canoe.hullTier = 2;
-    floatCanoeAt(state, 150, 100); // the Reach: too rough for a bare hull
+    const chop = openWater('reach'); // the Reach: too rough for a bare hull (it was 150, 100 in the old valley, dry land now)
+    floatCanoeAt(state, chop.x, chop.z);
     for (const player of state.players) player.position = { ...state.canoe.position };
     state.weather.secondsRemaining = 99999;
     state.canoe.cargo.push({ itemId: 'plank', count: 20 }, { itemId: 'nails', count: 5 });
