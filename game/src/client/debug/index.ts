@@ -22,7 +22,7 @@ export function applyDebugParameters(app: App, parameters: DebugParameters): voi
   session.crewSize = parameters.crew;
 
   if (parameters.shot) {
-    const shot = stageShot(parameters.shot, seed);
+    const shot = stageShot(parameters.shot, seed, { placeId: parameters.placeId, point: parameters.point });
     if (shot.state) session.adoptGame(stageVote(addIdleCrew(shot.state, parameters.crew), parameters.vote ?? null));
     if (shot.panel) session.handleIntent({ type: 'open_panel', panel: shot.panel });
     // `?shot=cast`: the first slot's "New game here", which leads to the pick screen.
@@ -40,12 +40,21 @@ export function applyDebugParameters(app: App, parameters: DebugParameters): voi
       if (parameters.cam) app.camera.setOrbit({ distance: parameters.cam.distance, pitch: parameters.cam.pitch, ...(parameters.cam.yaw === null ? {} : { yaw: subject.heading + parameters.cam.yaw }) });
       session.frozen = !parameters.live;
     }
-    lines.push(`shot: ${parameters.shot}${!shot.state ? '' : parameters.live ? ' (live)' : ' (held still)'}`);
+    const lead = shot.state?.players[0];
+    const where = !lead || (parameters.shot !== 'place' && parameters.shot !== 'at') ? '' : ` ${lead.mode === 'canoe' ? 'afloat' : 'on foot'} at ${lead.position.x.toFixed(0)}, ${lead.position.z.toFixed(0)}`;
+    lines.push(`shot: ${parameters.shot}${where}${!shot.state ? '' : parameters.live ? ' (live)' : ' (held still)'}`);
     return;
   }
 
   if (parameters.atQuest !== null) {
-    session.adoptGame(addIdleCrew(gameAtQuest(seed, parameters.atQuest), parameters.crew));
+    const state = addIdleCrew(gameAtQuest(seed, parameters.atQuest), parameters.crew);
+    session.adoptGame(state);
+    // `&cam=` places the camera of a game started at a quest too. One frame first, so the camera has snapped behind.
+    if (parameters.cam) {
+      app.frame(0);
+      const subject = subjectFromState(state, session.lastInput);
+      app.camera.setOrbit({ distance: parameters.cam.distance, pitch: parameters.cam.pitch, yaw: subject.heading + (parameters.cam.yaw ?? 0) });
+    }
     lines.push(`started at quest ${parameters.atQuest}, seed ${seed}`);
   } else if ((parameters.crew > 1 || parameters.host !== null) && !parameters.bot) {
     // `?crew=N` or `?host=ROOM` alone: straight into a new game, with the crew aboard.

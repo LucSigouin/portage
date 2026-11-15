@@ -150,6 +150,8 @@ export class ChaseCamera {
   private secondsSinceOrbit = Infinity;
   /** On foot: true once the look-at point has reached the figure. From then on it stays on it exactly. */
   private onFigure = false;
+  /** A distance placed by hand (`setOrbit`), or null. While it holds, the zoom limits do not act. */
+  private heldDistance: number | null = null;
 
   /** Jump straight behind the subject: a new game, a load, a respawn. */
   snapBehind(subject: CameraSubject): void {
@@ -161,13 +163,21 @@ export class ChaseCamera {
     this.focus = { x: subject.position.x, y: subject.position.y + tuning.focusHeight, z: subject.position.z };
     this.secondsSinceOrbit = Infinity;
     this.onFigure = subject.mode === 'foot';
+    this.heldDistance = null;
   }
 
-  /** Place the camera by hand, for staged shots. */
+  /**
+   * Place the camera by hand, for staged shots. A distance set here is held as it is, also past the game's own
+   * zoom limits and across boarding or stepping ashore, until the wheel is turned: a staged picture from 200 m
+   * is a picture from 200 m.
+   */
   setOrbit(orbit: { yaw?: number; pitch?: number; distance?: number }): void {
     if (orbit.yaw !== undefined) this.yaw = orbit.yaw;
     if (orbit.pitch !== undefined) this.pitch = clamp(orbit.pitch, MINIMUM_PITCH, MAXIMUM_PITCH);
-    if (orbit.distance !== undefined) this.distance = orbit.distance;
+    if (orbit.distance !== undefined) {
+      this.distance = orbit.distance;
+      this.heldDistance = orbit.distance;
+    }
     this.secondsSinceOrbit = 0;
   }
 
@@ -191,7 +201,8 @@ export class ChaseCamera {
     const orbiting = input.dragging || input.yawDelta !== 0 || input.pitchDelta !== 0;
     this.yaw += input.yawDelta;
     this.pitch = clamp(this.pitch + input.pitchDelta, MINIMUM_PITCH, MAXIMUM_PITCH);
-    this.distance = clamp(this.distance * Math.exp(input.zoomDelta), tuning.minimumDistance, tuning.maximumDistance);
+    if (input.zoomDelta !== 0) this.heldDistance = null;
+    this.distance = this.heldDistance ?? clamp(this.distance * Math.exp(input.zoomDelta), tuning.minimumDistance, tuning.maximumDistance);
     this.secondsSinceOrbit = orbiting ? 0 : this.secondsSinceOrbit + frameSeconds;
 
     // Aboard, swing back behind the canoe once the mouse has been left alone. On foot, never: only the mouse turns it.
