@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { ITEM_IDS, MAIN_QUESTS, NODE_IDS, RECIPE_IDS } from '../src/data/index.ts';
+import { ISLANDS, ITEM_IDS, MAIN_QUESTS, NODE_IDS, RECIPE_IDS } from '../src/data/index.ts';
+import { regionAt } from '../src/sim/index.ts';
+import { placeLanding } from '../src/sim/country.ts';
 import { getIslandAccess } from '../src/bot/navigation.ts';
 import { analyseReach, findSolvabilityProblems, loadGameData } from '../src/analysis/solvability.ts';
 
@@ -8,11 +10,21 @@ describe('the valley, from its real geometry', () => {
     const access = getIslandAccess();
     const need = (islandId: keyof typeof access) => [access[islandId].stability, access[islandId].fogGear];
     for (const islandId of ['home_knoll', 'cabin_roofs', 'birch_islet', 'orchard_hill', 'the_boathouse'] as const) expect(need(islandId), islandId).toEqual([1, false]);
-    for (const islandId of ['steeple_rock', 'silo_twins', 'pylon_line', 'scrapyard_bar', 'heron_marsh'] as const) expect(need(islandId), islandId).toEqual([2, false]);
+    // Silo Twins and Heron Marsh were Reach islands (stability 2). On the lake country the Reach's lake (the waist) has
+    // three slots and all three are taken, so both sit in the calm south braid for now, region shallows in the data
+    // too: stability 1. Their last seats are a later stage's (the lore folds Silo Twins away, Heron Marsh goes to a
+    // side lake over a portage).
+    for (const islandId of ['silo_twins', 'heron_marsh'] as const) expect(need(islandId), islandId).toEqual([1, false]);
+    for (const islandId of ['steeple_rock', 'pylon_line', 'scrapyard_bar'] as const) expect(need(islandId), islandId).toEqual([2, false]);
     for (const islandId of ['quarry_face', 'fire_tower_ridge', 'dam_crest'] as const) expect(need(islandId), islandId).toEqual([3, false]);
+    // The Beacon's lake is past a narrows 47 m wide at its thinnest: a chart cut too coarse to pass it said no hull
+    // reached the Beacon at all.
     expect(need('the_beacon')).toEqual([3, true]);
-    // The bridge is a Narrows island you can land on from the Reach.
+    // The bridge was a Narrows island landed on from the Reach. It has a seat of its own on the Reach's side of that
+    // narrows now, and is a Reach place in the data too: the quest asks for its crystal before any hull takes the Narrows.
     expect(need('truss_bridge')).toEqual([2, false]);
+    // A place's region in the data is the region of the water at its landing: the gates below go by the first, a canoe by the second.
+    for (const island of ISLANDS) expect(regionAt(placeLanding(island.id).approach.x, placeLanding(island.id).approach.z).id, island.id).toBe(island.regionId);
   });
 });
 
@@ -53,9 +65,14 @@ describe('solvability', () => {
     expect(shallowsOnly.attachments.has('outrigger_port')).toBe(true);
     expect(shallowsOnly.fogGear).toBe(false);
     expect(shallowsOnly.items.has('wrench')).toBe(false); // Tink is in the Reach
+    expect(shallowsOnly.attachments.has('radio')).toBe(false); // the crystal is on the bridge, and the bridge is in the Reach
     const beforeNarrows = analyseReach(data, { allowedRegions: ['shallows', 'reach'] });
     expect(beforeNarrows.stability).toBe(3);
-    expect(beforeNarrows.attachments.has('radio')).toBe(false); // the crystal is on the bridge
+    // Was false: the bridge counted as a Narrows island, though a Reach hull always landed on it. It is a Reach place
+    // now by its seat and its region, so the radio is had before the Narrows, as the main line always asked
+    // (quest 10 builds it, quest 11 takes the Narrows). What the Reach alone must not give is the Beacon.
+    expect(beforeNarrows.attachments.has('radio')).toBe(true);
+    expect(beforeNarrows.islands.has('the_beacon')).toBe(false);
     const beforeFog = analyseReach(data, { allowedRegions: ['shallows', 'reach', 'narrows'] });
     expect(beforeFog.fogGear).toBe(true);
     expect(beforeFog.islands.has('the_beacon')).toBe(false);

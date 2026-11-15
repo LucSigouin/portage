@@ -117,7 +117,7 @@ function searchGrid(
 
 // --- Water ------------------------------------------------------------------
 
-const WATER_CELL = 25;
+const WATER_CELL = 12.5;
 /** The grid covers the country's box: so many cells west to east, so many north to south. */
 const WATER_COLUMNS = Math.round((COUNTRY_BOX.eastX - COUNTRY_BOX.westX) / WATER_CELL);
 const WATER_ROWS = Math.round((COUNTRY_BOX.southZ - COUNTRY_BOX.northZ) / WATER_CELL);
@@ -207,14 +207,27 @@ function nearestWaterCell(grid: WaterGrid, point: Point, limits: Seaworthiness):
   return best;
 }
 
-/** True when a straight run between two points stays in deep, allowed water. */
-export function clearWater(from: Point, to: Point, limits: Seaworthiness): boolean {
+/**
+ * Metres of water a pulled-tight leg keeps on each side. A mainland's shore has headlands, and a straight run that
+ * only just clears one puts a canoe that drifts or cuts its corner onto the point (seed 7 sat on the head at
+ * 341, -526 on its way to Fire Tower Ridge). The islands were round and far apart, and never asked for this.
+ */
+const ROUTE_ROOM = 8;
+
+/**
+ * True when a straight run between two points stays in deep, allowed water. With `room`, the water that many metres
+ * to each side of the run is deep enough to float in too.
+ */
+export function clearWater(from: Point, to: Point, limits: Seaworthiness, room = 0): boolean {
   const distance = Math.hypot(to.x - from.x, to.z - from.z);
   const steps = Math.max(1, Math.ceil(distance / 6));
+  const sideX = distance > 1e-6 ? (-(to.z - from.z) / distance) * room : 0;
+  const sideZ = distance > 1e-6 ? ((to.x - from.x) / distance) * room : 0;
   for (let step = 0; step <= steps; step += 1) {
     const x = from.x + ((to.x - from.x) * step) / steps;
     const z = from.z + ((to.z - from.z) * step) / steps;
     if (terrainHeight(x, z) > -1.2) return false;
+    if (room > 0 && (terrainHeight(x + sideX, z + sideZ) > -0.8 || terrainHeight(x - sideX, z - sideZ) > -0.8)) return false;
     const region = regionAt(x, z);
     if (region.roughness > limits.stability || (region.fogWall && !limits.fogGear)) return false;
   }
@@ -241,7 +254,7 @@ export function findWaterPath(from: Point, to: Point, limits: Seaworthiness): Po
   while (index < points.length) {
     let furthest = index;
     for (let candidate = points.length - 1; candidate > index; candidate -= 1) {
-      if (clearWater(anchor, points[candidate], limits)) {
+      if (clearWater(anchor, points[candidate], limits, ROUTE_ROOM)) {
         furthest = candidate;
         break;
       }
@@ -265,7 +278,7 @@ export function routeLength(from: Point, route: Point[]): number {
 }
 
 export interface IslandAccess {
-  /** Lowest stability that reaches the island's landing from Home Knoll. */
+  /** Lowest stability that reaches the island's landing from the start. */
   stability: number;
   /** True when the only way there crosses the fog wall. */
   fogGear: boolean;
@@ -275,7 +288,7 @@ let islandAccess: Record<IslandId, IslandAccess> | null = null;
 
 /**
  * For every island: the least seaworthy canoe that can still reach its
- * landing from Home Knoll. Worked out from the real terrain and region bands
+ * landing from where the game starts afloat. Worked out from the real terrain and each lake's region
  * by flood-filling the water grid at each stability level.
  */
 export function getIslandAccess(): Record<IslandId, IslandAccess> {
@@ -287,7 +300,8 @@ export function getIslandAccess(): Record<IslandId, IslandAccess> {
   for (let stability = 1; stability <= maximumRoughness; stability += 1) levels.push({ stability, fogGear: false });
   for (let stability = 1; stability <= maximumRoughness; stability += 1) levels.push({ stability, fogGear: true });
   levels.sort((first, second) => Number(first.fogGear) - Number(second.fogGear) || first.stability - second.stability);
-  const home = placeLanding(START.islandId).approach;
+  // From where the canoe really starts: the game opens afloat, 230 m from Home Knoll's landing.
+  const home = START.canoe;
   for (const limits of levels) {
     const start = nearestWaterCell(grid, home, limits);
     if (start === -1) continue;
