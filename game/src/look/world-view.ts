@@ -14,7 +14,7 @@ import * as THREE from 'three';
 import { ISLANDS, ISLANDS_BY_ID, NODES_BY_ID, NODES_BY_ISLAND, NPCS, NPC_IDS, TUNING, spotPosition } from '../data/index.ts';
 import type { IslandDefinition, NodeDefinition, NodeTypeId } from '../data/index.ts';
 import type { Settings } from '../settings/index.ts';
-import { bearingBetween, regionAt, selectTimeOfDay, terrainHeight, waterRoughnessAt, waveHeight } from '../sim/index.ts';
+import { bearingBetween, islandCharted, regionAt, selectTimeOfDay, terrainHeight, waterRoughnessAt, waveHeight } from '../sim/index.ts';
 import type { GameEvent, GameState } from '../sim/index.ts';
 import type { CameraPose, CanoeBounds, FrameInfo, StageName, WorldView } from '../client/contracts.ts';
 import { parseDebugParameters } from '../client/debug/parameters.ts';
@@ -415,16 +415,12 @@ export class InkWashWorldView implements WorldView {
   }
 
   private buildMarks(): Marks {
-    const names = ISLANDS.map((island) => ({ text: island.name, x: island.center.x, y: island.peakHeight + 8, z: island.center.z }));
-    const landings = ISLANDS.map((island) => {
-      const shore = spotPosition(island, island.landing);
-      return { x: shore.x, y: 2.4, z: shore.z };
-    });
+    const names = ISLANDS.map((island) => ({ id: island.id, text: island.name, x: island.center.x, y: island.peakHeight + 8, z: island.center.z }));
     const survivors = NPC_IDS.map((npcId) => {
       const spot = spotPosition(ISLANDS_BY_ID[NPCS[npcId].islandId], NPCS[npcId].spot);
       return { text: NPCS[npcId].name, x: spot.x, y: terrainHeight(spot.x, spot.z) + 2.05, z: spot.z };
     });
-    return new Marks(names, landings, survivors);
+    return new Marks(names, survivors);
   }
 
   /** The parts of the water surface that never change: where each roughness band lies. */
@@ -749,8 +745,9 @@ export class InkWashWorldView implements WorldView {
     sky.update(camera);
     water.follow(camera, subject.x, subject.z);
     // Island names only aboard or at the water's edge (Luc's bugfix list, line 4): `client/viewmodels/shore.ts`.
+    // And only of islands on the crew's chart (round 7): the map's own rule, `sim/charted.ts`.
     const local = crewOf(state).local;
-    marks.update(camera, subject, local.mode === 'canoe', this.ready, this.stage === 'game', atTheShore(local));
+    marks.update(camera, subject, local.mode === 'canoe', this.ready, this.stage === 'game', atTheShore(local), (islandId) => islandCharted(state, islandId));
 
     renderer.info.reset();
     water.renderWake(renderer);

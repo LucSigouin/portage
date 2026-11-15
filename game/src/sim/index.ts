@@ -215,6 +215,7 @@ export type {
   RecipeAvailability, BuildOptions, CanoeStats, ObjectiveView, QuestView, MapMarker, MapData,
   RespawnPoint, TimeOfDay, WeatherView, DialogueView, InventoryView, Meters, QuestTarget,
 } from './selectors.ts';
+export { islandCharted } from './charted.ts';
 export { canoeStations } from './crafting.ts';
 export type { CanoeStation } from './crafting.ts';
 export type { Interactable } from './interact.ts';
