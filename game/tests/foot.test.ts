@@ -248,7 +248,7 @@ describe('limits', () => {
     // would, and walks on. Measured: the east tip and the north side 0 sidesteps, the west tip 1 (the old check
     // pinned 1 from the east: the machinery that stood on that line stands elsewhere on this plan). Seen red: with
     // the cut's plane hung 4 m higher the walker from the east tip was held 30.6 m short of the top.
-    for (const [name, along, across] of [['east tip', 0.978, 0], ['west tip', -0.978, 0], ['north side', -0.2, -0.978]] as const) {
+    for (const [name, along, across, takes] of [['east tip', 0.978, 0, 0], ['west tip', -0.978, 0, 1], ['north side', -0.2, -0.978, 0]] as const) {
       const walker = newGame();
       const from = at(along, across);
       teleport(walker, 'quarry_face', from.x, from.z);
@@ -266,7 +266,8 @@ describe('limits', () => {
       console.log(`quarry spine from the ${name}: ${terrainHeight(from.x, from.z).toFixed(1)} m to ${terrainHeight(x, z).toFixed(1)} m, ${Math.hypot(x - top.x, z - top.z).toFixed(1)} m from the top, ${sidesteps} sidesteps`);
       expect(Math.hypot(x - top.x, z - top.z), name).toBeLessThan(2);
       expect(terrainHeight(x, z), name).toBeGreaterThan(quarry.peakHeight * 0.9);
-      expect(sidesteps, name).toBeLessThanOrEqual(1);
+      // Pinned to what each walk really takes (the review of stage 3, fix 15): a new thing on a line, or one gone, shows.
+      expect(sidesteps, name).toBe(takes);
     }
   });
 

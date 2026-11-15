@@ -187,7 +187,7 @@ export interface RegionDefinition {
   name: string;
   description: string;
   iconId: string;
-  /** Regions are bands across the valley. This one spans northEdgeZ < z <= southEdgeZ. */
+  /** The old valley's band across z (northEdgeZ < z <= southEdgeZ). Read by nothing: a region is a lake's water now (`countryRegion`). */
   northEdgeZ: number;
   southEdgeZ: number;
   roughness: number;

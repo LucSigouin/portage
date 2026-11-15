@@ -5,8 +5,10 @@ import type {
 } from './types.ts';
 
 /**
- * Regions are bands across the valley, ordered south to north. Roughness is
- * the gate: water floods the canoe in proportion to roughness minus stability.
+ * Regions are the waters of the lake country, ordered south to north up the chain: each lake and narrows belongs to
+ * one (`COUNTRY.waters` in `data/country.ts`, read by `countryRegion` in `sim/country.ts`), and ground belongs to the
+ * region of its nearest water. Roughness is the gate: water floods the canoe in proportion to roughness minus
+ * stability. `northEdgeZ` and `southEdgeZ` are the old valley's bands across z: nothing in the game reads them now.
  */
 export const REGIONS: RegionDefinition[] = [
   {

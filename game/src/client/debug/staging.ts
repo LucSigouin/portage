@@ -13,7 +13,7 @@ import {
 import type { IslandId, ItemId, QuestId, WeatherKind } from '../../data/index.ts';
 import { CHARACTER_IDS } from '../../data/cast.ts';
 import {
-  FIXED_STEP, NEUTRAL_INPUT, addPlayer, bodyBlocked, clearSpot, createGame, dispatch, drainEvents, freeSpotNear, landingBerth, setConnected, step, terrainHeight,
+  FIXED_STEP, NEUTRAL_INPUT, addPlayer, bodyBlocked, clearSpot, createGame, dispatch, drainEvents, freeSpotNear, landingBerth, regionAt, setConnected, step, terrainHeight,
 } from '../../sim/index.ts';
 import type { GameState, StepInput } from '../../sim/index.ts';
 import type { OpenablePanelId } from '../intents.ts';
@@ -71,6 +71,7 @@ export function addIdleCrew(state: GameState, crew: number, cast: DebugParameter
     extra.heading = lead.heading;
     const spot = clearSpot(state, extra, terrainHeight(x, z) >= 0 ? { x, z } : lead.position);
     extra.position = { x: spot.x, y: terrainHeight(spot.x, spot.z), z: spot.z };
+    extra.regionId = regionAt(spot.x, spot.z).id;
   }
   return stageCast(state, cast);
 }
@@ -101,6 +102,9 @@ function teleport(state: GameState, islandId: IslandId, x: number, z: number): v
   state.players[0].seat = null;
   state.players[0].islandId = islandId;
   state.players[0].position = { x, y: terrainHeight(x, z), z };
+  // A shot held still never takes a step, so the rules never look round: the region is set where the player is put
+  // (a point in the Narrows said "THE SHALLOWS", the new game's).
+  state.players[0].regionId = regionAt(x, z).id;
 }
 
 /** Beach the canoe on an island's landing and stand the player at its bow. */
@@ -132,6 +136,7 @@ function floatAt(state: GameState, x: number, z: number, heading: number): void 
   state.players[0].seat = 0;
   state.players[0].islandId = null;
   state.players[0].position = { x, y: 0, z };
+  state.players[0].regionId = regionAt(x, z).id;
   state.players[0].heading = heading;
   state.canoe.position = { x, y: 0, z };
   state.canoe.heading = heading;
