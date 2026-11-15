@@ -36,6 +36,13 @@ export interface GroundCover {
   coverAt(x: number, z: number): string | null;
   /** The share of sand there, 0 to 1: the terrain shader reads it from the vertex colour. */
   sandAt(x: number, z: number): number;
+  /** The share of marsh there, 0 to 1 (the vertex colour's green). A cover without marsh leaves it out. */
+  marshAt?(x: number, z: number): number;
+  /**
+   * How level the ground is there, as a normal's y (the vertex colour's blue), read from the map at a step of
+   * its own and not from the tile's cell: so the shader's moss and rock keep their shape at a tile swap.
+   */
+  levelAt?(x: number, z: number): number;
   material(cover: string): THREE.Material;
 }
 
@@ -112,6 +119,8 @@ export function drawTile(column: number, row: number, cells: number, cover: Grou
       normals[vertex * 3 + 1] = (2 * step) / length;
       normals[vertex * 3 + 2] = slopeZ / length;
       colours[vertex * 3] = cover.sandAt(x, z);
+      colours[vertex * 3 + 1] = cover.marshAt?.(x, z) ?? 0;
+      colours[vertex * 3 + 2] = cover.levelAt?.(x, z) ?? 0;
     }
   }
   const position = new THREE.BufferAttribute(positions, 3);
