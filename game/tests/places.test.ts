@@ -198,32 +198,48 @@ describe('a crew', () => {
   });
 });
 
+// Every save kept from the live game (`save-*.json`) is of the island valley, from before a save listed the places it
+// had reached. The lake country refuses each in the save's own word, so none of them can be opened to see "no card".
+// The rule they proved is still the game's (a save with no list is given one from its traces, and shows no card for
+// it), so it is held on the saves of the lake country (`lake-*.json`, the bot's own play, written by
+// `tests/fixtures/make-lake-saves.mjs`) with their list taken out, as an old save had none.
 describe('an old save', () => {
-  const fixtures = import.meta.glob<string>('./fixtures/save-*.json', { eager: true, query: '?raw', import: 'default' });
+  const island = import.meta.glob<string>('./fixtures/save-*.json', { eager: true, query: '?raw', import: 'default' });
+  const lake = import.meta.glob<string>('./fixtures/lake-*.json', { eager: true, query: '?raw', import: 'default' });
+  /** A lake save as a save from before the list would be: loaded, its list of places taken out. */
   const load = (name: string): GameState => {
-    const loaded = deserialize(fixtures[`./fixtures/${name}.json`]!);
+    const loaded = deserialize(lake[`./fixtures/${name}.json`]!);
     if (!loaded.ok) throw new Error(`${name}: ${loaded.reason}`);
+    expect(loaded.state.reachedPlaces!.length, `${name} was saved with a list`).toBeGreaterThan(0);
+    delete loaded.state.reachedPlaces;
     return loaded.state;
   };
 
-  it.each(Object.keys(fixtures))('%s has no list of places, and opening it shows no card', (path) => {
+  it.each(Object.keys(island))('%s is of the island valley: refused in the save\'s own word', (path) => {
+    expect(island[path]).not.toContain('reachedPlaces');
+    expect(deserialize(island[path])).toEqual({ ok: false, reason: 'no_migration' });
+  });
+
+  it.each(Object.keys(lake))('%s with its list of places taken out shows no card when opened', (path) => {
     const state = load(path.replace('./fixtures/', '').replace('.json', ''));
     expect(state.reachedPlaces).toBeUndefined();
     drainEvents(state);
     expect(reached(run(state, {}, 3))).toEqual([]);
     // The list is there now, with at least where the crew is.
     expect(Array.isArray(state.reachedPlaces)).toBe(true);
+    expect(state.reachedPlaces!.length).toBeGreaterThan(0);
   });
 
   it('knows every island it left a mark on, and its landmarks: no card for those, ever', () => {
-    const state = load('save-live-seed7-min100');
+    const state = load('lake-seed7-min047');
     const known = placesKnownFromTraces(state);
-    // The crew stands on Fire Tower Ridge, slept at Scrapyard Bar, and scavenged on eight more islands.
-    for (const islandId of ['home_knoll', 'cabin_roofs', 'birch_islet', 'the_boathouse', 'steeple_rock', 'silo_twins', 'scrapyard_bar', 'heron_marsh', 'truss_bridge', 'fire_tower_ridge'] as const) {
+    // The crew stands on Scrapyard Bar and scavenged on four more places (it was the 100 minute island save: Fire
+    // Tower Ridge and nine more). Silo Twins was passed by water and left no mark: it is not asked.
+    for (const islandId of ['home_knoll', 'cabin_roofs', 'the_boathouse', 'steeple_rock', 'scrapyard_bar'] as const) {
       expect(known, islandId).toContain(islandPlaceId(islandId));
     }
     expect(known).toContain('landmark:steeple_rock:steeple');
-    expect(known).toContain('landmark:fire_tower_ridge:fire_tower');
+    expect(known).toContain('landmark:scrapyard_bar:forge_hearth'); // it was Fire Tower Ridge's tower
     run(state, {}, 0.5);
     drainEvents(state);
     // Back to Steeple Rock, up to the steeple: nothing.
@@ -232,8 +248,8 @@ describe('an old save', () => {
     expect(reached(run(state, {}, 0.5))).toEqual([]);
   });
 
-  it('still gets the card for a place it has never been: the Beacon, from the 100 minute save', () => {
-    const state = load('save-live-seed7-min100');
+  it('still gets the card for a place it has never been: the Beacon, from the 47 minute save', () => {
+    const state = load('lake-seed7-min047');
     run(state, {}, 0.5);
     drainEvents(state);
     expect(state.reachedPlaces).not.toContain('island:the_beacon');
@@ -243,8 +259,7 @@ describe('an old save', () => {
   });
 
   it('a save opened beside an island it never marked does not announce it: the crew is already there', () => {
-    const state = load('save-live-seed3-min008');
-    delete state.reachedPlaces;
+    const state = load('lake-seed3-min008');
     afloat(state, offShore('orchard_hill', 10));
     drainEvents(state);
     expect(reached(run(state, {}, 1))).toEqual([]);
