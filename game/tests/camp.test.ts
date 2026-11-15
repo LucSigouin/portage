@@ -58,8 +58,11 @@ describe('a camp\'s reach', () => {
     expect(landmarks.map((landmark) => `${landmark.islandId} ${landmark.kind}`)).toEqual(expect.arrayContaining([
       'home_knoll lean_to', 'home_knoll stump_bench', 'home_knoll campfire', 'the_beacon keeper_hut',
     ]));
-    // Some of them stand past the fire's own reach, or this proves nothing.
-    expect(landmarks.filter((landmark) => landmark.fromFire > TUNING.foot.campRange).length).toBeGreaterThanOrEqual(3);
+    // Some of them stand past the fire's own reach, or this proves nothing. Two do (re-pinned 2026-11-15 from three):
+    // the plans of the tall places are smaller than their islands were, and a camp's things are shares of the plan,
+    // so Fire Tower Ridge's bedroll (2 m from its fire, was 4.75) and the Beacon's hut (4.4 m, was 12) now stand
+    // inside the fire's own reach.
+    expect(landmarks.filter((landmark) => landmark.fromFire > TUNING.foot.campRange).length).toBeGreaterThanOrEqual(2);
 
     const outside = landmarks
       .filter((landmark) => campInReach(standingAt(landmark.islandId, landmark.x, landmark.z).players[0])?.id !== landmark.islandId)

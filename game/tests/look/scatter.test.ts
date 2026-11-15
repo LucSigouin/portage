@@ -45,8 +45,15 @@ describe('scatter', () => {
         for (const circle of circles) expect(Math.hypot(circle.x - placement.x, circle.z - placement.z)).toBeGreaterThanOrEqual(circle.radius);
       }
     }
-    // Enough to read as a boreal valley, few enough to hold the frame rate.
-    expect(trees).toBeGreaterThan(400);
+    // Enough to read as boreal country, few enough to hold the frame rate. Re-pinned 2026-11-15 from "over 400": the
+    // 15 islands held 17.7 ha, and the 15 plans on the mainland hold 9.5 ha (the Beacon's island alone was 5.2 ha and
+    // its plan is 0.95), so the same scatter stands 360 trees. What the old number held is thickness, and that is
+    // held by the hectare now: over 400 on 17.7 ha was 22.6 a hectare, and a plan carries over 30 (37.9 measured).
+    // The woods between the places are stage 4's, and are not counted here.
+    const hectares = ISLANDS.reduce((sum, island) => sum + (Math.PI * island.radiusX * island.radiusZ) / 10000, 0);
+    expect(hectares).toBeGreaterThan(9);
+    expect(trees / hectares).toBeGreaterThan(30);
+    expect(trees).toBeGreaterThan(340);
     expect(trees).toBeLessThan(1600);
   });
 

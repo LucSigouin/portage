@@ -12,6 +12,7 @@
 import { CAMP_LANDMARK_KINDS, NODES_BY_ISLAND, NPCS, NPC_IDS, spotPosition } from '../data/index.ts';
 import type { FloraMix, IslandDefinition, LandmarkKind } from '../data/index.ts';
 import { groundOf, landingPath } from './country.ts';
+import { anchorSolids, dressingAnchors } from './solids.ts';
 import { terrainHeight } from './world.ts';
 
 export type { FloraMix } from '../data/index.ts';
@@ -65,6 +66,12 @@ const SHORE_SEARCH = 40;
 
 const MAXIMUM_TREES = 260;
 const TREE_SPACING = 3.1;
+/**
+ * No trunk this close to a crag's rock, metres from the rock's edge: room for a walker to stand between the two and
+ * be offered the tree. On the plans of the tall places (the Beacon's is 0.95 ha, its island was 5.2) crags and trees
+ * share the ground, and a spruce 1.6 m from a crag could not be used: the crag was always the nearer thing.
+ */
+const CRAG_TREE_GAP = 2.5;
 
 /** Small deterministic generator, 0 to 1 (the one B2's builder uses). */
 export function seededRandom(seed: number): () => number {
@@ -179,13 +186,16 @@ export function scatterIsland(island: IslandDefinition, mix: FloraMix): Placemen
   const hectares = islandHectares(island);
   const treeCount = Math.min(MAXIMUM_TREES, Math.round(hectares * mix.treesPerHectare));
   const trunks: { x: number; z: number }[] = [];
+  // The crags are the dressing's own (`dressingAnchors` reads the island and the keep-out circles, never this list).
+  const crags = dressingAnchors(island).filter((anchor) => anchor.kind === 'crag').flatMap((anchor) => anchorSolids(anchor, island.id));
+  const byCrag = (x: number, z: number): boolean => crags.some((rock) => Math.hypot(rock.x - x, rock.z - z) < rock.radius + CRAG_TREE_GAP);
   for (let attempt = 0; trunks.length < treeCount && attempt < treeCount * 30; attempt += 1) {
     const point = landPoint();
     const kind = pickTree(mix, random());
     const height = terrainHeight(point.x, point.z);
     // Birch likes the low ground near the water; spruce and pine want to be clear of it.
     if (kind === 'birch' ? height < 0.6 : height < 1.1) continue;
-    if (inside(circles, point.x, point.z)) continue;
+    if (inside(circles, point.x, point.z) || byCrag(point.x, point.z)) continue;
     if (trunks.some((trunk) => Math.hypot(trunk.x - point.x, trunk.z - point.z) < TREE_SPACING)) continue;
     trunks.push(point);
     place(kind, point.x, point.z, 0.85 + random() * 0.35);
