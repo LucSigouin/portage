@@ -225,6 +225,64 @@ const SHAPE_B: LakeShape = {
   ],
 };
 
+/**
+ * C, the braid. The main line splits round a big island, joins at a waist, and splits round
+ * a second big island: two ways north, twice. Both ways round an island are the same water.
+ */
+const SHAPE_C: LakeShape = {
+  id: 'c',
+  name: 'The braid',
+  seed: 2753,
+  mainLine: ['c-foot', 'c-braid-south', 'c-waist', 'c-braid-north', 'c-head'],
+  waters: [
+    { id: 'c-foot', kind: 'main', regionId: 'shallows', pieces: [
+      [-480, 1290, 70, -300, 1180, 90], [-300, 1180, 90, -150, 1235, 50],
+    ] },
+    { id: 'c-braid-south', kind: 'main', regionId: 'shallows', pieces: [
+      [100, 800, 250, 100, 470, 250], [100, 800, 250, 330, 1010, 60],
+    ] },
+    { id: 'c-waist', kind: 'main', regionId: 'reach', pieces: [
+      [60, 260, 90, -150, 60, 95], [-150, 60, 95, -330, 130, 48],
+    ] },
+    { id: 'c-braid-north', kind: 'main', regionId: 'narrows', pieces: [
+      [200, -180, 240, 220, -500, 230], [200, -180, 240, 430, 40, 55],
+    ] },
+    { id: 'c-head', kind: 'main', regionId: 'fog', pieces: [
+      [-150, -900, 90, -250, -1100, 100], [-250, -1100, 100, -150, -1260, 80], [-250, -1100, 100, -430, -1040, 48], [-150, -900, 90, 20, -1000, 50],
+    ] },
+    { id: 'c-s1', kind: 'side', regionId: 'shallows', pieces: [
+      [-380, 800, 70, -470, 580, 85], [-470, 580, 85, -640, 620, 45],
+    ] },
+    { id: 'c-s2', kind: 'side', regionId: 'shallows', pieces: [
+      [590, 720, 70, 680, 500, 85], [680, 500, 85, 840, 440, 45],
+    ] },
+    { id: 'c-s3', kind: 'side', regionId: 'narrows', pieces: [
+      [700, -200, 70, 770, -420, 85], [770, -420, 85, 680, -570, 50],
+    ] },
+    { id: 'c-s4', kind: 'side', regionId: 'reach', pieces: [
+      [-640, 200, 70, -700, -20, 85], [-700, -20, 85, -600, -160, 50],
+    ] },
+    { id: 'c-s5', kind: 'side', regionId: 'fog', pieces: [
+      [250, -1050, 70, 330, -1250, 80], [330, -1250, 80, 480, -1200, 45],
+    ] },
+  ],
+  narrows: [
+    { id: 'c-n1', kind: 'narrows', from: 'c-foot', to: 'c-braid-south', pieces: [[-300, 1180, 50, -60, 960, 50]] },
+    { id: 'c-n2', kind: 'narrows', from: 'c-braid-south', to: 'c-waist', pieces: [] },
+    { id: 'c-n3', kind: 'narrows', from: 'c-waist', to: 'c-braid-north', pieces: [[-150, 60, 55, 40, -80, 55]] },
+    { id: 'c-n4', kind: 'narrows', from: 'c-braid-north', to: 'c-head', pieces: [[100, -660, 50, -150, -900, 50]] },
+  ],
+  islands: [
+    { id: 'c-i1', waterId: 'c-braid-south', pieces: [[100, 790, 85, 90, 480, 85], [95, 640, 85, 170, 600, 60]] },
+    { id: 'c-i2', waterId: 'c-braid-north', pieces: [[200, -190, 80, 215, -490, 85], [210, -340, 80, 140, -300, 55]] },
+    { id: 'c-i3', waterId: 'c-foot', pieces: [[-330, 1200, 20, -330, 1200, 20]] },
+    { id: 'c-i4', waterId: 'c-waist', pieces: [[-60, 170, 22, -60, 170, 22]] },
+    { id: 'c-i5', waterId: 'c-head', pieces: [[-230, -1090, 26, -230, -1090, 26]] },
+    { id: 'c-i6', waterId: 'c-s2', pieces: [[650, 610, 20, 650, 610, 20]] },
+    { id: 'c-i7', waterId: 'c-braid-north', pieces: [[220, -650, 22, 220, -650, 22]] },
+  ],
+};
+
 function build(shape: LakeShape): LakeLayout {
   const spots = LAKE_SPOTS[shape.id];
   return {
@@ -241,6 +299,6 @@ function build(shape: LakeShape): LakeLayout {
   };
 }
 
-export const LAKE_LAYOUTS: readonly LakeLayout[] = [build(SHAPE_A), build(SHAPE_B)];
+export const LAKE_LAYOUTS: readonly LakeLayout[] = [build(SHAPE_A), build(SHAPE_B), build(SHAPE_C)];
 
 export const LAKE_LAYOUTS_BY_ID: Readonly<Record<string, LakeLayout>> = Object.fromEntries(LAKE_LAYOUTS.map((layout) => [layout.id, layout]));
