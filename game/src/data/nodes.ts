@@ -211,10 +211,17 @@ function place(islandId: IslandId, typeId: NodeTypeId, along: number, across: nu
   resolve(islandId, typeId, spotPosition(ISLANDS_BY_ID[islandId], { along, across }), overrides);
 }
 
-/** Place a node in open water, as an offset in metres from the island centre. */
-function placeAfloat(islandId: IslandId, typeId: NodeTypeId, offsetX: number, offsetZ: number, overrides: PlacementOverrides = {}): void {
-  const center = ISLANDS_BY_ID[islandId].center;
-  resolve(islandId, typeId, { x: center.x + offsetX, z: center.z + offsetZ }, overrides);
+/**
+ * Place a node in open water off a place's landing: `out` metres straight out from the landing's water, away from the
+ * place's middle, and `across` metres along the shore (to the right, looking out). The landing's water is the one
+ * point of a place the lake data promises is afloat, so a buoy follows its place to any seat.
+ */
+function placeAfloat(islandId: IslandId, typeId: NodeTypeId, out: number, across: number, overrides: PlacementOverrides = {}): void {
+  const { center, approach } = ISLANDS_BY_ID[islandId];
+  const span = Math.hypot(approach.x - center.x, approach.z - center.z) || 1;
+  const outX = (approach.x - center.x) / span;
+  const outZ = (approach.z - center.z) / span;
+  resolve(islandId, typeId, { x: approach.x + outX * out - outZ * across, z: approach.z + outZ * out + outX * across }, overrides);
 }
 
 const bottle = (islandId: IslandId, along: number, across: number, bottleId: BottleId): void =>
@@ -414,15 +421,15 @@ place('truss_bridge', 'junk_heap', -0.1, -0.2);
 place('truss_bridge', 'crate', 0.15, 0.2);
 place('truss_bridge', 'boat_wreck', -0.15, -0.5);
 place('truss_bridge', 'driftwood_pile', -0.1, 0.75);
-placeAfloat('truss_bridge', 'wreck_buoy', 70, -40, {
+placeAfloat('truss_bridge', 'wreck_buoy', 45, 50, {
   name: 'Tug wreck buoy', lootTableId: 'wreck_tackle_locker',
   description: 'Marks a tug on the bottom east of the bridge.',
 });
-placeAfloat('truss_bridge', 'wreck_buoy', -75, -90, {
+placeAfloat('truss_bridge', 'wreck_buoy', 45, -50, {
   name: 'Launch wreck buoy', lootTableId: 'wreck_engine_bay',
   description: 'Marks a motor launch under the west pier.',
 });
-placeAfloat('truss_bridge', 'wreck_buoy', 60, -150, {
+placeAfloat('truss_bridge', 'wreck_buoy', 80, 0, {
   name: 'Houseboat wreck buoy', lootTableId: 'wreck_galley',
   description: 'Marks a houseboat that went down with its pantry full.',
 });
@@ -474,7 +481,7 @@ place('dam_crest', 'crate', 0.1, -0.1);
 place('dam_crest', 'junk_heap', -0.45, 0.0);
 place('dam_crest', 'fishing_spot', -0.7, 0.3);
 bottle('dam_crest', 0.75, -0.1, 'bottle_10');
-placeAfloat('dam_crest', 'wreck_buoy', 40, 55, {
+placeAfloat('dam_crest', 'wreck_buoy', 60, 40, {
   name: 'Barge wreck buoy', lootTableId: 'wreck_sail_locker',
   description: 'Marks a work barge pinned against the dam.',
 });

@@ -9,6 +9,7 @@ import { HULL_TIERS } from '../src/data/canoe.ts';
 import { COUNTRY, SEATS, WORLD_ID, seatSlot } from '../src/data/country.ts';
 import { NPCS } from '../src/data/dialogue.ts';
 import { LAKE_BOX } from '../src/data/lakes.ts';
+import { NODES_BY_ISLAND } from '../src/data/nodes.ts';
 import { MAIN_QUESTS } from '../src/data/quests.ts';
 import type { IslandId } from '../src/data/types.ts';
 import { ISLANDS, ISLANDS_BY_ID, REGIONS, START, spotPosition } from '../src/data/world.ts';
@@ -142,6 +143,35 @@ describe('the seats of the 15 places', () => {
       const reached = walkable(landing.shore.x, landing.shore.z, far + 40);
       for (const thing of furniture(definition.id)) expect(reached(thing.x, thing.z), thing.what).toBe(true);
     }
+  });
+
+  it('puts every gathering node where it can be used: on dry ground of its place a walker reaches, or afloat off its landing', () => {
+    let onFoot = 0;
+    let afloat = 0;
+    for (const definition of ISLANDS) {
+      const landing = placeLanding(definition.id);
+      const nodes = NODES_BY_ISLAND[definition.id] ?? [];
+      const far = Math.max(...nodes.map((node) => Math.hypot(node.position.x - landing.shore.x, node.position.z - landing.shore.z)));
+      const reached = walkable(landing.shore.x, landing.shore.z, far + 40);
+      for (const node of nodes) {
+        const { x, z } = node.position;
+        if (node.reach === 'canoe') {
+          afloat += 1;
+          // Water for the deepest hull with room to turn, on the water a canoe reaches from the start, in sight of the landing.
+          expect(terrainHeight(x, z), `${node.id}: depth`).toBeLessThan(-0.8);
+          expect(shoreGap(x, z), `${node.id}: off the shore`).toBeLessThan(-12);
+          expect(paddled(x, z), `${node.id}: by water from the start`).toBe(true);
+          expect(Math.hypot(x - landing.approach.x, z - landing.approach.z), `${node.id}: from its landing`).toBeLessThan(100);
+          continue;
+        }
+        onFoot += 1;
+        expect(terrainHeight(x, z), `${node.id}: dry`).toBeGreaterThan(0.3);
+        expect(placeAt(x, z), `${node.id}: its place`).toBe(definition.id);
+        expect(reached(x, z), `${node.id}: a walker from the landing`).toBe(true);
+      }
+    }
+    expect(afloat).toBe(4);
+    expect(onFoot).toBe(177);
   });
 
   it('gives every place a landing a canoe can reach from the start: a berth afloat, within 12 m of dry ground', () => {
