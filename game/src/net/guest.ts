@@ -38,7 +38,10 @@ export interface GuestOptions {
   character?: CharacterId;
   /** Where this guest keeps its own pack and meters between crews. Left out: nothing is brought or kept. */
   carry?: CarryKeeper;
-  /** How far behind the newest state the view runs, in steps of 1/60 s. Default 6 (a tenth of a second). */
+  /**
+   * How far behind the freshest state the view runs on a good line, in steps of 1/60 s. Default 6 (a tenth of a
+   * second). On an uneven line the view falls back by itself, up to `DELAY_ROOM_STEPS` more.
+   */
   delaySteps?: number;
   /**
    * Draw this guest's own walking at once, ahead of the host's answer. Default
@@ -98,6 +101,31 @@ const SNAP_STEPS = 45;
 const SNAP_METRES = 12;
 /** The clock jumped (a night slept through, a capsize): show the new time, do not sweep the sun round. */
 const SNAP_CLOCK_SECONDS = 5;
+/** The line is watched this long: the view stays far enough behind for the worst wait between two states in it. */
+const LINE_WATCH_SECONDS = 2;
+/** The freshest state is the freshest of this long: a host that stood a while is followed again within half a second. */
+const FRESH_WATCH_SECONDS = 0.5;
+/** Steps kept in hand over the worst wait seen. */
+const DELAY_MARGIN_STEPS = 1.5;
+/**
+ * The most the view falls back for an uneven line, on top of `delaySteps`: 4 steps, so at most 10 steps (a sixth
+ * of a second) behind the freshest state. A longer wait than that is ridden out by running on, not by more delay.
+ */
+const DELAY_ROOM_STEPS = 4;
+/** The view's clock never runs more than this much slower or faster to change its delay: no jump the eye can see. */
+const DELAY_SLOWER = 0.08;
+const DELAY_FASTER = 0.03;
+/**
+ * With no newer state to show, the canoe and those aboard run on along its course for this many steps at most.
+ * With the beat that rides out a line silent for 300 ms, which is what one lost packet costs on a relay's line.
+ */
+const RUN_ON_STEPS = 16;
+/** The two newest states are this many steps apart at most for the canoe's course to be read from them. */
+const RUN_ON_GAP_STEPS = 16;
+/** What is left of a run-on's miss each step after the truth lands: half is gone in a tenth of a second. */
+const NUDGE_KEPT = 0.89;
+/** A miss longer than this is not eased: the canoe was put somewhere. */
+const NUDGE_METRES = 2;
 
 interface Held {
   id: number;
@@ -155,6 +183,35 @@ export function blendStates(from: GameState, to: GameState, share: number): Game
   };
 }
 
+/** A state with the canoe and everyone aboard moved over the water and turned. The same state when nothing moves. */
+function shifted(state: GameState, x: number, z: number, turn: number): GameState {
+  if (x === 0 && z === 0 && turn === 0) return state;
+  const moved = <T extends { position: { x: number; y: number; z: number }; heading: number }>(thing: T): T =>
+    ({ ...thing, position: { x: thing.position.x + x, y: thing.position.y, z: thing.position.z + z }, heading: thing.heading + turn });
+  return { ...state, canoe: moved(state.canoe), players: state.players.map((player) => (player.mode === 'canoe' ? moved(player) : player)) };
+}
+
+/**
+ * The newest state run on `steps` past its own step: the canoe and everyone aboard carried along the course the
+ * two newest states show, at their speed and their rate of turn. Only for the view, when the next state is late.
+ */
+function runOn(previous: { step: number; state: GameState } | undefined, newest: { step: number; state: GameState }, steps: number): GameState {
+  if (!previous || steps <= 0) return newest.state;
+  const gap = newest.step - previous.step;
+  if (gap <= 0 || gap > RUN_ON_GAP_STEPS) return newest.state;
+  const from = previous.state.canoe;
+  const to = newest.state.canoe;
+  if (to.beached || Math.hypot(to.position.x - from.position.x, to.position.z - from.position.z) > SNAP_METRES) return newest.state;
+  const count = Math.min(steps, RUN_ON_STEPS);
+  const turn = Math.atan2(Math.sin(to.heading - from.heading), Math.cos(to.heading - from.heading)) / gap * count;
+  // Along the arc: the course at the middle of the run.
+  const cos = Math.cos(turn / 2);
+  const sin = Math.sin(turn / 2);
+  const x = (to.position.x - from.position.x) / gap * count;
+  const z = (to.position.z - from.position.z) / gap * count;
+  return shifted(newest.state, x * cos - z * sin, z * cos + x * sin, turn);
+}
+
 /** This guest's own player as its own walk has it: the place, the facing, the run and the jump. */
 function ownFigure(me: PlayerState, shown: WalkShown): PlayerState {
   const figure: PlayerState = { ...me, position: shown.position, heading: shown.heading, running: shown.running, exerting: shown.exerting };
@@ -188,6 +245,10 @@ export class GuestLink {
   private held: Held[] = [];
   /** The step the view shows, in steps of 1/60 s. Runs on, a beat behind the newest state. */
   private displayStep = 0;
+  /** When each state of the last two seconds arrived, against this guest's own clock, in steps. */
+  private arrivals: { clock: number; lag: number; need: number }[] = [];
+  /** What is left of a run-on's miss, eased out of the view: added to the canoe and those aboard. */
+  private nudge = { x: 0, z: 0, turn: 0 };
   private clock = 0;
   private heardAt = 0;
   private joinSentAt = -Infinity;
@@ -297,6 +358,8 @@ export class GuestLink {
           this.nextEvent = message.events;
           this.sitting = null;
           this.displayStep = message.step;
+          this.arrivals = [];
+          this.nudge = { x: 0, z: 0, turn: 0 };
         }
         if (message.sitting !== this.sitting) {
           // A new sitting: commands count from 1 again. What was asked before the gap is not asked again.
@@ -372,9 +435,28 @@ export class GuestLink {
       return;
     }
     this.needWhole = false;
+    const before = this.held.at(-1);
+    // The view had run on past the newest state: where it drew the canoe, so the truth can be eased in under it.
+    const ranOn = before !== undefined && this.displayStep > before.step ? this.placed() : null;
     this.held.push(entry);
     if (this.held.length > HISTORY) this.held.shift();
     this.base = null;
+    // How late this state was: how far behind this guest's clock the view must run not to have run out before it came.
+    const clockSteps = this.clock * STEPS_PER_SECOND;
+    const lag = clockSteps - entry.step;
+    this.arrivals.push({ clock: this.clock, lag, need: before && entry.step > before.step ? clockSteps - before.step : lag });
+    while (this.arrivals.length > 1 && this.clock - this.arrivals[0]!.clock > LINE_WATCH_SECONDS) this.arrivals.shift();
+    if (ranOn) {
+      const now = this.placed()!.canoe;
+      const was = ranOn.canoe;
+      // On top of what was still being eased: several late states may land in one frame.
+      const nudge = {
+        x: this.nudge.x + was.position.x - now.position.x,
+        z: this.nudge.z + was.position.z - now.position.z,
+        turn: this.nudge.turn + Math.atan2(Math.sin(was.heading - now.heading), Math.cos(was.heading - now.heading)),
+      };
+      this.nudge = Math.hypot(nudge.x, nudge.z) <= NUDGE_METRES ? nudge : { x: 0, z: 0, turn: 0 };
+    }
     // Only what the host confirmed is kept as this guest's own things.
     const me = this.carryKeeper ? entry.state.players.find((player) => player.id === this.playerId) : undefined;
     if (me) this.carryKeeper!.note(carryOf(me, this.session ?? undefined), this.clock);
@@ -427,14 +509,41 @@ export class GuestLink {
       this.send({ v: PROTOCOL_VERSION, type: 'ping', time: this.clock, have: this.have, events: this.nextEvent });
     }
 
-    // The view runs on at one step a step, a beat behind the newest state, and eases out any drift.
-    const newest = this.truthStep;
-    const target = newest - this.delaySteps;
-    this.displayStep += frameSeconds * STEPS_PER_SECOND;
-    const off = target - this.displayStep;
-    if (Math.abs(off) > SNAP_STEPS) this.displayStep = target;
-    else this.displayStep += off * Math.min(1, frameSeconds * 1.5);
-    this.displayStep = Math.min(this.displayStep, newest);
+    // The view runs on at one step a step, a beat behind this guest's own clock: far enough behind for the worst
+    // wait the line has shown lately, and no further. The beat changes slowly, so the view never jumps.
+    const frameSteps = frameSeconds * STEPS_PER_SECOND;
+    const clockSteps = this.clock * STEPS_PER_SECOND;
+    const want = this.wantBehind();
+    this.displayStep += frameSteps;
+    const off = want - (clockSteps - this.displayStep);
+    if (Math.abs(off) > SNAP_STEPS) this.displayStep = clockSteps - want;
+    else this.displayStep -= Math.max(-DELAY_FASTER * frameSteps, Math.min(DELAY_SLOWER * frameSteps, off));
+    // Past the newest state the view runs on along the canoe's course, this far and no further.
+    this.displayStep = Math.min(this.displayStep, this.truthStep + RUN_ON_STEPS);
+    // What a run-on missed by is eased out.
+    const kept = NUDGE_KEPT ** frameSteps;
+    const nudge = this.nudge;
+    if (nudge.x !== 0 || nudge.z !== 0 || nudge.turn !== 0) {
+      this.nudge = Math.hypot(nudge.x, nudge.z) < 0.002 && Math.abs(nudge.turn) < 0.0005
+        ? { x: 0, z: 0, turn: 0 } : { x: nudge.x * kept, z: nudge.z * kept, turn: nudge.turn * kept };
+    }
+  }
+
+  /**
+   * How far behind this guest's own clock the view should run, in steps: the worst wait for a state in the last two
+   * seconds and a margin, never under `delaySteps` behind the freshest state and never over `DELAY_ROOM_STEPS` more.
+   */
+  private wantBehind(): number {
+    let fresh = Infinity;
+    let need = -Infinity;
+    for (const arrival of this.arrivals) {
+      if (this.clock - arrival.clock <= FRESH_WATCH_SECONDS) fresh = Math.min(fresh, arrival.lag);
+      need = Math.max(need, arrival.need);
+    }
+    // Nothing for half a second: go by the last that came.
+    if (fresh === Infinity) fresh = this.arrivals.at(-1)?.lag ?? this.clock * STEPS_PER_SECOND - this.truthStep;
+    const least = fresh + this.delaySteps;
+    return Math.max(least, Math.min(least + DELAY_ROOM_STEPS, need + DELAY_MARGIN_STEPS));
   }
 
   /**
@@ -519,11 +628,20 @@ export class GuestLink {
     };
   }
 
-  /** The view a beat behind the truth, everything in it placed between the two states it sits between. */
+  /**
+   * The view a beat behind the truth, everything in it placed between the two states it sits between. What is left
+   * of a run-on's miss is laid over it, so the truth landing under a canoe that ran on is not seen.
+   */
   private behind(): GameState | null {
+    const placed = this.placed();
+    return placed && shifted(placed, this.nudge.x, this.nudge.z, this.nudge.turn);
+  }
+
+  /** The view at its step: between two states, or past the newest, run on along the canoe's course. */
+  private placed(): GameState | null {
     const newest = this.held.at(-1);
     if (!newest) return null;
-    if (this.displayStep >= newest.step) return newest.state;
+    if (this.displayStep >= newest.step) return runOn(this.held.at(-2), newest, this.displayStep - newest.step);
     for (let index = this.held.length - 1; index > 0; index -= 1) {
       const from = this.held[index - 1]!;
       const to = this.held[index]!;
