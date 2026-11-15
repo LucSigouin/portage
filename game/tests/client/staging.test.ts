@@ -100,7 +100,7 @@ describe('the place shot (?shot=place&id=)', () => {
     expect(hour).toBeGreaterThan(8);
     expect(hour).toBeLessThan(16);
     expect(state.weather.kind).toBe('clear');
-    expect(state.dialogue ?? null).toBeNull();
+    expect(lead.dialogue).toBeNull();
     // The canoe is on the place's own landing.
     expect(state.canoe.beached).toBe(true);
     expect(state.canoe.lastBeached.islandId).toBe(placeId);
