@@ -16,6 +16,7 @@ import { TUNING } from '../data/tuning.ts';
 import { WEATHER } from '../data/weather.ts';
 import { ISLANDS, ISLANDS_BY_ID, spotPosition } from '../data/world.ts';
 import { canCrossFog, canoeStability, floodRate, sailFactor } from './canoe.ts';
+import { islandCharted } from './charted.ts';
 import { visibleDialogueOptions } from './commands.ts';
 import {
   accessibleStations, attachmentMissing, craftableCount, hullUpgradeMissing, recipeMissing,
@@ -301,7 +302,7 @@ export function selectTrackedQuestTarget(state: GameState, playerId: PlayerId = 
   if (!quest) return null;
   const place = objectivePlace(state, quest.questId);
   if (!place) return null;
-  const charted = hasAttachment(state, 'map_table') || state.discoveredIslands.includes(place.islandId);
+  const charted = islandCharted(state, place.islandId);
   if (!charted && !hasAttachment(state, 'radio')) return null;
   return {
     questId: quest.questId,
@@ -316,7 +317,7 @@ export function selectMap(state: GameState, playerId: PlayerId = 0): MapData {
   const fullChart = hasAttachment(state, 'map_table');
   const hasRadio = hasAttachment(state, 'radio');
   const { x, z } = player.position;
-  const discovered = (islandId: IslandId): boolean => fullChart || state.discoveredIslands.includes(islandId);
+  const discovered = (islandId: IslandId): boolean => islandCharted(state, islandId);
   const markers: MapMarker[] = [
     { kind: 'player', label: 'You', position: { x, z }, islandId: player.islandId, questId: null },
   ];
