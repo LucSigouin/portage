@@ -7,7 +7,7 @@
   ],
   "title": "Portage beta",
   "subtitle": "The new map: one lake chain, south to north",
-  "updated": "2026-11-15, 13:45",
+  "updated": "2026-11-15, 14:10",
   "ask": "Make the map a paper map. Everything is on it: hills, water, marsh, camps, trails. No names. Like a real canoe trip: you have a map and you do not know where you are. Start at the bottom. The main quest takes you to the top. Side quests take you over portages to the side lakes.",
   "now": [
     {
@@ -17,7 +17,7 @@
     },
     {
       "label": "Today",
-      "value": "Plays like the live game. Nothing new is built yet"
+      "value": "Plays like the live game. The new map is picked, not built"
     },
     {
       "label": "Built from",
@@ -29,11 +29,11 @@
     },
     {
       "label": "Calls made",
-      "value": "14"
+      "value": "15"
     },
     {
       "label": "Next",
-      "value": "Pick one of three lake layouts"
+      "value": "Build the world from the braid"
     }
   ],
   "steps": [
@@ -75,25 +75,34 @@
     {
       "when": "Nov 15",
       "title": "The lake chain, written down",
-      "state": "running",
+      "state": "done",
       "asked": "The map has not been created yet, right? Let us do that.",
       "built": [
-        "Three layouts: the long arm, the string, the braid",
-        "Each proved by tests, each drawn as a map",
-        "You pick one"
+        "Three layouts drawn: the long arm, the string, the braid",
+        "You picked the braid: two ways north round each big island",
+        "3.5 km bottom to top, 18 minutes of paddling",
+        "5 main lakes, 5 side lakes, 5 portages, 24 camps"
       ],
-      "proof": [],
+      "proof": [
+        "37 of 37 checks pass"
+      ],
       "snags": [],
-      "pictures": [],
+      "pictures": [
+        {
+          "src": "hub/beta-pics/lake-chain.jpg",
+          "alt": "The braid: your pick"
+        }
+      ],
       "report": ""
     },
     {
-      "when": "Next",
+      "when": "Nov 15",
       "title": "Land and water",
-      "state": "next",
+      "state": "running",
       "asked": "",
       "built": [
-        "The world built from the lake chain"
+        "Groundwork first: nothing you can see changes",
+        "Then the switch: the world becomes the braid"
       ],
       "proof": [],
       "snags": [],
@@ -245,7 +254,8 @@
     "The world is dense and full of animals, never empty",
     "Layout first. Then an enormous asset pass, every asset top tier",
     "The bush is thick. You walk shores, camps and trails",
-    "A portage is one trip. Gear stays in the canoe"
+    "A portage is one trip. Gear stays in the canoe",
+    "The layout is the braid"
   ],
   "snags": [
     "The first page had four map pictures. Cut to the one you picked"
@@ -262,7 +272,7 @@
   ],
   "left": [
     {
-      "what": "11 steps to build. No hours guessed yet",
+      "what": "10 steps to build. No hours guessed yet",
       "hours": "?"
     },
     {
