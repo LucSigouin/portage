@@ -278,7 +278,7 @@ export function routeLength(from: Point, route: Point[]): number {
 }
 
 export interface IslandAccess {
-  /** Lowest stability that reaches the island's landing from Home Knoll. */
+  /** Lowest stability that reaches the island's landing from the start. */
   stability: number;
   /** True when the only way there crosses the fog wall. */
   fogGear: boolean;
@@ -288,7 +288,7 @@ let islandAccess: Record<IslandId, IslandAccess> | null = null;
 
 /**
  * For every island: the least seaworthy canoe that can still reach its
- * landing from Home Knoll. Worked out from the real terrain and region bands
+ * landing from where the game starts afloat. Worked out from the real terrain and each lake's region
  * by flood-filling the water grid at each stability level.
  */
 export function getIslandAccess(): Record<IslandId, IslandAccess> {
@@ -300,7 +300,8 @@ export function getIslandAccess(): Record<IslandId, IslandAccess> {
   for (let stability = 1; stability <= maximumRoughness; stability += 1) levels.push({ stability, fogGear: false });
   for (let stability = 1; stability <= maximumRoughness; stability += 1) levels.push({ stability, fogGear: true });
   levels.sort((first, second) => Number(first.fogGear) - Number(second.fogGear) || first.stability - second.stability);
-  const home = placeLanding(START.islandId).approach;
+  // From where the canoe really starts: the game opens afloat, 230 m from Home Knoll's landing.
+  const home = START.canoe;
   for (const limits of levels) {
     const start = nearestWaterCell(grid, home, limits);
     if (start === -1) continue;

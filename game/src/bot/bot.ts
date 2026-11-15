@@ -726,11 +726,24 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
 
   /** True when a storm would make any water on the straight run to a point too rough. */
   const stormWouldSwamp = (from: Point, to: Point): boolean => {
+    // The water under the run itself: a region is a lake now, not a band of the valley from west to east. A straight
+    // run may cross a neck of land on a mainland, and the ground has no water to be rough.
     const stability = selectCanoeStats(state).stability;
     const steps = Math.max(1, Math.ceil(distance(from, to) / 25));
     for (let step = 0; step <= steps; step += 1) {
+      const x = from.x + ((to.x - from.x) * step) / steps;
       const z = from.z + ((to.z - from.z) * step) / steps;
-      if (regionAt(0, z).roughness + 1 > stability) return true;
+      if (terrainHeight(x, z) < 0 && regionAt(x, z).roughness + 1 > stability) return true;
+    }
+    return false;
+  };
+
+  /** The same along a route's legs: the way a canoe really goes round the land. */
+  const stormWouldSwampOn = (from: Point, route: Point[]): boolean => {
+    let previous = from;
+    for (const point of route) {
+      if (stormWouldSwamp(previous, point)) return true;
+      previous = point;
     }
     return false;
   };
@@ -738,8 +751,8 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
   /** Wait ashore while a storm would swamp the canoe on the way. */
   function* waitForWeather(islandId: IslandId): Generator<StepInput> {
     const target = islandLanding(islandId).approach;
-    if (!stormWouldSwamp(canoe.position, target)) return;
     const route = findWaterPath(canoe.position, target, limits());
+    if (!(route ? stormWouldSwampOn(canoe.position, route) : stormWouldSwamp(canoe.position, target))) return;
     const travelSeconds = (route ? routeLength(canoe.position, route) : distance(canoe.position, target)) / 1.9 + 45;
     const giveUpTick = state.tick + 30 * 60 * 60;
     let waited = false;
@@ -877,7 +890,7 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
       if (!canReachIsland(islandId, limits())) throw new BotStuck(`${islandId} is out of reach at stability ${limits().stability}`);
       if (player.mode === 'foot' && !direct && lapse(habits.detourEvery)) {
         const others = ISLANDS.filter((definition) => definition.id !== islandId && definition.id !== here()
-          && canReachIsland(definition.id, limits()) && distance(canoe.position, definition.center) < 700);
+          && canReachIsland(definition.id, limits()) && distance(canoe.position, islandLanding(definition.id).approach) < 700);
         if (others.length > 0) {
           const wrong = others[roll(others.length)].id;
           log(`careless: heading for ${wrong} by mistake`);
@@ -1304,7 +1317,9 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
       }
       case 'enter_region': {
         const target = ISLANDS.filter((definition) => definition.regionId === objective.regionId && canReachIsland(definition.id, limits()))
-          .sort((first, second) => distance(canoe.position, first.center) - distance(canoe.position, second.center))[0];
+          // The nearest by its landing's water: a place's centre is a point of a mainland now, with no canoe on it.
+          .sort((first, second) => distance(canoe.position, islandLanding(first.id).approach)
+            - distance(canoe.position, islandLanding(second.id).approach))[0];
         if (!target) throw new BotStuck(`this canoe cannot get to any island of the ${objective.regionId} region`);
         yield* travelTo(target.id);
         return;
