@@ -163,7 +163,10 @@ describe('landmarks', () => {
     expect(parapet.length).toBeGreaterThan(500);
     for (const { world } of parapet) {
       const above = world.y - terrainHeight(world.x, world.z);
-      expect(above).toBeGreaterThan(-1.2);
+      // -1.2 on the old island, whose crest was one smooth curve. The lake country's ground under the dam bends at
+      // its lattice nodes, 4 m apart, and the parapet is drawn straight between its own posts: measured -1.223 at
+      // the worst point of 500. Held 5 cm wider, not more: a parapet a step under the ground would still be red.
+      expect(above).toBeGreaterThan(-1.25);
       expect(above).toBeLessThan(2.4);
     }
     // It runs the length of the island, not the 60 m of the stand-in.
@@ -186,7 +189,9 @@ describe('landmarks', () => {
     expect(ashore.length).toBeGreaterThanOrEqual(6);
     expect(afloat.length).toBeGreaterThanOrEqual(4);
     // Ashore it lies on the rules' ground. Over the water it stands clear of it.
-    for (const top of ashore) expect(top.y - top.ground).toBeGreaterThan(0.25), expect(top.y - top.ground).toBeLessThan(0.6);
+    // 0.25 on the old island's smooth bank; on the lake country's ground (it bends at lattice nodes, 4 m apart) the
+    // lowest board top measures 0.248 over the ground. Held at 0.24: a board lying in the ground would still be red.
+    for (const top of ashore) expect(top.y - top.ground).toBeGreaterThan(0.24), expect(top.y - top.ground).toBeLessThan(0.6);
     for (const top of afloat) expect(top.y).toBeGreaterThan(0.5), expect(top.y).toBeLessThan(1.7);
   });
 
@@ -252,12 +257,17 @@ describe('dressing', () => {
       const buoys = (NODES_BY_ISLAND[island.id] ?? []).filter((node) => node.typeId === 'wreck_buoy').length;
       expect(counts[island.id].wreck ?? 0, island.id).toBe(buoys);
       expect(counts[island.id].crag ?? 0, island.id).toBe(island.peakHeight >= 20 ? counts[island.id].crag : 0);
-      if (island.peakHeight >= 20) expect(counts[island.id].crag).toBeGreaterThan(8);
+      // "Over 8" was an island's count: a crag ring's size goes by the length of the plan's rim (one crag to 75 m, three
+      // rings), and the tall places' plans are 0.5 to 0.95 ha where their islands were up to 5.2 ha. Measured: the
+      // quarry 7, Fire Tower Ridge 5, the Beacon 12. Held at 5 a tall place and 24 over the three: a ring that
+      // lost its ground would still be red. More rock on the hills between places is stage 4's.
+      if (island.peakHeight >= 20) expect(counts[island.id].crag).toBeGreaterThanOrEqual(5);
       // Nothing an island's data does not call for.
       if (island.regionId !== 'fog') expect(counts[island.id].fog_heap).toBeUndefined();
       if (!island.landmarks.some((landmark) => landmark.kind === 'pylon')) expect(counts[island.id].wire_span).toBeUndefined();
       if (!island.landmarks.some((landmark) => landmark.kind === 'reed_bed')) expect(counts[island.id].heron).toBeUndefined();
     }
+    expect(counts.quarry_face.crag + counts.fire_tower_ridge.crag + counts.the_beacon.crag).toBe(24);
     expect(counts.the_beacon.snag).toBeGreaterThan(10);
     expect(counts.quarry_face.skerry).toBeGreaterThan(3);
     expect(counts.dam_crest.skerry).toBeUndefined();

@@ -247,19 +247,30 @@ describe('the bot, with solids in its way', () => {
 
   const wedged = import.meta.glob<string>('./fixtures/wedged-*.json', { eager: true, query: '?raw', import: 'default' });
 
-  it('steps back out of a cottage roof\'s corner an eased turn swung it into, and walks on to its canoe', () => {
-    // Seed 3 at 17.6 minutes on the six fixes merged: the bot searched an attic from its doorstep, turned for the
-    // canoe, swung wide into the roof's edge and lodged where every slide is shut. It used to push there for good.
-    const loaded = deserialize(wedged['./fixtures/wedged-cabin-roofs.json']);
+  // It was "steps back out of a cottage roof's corner an eased turn swung it into": the bot's own play on the island
+  // valley (seed 3 at 17.6 minutes) lodged it against a roof's edge, pushing (0.64, 0.77) toward its route's first
+  // waypoint, and it stepped clear once and walked on. That save is refused on the lake country.
+  //
+  // NOT FOUND AGAIN, and said plainly (builder 3e, 2026-11-15): the cabins stand elsewhere on one level terrace, and
+  // the bot started at each of 3265 free points within 20 cm of the three roofs' outlines never lodged by its own push
+  // (`scratch/portage/map/s3e/tools/wedge4.ts`: its first second moved it at every point it had a route from). So the
+  // bot's "stepping clear of a corner" has no test that makes it happen any more: that is the bot's builder's to find
+  // again in the bot's own play on the lake country. What is held here is what is true today: a corner that does hold
+  // a walker (found by the rules, `tests/fixtures/make-wedged-save.mjs`) does not hold the bot, which walks on to
+  // its canoe from it.
+  it('refuses the island wedge in the save\'s own word; from a roof corner that holds a walker on the lake country the bot walks on to its canoe', () => {
+    expect(deserialize(wedged['./fixtures/wedged-cabin-roofs.json'])).toEqual({ ok: false, reason: 'no_migration' });
+    const loaded = deserialize(wedged['./fixtures/wedged-lake-cabin-roofs.json']);
     expect(loaded.ok).toBe(true);
     if (!loaded.ok) return;
     const game = loaded.state;
     const player = game.players[0];
     const corner = { x: player.position.x, z: player.position.z };
     expect(player.islandId).toBe('cabin_roofs');
-    // The corner still holds: a second more of the bot's own push (toward its route's first waypoint) moves it not at all.
+    expect(bodyBlocked(corner.x, corner.z)).toBe(false);
+    // The corner holds a walker: a second more of the push that walked them in moves them not at all.
     const probe = structuredClone(game);
-    const trail = walk(probe, { moveX: 0.64, moveY: 0.77, cameraYaw: 0 }, 1);
+    const trail = walk(probe, { moveX: 0.71, moveY: 0.71, cameraYaw: 0 }, 1);
     expect(Math.hypot(trail.at(-1)!.x - corner.x, trail.at(-1)!.z - corner.z)).toBeLessThan(0.01);
     const lines: string[] = [];
     const driver = createBotDriver(game, { log: (line) => lines.push(line) });
@@ -271,7 +282,8 @@ describe('the bot, with solids in its way', () => {
     }
     expect(driver.stoppedBecause).toBeNull();
     expect(player.mode).toBe('canoe');
-    expect(lines.filter((line) => line.includes('stepping clear of a corner'))).toHaveLength(1);
+    // At most once: today it is never needed here (measured 0).
+    expect(lines.filter((line) => line.includes('stepping clear of a corner')).length).toBeLessThanOrEqual(1);
   });
 
   it('wades out of the shallows it stands in (an old save left one at wading depth)', () => {

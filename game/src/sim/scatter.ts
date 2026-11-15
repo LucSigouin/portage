@@ -10,9 +10,9 @@
  * `look/props.ts` makes the meshes). No Three.js in here.
  */
 import { CAMP_LANDMARK_KINDS, NODES_BY_ISLAND, NPCS, NPC_IDS, spotPosition } from '../data/index.ts';
-import type { FloraMix, IslandDefinition, LandmarkKind } from '../data/index.ts';
+import type { FloraMix, IslandDefinition, IslandId, LandmarkKind } from '../data/index.ts';
 import { groundOf, landingPath } from './country.ts';
-import { anchorSolids, dressingAnchors } from './solids.ts';
+import { anchorSolids, dressingAnchors, waterlines } from './solids.ts';
 import { terrainHeight } from './world.ts';
 
 export type { FloraMix } from '../data/index.ts';
@@ -63,6 +63,21 @@ export const CAMP_CLEARING = 10;
 export const CAMP_FURNITURE_CLEARING = 7;
 /** How far past a place's rim the scatter looks for the water's edge, metres: a place on the mainland has a beach between. */
 const SHORE_SEARCH = 40;
+
+/**
+ * How many boulders each place had as an island: the old valley's scatter (`git show 8b59613`), run and counted,
+ * 297 in all. What a place is brought back to on the lake country.
+ */
+export const ISLAND_BOULDERS: Record<IslandId, number> = {
+  home_knoll: 12, cabin_roofs: 10, birch_islet: 9, orchard_hill: 16, the_boathouse: 10, steeple_rock: 12, silo_twins: 23,
+  pylon_line: 30, scrapyard_bar: 30, heron_marsh: 3, truss_bridge: 11, quarry_face: 35, fire_tower_ridge: 44, dam_crest: 6,
+  the_beacon: 46,
+};
+/** No boulder this close to a trunk or to another boulder, metres between middles: room to walk up to each. */
+const BOULDER_ROOM = 2.2;
+/** Gathering's grid, and half the box a wild thing fills on it at the most: a boulder's body at its biggest and the reach past it. */
+const CROWD_CELL = 4;
+const CROWD_HALF = 2.6;
 
 const MAXIMUM_TREES = 260;
 const TREE_SPACING = 3.1;
@@ -247,5 +262,51 @@ export function scatterIsland(island: IslandDefinition, mix: FloraMix): Placemen
   ring('boulder', mix.bouldersPerShore, -1.2, 0.6, -0.35, 0.9, 0.7);
   ring('reed', mix.reedsPerShore, 0.2, 2, -0.9, 0.2, 0.4);
   ring('sedge', mix.sedgePerShore, -5, -1, 0.3, 3, 0.4);
+
+  // Stone. An island had a shore all round and a boulder ring on it; a place on the mainland has water on one side,
+  // so the ring above finds a few (53 over the 15 places, where the islands had 297), and a boulder is stone: the
+  // first knife is made of stones. So each place is brought to about what it had as an island (`ISLAND_BOULDERS`):
+  // by turns up the beach from its own found waterline (8 m inland of it to astride it) and on its dry ground in
+  // the outer part of its plan. Never in a clearing, on the way up from the landing or by a spot (`circles`), never
+  // against a crag, and `BOULDER_ROOM` from every trunk and every other boulder, so each can be walked up to and
+  // used. They come last in the list: every placement before them keeps its place and its id.
+  const stones = placements.filter((placement) => placement.kind === 'boulder').map(({ x, z }) => ({ x, z }));
+  // Gathering asks one 4 m cell of a grid for what is in reach and wants no more than three things in it
+  // (`sim/gathering.ts`): a thing lies in every cell its body and its reach touch. The same count is kept here, with
+  // a box no smaller than gathering's for any thing (`CROWD_HALF`), and a boulder that would be a fourth is not placed.
+  const crowd = new Map<string, number>();
+  const cellsOf = (x: number, z: number, half: number): string[] => {
+    const cells: string[] = [];
+    for (let column = Math.floor((x - half) / CROWD_CELL); column <= Math.floor((x + half) / CROWD_CELL); column += 1) {
+      for (let row = Math.floor((z - half) / CROWD_CELL); row <= Math.floor((z + half) / CROWD_CELL); row += 1) cells.push(`${column},${row}`);
+    }
+    return cells;
+  };
+  const crowded = (x: number, z: number, half: number): void => { for (const cell of cellsOf(x, z, half)) crowd.set(cell, (crowd.get(cell) ?? 0) + 1); };
+  for (const trunk of trunks) crowded(trunk.x, trunk.z, CROWD_HALF);
+  for (const stone of stones) crowded(stone.x, stone.z, CROWD_HALF);
+  for (const anchor of dressingAnchors(island)) if (anchor.kind === 'crag') crowded(anchor.x, anchor.z, CROWD_HALF * 2);
+  const shores = waterlines(island);
+  const wanted = ISLAND_BOULDERS[island.id];
+  for (let attempt = 0; stones.length < wanted && attempt < wanted * 40; attempt += 1) {
+    let point: { x: number; z: number };
+    if (attempt % 2 === 0 && shores.length > 0) {
+      const found = shores[Math.floor(random() * shores.length)];
+      const past = -8 + random() * 8.6;
+      point = { x: found.x + found.outX * past, z: found.z + found.outZ * past };
+    } else {
+      const angle = random() * Math.PI * 2;
+      const reach = 0.6 + random() * 0.38;
+      point = spotPosition(island, { along: Math.cos(angle) * reach, across: Math.sin(angle) * reach });
+    }
+    if (terrainHeight(point.x, point.z) < -0.35) continue;
+    if (inside(circles, point.x, point.z, 1) || byCrag(point.x, point.z)) continue;
+    if (trunks.some((trunk) => Math.hypot(trunk.x - point.x, trunk.z - point.z) < BOULDER_ROOM)) continue;
+    if (stones.some((stone) => Math.hypot(stone.x - point.x, stone.z - point.z) < BOULDER_ROOM)) continue;
+    if (cellsOf(point.x, point.z, CROWD_HALF).some((cell) => (crowd.get(cell) ?? 0) >= 3)) continue;
+    crowded(point.x, point.z, CROWD_HALF);
+    stones.push(point);
+    place('boulder', point.x, point.z, 0.65 + random() * 0.7);
+  }
   return placements;
 }

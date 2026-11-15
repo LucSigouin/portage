@@ -8,6 +8,7 @@ import {
   waterRoughnessAt, waveGradient, waveHeight, waveNormal,
 } from '../src/sim/index.ts';
 import { COUNTRY_BOX } from '../src/sim/country.ts';
+import { crossing } from './country-support.ts';
 
 /**
  * Re-pinned 2026-11-15 to the lake country (layout C, the braid). The old valley was four bands of z between two
@@ -149,6 +150,34 @@ describe('regions', () => {
       }
     }
     expect(outside).toBeLessThan(40);
+  });
+
+  // The check above counts moving water outside the Narrows and never looks at the Narrows' own side of a door, so a
+  // current that ran at full speed to the last metre of a narrows passed it (builder 3e's break H, seen green). This
+  // one walks the middle of each way in or out of the Narrows, from its door into the Narrows: next to nothing at the
+  // door, part of the way at 30 m, whole at 120 m, and never slower farther in. Measured when written, from the Reach:
+  // 0.012 at 2 m, 0.236 at 30 m, 0.599 at 80 m; toward the Fog: 0.001, 0.152, 0.594.
+  it('fades the current out along a narrows on the Narrows\' own side: still at the door, whole 120 m in', () => {
+    const ways: [string, ReturnType<typeof crossing>, 1 | -1][] = [
+      ['from the Reach', crossing('reach', 'narrows'), 1], // into the Narrows is past the door
+      ['toward the Fog', crossing('narrows', 'fog'), -1], // the Narrows lies back from the door
+    ];
+    for (const [name, way, side] of ways) {
+      const speedIn = (metres: number): number => {
+        const x = way.door.x + way.inX * metres * side;
+        const z = way.door.z + way.inZ * metres * side;
+        expect(regionAt(x, z).id, `${name}, ${metres} m in`).toBe('narrows');
+        return Math.hypot(currentAt(x, z).x, currentAt(x, z).z);
+      };
+      expect(speedIn(2), `${name}, at the door`).toBeLessThan(0.05);
+      expect(speedIn(30), `${name}, 30 m in`).toBeGreaterThan(0.05);
+      expect(speedIn(30), `${name}, 30 m in`).toBeLessThan(0.4);
+      expect(speedIn(120), `${name}, 120 m in`).toBeGreaterThan(0.59);
+      // By a millimetre a second: once whole, the lattice's blend between nodes wobbles in the fifth place (0.59998 after 0.60000).
+      for (let metres = 10; metres <= 120; metres += 10) {
+        expect(speedIn(metres), `${name}, ${metres} m in against ${metres - 10}`).toBeGreaterThanOrEqual(speedIn(metres - 10 || 2) - 0.001);
+      }
+    }
   });
 });
 

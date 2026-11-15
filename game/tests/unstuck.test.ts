@@ -202,9 +202,19 @@ describe('a save made before these things were solid', () => {
     return state;
   }
 
-  it('every save kept from the live game loads with nobody on foot in a solid, once stepped clear', () => {
-    expect(saves.length).toBeGreaterThanOrEqual(9);
-    for (const [name, text] of saves) {
+  // The saves kept from the live game are all of the island valley (`save-*`, `stuck-*`, `wedged-*`: versions 1 to
+  // 4). The lake country refuses each one in the save's own word, `no_migration` ("The map is new. Your old journey
+  // cannot follow."), so there is nobody to step clear in them. The check itself is held on the saves of the lake
+  // country (`lake-*`, written by `tests/fixtures/make-lake-saves.mjs`: the bot's own play, two afloat and two ashore; and
+  // `wedged-lake-*`, a walker lodged in a roof's corner, written by `tests/fixtures/make-wedged-save.mjs`).
+  it('every island save is refused in the save\'s own word, and every lake save loads with nobody on foot in a solid, once stepped clear', () => {
+    const island = saves.filter(([name]) => !name.includes('lake-'));
+    const lake = saves.filter(([name]) => name.includes('lake-'));
+    expect(island.length).toBeGreaterThanOrEqual(9);
+    for (const [name, text] of island) expect(deserialize(text), name).toEqual({ ok: false, reason: 'no_migration' });
+    expect(lake.length).toBeGreaterThanOrEqual(5);
+    expect(lake.filter(([, text]) => (JSON.parse(text).state as GameState).players[0].mode === 'foot').length, 'lake saves with someone on foot').toBeGreaterThanOrEqual(2);
+    for (const [name, text] of lake) {
       const loaded = deserialize(text);
       expect(loaded.ok, name).toBe(true);
       if (!loaded.ok) continue;

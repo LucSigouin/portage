@@ -4,7 +4,7 @@ import {
   NODE_IDS, NPCS, QUESTS, QUEST_LIST, RECIPES, STOCK_FOOD_IDS, spotPosition,
 } from '../src/data/index.ts';
 import type { ItemId, ObjectiveDefinition, QuestDefinition, QuestId } from '../src/data/index.ts';
-import { deserialize } from '../src/save/index.ts';
+import { deserialize, serialize } from '../src/save/index.ts';
 import { dispatch, drainEvents, selectQuestLog, step, NEUTRAL_INPUT, FIXED_STEP } from '../src/sim/index.ts';
 import type { GameEvent, GameState } from '../src/sim/index.ts';
 import { objectiveRequired } from '../src/sim/quests.ts';
@@ -444,11 +444,30 @@ describe('a save that is already stuck', () => {
     expect(saved.nodes[NODE_IDS.atticChest].readyAt).toEqual([null]); // the chest is empty for good
   });
 
-  it('loads and moves on by itself, with no action from the player', () => {
-    const loaded = deserialize(stuckSave);
+  // Luc's save is of the island valley (version 3): the lake country refuses it in the save's own word. It was loaded
+  // here and stepped. The rule it proved is held on a save made on the lake country: a new game with Luc's quests,
+  // tools, key items, backpack and node states laid over it (everything of his save but where things stand), written
+  // by the game's own `serialize` and read back.
+  it('is refused on the lake country in the save\'s own word', () => {
+    expect(deserialize(stuckSave)).toEqual({ ok: false, reason: 'no_migration' });
+  });
+
+  it('the same stuck state saved on the lake country loads and moves on by itself, with no action from the player', () => {
+    const saved = JSON.parse(stuckSave).state as GameState;
+    const fresh = newGame(7);
+    fresh.quests = structuredClone(saved.quests);
+    fresh.tools = structuredClone(saved.tools);
+    fresh.keyItems = structuredClone(saved.keyItems);
+    fresh.players[0].backpack = structuredClone(saved.players[0].backpack);
+    // His version 3 save had no quest card; version 4's migration put his open main quest on it. The same here.
+    fresh.players[0].trackedQuestIds = ['a_proper_edge'];
+    fresh.nodes = structuredClone(saved.nodes); // a node keeps its id on the lake country; only where it stands changed
+    expect(fresh.quests.a_proper_edge).toEqual({ status: 'active', progress: [0, 1] });
+    expect(fresh.nodes[NODE_IDS.atticChest].readyAt).toEqual([null]);
+    const loaded = deserialize(serialize(fresh, 0));
     expect(loaded.ok).toBe(true);
     if (!loaded.ok) return;
-    expect(loaded.migratedFrom).toBe(3); // the chart and the quest card of version 4, nothing else
+    expect(loaded.migratedFrom).toBeNull(); // a save of today's version: the rule is the game's, not a migration's
     const state = loaded.state;
     const events: GameEvent[] = [];
     for (let tick = 0; tick < 12; tick += 1) {

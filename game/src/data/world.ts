@@ -254,21 +254,31 @@ export const CAMP_LAYOUTS: Partial<Record<IslandId, CampLayout>> = Object.fromEn
   }),
 );
 
-/** How far off the launch a new game's canoe floats, metres past the lake data's own landing point. */
-const START_OFFING = 8;
+/**
+ * How far off Home Knoll's landing a new game's canoe floats, metres past the lake data's own landing point (which lies
+ * 10 m off the shore): the canoe starts 100 m from the first camp's beach.
+ */
+const START_OFFING = 90;
 
-/** Where a new game starts: afloat off the launch on the south shore, bow out onto the lake. Home Knoll is the first camp. */
+/**
+ * Where a new game starts: afloat in the bottom lake, 100 m off Home Knoll's beach, bow to it. Home Knoll is the first
+ * camp, and a new player who paddles straight in without bailing must land before the leak sinks them: the hull
+ * starts 60% full and leaks to 75% in a minute (`tests/balance.test.ts`). On the islands the start faced the first
+ * camp's beach. On the lake country it first stood off the lake data's launch (`COUNTRY.spawn`), 226 m from Home Knoll
+ * with the bow on a bare shore: 94 s and 83.6% water aboard (found by the bot's builder, 3c). From here it is about
+ * 39 s and 70%.
+ */
 export const START = (() => {
-  const { x, z, landing } = COUNTRY.spawn;
-  const outX = landing.x - x;
-  const outZ = landing.z - z;
+  const slot = seatSlot('home_knoll');
+  const outX = slot.landing.x - slot.x;
+  const outZ = slot.landing.z - slot.z;
   const length = Math.hypot(outX, outZ) || 1;
   return {
     islandId: 'home_knoll' as IslandId,
     canoe: {
-      x: landing.x + (outX / length) * START_OFFING,
-      z: landing.z + (outZ / length) * START_OFFING,
-      heading: Math.atan2(outX, -outZ),
+      x: slot.landing.x + (outX / length) * START_OFFING,
+      z: slot.landing.z + (outZ / length) * START_OFFING,
+      heading: Math.atan2(-outX, outZ),
     },
   };
 })();

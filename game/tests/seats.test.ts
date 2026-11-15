@@ -13,7 +13,7 @@ import { NODES_BY_ISLAND } from '../src/data/nodes.ts';
 import { MAIN_QUESTS } from '../src/data/quests.ts';
 import type { IslandId } from '../src/data/types.ts';
 import { ISLANDS, ISLANDS_BY_ID, REGIONS, START, spotPosition } from '../src/data/world.ts';
-import { PLACE_SKIRT_METRES, placeAt, placeLanding, shoreGap } from '../src/sim/country.ts';
+import { PLACE_SKIRT_METRES, countryTerraces, placeAt, placeLanding, shoreGap } from '../src/sim/country.ts';
 import { canWalk } from '../src/sim/foot.ts';
 import { lakeGrid, landHeight, shoreDistance } from '../src/sim/lakes.ts';
 import { createGame } from '../src/sim/step.ts';
@@ -241,7 +241,16 @@ describe('the seats of the 15 places', () => {
     for (const definition of ISLANDS) {
       if (SEATS[definition.id].rise) continue;
       const { x, z } = definition.center;
-      expect(Math.abs(terrainHeight(x, z) - landHeight(COUNTRY, x, z)), `${definition.id}: nothing added`).toBeLessThan(0.5);
+      // A pad levels the yard of a place to the ground under its biggest landmark (`countryTerraces`), so a middle
+      // that lies on a pad or its bank stands between the lake data's own ground there and its own ground under one
+      // of the place's landmarks: levelled, and still nothing added (measured: Cabin Roofs 5.9 m to 7.0 m, the ground
+      // under its first cabin; Orchard Hill 8.0 m to 9.5 m, the ground under its orchard). Off a pad: the old check.
+      const own = landHeight(COUNTRY, x, z);
+      if (onTerrace(x, z)) {
+        const grounds = [own, ...definition.landmarks.map((landmark) => { const at = spotPosition(definition, landmark.spot); return landHeight(COUNTRY, at.x, at.z); })];
+        expect(terrainHeight(x, z), `${definition.id}: levelled, nothing added`).toBeGreaterThan(Math.min(...grounds) - 0.5);
+        expect(terrainHeight(x, z), `${definition.id}: levelled, nothing added`).toBeLessThan(Math.max(...grounds) + 0.5);
+      } else expect(Math.abs(terrainHeight(x, z) - own), `${definition.id}: nothing added`).toBeLessThan(0.5);
       expect(terrainHeight(x, z), definition.id).toBeLessThan(10);
     }
   });
@@ -330,11 +339,17 @@ describe('the seats of the 15 places', () => {
   });
 });
 
+/** True on a terrace's flat or its bank: where a pad has moved the ground. */
+function onTerrace(x: number, z: number): boolean {
+  return countryTerraces().some((terrace) => terrace.discs.some((disc) => Math.hypot(x - disc.x, z - disc.z) < disc.radius + terrace.blend));
+}
+
 describe('the ground of the lake country', () => {
   it('agrees with the lake data within 0.5 m on 5000 seeded points', () => {
     const random = seeded(3);
     let worst = 0;
     let nearShore = 0;
+    let padded = 0;
     for (let index = 0; index < 5000; index += 1) {
       const x = LAKE_BOX.westX + random() * (LAKE_BOX.eastX - LAKE_BOX.westX);
       const z = LAKE_BOX.northZ + random() * (LAKE_BOX.southZ - LAKE_BOX.northZ);
@@ -344,6 +359,9 @@ describe('the ground of the lake country', () => {
       const lifted = ISLANDS.some((definition) => SEATS[definition.id].rise
         && Math.hypot(x - definition.center.x, z - definition.center.z) < (SEATS[definition.id].rise?.radius ?? 0));
       if (lifted) continue;
+      // A pad stands only under a landmark or a camp, with its bank round it (`countryTerraces`): the lake data knows
+      // nothing of it either. What a pad may do to the ground has its own check, below.
+      if (onTerrace(x, z)) { padded += 1; continue; }
       const error = Math.abs(terrainHeight(x, z) - landHeight(COUNTRY, x, z));
       if (error > worst) worst = error;
       expect(error, `at ${x.toFixed(1)}, ${z.toFixed(1)} (shore ${shore.toFixed(1)} m)`).toBeLessThanOrEqual(0.5);
@@ -352,7 +370,52 @@ describe('the ground of the lake country', () => {
       if (shore > 1.5) expect(terrainHeight(x, z), `ashore at ${x.toFixed(1)}, ${z.toFixed(1)}`).toBeGreaterThan(0);
     }
     expect(nearShore).toBeGreaterThan(200);
-    console.log(`terrainHeight against landHeight on 5000 points: worst ${worst.toFixed(3)} m; ${nearShore} within 20 m of a shore`);
+    // The pads are a small part of the country: 26 of the 5000 points measured (0.5 %), so the check above still
+    // holds the ground to the lake data everywhere else.
+    expect(padded).toBeLessThan(50);
+    console.log(`terrainHeight against landHeight on 5000 points: worst ${worst.toFixed(3)} m; ${nearShore} within 20 m of a shore; ${padded} on a pad or its bank, left out`);
+  });
+
+  it('levels the ground under every landmark and every camp, and moves no waterline for it', () => {
+    const terraces = countryTerraces();
+    // Every landmark that is not fitted to a slope by its own drawing, and every camp, stands on a flat disc.
+    let stood = 0;
+    for (const definition of ISLANDS) {
+      const spots = definition.landmarks
+        .filter((landmark) => !['dock', 'truss_span', 'dam_wall', 'gatehouse', 'quarry_cut', 'reed_bed'].includes(landmark.kind))
+        .map((landmark) => ({ name: landmark.kind as string, ...spotPosition(definition, landmark.spot) }));
+      if (definition.camp) spots.push({ name: 'camp', ...spotPosition(definition, definition.camp.spot) });
+      for (const spot of spots) {
+        const here = terrainHeight(spot.x, spot.z);
+        // Level to a centimetre for 2 m all round: what a walker and a fire ring stand on.
+        for (let bearing = 0; bearing < 12; bearing += 1) {
+          const x = spot.x + Math.cos((bearing * Math.PI) / 6) * 2;
+          const z = spot.z + Math.sin((bearing * Math.PI) / 6) * 2;
+          expect(Math.abs(terrainHeight(x, z) - here), `${definition.id} ${spot.name}`).toBeLessThan(0.01);
+        }
+        expect(here, `${definition.id} ${spot.name} is dry`).toBeGreaterThan(1);
+        stood += 1;
+      }
+    }
+    // 30 landmarks that take a pad and the 6 camps.
+    expect(stood).toBe(36);
+    // No waterline moves: within 6 m of a shore, on either side, the ground is the lake data's own, to the lattice's
+    // blend (the same 0.5 m the check above allows), on every node of every terrace's box.
+    let byShore = 0;
+    for (const terrace of terraces) {
+      for (const disc of terrace.discs) {
+        const reach = disc.radius + terrace.blend;
+        for (let x = Math.ceil((disc.x - reach) / 4) * 4; x <= disc.x + reach; x += 4) {
+          for (let z = Math.ceil((disc.z - reach) / 4) * 4; z <= disc.z + reach; z += 4) {
+            if (Math.abs(shoreDistance(COUNTRY, x, z)) > 6) continue;
+            byShore += 1;
+            expect(terrainHeight(x, z), `${x}, ${z}`).toBeCloseTo(landHeight(COUNTRY, x, z), 3);
+          }
+        }
+      }
+    }
+    expect(byShore).toBeGreaterThan(50);
+    console.log(`pads: ${terraces.length} terraces under ${stood} landmarks and camps; ${byShore} nodes within 6 m of a shore unmoved; banks ${terraces.map((terrace) => terrace.blend.toFixed(0)).join(' ')} m`);
   });
 
   it('is continuous across every shore: no step at the waterline', () => {
@@ -441,11 +504,32 @@ describe('the ground of the lake country', () => {
     expect(currentAt(START.canoe.x, START.canoe.z)).toEqual({ x: 0, z: 0 });
   });
 
-  it('starts a new game afloat at the launch, in the leaky canoe, in calm water', () => {
+  // It was "within 15 m of the lake data's launch" (`COUNTRY.spawn`). The launch is 226 m from Home Knoll's landing
+  // with the bow on a bare shore: a new player who paddled straight in without bailing beached after 94 s with 83.6%
+  // water aboard (the bot's builder, 3c: `tests/balance.test.ts` allows 75, the canoe goes under at 100). The start is
+  // 100 m off the first camp's beach now, bow to it, as on the islands: still the bottom lake (the launch's own water,
+  // 264 m from it), with room to turn.
+  it('starts a new game afloat in the bottom lake, 100 m off the first camp\'s beach with the bow to it, in the leaky canoe, in calm water', () => {
     const state = createGame(1);
     expect(state.worldId).toBe(WORLD_ID);
     const { x, z } = state.canoe.position;
-    expect(Math.hypot(x - COUNTRY.spawn.landing.x, z - COUNTRY.spawn.landing.z)).toBeLessThan(15);
+    const beach = placeLanding('home_knoll').shore;
+    const off = Math.hypot(beach.x - x, beach.z - z);
+    expect(off).toBeGreaterThan(95);
+    expect(off).toBeLessThan(105);
+    // Bow to the beach, within 3 degrees.
+    const bearing = Math.atan2(beach.x - x, -(beach.z - z));
+    expect(Math.abs(Math.atan2(Math.sin(bearing - state.canoe.heading), Math.cos(bearing - state.canoe.heading)))).toBeLessThan(0.05);
+    // Room to turn: 20 m of water every way (measured 47 m to the nearest shore).
+    expect(-shoreGap(x, z)).toBeGreaterThan(40);
+    for (let step = 0; step < 36; step += 1) {
+      const angle = (step / 36) * Math.PI * 2;
+      expect(hullGrounding(x + Math.cos(angle) * 20, z + Math.sin(angle) * 20, angle, 0), `afloat 20 m off at ${step * 10} degrees`).toBeLessThan(-0.5);
+    }
+    // The bottom lake: the water the lake data launches on, the first of the main line.
+    expect(seatSlot('home_knoll').waterId).toBe(COUNTRY.spawn.waterId);
+    expect(COUNTRY.spawn.waterId).toBe(COUNTRY.mainLine[0]);
+    expect(Math.hypot(x - COUNTRY.spawn.landing.x, z - COUNTRY.spawn.landing.z)).toBeLessThan(300);
     expect(state.canoe.hullTier).toBe(0);
     expect(state.canoe.beached).toBe(false);
     expect(hullGrounding(x, z, state.canoe.heading, 0)).toBeLessThan(-0.5);

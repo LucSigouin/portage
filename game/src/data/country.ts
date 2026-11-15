@@ -71,7 +71,10 @@ export const SEATS: Readonly<Record<IslandId, Seat>> = {
   // The island c-i1 has 2.2 ha: room for the marsh and its 19 nodes.
   heron_marsh: { slot: 'c-03', finalSlot: 'c-19', inland: 60, room: 60 },
   // c-waist
-  steeple_rock: { slot: 'c-09', inland: 40, inlandTurn: degrees(10), room: 46 },
+  // The lore's slot c-09 stands 132 m past the Reach's door, and the chop ramps in over 80 m: a bare canoe ran aground
+  // 43 m from its landing with the hull at the brim, not swamped (builder 3d's fault 6). Steeple Rock has a seat of our
+  // own 90 m further along the same north shore (`s-02`, 214 m past the door), where the same canoe is swamped on the way.
+  steeple_rock: { slot: 's-02', finalSlot: 'c-09', inland: 44, room: 46 },
   scrapyard_bar: { slot: 'c-07', inland: 64, room: 72 },
   // The islet c-i4 has 0.44 ha, about 36 m each way from its middle: the lore keeps the struck rock on it.
   pylon_line: { slot: 'c-08', finalSlot: 'none', inland: 6, room: 32 },
@@ -92,9 +95,11 @@ export const SEATS: Readonly<Record<IslandId, Seat>> = {
  * lake data writes a slot. The ten slots on water a Reach hull can cross (`c-foot`, `c-braid-south`, `c-waist`) hold
  * ten places, and Truss Bridge is the eleventh that must be reached in such a hull.
  * - `s-01`: the south bank of the narrows `c-n3`, 160 m from its waist end, where its water is still the Reach's.
+ * - `s-02`: the north shore of the waist, 90 m west of `c-09`: far enough past the Reach's door for the chop to gate it.
  */
 export const OWN_SLOTS: readonly LakePlace[] = [
   { id: 's-01', waterId: 'c-waist', x: -242.5, z: 71.5, room: 16, landing: { x: -252.1, z: 41 } },
+  { id: 's-02', waterId: 'c-waist', x: -333, z: 438.7, room: 14, landing: { x: -318, z: 412.7 } },
 ];
 
 const SLOTS_BY_ID: Readonly<Record<string, LakePlace>> = Object.fromEntries([...COUNTRY.places, ...OWN_SLOTS].map((place) => [place.id, place]));

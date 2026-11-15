@@ -134,10 +134,11 @@ describe('rough water gates the regions', () => {
       if (arrived) slipped.push(`${islandId} reached without the outriggers for it`);
       else if (state.statistics.fails !== 1) slipped.push(`${islandId}: not swamped on the way: aground ${left.toFixed(0)} m from its landing, water ${state.canoe.waterLevel.toFixed(0)}, beached ${state.canoe.beached}`);
     }
-    // RED ON PURPOSE, A REAL FAULT OF THE LAKE COUNTRY (found 2026-11-15 by builder 3d, not a pin, not mine to cure):
-    // Steeple Rock is seated 160 m past the Reach's door, and a bare canoe on a plain paddle runs aground on the
-    // mainland shore 43 m from its landing with the hull at the brim, not capsized (on a power stroke: water 72).
-    // From there it is a walk. The other four are swamped on the way, as before.
+    // Steeple Rock was the fault here (found 2026-11-15 by builder 3d): on the lore's slot, 132 m past the Reach's door,
+    // a bare canoe ran aground 43 m from its landing with the hull at the brim, not capsized. Builder 3e moved its seat
+    // 90 m along the same shore (`s-02` in `data/country.ts`, 214 m past the door) and it is swamped on the way.
+    // NOT SOLVED, and not held here: on a mainland a walker can go round rough water by the shore. That waits for the
+    // thick bush (stage 4). This check holds the water alone.
     expect(slipped).toEqual([]);
   });
 
@@ -194,13 +195,16 @@ describe('rough water gates the regions', () => {
   });
 
   // In the island valley the Truss Bridge crossed the line between the Reach and the Narrows and was walked north
-  // over it. On the lake country the bridge is seated on the Narrows whole: the check is the same one, a walker on
-  // Narrows ground beside a beached canoe that the Narrows' water would swamp afloat (one outrigger, stability 2).
-  it('does not touch someone on foot: the Truss Bridge is walked dry in the Narrows', () => {
+  // over it. On the lake country the bridge has a seat of its own in the Reach (`OWN_SLOTS` `s-01`, builder 3b's
+  // ruling: the radio's crystal is fetched from it in a hull that cannot take the Narrows), so a walker on it stands in
+  // the Reach and this check read 'reach' where it asked 'narrows': a pin of the old valley, not a fault. The check is
+  // the same one on a place that is in the Narrows whole, Dam Crest: a walker on Narrows ground beside a beached
+  // canoe that the Narrows' water would swamp afloat (one outrigger, stability 2).
+  it('does not touch someone on foot: Dam Crest is walked dry in the Narrows', () => {
     const state = canoeAt(NARROWS.x, NARROWS.z, 0, 'outrigger_port');
     expect(floodPerSecond(state)).toBeGreaterThan(0); // afloat here, this canoe takes water
     state.canoe.waterLevel = 0;
-    standOn(state, 'truss_bridge');
+    standOn(state, 'dam_crest');
     const from = { ...state.players[0].position };
     // Inland, the way the beached bow points (it was `moveY: 1`, north over the bridge; north is the lake here).
     run(state, { moveX: Math.sin(state.canoe.heading), moveY: Math.cos(state.canoe.heading) }, 60);
