@@ -504,11 +504,32 @@ describe('the ground of the lake country', () => {
     expect(currentAt(START.canoe.x, START.canoe.z)).toEqual({ x: 0, z: 0 });
   });
 
-  it('starts a new game afloat at the launch, in the leaky canoe, in calm water', () => {
+  // It was "within 15 m of the lake data's launch" (`COUNTRY.spawn`). The launch is 226 m from Home Knoll's landing
+  // with the bow on a bare shore: a new player who paddled straight in without bailing beached after 94 s with 83.6%
+  // water aboard (the bot's builder, 3c: `tests/balance.test.ts` allows 75, the canoe goes under at 100). The start is
+  // 100 m off the first camp's beach now, bow to it, as on the islands: still the bottom lake (the launch's own water,
+  // 264 m from it), with room to turn.
+  it('starts a new game afloat in the bottom lake, 100 m off the first camp\'s beach with the bow to it, in the leaky canoe, in calm water', () => {
     const state = createGame(1);
     expect(state.worldId).toBe(WORLD_ID);
     const { x, z } = state.canoe.position;
-    expect(Math.hypot(x - COUNTRY.spawn.landing.x, z - COUNTRY.spawn.landing.z)).toBeLessThan(15);
+    const beach = placeLanding('home_knoll').shore;
+    const off = Math.hypot(beach.x - x, beach.z - z);
+    expect(off).toBeGreaterThan(95);
+    expect(off).toBeLessThan(105);
+    // Bow to the beach, within 3 degrees.
+    const bearing = Math.atan2(beach.x - x, -(beach.z - z));
+    expect(Math.abs(Math.atan2(Math.sin(bearing - state.canoe.heading), Math.cos(bearing - state.canoe.heading)))).toBeLessThan(0.05);
+    // Room to turn: 20 m of water every way (measured 47 m to the nearest shore).
+    expect(-shoreGap(x, z)).toBeGreaterThan(40);
+    for (let step = 0; step < 36; step += 1) {
+      const angle = (step / 36) * Math.PI * 2;
+      expect(hullGrounding(x + Math.cos(angle) * 20, z + Math.sin(angle) * 20, angle, 0), `afloat 20 m off at ${step * 10} degrees`).toBeLessThan(-0.5);
+    }
+    // The bottom lake: the water the lake data launches on, the first of the main line.
+    expect(seatSlot('home_knoll').waterId).toBe(COUNTRY.spawn.waterId);
+    expect(COUNTRY.spawn.waterId).toBe(COUNTRY.mainLine[0]);
+    expect(Math.hypot(x - COUNTRY.spawn.landing.x, z - COUNTRY.spawn.landing.z)).toBeLessThan(300);
     expect(state.canoe.hullTier).toBe(0);
     expect(state.canoe.beached).toBe(false);
     expect(hullGrounding(x, z, state.canoe.heading, 0)).toBeLessThan(-0.5);
