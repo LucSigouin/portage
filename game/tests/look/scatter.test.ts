@@ -3,7 +3,9 @@
  * and clear of everything the game needs.
  */
 import { describe, expect, it } from 'vitest';
-import { ISLANDS, ISLANDS_BY_ID } from '../../src/data/index.ts';
+import { CAMP_LAYOUTS, ISLANDS, ISLANDS_BY_ID } from '../../src/data/index.ts';
+import { placeLanding } from '../../src/sim/country.ts';
+import { CAMP_CLEARING, CAMP_FURNITURE_CLEARING, LANE_HALF_WIDTH } from '../../src/sim/scatter.ts';
 import { terrainHeight } from '../../src/sim/index.ts';
 import { PRESETS, floraFor, presetIdFor } from '../../src/look/presets.ts';
 import { VARIANTS, keepOutCircles, scatterIsland } from '../../src/look/scatter.ts';
@@ -46,6 +48,39 @@ describe('scatter', () => {
     // Enough to read as a boreal valley, few enough to hold the frame rate.
     expect(trees).toBeGreaterThan(400);
     expect(trees).toBeLessThan(1600);
+  });
+
+  it('makes every camp a clearing with the way up from the landing open, and trees standing round it', () => {
+    const lines: string[] = [];
+    const rounds: [string, number][] = [];
+    for (const island of ISLANDS) {
+      const grown = scatterIsland(island, floraFor(island)).filter((placement) => TREES.includes(placement.kind) || placement.kind === 'boulder' || placement.kind === 'scrub');
+      const trees = grown.filter((placement) => TREES.includes(placement.kind));
+      const shore = placeLanding(island.id).shore;
+      const layout = CAMP_LAYOUTS[island.id];
+      // The way up: from the shore to the fire, or to the middle of a place with no camp.
+      const end = layout ? layout.fire : island.center;
+      const length = Math.hypot(end.x - shore.x, end.z - shore.z);
+      let nearestToWay = Infinity;
+      for (const placement of grown) {
+        const along = Math.max(0, Math.min(1, ((placement.x - shore.x) * (end.x - shore.x) + (placement.z - shore.z) * (end.z - shore.z)) / (length * length)));
+        nearestToWay = Math.min(nearestToWay, Math.hypot(placement.x - (shore.x + (end.x - shore.x) * along), placement.z - (shore.z + (end.z - shore.z) * along)));
+      }
+      // The lane is a row of circles: between two of them it is a hair narrower than at one.
+      expect(nearestToWay, `${island.id}: the nearest thing to the way up`).toBeGreaterThanOrEqual(LANE_HALF_WIDTH * 0.9);
+      if (!layout) { lines.push(`${island.id} way ${length.toFixed(0)} m, nearest ${nearestToWay.toFixed(1)}`); continue; }
+      for (const placement of grown) {
+        expect(Math.hypot(placement.x - layout.fire.x, placement.z - layout.fire.z), `${island.id}: from the fire`).toBeGreaterThanOrEqual(CAMP_CLEARING);
+        for (const thing of layout.landmarks) expect(Math.hypot(placement.x - thing.x, placement.z - thing.z), `${island.id}: from its ${thing.kind}`).toBeGreaterThanOrEqual(CAMP_FURNITURE_CLEARING);
+      }
+      // And it is a clearing in a wood, not a field: trees stand within 20 m past the clearing's edge.
+      const round = trees.filter((placement) => Math.hypot(placement.x - layout.fire.x, placement.z - layout.fire.z) < CAMP_CLEARING + 20).length;
+      lines.push(`${island.id} way ${length.toFixed(0)} m, nearest ${nearestToWay.toFixed(1)}, ${round} trees round the camp`);
+      // A bare place is bare by its preset (Scrapyard Bar is a gravel bar, 14 trees a hectare: 3 stand round its forge).
+      if (floraFor(island).treesPerHectare >= 30) rounds.push([island.id, round]);
+    }
+    console.log(lines.join('\n'));
+    for (const [placeId, round] of rounds) expect(round, `${placeId}: trees round the camp`).toBeGreaterThanOrEqual(6);
   });
 
   it('keeps reeds in the shallows and boulders at the waterline', () => {

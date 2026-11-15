@@ -105,6 +105,8 @@ export function keepOutCircles(island: IslandDefinition): Circle[] {
     const share = travelled / way;
     circles.push({ x: landing.x + (end.x - landing.x) * share, z: landing.z + (end.z - landing.z) * share, radius: LANE_HALF_WIDTH });
   }
+  // And its very end: the row above stops short of it by up to a step.
+  circles.push({ x: end.x, z: end.z, radius: LANE_HALF_WIDTH });
   // A camp is a clearing: the trees stand round it.
   if (island.camp) {
     const camp = spotPosition(island, island.camp.spot);
