@@ -129,10 +129,11 @@ for (const [layoutId, draft] of Object.entries(DRAFTS)) {
   };
 }
 
-const header = readFileSync(target, 'utf8').split('const NONE')[0];
+const header = readFileSync(target, 'utf8').split(/const NONE|export const LAKE_SPOTS/)[0];
 const line = (value) => JSON.stringify(value).replace(/"([a-zA-Z]+)":/g, '$1: ').replace(/"/g, "'").replace(/,(?=[a-zA-Z{'])/g, ', ').replace(/\{/g, '{ ').replace(/\}/g, ' }');
 let text = header;
-text += `const NONE: LakeSpots = {\n  portages: [],\n  places: [],\n  spawn: { waterId: '', x: 0, z: 0, landing: { x: 0, z: 0 } },\n  goal: { waterId: '', x: 0, z: 0, landing: { x: 0, z: 0 } },\n};\n\n`;
+// The empty entry is written only while a layout has no marks yet: unused, it fails the typecheck.
+if (['a', 'b', 'c'].some((layoutId) => !spots[layoutId].spawn.waterId)) text += `const NONE: LakeSpots = {\n  portages: [],\n  places: [],\n  spawn: { waterId: '', x: 0, z: 0, landing: { x: 0, z: 0 } },\n  goal: { waterId: '', x: 0, z: 0, landing: { x: 0, z: 0 } },\n};\n\n`;
 text += 'export const LAKE_SPOTS: Record<\'a\' | \'b\' | \'c\', LakeSpots> = {\n';
 for (const layoutId of ['a', 'b', 'c']) {
   const entry = spots[layoutId];

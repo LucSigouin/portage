@@ -11,13 +11,6 @@ export interface LakeSpots {
   goal: { waterId: string; x: number; z: number; landing: LakeSpotPoint };
 }
 
-const NONE: LakeSpots = {
-  portages: [],
-  places: [],
-  spawn: { waterId: '', x: 0, z: 0, landing: { x: 0, z: 0 } },
-  goal: { waterId: '', x: 0, z: 0, landing: { x: 0, z: 0 } },
-};
-
 export const LAKE_SPOTS: Record<'a' | 'b' | 'c', LakeSpots> = {
   a: {
     portages: [
