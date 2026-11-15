@@ -16,8 +16,13 @@ import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 
 const BASE = process.env.PORTAGE_URL ?? 'http://localhost:5220';
-/** A save from a live build, 100 minutes in: the long canoe with nine attachments, its lantern lit. */
-const LIVE = readFileSync(new URL('../../game/tests/fixtures/save-live-seed7-min100.json', import.meta.url), 'utf8');
+/**
+ * A save of a real journey on the lake country, the bot's seed 7 at 47 minutes (`fixtures/make-lake-saves.mjs`). The
+ * save it stood in for, `save-live-seed7-min100.json`, is of the island world and is refused now ("The map is new."),
+ * so the lobby rightly drew no canoe from it. What its canoe carries is read from the file, not written here.
+ */
+const LIVE = readFileSync(new URL('../../game/tests/fixtures/lake-seed7-min047.json', import.meta.url), 'utf8');
+const LIVE_CANOE = (JSON.parse(LIVE) as { state: { canoe: { hullTier: number; attachments: string[]; sailRaised: boolean; lanternLit: boolean } } }).state.canoe;
 const SIZES: [number, number][] = [[1920, 1080], [1366, 768]];
 
 test.use({
@@ -145,12 +150,19 @@ for (const [width, height] of SIZES) {
     const full = await fullestSave(maker);
     await maker.close();
 
-    for (const [what, save, built, sail] of [['a save from a live build', LIVE, 9, false], ['the fullest canoe', full, 22, true]] as [string, string, number, boolean][]) {
+    // The journey's canoe is a built one, not the bare hull the scene wears with no save: the check below would not tell them apart otherwise.
+    expect(LIVE_CANOE.hullTier, 'the journey\'s hull').toBeGreaterThan(1);
+    expect(LIVE_CANOE.attachments.length, 'the journey\'s attachments').toBeGreaterThan(0);
+    const canoes: [string, string, number, number, boolean, boolean][] = [
+      ['a save from a live build', LIVE, LIVE_CANOE.hullTier, LIVE_CANOE.attachments.length, LIVE_CANOE.sailRaised, LIVE_CANOE.lanternLit],
+      ['the fullest canoe', full, 3, 22, true, true],
+    ];
+    for (const [what, save, hull, built, sail, lantern] of canoes) {
       const context = await browser.newContext({ viewport: { width, height } });
       const page = await context.newPage();
       const problems = await openLobby(page, save);
       const seen = await see(page);
-      expect(seen, what).toMatchObject({ hullTier: 3, attachments: built, sailRaised: sail, lanternLit: true, saved: true });
+      expect(seen, what).toMatchObject({ hullTier: hull, attachments: built, sailRaised: sail, lanternLit: lantern, saved: true });
       // Nobody aboard, as before; nothing of the sketch; one 3D context.
       expect(seen.figures, what).toBe(0);
       expect(seen.sketch, what).toBe(0);
