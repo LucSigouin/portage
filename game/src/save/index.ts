@@ -131,6 +131,14 @@ export const LOAD_FAILURE_WORDS: Readonly<Record<LoadFailure, string>> = {
   other_world: 'The map is new. Your old journey cannot follow.',
 };
 
+/**
+ * Is this a save of the old map: whole and readable, and refused only because its world is gone? Such a save can
+ * never be continued by any build, so starting a new game over it loses nothing and needs no asking.
+ */
+export function isOfAnOldMap(reason: LoadFailure | null): boolean {
+  return reason === 'no_migration' || reason === 'other_world';
+}
+
 export type LoadResult =
   | { ok: true; state: GameState; savedAt: number; migratedFrom: number | null }
   | { ok: false; reason: LoadFailure };
@@ -201,12 +209,24 @@ export interface SlotSummary {
   empty: boolean;
   /** True when something is stored but cannot be loaded. */
   corrupt: boolean;
+  /** Why it cannot be loaded, or null for an empty slot and for a save that loads. Its words: `LOAD_FAILURE_WORDS`. */
+  refusal: LoadFailure | null;
   savedAt: number;
   day: number;
   playedSeconds: number;
   /** Id of the main quest in progress, or null when the Beacon is lit. */
   mainQuestId: string | null;
   difficulty: string;
+}
+
+/**
+ * What the lobby says under a Continue that has nothing to continue: with a refused save in a slot, that save's own
+ * words, once however many slots hold one (a save of the old map first: it is the one a returning player is looking
+ * for). With nothing stored at all, that there is no saved game.
+ */
+export function nothingToContinueText(summaries: readonly SlotSummary[]): string {
+  const refused = summaries.find((summary) => isOfAnOldMap(summary.refusal)) ?? summaries.find((summary) => summary.refusal !== null);
+  return refused?.refusal ? `${LOAD_FAILURE_WORDS[refused.refusal]} Start a new game.` : 'No saved game yet';
 }
 
 export interface SaveStore {
@@ -240,12 +260,15 @@ export function createSaveStore(storage: StorageLike, now: () => number = () => 
   const summarise = (slot: number): SlotSummary => {
     const result = load(slot);
     const blank: SlotSummary = {
-      slot, empty: true, corrupt: false, savedAt: 0, day: 0, playedSeconds: 0, mainQuestId: null, difficulty: '',
+      slot, empty: true, corrupt: false, refusal: null, savedAt: 0, day: 0, playedSeconds: 0, mainQuestId: null, difficulty: '',
     };
-    if (!result.ok) return { ...blank, empty: result.reason === 'empty', corrupt: result.reason !== 'empty' };
+    if (!result.ok) {
+      const stored = result.reason !== 'empty';
+      return { ...blank, empty: !stored, corrupt: stored, refusal: stored ? result.reason : null };
+    }
     const state = result.state;
     return {
-      slot, empty: false, corrupt: false, savedAt: result.savedAt,
+      slot, empty: false, corrupt: false, refusal: null, savedAt: result.savedAt,
       day: Math.floor(state.time / TUNING.time.daySeconds) + 1,
       playedSeconds: state.playedSeconds,
       mainQuestId: MAIN_QUESTS.find((quest) => state.quests[quest.id]?.status === 'active')?.id ?? null,

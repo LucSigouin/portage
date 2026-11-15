@@ -1,5 +1,6 @@
 /** The lobby, save slots, pause menu, how to play, credits and confirm dialogs. */
 import { MAIN_QUESTS } from '../../data/index.ts';
+import { LOAD_FAILURE_WORDS, isOfAnOldMap, nothingToContinueText } from '../../save/index.ts';
 import type { SlotSummary } from '../../save/index.ts';
 import type { Settings } from '../../settings/index.ts';
 import type { InterfaceIntent } from '../intents.ts';
@@ -39,7 +40,8 @@ export function savedAgoText(savedAt: number, now: number): string {
 
 export function buildSaveSlot(summary: SlotSummary, now: number, currentSlot: number | null): SaveSlotModel {
   const title = `Slot ${summary.slot + 1}`;
-  const start = button(summary.empty ? 'New game here' : 'New game (overwrite)', { type: 'new_game', slot: summary.slot });
+  // A save of the old map can never be continued, so a new game over it overwrites nothing a player could have kept.
+  const start = button(summary.empty || isOfAnOldMap(summary.refusal) ? 'New game here' : 'New game (overwrite)', { type: 'new_game', slot: summary.slot });
   if (summary.empty) {
     return {
       slot: summary.slot, title, empty: true, corrupt: false, summary: 'Empty', questText: '', savedText: '',
@@ -49,7 +51,8 @@ export function buildSaveSlot(summary: SlotSummary, now: number, currentSlot: nu
   const remove = button('Delete', { type: 'delete_save', slot: summary.slot });
   if (summary.corrupt) {
     return {
-      slot: summary.slot, title, empty: false, corrupt: true, summary: 'This save cannot be read.', questText: '',
+      // The save's own words for why: an old map's save is whole, and calling it unreadable told the player nothing.
+      slot: summary.slot, title, empty: false, corrupt: true, summary: LOAD_FAILURE_WORDS[summary.refusal ?? 'corrupt'], questText: '',
       savedText: '', current: false, buttons: [start, remove],
     };
   }
@@ -75,7 +78,7 @@ export function buildLobbyModel(summaries: readonly SlotSummary[], latestSlot: n
     tagline: 'The valley flooded and stayed flooded. You have a leaky canoe.',
     buttons: [
       button('Continue', { type: 'continue_game' }, latest !== undefined,
-        latest ? `Slot ${latest.slot + 1}: day ${latest.day}, ${questText(latest.mainQuestId)}` : 'No saved game yet'),
+        latest ? `Slot ${latest.slot + 1}: day ${latest.day}, ${questText(latest.mainQuestId)}` : nothingToContinueText(summaries)),
       button('New Game', { type: 'open_panel', panel: 'save_slots' }, true, 'Pick one of three save slots'),
       ...(crew ? buildCrewLobbyButtons(crew) : []),
       button('Settings', { type: 'open_panel', panel: 'settings' }),

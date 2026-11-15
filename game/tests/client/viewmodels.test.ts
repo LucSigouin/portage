@@ -515,7 +515,7 @@ describe('the panels', () => {
 
 describe('menus', () => {
   const summary = (overrides: Partial<SlotSummary>): SlotSummary => ({
-    slot: 0, empty: true, corrupt: false, savedAt: 0, day: 0, playedSeconds: 0, mainQuestId: null, difficulty: '', ...overrides,
+    slot: 0, empty: true, corrupt: false, refusal: null, savedAt: 0, day: 0, playedSeconds: 0, mainQuestId: null, difficulty: '', ...overrides,
   });
 
   it('summarises a save slot: empty, filled or unreadable', () => {
