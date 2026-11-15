@@ -10,6 +10,7 @@ import {
   MAXIMUM_PINNED_BUILDS, MAXIMUM_PINNED_RECIPES, STATE_VERSION, addPlayer, dispatch, pinnedBuildsOf, pinnedRecipesOf,
 } from '../src/sim/index.ts';
 import type { Command, GameState } from '../src/sim/index.ts';
+import { createRig } from './net/rig.ts';
 import { give, newGame, standOn } from './support.ts';
 
 const liveSaves = import.meta.glob<string>('./fixtures/save-live-*.json', { eager: true, query: '?raw', import: 'default' });
@@ -147,6 +148,29 @@ describe('pins on the wire', () => {
       { type: 'pin_build', attachmentId: 'cargo_rack', pinned: true },
     ];
     for (const command of bad) expect(readCommand(command), JSON.stringify(command)).toBeNull();
+  });
+});
+
+describe('a guest\'s pins', () => {
+  it('go to the host as commands: the recipe is the guest\'s own, the canoe piece is on every screen', () => {
+    const rig = createRig({ game: newGame() });
+    const guest = rig.join('Sam');
+    expect(rig.settle()).toBe(true);
+    guest.link.sendCommand({ type: 'pin_recipe', recipeId: 'rope', pinned: true });
+    guest.link.sendCommand({ type: 'pin_build', piece: 'cargo_rack', pinned: true });
+    rig.run(0.5);
+    expect(guest.results.map((outcome) => outcome.result.ok)).toEqual([true, true]);
+    expect(recipes(rig.game, 1)).toEqual(['rope']);
+    expect(recipes(rig.game, 0)).toEqual([]);
+    expect(pinnedBuildsOf(rig.game)).toEqual([{ piece: 'cargo_rack', by: 1 }]);
+    // The guest's own copy of the game holds both, as the host has them.
+    expect(rig.settle()).toBe(true);
+    expect(pinnedRecipesOf(guest.link.truth!.players[1]!)).toEqual(['rope']);
+    expect(pinnedBuildsOf(guest.link.truth!)).toEqual([{ piece: 'cargo_rack', by: 1 }]);
+    // The host takes the guest's canoe pin down.
+    expect(dispatch(rig.game, { type: 'pin_build', piece: 'cargo_rack', pinned: false }, 0).ok).toBe(true);
+    expect(rig.settle()).toBe(true);
+    expect(pinnedBuildsOf(guest.link.truth!)).toEqual([]);
   });
 });
 
