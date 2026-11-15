@@ -46,6 +46,13 @@ export const TUNING = {
     fireWarmthEnergyPerSecond: 0.2,
     coldNightEnergyPerSecond: 0.1,
     stormEnergyPerSecond: 0.15,
+    /**
+     * Well fed (round 7, Luc: "when hunger adn thirst and 75%+ then your enevergy drain is 50% less"): while hunger
+     * and thirst are both at least this, what costs energy over time (running, the power stroke, bailing, a cold
+     * night, a storm) costs this share of it. What gives energy and an action's one-off cost are not changed.
+     */
+    wellFedAtLeast: 75,
+    wellFedEnergyCostShare: 0.5,
     starvingEnergyCap: 40,
     starvingEnergyPerSecond: 0.2,
     failMeterValue: 50,
@@ -79,6 +86,11 @@ export const TUNING = {
     sailDrivePerWind: 0.75,
     /** Without a rudder the sail only pulls downwind. */
     rudderReachShare: 0.45,
+    /**
+     * With a rudder, what the sail draws at the edge of the dead zone (round 7, a friend: "minimum sail draw should
+     * be 5% instead of 45%"). From across the wind to that edge the draw falls evenly from `rudderReachShare` to this.
+     */
+    rudderCloseShare: 0.05,
     /** With a rudder, the sail stalls inside this angle of dead upwind. */
     noGoAngle: Math.PI / 4,
     luffingDragSpeed: 0.3,
@@ -175,6 +187,11 @@ export const TUNING = {
      */
     refillSeconds: 10 * 60,
     /**
+     * A spot marked `fillsWithRain` (the rain barrel) is the one exception since round 7: full when the game starts,
+     * and once emptied it is full again after this many seconds of rain in total, however long the dry spells between.
+     */
+    rainFillSeconds: 60,
+    /**
      * A wild tree, boulder or crag answers F this close, metres from its bark or stone (`sim/gathering.ts`): a step
      * from it. A spot's reach (`foot.nodeRange`) is from its middle, which a walker can stand on; a tree's is solid.
      */
@@ -182,7 +199,7 @@ export const TUNING = {
   },
 
   inventory: {
-    stackSize: 20,
+    stackSize: 99,
     backpackSlots: 8,
   },
 

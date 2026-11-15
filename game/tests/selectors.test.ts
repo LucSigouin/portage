@@ -15,7 +15,8 @@ describe('canoe stats', () => {
     });
     state.canoe.hullTier = 3;
     build(state, 'outrigger_port', 'outrigger_starboard', 'cargo_rack', 'firebox', 'workbench', 'mast_sail', 'rudder', 'lantern_mast', 'radio');
-    give(state, 'plank', 30, 'cargo');
+    give(state, 'plank', 20, 'cargo');
+    give(state, 'plank', 10, 'cargo');
     expect(selectCanoeStats(state)).toMatchObject({
       hullTier: 3, hullName: 'Long canoe', stability: 3, cargoSlots: 22, cargoUsed: 2, hasSail: true,
       leakPerSecond: 0, canCrossFog: true, stations: ['fire', 'bench'], turnRate: TUNING.canoe.rudderTurnRate,
@@ -87,7 +88,7 @@ describe('hud', () => {
     give(state, 'driftwood', 3);
     expect(selectInventory(state)).toMatchObject({
       backpack: [{ itemId: 'driftwood', count: 3 }], backpackSlots: 8, cargoSlots: 8, cargoAccessible: true,
-      tools: ['bailing_can'], selectedTool: null, stations: ['hands'], stackSize: 20,
+      tools: ['bailing_can'], selectedTool: null, stations: ['hands'], stackSize: 99,
     });
     expect(selectRespawnPoint(state)).toMatchObject({ islandId: 'home_knoll', mobile: false });
     expect(selectWeather(state)).toMatchObject({ kind: 'clear', name: 'Clear', raining: false, stormLevel: 0 });

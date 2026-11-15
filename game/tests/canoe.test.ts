@@ -84,8 +84,35 @@ describe('sail', () => {
     expect(sailFactor(Math.PI / 2, wind, false)).toBeCloseTo(0, 9);
     expect(sailFactor(Math.PI, wind, false)).toBe(0);
     expect(sailFactor(Math.PI / 2, wind, true)).toBeCloseTo(TUNING.canoe.rudderReachShare, 9);
-    expect(sailFactor(Math.PI * 0.7, wind, true)).toBeGreaterThan(0.4);
     expect(sailFactor(Math.PI * 0.9, wind, true)).toBe(0); // inside the no-go zone
+  });
+
+  it('with a rudder, fades evenly from 45% across the wind to 5% at the edge of the dead zone', () => {
+    const wind = 0;
+    const degrees = (angle: number) => (angle * Math.PI) / 180;
+    expect(TUNING.canoe.rudderReachShare).toBe(0.45);
+    expect(TUNING.canoe.rudderCloseShare).toBe(0.05);
+    expect(TUNING.canoe.noGoAngle).toBeCloseTo(degrees(45), 12);
+    // Dead downwind to across the wind: as it always was.
+    expect(sailFactor(0, wind, true)).toBe(1);
+    expect(sailFactor(degrees(60), wind, true)).toBeCloseTo(0.45 + 0.55 * 0.5, 9);
+    expect(sailFactor(degrees(90), wind, true)).toBeCloseTo(0.45, 9);
+    // Closer to the wind: halfway to the dead zone 25%, at its edge 5%, a hair inside it nothing.
+    expect(sailFactor(degrees(112.5), wind, true)).toBeCloseTo(0.25, 9);
+    expect(sailFactor(degrees(134.999), wind, true)).toBeCloseTo(0.05, 4);
+    expect(sailFactor(degrees(135.001), wind, true)).toBe(0);
+    expect(sailFactor(degrees(180), wind, true)).toBe(0);
+    // The same on the other tack, and it only ever falls as the bow comes up into the wind.
+    expect(sailFactor(-degrees(112.5), wind, true)).toBeCloseTo(0.25, 9);
+    let last = 1;
+    for (let angle = 0; angle <= 180; angle += 1) {
+      const draw = sailFactor(degrees(angle), wind, true);
+      expect(draw, `${angle} degrees`).toBeLessThanOrEqual(last + 1e-12);
+      last = draw;
+    }
+    // Without a rudder nothing changed: the bare cosine, and nothing upwind of across.
+    expect(sailFactor(degrees(60), wind, false)).toBeCloseTo(0.5, 9);
+    expect(sailFactor(degrees(112.5), wind, false)).toBe(0);
   });
 
   it('beats paddling downwind and never passes 5 m/s', () => {

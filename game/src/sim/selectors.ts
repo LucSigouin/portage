@@ -26,14 +26,17 @@ import {
   atCanoe, cargoAccessible, cargoSlots, hasAttachment, hasMissing, playerOf,
 } from './inventory.ts';
 import { objectiveRequired } from './quests.ts';
-import { hourOfDay, isNight, isSheltered, respawnPoint, sleepBlocked } from './survival.ts';
+import { hourOfDay, isNight, isSheltered, isWellFed, respawnPoint, sleepBlocked } from './survival.ts';
+import { waitingForRain } from './rainfill.ts';
 import type { SleepBlock } from './survival.ts';
 import type { GameState, ItemStack, Missing, PlayerId, Vector3 } from './types.ts';
 import { islandLanding, terrainHeight, waterRoughnessAt } from './world.ts';
 
 /** The current interactable and its prompt, or null. */
 export function selectInteractable(state: GameState, playerId: PlayerId = 0): Interactable | null {
-  return findInteractable(state, playerOf(state, playerId));
+  const player = playerOf(state, playerId);
+  // Nothing to press here: an emptied rain barrel still says why (`sim/rainfill.ts`).
+  return findInteractable(state, player) ?? waitingForRain(state, player);
 }
 
 export interface RecipeAvailability {
@@ -501,6 +504,8 @@ export interface Meters {
   waterLevel: number;
   /** True when a fire, lit lantern or canopy keeps the cold off. */
   sheltered: boolean;
+  /** True while hunger and thirst are both high enough that energy's costs are cut (`isWellFed`). */
+  wellFed: boolean;
   low: { hunger: boolean; thirst: boolean; energy: boolean; swamping: boolean };
 }
 
@@ -513,6 +518,7 @@ export function selectMeters(state: GameState, playerId: PlayerId = 0): Meters {
     energyCap: hunger <= 0 || thirst <= 0 ? TUNING.survival.starvingEnergyCap : 100,
     waterLevel: state.canoe.waterLevel,
     sheltered: isSheltered(state, player),
+    wellFed: isWellFed(player),
     low: {
       hunger: hunger <= threshold,
       thirst: thirst <= threshold,

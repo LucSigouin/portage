@@ -28,14 +28,20 @@ export function canCrossFog(state: GameState): boolean {
 
 /**
  * How well the sail pulls on a heading, 0 to 1. Without a rudder it only
- * pulls downwind. With one it holds a reach, and stalls close to the wind.
+ * pulls downwind. With one it holds a reach (`rudderReachShare` across the wind), fades evenly from there to
+ * `rudderCloseShare` at the edge of the dead zone, and stalls inside it.
  */
 export function sailFactor(heading: number, windDirection: number, hasRudder: boolean): number {
   const offWind = Math.abs(bearingDifference(heading, windDirection));
   const downwind = Math.max(0, Math.cos(offWind));
   if (!hasRudder) return downwind;
-  if (offWind > Math.PI - TUNING.canoe.noGoAngle) return 0;
-  return TUNING.canoe.rudderReachShare + (1 - TUNING.canoe.rudderReachShare) * downwind;
+  const deadZoneEdge = Math.PI - TUNING.canoe.noGoAngle;
+  if (offWind > deadZoneEdge) return 0;
+  const across = Math.PI / 2;
+  if (offWind <= across) return TUNING.canoe.rudderReachShare + (1 - TUNING.canoe.rudderReachShare) * downwind;
+  // Closer to the wind than across it: the draw fades out toward the dead zone.
+  const closeness = (offWind - across) / (deadZoneEdge - across);
+  return TUNING.canoe.rudderReachShare + (TUNING.canoe.rudderCloseShare - TUNING.canoe.rudderReachShare) * closeness;
 }
 
 /** Water coming over the side per second at the canoe's position. */

@@ -128,15 +128,15 @@ describe('a whole stack to the other side', () => {
 
   it('moves what fits when the other side is full, and the answer says how many went', () => {
     const state = crewOfTwo();
-    // Seven full stacks of stone and 15 driftwood in the hold's eighth: room for 5 more driftwood, no free slot.
-    for (let stack = 0; stack < 7; stack += 1) give(state, 'stone', 20, 'cargo');
-    give(state, 'driftwood', 15, 'cargo');
+    // Seven full stacks of stone and 94 driftwood in the hold's eighth: room for 5 more driftwood, no free slot.
+    for (let stack = 0; stack < 7; stack += 1) give(state, 'stone', 99, 'cargo');
+    give(state, 'driftwood', 94, 'cargo');
     give(state, 'driftwood', 12);
     expect(roomFor(state.canoe.cargo, 8, 'driftwood')).toBe(5);
     expect(roomFor(state.canoe.cargo, 8, 'clay')).toBe(0);
     expect(dispatch(state, { type: 'transfer', from: 'backpack', itemId: 'driftwood', count: 12 })).toMatchObject({ ok: true, gained: [{ itemId: 'driftwood', count: 5 }] });
     expect(countIn(state.players[0].backpack, 'driftwood')).toBe(7);
-    expect(countIn(state.canoe.cargo, 'driftwood')).toBe(20);
+    expect(countIn(state.canoe.cargo, 'driftwood')).toBe(99);
     // Nothing fits any more: refused, and nothing moved.
     expect(dispatch(state, { type: 'transfer', from: 'backpack', itemId: 'driftwood', count: 7 })).toMatchObject({ ok: false, reason: 'inventory_full' });
     expect(countIn(state.players[0].backpack, 'driftwood')).toBe(7);

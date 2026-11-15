@@ -35,7 +35,7 @@ function buildMeters(state: GameState, playerId: PlayerId): MeterModel[] {
   return [
     { id: 'hunger', label: 'Hunger', value: Math.round(meters.hunger), cap: 100, low: meters.low.hunger, pattern: 'stripes' },
     { id: 'thirst', label: 'Thirst', value: Math.round(meters.thirst), cap: 100, low: meters.low.thirst, pattern: 'waves' },
-    { id: 'energy', label: 'Energy', value: Math.round(meters.energy), cap: meters.energyCap, low: meters.low.energy, pattern: 'dots' },
+    { id: 'energy', label: 'Energy', value: Math.round(meters.energy), cap: meters.energyCap, low: meters.low.energy, pattern: 'dots', ...(meters.wellFed ? { note: 'Well fed' } : {}) },
   ];
 }
 

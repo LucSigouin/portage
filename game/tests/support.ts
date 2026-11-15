@@ -1,6 +1,6 @@
 /** Shared helpers for the test suite. Tests may set state directly to stage a scene. */
 import type { AttachmentId, IslandId, ItemId, ToolId } from '../src/data/index.ts';
-import { CAMP_LAYOUTS, ISLANDS_BY_ID, NODES_BY_ID, isStackable, spotPosition } from '../src/data/index.ts';
+import { CAMP_LAYOUTS, ISLANDS_BY_ID, NODES_BY_ID, TUNING, isStackable, spotPosition } from '../src/data/index.ts';
 import {
   FIXED_STEP, NEUTRAL_INPUT, createGame, dispatch, drainEvents, landingBerth, step, terrainHeight,
 } from '../src/sim/index.ts';
@@ -115,7 +115,7 @@ export function give(state: GameState, itemId: ItemId, count = 1, container: 'ba
   const stacks = container === 'backpack' ? state.players[0].backpack : state.canoe.cargo;
   let remaining = count;
   while (remaining > 0) {
-    const size = Math.min(20, remaining);
+    const size = Math.min(TUNING.inventory.stackSize, remaining);
     stacks.push({ itemId, count: size });
     remaining -= size;
   }
