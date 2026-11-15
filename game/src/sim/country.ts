@@ -30,7 +30,7 @@ import { LAKE_BOX } from '../data/lakes.ts';
 import { placeShoreDistance } from '../data/places.ts';
 import { TUNING } from '../data/tuning.ts';
 import type { IslandDefinition, IslandId, LandmarkKind, RegionId } from '../data/types.ts';
-import { ISLANDS, ISLANDS_BY_ID, REGIONS, spotPosition } from '../data/world.ts';
+import { ISLANDS, ISLANDS_BY_ID, QUARRY_BENCHES, REGIONS, spotPosition } from '../data/world.ts';
 import { groundFromShore, shoreDistance, waterDistances } from './lakes.ts';
 import type { Landing } from './world.ts';
 
@@ -164,7 +164,23 @@ const PAD_BLEND_LEAST = 8;
 const PAD_BLEND_PER_METRE = 4;
 const PAD_SHORE_SLOPE = 0.5;
 
-export interface Terrace { discs: { x: number; z: number; radius: number }[]; level: number; blend: number }
+/**
+ * The quarry's cut is not level: its benches are cut from a face. Under `QUARRY_BENCHES` the ground is one plane in
+ * the cut's own frame (x along the face, +z into the hill): it falls `QUARRY_FALL` a metre from the cut's -x end to
+ * its +x end, so each block of a bench stands a step under the one before it, and rises `QUARRY_RISE` a metre from
+ * the front of the benches to `QUARRY_KINK` past their back edge, so each bench stands a wall over the one in front.
+ * Behind that the top is level across for `QUARRY_TOP` metres: a top to stand on. The plane hangs from the highest
+ * ground the hill has along the top bench's back edge, so the hill is built up to it, not cut down.
+ */
+const QUARRY_FALL = 0.1;
+const QUARRY_RISE = 0.5;
+/** The plane runs one lattice cell past the benches' back edge before it levels, so a block's top is read off the plane itself. */
+const QUARRY_KINK = CELL;
+const QUARRY_TOP = 10;
+const QUARRY_BANK = 16;
+
+interface Cut { x: number; z: number; cosine: number; sine: number; left: number; right: number; front: number; kink: number; back: number; high: number }
+export interface Terrace { discs: { x: number; z: number; radius: number }[]; level: number; blend: number; cut?: Cut }
 
 /** The lake data's ground with the rises on it, before any pad: worked out at the point itself, not read from the lattice. */
 function rawGround(x: number, z: number): number {
@@ -231,6 +247,27 @@ function terracesOf(): Terrace[] {
       });
     }
   }
+  for (const definition of ISLANDS) {
+    const placed = definition.landmarks.find((landmark) => landmark.kind === QUARRY_BENCHES.landmark);
+    if (!placed) continue;
+    const { rows, columns, front, depth, firstColumnX, columnWidth } = QUARRY_BENCHES;
+    const origin = spotPosition(definition, placed.spot);
+    // The same turn the look and `sim/world.ts` give the cut.
+    const turn = -(placed.bearing + definition.rotation);
+    const cosine = Math.cos(turn);
+    const sine = Math.sin(turn);
+    const left = firstColumnX - columnWidth / 2;
+    const edge = front + rows * depth;
+    let high = -Infinity;
+    for (let column = 0; column < columns; column += 1) {
+      const x = firstColumnX + column * columnWidth;
+      high = Math.max(high, rawGround(origin.x + x * cosine + edge * sine, origin.z - x * sine + edge * cosine));
+    }
+    terraces.push({
+      discs: [], level: high, blend: QUARRY_BANK,
+      cut: { x: origin.x, z: origin.z, cosine, sine, left, right: left + columns * columnWidth, front, kink: edge + QUARRY_KINK, back: edge + QUARRY_KINK + QUARRY_TOP, high: high + QUARRY_KINK * QUARRY_RISE },
+    });
+  }
   return terraces;
 }
 
@@ -250,13 +287,26 @@ function padded(x: number, z: number, ground: number, shore: number): number {
       const from = Math.sqrt(offsetX * offsetX + offsetZ * offsetZ) - disc.radius;
       if (from < gap) gap = from;
     }
+    let level = terrace.level;
+    const cut = terrace.cut;
+    if (cut) {
+      const offsetX = x - cut.x;
+      const offsetZ = z - cut.z;
+      const localX = offsetX * cut.cosine - offsetZ * cut.sine;
+      const localZ = offsetX * cut.sine + offsetZ * cut.cosine;
+      // The nearest point of the cut's box, and the plane's height there.
+      const nearX = localX < cut.left ? cut.left : localX > cut.right ? cut.right : localX;
+      const nearZ = localZ < cut.front ? cut.front : localZ > cut.back ? cut.back : localZ;
+      gap = Math.sqrt((localX - nearX) * (localX - nearX) + (localZ - nearZ) * (localZ - nearZ));
+      level = cut.high - QUARRY_FALL * (nearX - cut.left) - QUARRY_RISE * Math.max(0, cut.kink - nearZ);
+    }
     if (gap >= terrace.blend) continue;
     const share = 1 - smoothstep(gap / terrace.blend);
     if (share > most) most = share;
     // A terrace the point stands on outweighs every other, so its flat stays flat where another's bank reaches it.
     const weight = share / (1 - share + 1e-6);
     weights += weight;
-    levels += weight * terrace.level;
+    levels += weight * level;
   }
   if (most === 0) return ground;
   // A terrace's bank never reaches a shore as a cliff: the ground moves by no more than `PAD_SHORE_SLOPE` for each
