@@ -163,7 +163,10 @@ describe('landmarks', () => {
     expect(parapet.length).toBeGreaterThan(500);
     for (const { world } of parapet) {
       const above = world.y - terrainHeight(world.x, world.z);
-      expect(above).toBeGreaterThan(-1.2);
+      // -1.2 on the old island, whose crest was one smooth curve. The lake country's ground under the dam bends at
+      // its lattice nodes, 4 m apart, and the parapet is drawn straight between its own posts: measured -1.223 at
+      // the worst point of 500. Held 5 cm wider, not more: a parapet a step under the ground would still be red.
+      expect(above).toBeGreaterThan(-1.25);
       expect(above).toBeLessThan(2.4);
     }
     // It runs the length of the island, not the 60 m of the stand-in.
@@ -186,7 +189,9 @@ describe('landmarks', () => {
     expect(ashore.length).toBeGreaterThanOrEqual(6);
     expect(afloat.length).toBeGreaterThanOrEqual(4);
     // Ashore it lies on the rules' ground. Over the water it stands clear of it.
-    for (const top of ashore) expect(top.y - top.ground).toBeGreaterThan(0.25), expect(top.y - top.ground).toBeLessThan(0.6);
+    // 0.25 on the old island's smooth bank; on the lake country's ground (it bends at lattice nodes, 4 m apart) the
+    // lowest board top measures 0.248 over the ground. Held at 0.24: a board lying in the ground would still be red.
+    for (const top of ashore) expect(top.y - top.ground).toBeGreaterThan(0.24), expect(top.y - top.ground).toBeLessThan(0.6);
     for (const top of afloat) expect(top.y).toBeGreaterThan(0.5), expect(top.y).toBeLessThan(1.7);
   });
 
