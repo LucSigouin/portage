@@ -8,7 +8,7 @@
  */
 import { MAIN_QUESTS, TUNING, isCharacterId } from '../data/index.ts';
 import type { CharacterId, StationId } from '../data/index.ts';
-import { SAVE_SLOT_COUNT, createAutosaver, createSaveStore } from '../save/index.ts';
+import { LOAD_FAILURE_WORDS, SAVE_SLOT_COUNT, createAutosaver, createSaveStore } from '../save/index.ts';
 import type { AutosaveReason, Autosaver, SaveStore, SlotSummary, StorageLike } from '../save/index.ts';
 import {
   DEFAULT_KEY_BINDINGS, ACTION_LABELS, clearBinding, cloneKeyBindings, loadSettings, saveSettings,
@@ -291,7 +291,7 @@ export class Session {
   loadGame(slot: number): boolean {
     const result = this.store.load(slot);
     if (!result.ok) {
-      this.notice(result.reason === 'empty' ? 'That slot is empty.' : 'That save cannot be read.', 'warning');
+      this.notice(LOAD_FAILURE_WORDS[result.reason] || 'That slot is empty.', 'warning');
       this.sound('error');
       return false;
     }
