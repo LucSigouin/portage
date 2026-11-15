@@ -533,7 +533,7 @@ export type PanelModel = { title: string; close: ButtonModel } & (
   | {
     id: 'map';
     fullChart: boolean;
-    /** "9 of 19 islands charted, 40% of the lake seen". */
+    /** "9 of 15 places charted, 40% of the lake seen". */
     summary: string;
     /**
      * The four waters, south to north, each a lake of the country: how far its own water runs north to south

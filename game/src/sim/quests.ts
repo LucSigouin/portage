@@ -57,7 +57,9 @@ function measuredProgress(state: GameState, objective: ObjectiveDefinition): num
     case 'attachment':
       return state.canoe.attachments.includes(objective.attachmentId) ? 1 : 0;
     case 'enter_region':
-      return state.players.some((player) => player.regionId === objective.regionId) ? 1 : 0;
+      // A region is a water, and it is entered by canoe: aboard and afloat. A walker's region follows the nearest
+      // water (`step.ts`, `updateSurroundings`), and standing in the woods beside a lake is not crossing into it.
+      return state.players.some((player) => player.regionId === objective.regionId && player.mode === 'canoe' && !state.canoe.beached) ? 1 : 0;
     case 'node':
       return nodeUsed(state, objective.nodeId) ? 1 : 0;
     case 'stock': {

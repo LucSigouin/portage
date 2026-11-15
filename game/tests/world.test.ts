@@ -8,7 +8,9 @@ import {
   waterRoughnessAt, waveGradient, waveHeight, waveNormal,
 } from '../src/sim/index.ts';
 import { COUNTRY_BOX } from '../src/sim/country.ts';
+import { WALK_EDGE_MARGIN, canWalk, pastWalkEdge } from '../src/sim/foot.ts';
 import { crossing } from './country-support.ts';
+import { newGame, run, teleport } from './support.ts';
 
 /**
  * Re-pinned 2026-11-15 to the lake country (layout C, the braid). The old valley was four bands of z between two
@@ -228,6 +230,58 @@ describe('terrain', () => {
         expect(terrainHeight(edgeX, edgeZ), `${edgeX.toFixed(0)}, ${edgeZ.toFixed(0)}`).toBeGreaterThan(5);
       }
     }
+  });
+
+  it('a walker cannot leave the box: on every side they are stopped a margin short of it, slide along it, and walk back in', () => {
+    const edge = {
+      westX: COUNTRY_BOX.westX + WALK_EDGE_MARGIN, eastX: COUNTRY_BOX.eastX - WALK_EDGE_MARGIN,
+      northZ: COUNTRY_BOX.northZ + WALK_EDGE_MARGIN, southZ: COUNTRY_BOX.southZ - WALK_EDGE_MARGIN,
+    };
+    // Every place's own ground lies inside the line: the line takes nothing of the game away.
+    for (const island of ISLANDS) {
+      const reach = Math.max(island.radiusX, island.radiusZ);
+      expect(pastWalkEdge(island.center.x - reach, island.center.z - reach), island.id).toBe(0);
+      expect(pastWalkEdge(island.center.x + reach, island.center.z + reach), island.id).toBe(0);
+    }
+    // Camera yaw 0 looks north: moveY 1 walks north (-z), moveX 1 walks east (+x).
+    const sides = [
+      { name: 'north', out: { moveY: 1 }, along: { moveX: 1, moveY: 1 }, at: (share: number) => ({ x: edge.westX + (edge.eastX - edge.westX) * share, z: edge.northZ + 4 }) },
+      { name: 'south', out: { moveY: -1 }, along: { moveX: 1, moveY: -1 }, at: (share: number) => ({ x: edge.westX + (edge.eastX - edge.westX) * share, z: edge.southZ - 4 }) },
+      { name: 'west', out: { moveX: -1 }, along: { moveX: -1, moveY: 1 }, at: (share: number) => ({ x: edge.westX + 4, z: edge.northZ + (edge.southZ - edge.northZ) * share }) },
+      { name: 'east', out: { moveX: 1 }, along: { moveX: 1, moveY: 1 }, at: (share: number) => ({ x: edge.eastX - 4, z: edge.northZ + (edge.southZ - edge.northZ) * share }) },
+    ] as const;
+    const report: string[] = [];
+    for (const side of sides) {
+      let reached = 0;
+      let slid = 0;
+      for (let share = 0.05; share < 1; share += 0.1) {
+        const from = side.at(share);
+        const walker = newGame();
+        teleport(walker, 'home_knoll', from.x, from.z);
+        const player = walker.players[0];
+        // Straight out for 12 s, running: 4 m to the line, and 50 m of going if nothing stopped them.
+        run(walker, { ...side.out, run: true, cameraYaw: 0 }, 12);
+        expect(pastWalkEdge(player.position.x, player.position.z), `${side.name} at ${share.toFixed(2)}`).toBe(0);
+        const short = Math.min(player.position.x - edge.westX, edge.eastX - player.position.x, player.position.z - edge.northZ, edge.southZ - player.position.z);
+        if (short > 0.1) continue; // a slope held them before the line did: nothing to learn at this point
+        reached += 1;
+        // Pushed at a slant into the line, they go along it and never over it.
+        const before = { ...player.position };
+        run(walker, { ...side.along, cameraYaw: 0 }, 6);
+        expect(pastWalkEdge(player.position.x, player.position.z), `${side.name} at ${share.toFixed(2)}, along`).toBe(0);
+        if (Math.hypot(player.position.x - before.x, player.position.z - before.z) > 3) slid += 1;
+      }
+      report.push(`${side.name} ${reached} of 10 reached the line, ${slid} slid along it`);
+      expect(reached, side.name).toBeGreaterThanOrEqual(5);
+      expect(slid, side.name).toBeGreaterThanOrEqual(3);
+    }
+    console.log(`the walker's edge, ${WALK_EDGE_MARGIN} m inside the box: ${report.join('; ')}`);
+    // Someone put past the line (no rule does it) is not held there: a step back toward it is allowed, a step on is not.
+    expect(canWalk(edge.eastX + 30, 0, edge.eastX + 29.9, 0)).toBe(true);
+    expect(canWalk(edge.eastX + 30, 0, edge.eastX + 30.1, 0)).toBe(false);
+    expect(canWalk(edge.eastX + 30, 0, edge.eastX + 30, 0.1)).toBe(false);
+    // The canoe needs no line: no water comes near the box (the lake data keeps 60 m of land round it, checked on
+    // the baked grid by `tests/lakes.test.ts`, and the test above holds the box's own edge dry and high).
   });
 
   it('gives every island a landing: shore at the waterline, deep water off it, a free berth', () => {

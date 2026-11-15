@@ -216,7 +216,9 @@ function updateSurroundings(state: GameState, player: PlayerState): void {
   const regionId = regionAt(player.position.x, player.position.z).id;
   if (regionId !== player.regionId) {
     player.regionId = regionId;
-    emit(state, { type: 'region_entered', regionId }, player);
+    // A region is a water: it is entered, and said to be, only by a player aboard the canoe afloat. On a mainland a
+    // walker's region changes with the nearest water, without a word and without credit ("Cross into the Reach").
+    if (player.mode === 'canoe' && !state.canoe.beached) emit(state, { type: 'region_entered', regionId }, player);
   }
   if (player.mode === 'foot') player.islandId = placeAt(player.position.x, player.position.z);
   if (state.discoveredIslands.length < ISLANDS.length) {

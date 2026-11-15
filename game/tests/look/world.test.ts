@@ -457,6 +457,8 @@ describe('the fog wall', () => {
     const lamp = eyes.filter((eye) => clear(eye, new THREE.Vector3(tower.x, head + 1.2, tower.z))).length;
     console.log(`fog wall: ${banks.length} banks, ${wall.length} in the wall; of ${eyes.length} paddler's eyes short of it, the landing is hidden from ${hidden}, the lamp stands clear from ${lamp}`);
     expect(hidden / eyes.length).toBeGreaterThan(0.8);
+    // The lamp is the way in: it stands clear of the fog from at least half of those eyes (22 of 34 on b0d1dd8).
+    expect(lamp / eyes.length).toBeGreaterThanOrEqual(0.5);
   });
 });
 

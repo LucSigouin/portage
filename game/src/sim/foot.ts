@@ -1,17 +1,40 @@
 import { TUNING } from '../data/tuning.ts';
 import type { GameState, Leap, PlayerState, StepInput } from './types.ts';
+import { COUNTRY_BOX } from './country.ts';
 import { bodyBlocked } from './solids.ts';
 import { bearingDifference, groundHeight } from './world.ts';
 
 /**
+ * A walker is stopped this many metres short of the country's box. The rules' ground goes on for ever past the box
+ * and the look draws only 300 m of it, so the edge of the map is a line nobody on foot crosses. No water is near it
+ * (the lake data keeps 60 m of land round all water, `LAKE_EDGE_MARGIN`), and every place's plan lies inside it.
+ */
+export const WALK_EDGE_MARGIN = 20;
+
+/** How far a point lies past the line a walker is stopped at (the country's box less the margin), metres. 0 inside it. */
+export function pastWalkEdge(x: number, z: number): number {
+  return Math.max(
+    0,
+    COUNTRY_BOX.westX + WALK_EDGE_MARGIN - x,
+    x - (COUNTRY_BOX.eastX - WALK_EDGE_MARGIN),
+    COUNTRY_BOX.northZ + WALK_EDGE_MARGIN - z,
+    z - (COUNTRY_BOX.southZ - WALK_EDGE_MARGIN),
+  );
+}
+
+/**
  * True when a step from one ground point to another is allowed: not deeper
- * than the wading limit, and not a climb steeper than the slope limit.
+ * than the wading limit, not out past the edge of the country, and not a
+ * climb steeper than the slope limit. Anyone found past the edge (it should
+ * not happen) may only step back toward it.
  */
 export function canWalk(fromX: number, fromZ: number, toX: number, toZ: number): boolean {
   const toHeight = groundHeight(toX, toZ);
   if (toHeight < -TUNING.foot.wadeDepth) return false;
   const distance = Math.hypot(toX - fromX, toZ - fromZ);
   if (distance < 1e-9) return true;
+  const past = pastWalkEdge(toX, toZ);
+  if (past > 0 && past >= pastWalkEdge(fromX, fromZ)) return false;
   const rise = toHeight - groundHeight(fromX, fromZ);
   return rise / distance <= TUNING.foot.slopeLimit;
 }

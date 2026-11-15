@@ -209,9 +209,51 @@ export interface RegionLake {
   /** The lake's northmost and southmost water, metres. */
   northZ: number;
   southZ: number;
-  /** The middle of its widest water (the cell furthest from any shore): where its name is written. */
+  /** The middle of its widest water (the cell furthest from any shore): where its name goes on a chart seen whole. */
   labelX: number;
   labelZ: number;
+  /** For each of the fog's cells that is this lake's water, metres from its middle to the nearest shore. 0 elsewhere. */
+  rooms: Float32Array;
+}
+
+/** A name's box on the chart, world metres: its middle and its whole width and height. */
+export interface NameBox { x: number; z: number; wide: number; tall: number }
+
+/** The area two name boxes share, square metres: 0 when they do not meet. */
+export function nameOverlap(first: NameBox, second: NameBox): number {
+  const across = (first.wide + second.wide) / 2 - Math.abs(first.x - second.x);
+  const down = (first.tall + second.tall) / 2 - Math.abs(first.z - second.z);
+  return across > 0 && down > 0 ? across * down : 0;
+}
+
+/**
+ * Where a region's name is written: on water of its lake that the crew has seen, where it lies least over the names
+ * already on the chart (`taken`: the places', the regions' before it), and of those spots the widest water. `seen` is
+ * the crew's chart, one byte a fog cell, or null for a chart shown whole. `clear` says it lies over no name at all:
+ * with little water seen and a place close by there may be no such spot, and then the least covered one takes it.
+ * Null when none of the lake's water has been seen: nothing is written on blank paper.
+ */
+export function regionNameSpot(lake: RegionLake, seen: Uint8Array | null, size: { wide: number; tall: number }, taken: readonly NameBox[]): { x: number; z: number; clear: boolean } | null {
+  let best = -1;
+  let bestCovered = Infinity;
+  for (let cell = 0; cell < lake.cells.length; cell += 1) {
+    if (!lake.cells[cell] || (seen && !seen[cell])) continue;
+    // Nothing beats a spot that is clear and on wider water.
+    if (bestCovered === 0 && lake.rooms[cell] <= lake.rooms[best]) continue;
+    const box = { x: FOG.minimumX + ((cell % FOG.columns) + 0.5) * FOG.cellMetres, z: FOG.minimumZ + (Math.floor(cell / FOG.columns) + 0.5) * FOG.cellMetres, ...size };
+    let covered = 0;
+    for (const name of taken) covered += nameOverlap(box, name);
+    if (covered < bestCovered || (covered === bestCovered && lake.rooms[cell] > lake.rooms[best])) {
+      best = cell;
+      bestCovered = covered;
+    }
+  }
+  if (best < 0) return null;
+  return {
+    x: FOG.minimumX + ((best % FOG.columns) + 0.5) * FOG.cellMetres,
+    z: FOG.minimumZ + (Math.floor(best / FOG.columns) + 0.5) * FOG.cellMetres,
+    clear: bestCovered === 0,
+  };
 }
 
 let regionLakes: Map<RegionId, RegionLake> | null = null;
@@ -225,7 +267,10 @@ export function regionLake(regionId: RegionId): RegionLake {
     regionLakes = new Map();
     const widest = new Map<RegionId, number>();
     for (const region of REGIONS) {
-      regionLakes.set(region.id, { cells: new Uint8Array(FOG.columns * FOG.rows), northZ: Infinity, southZ: -Infinity, labelX: 0, labelZ: 0 });
+      regionLakes.set(region.id, {
+        cells: new Uint8Array(FOG.columns * FOG.rows), northZ: Infinity, southZ: -Infinity, labelX: 0, labelZ: 0,
+        rooms: new Float32Array(FOG.columns * FOG.rows),
+      });
     }
     for (let row = 0; row < FOG.rows; row += 1) {
       for (let column = 0; column < FOG.columns; column += 1) {
@@ -236,6 +281,7 @@ export function regionLake(regionId: RegionId): RegionLake {
         const id = countryRegion(x, z);
         const lake = regionLakes.get(id)!;
         lake.cells[row * FOG.columns + column] = 1;
+        lake.rooms[row * FOG.columns + column] = room;
         lake.northZ = Math.min(lake.northZ, z - FOG.cellMetres / 2);
         lake.southZ = Math.max(lake.southZ, z + FOG.cellMetres / 2);
         if (room > (widest.get(id) ?? 0)) {

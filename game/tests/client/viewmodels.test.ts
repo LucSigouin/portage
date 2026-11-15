@@ -476,7 +476,7 @@ describe('the panels', () => {
     const state = newGame();
     const map = buildMapPanel(state);
     expect(map.islands.map((island) => island.islandId)).toEqual(['home_knoll']);
-    expect(map.summary).toMatch(new RegExp(`^1 of ${ISLANDS.length} islands charted, \\d+% of the lake seen$`));
+    expect(map.summary).toMatch(new RegExp(`^1 of ${ISLANDS.length} places charted, \\d+% of the lake seen$`));
     const home = map.islands[0];
     // Where the country seats it across the chart's square (the islands' Home Knoll was at x = 0, so 0.5).
     expect(home.left).toBeCloseTo((ISLANDS_BY_ID.home_knoll.center.x - (CHART.centerX - CHART.radius)) / (CHART.radius * 2));
