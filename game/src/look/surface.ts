@@ -7,7 +7,7 @@
  * `mirrorMapWaveSum` repeats water.js `waveSurface`: keep each pair in step.
  * The ground the water sees is not here: it is the shore map (`shoremap.ts`).
  */
-import { REGIONS, TUNING, WAVE_TABLE } from '../data/index.ts';
+import { REGIONS, WAVE_TABLE } from '../data/index.ts';
 
 export type Vector4Tuple = [number, number, number, number];
 
@@ -26,12 +26,6 @@ export function waveUniforms(time: number): Vector4Tuple[] {
 export function regionUniforms(): Vector4Tuple[] {
   return REGIONS.map((region, index) => [region.northEdgeZ, region.southEdgeZ, region.roughness, index > 0 ? REGIONS[index - 1].roughness : -1]);
 }
-
-/**
- * Seabed depth, shelf width in radii, valley wall slope, bump height. Read by no shader any more: the water takes its
- * ground from the shore map. It stays until `world-view.ts` stops setting `uGround` from it (builder 1a's line).
- */
-export const GROUND_UNIFORM: Vector4Tuple = [TUNING.world.seabedDepth, TUNING.world.shelfWidth, TUNING.world.valleyWallSlope, TUNING.world.bumpHeight];
 
 const smooth01 = (value: number): number => {
   const share = Math.max(0, Math.min(1, value));

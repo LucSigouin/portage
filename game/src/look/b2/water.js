@@ -434,8 +434,6 @@ export function createWater(reflectionTexture, resolution, shoreTexture) {
     uView: { value: new THREE.Vector2(0, 1) },
     uWakeRect: { value: wakeRect },
     tShore: { value: shoreTexture },
-    // Read by no shader any more. It stays until world-view.ts stops setting it (its line is builder 1a's).
-    uGround: { value: new THREE.Vector4(6, 0.6, 0.9, 0.35) },
     uReflect: { value: 1 },
     uTime: GU.uTime,
     uPass: GU.uPass,
