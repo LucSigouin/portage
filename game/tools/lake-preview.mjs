@@ -284,21 +284,17 @@ for (const place of layout.places) {
   parts.push(`<path d="M${f(x - 4)} ${f(y - 9)}L${f(x + 5)} ${f(y + 1)}M${f(x - 5.5)} ${f(y - 10.5)}l3 -1.6" fill="none" stroke="${INK}" stroke-width="1.1" stroke-linecap="round"/>`);
 }
 
-// The beacon: a tower with a fire on it at the goal, with rays.
+// The goal: a plain stone cairn, three courses of stacked stones. No tower, no light.
 {
   const x = px(layout.goal.x);
   const y = pz(layout.goal.z) + 8;
-  parts.push(`<circle cx="${f(x)}" cy="${f(y - 12)}" r="21" fill="${PAPER}" opacity="0.8"/>`);
-  parts.push(`<path d="M${f(x - 6.5)} ${f(y)}L${f(x - 3.5)} ${f(y - 16)}L${f(x + 3.5)} ${f(y - 16)}L${f(x + 6.5)} ${f(y)}Z" fill="${RUST}" stroke="${INK}" stroke-width="0.9" stroke-linejoin="round"/>`);
-  parts.push(`<path d="M${f(x - 5.5)} ${f(y - 16)}l11 0M${f(x - 5.2)} ${f(y - 7)}l10.4 0" fill="none" stroke="${INK}" stroke-width="1"/>`);
-  parts.push(`<path d="M${f(x)} ${f(y - 26)}Q${f(x + 5)} ${f(y - 20)} ${f(x)} ${f(y - 16.5)}Q${f(x - 5)} ${f(y - 20)} ${f(x)} ${f(y - 26)}Z" fill="${RUST}" stroke="${INK}" stroke-width="0.7"/>`);
-  let rays = '';
-  for (const angle of [-150, -120, -90, -60, -30]) {
-    const cos = Math.cos((angle * Math.PI) / 180);
-    const sin = Math.sin((angle * Math.PI) / 180);
-    rays += `M${f(x + cos * 9)} ${f(y - 21 + sin * 9)}L${f(x + cos * 15)} ${f(y - 21 + sin * 15)}`;
+  parts.push(`<circle cx="${f(x)}" cy="${f(y - 10)}" r="20" fill="${PAPER}" opacity="0.8"/>`);
+  // [dx, dy, half width, half height, tilt]
+  const stones = [[-7.5, -3.2, 5.6, 3.6, -6], [0.6, -3, 5.2, 3.4, 5], [8, -2.8, 4.6, 3.1, -4], [-3.6, -9.2, 5, 3.2, 7], [4.6, -9, 4.6, 3, -8], [0.4, -14.6, 4, 2.7, 4], [0.9, -19.2, 2.6, 2, -10]];
+  for (const [dx, dy, wide, high, tilt] of stones) {
+    parts.push(`<ellipse cx="${f(x + dx)}" cy="${f(y + dy)}" rx="${wide}" ry="${high}" transform="rotate(${tilt} ${f(x + dx)} ${f(y + dy)})" fill="${RUST}" stroke="${INK}" stroke-width="0.9"/>`);
   }
-  parts.push(`<path d="${rays}" fill="none" stroke="${RUST}" stroke-width="1.5" stroke-linecap="round"/>`);
+  parts.push(`<path d="M${f(x - 15)} ${f(y + 1.2)}L${f(x + 14.5)} ${f(y + 1.2)}" fill="none" stroke="${INK}" stroke-width="0.9" stroke-linecap="round"/>`);
 }
 
 // The compass rose, no letters: the long point is north.
