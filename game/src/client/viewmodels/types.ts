@@ -39,6 +39,8 @@ export interface MeterModel {
   low: boolean;
   /** Fill pattern for the patterned-meters setting. */
   pattern: 'stripes' | 'dots' | 'waves';
+  /** Energy only, and only while it holds: "Well fed". Absent otherwise. */
+  note?: string;
 }
 
 export interface WaterGaugeModel {

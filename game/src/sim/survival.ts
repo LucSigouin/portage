@@ -44,6 +44,12 @@ function warnWhenLow(state: GameState, player: PlayerState, meter: 'hunger' | 't
   if (before > threshold && after <= threshold) emit(state, { type: 'meter_low', meter }, player);
 }
 
+/** Well fed: hunger and thirst both at `wellFedAtLeast` or more. Energy's costs over time are then cut (`updateSurvival`). */
+export function isWellFed(player: Pick<PlayerState, 'hunger' | 'thirst'>): boolean {
+  const atLeast = TUNING.survival.wellFedAtLeast;
+  return player.hunger >= atLeast && player.thirst >= atLeast;
+}
+
 /** Drain and restore one player's three meters for one fixed step. */
 export function updateSurvival(state: GameState, player: PlayerState, input: { moving: boolean }, deltaSeconds: number): void {
   const tuning = TUNING.survival;
@@ -57,18 +63,20 @@ export function updateSurvival(state: GameState, player: PlayerState, input: { m
   player.thirst = Math.max(0, player.thirst
     - tuning.thirstPerSecond * scale * (player.exerting ? tuning.exertionThirstMultiplier : 1) * deltaSeconds);
 
+  // Well fed, every cost below is cut to its share. The gains are whole either way.
+  const costShare = isWellFed(player) ? tuning.wellFedEnergyCostShare : 1;
   let energyRate = 0;
   if (player.exerting) {
-    if (player.mode === 'foot') energyRate -= tuning.runEnergyPerSecond;
-    else energyRate -= player.bailing ? tuning.bailEnergyPerSecond : tuning.powerStrokeEnergyPerSecond;
+    if (player.mode === 'foot') energyRate -= tuning.runEnergyPerSecond * costShare;
+    else energyRate -= (player.bailing ? tuning.bailEnergyPerSecond : tuning.powerStrokeEnergyPerSecond) * costShare;
   } else {
     energyRate += input.moving ? tuning.lightActivityEnergyPerSecond : tuning.restEnergyPerSecond;
   }
   const sheltered = isSheltered(state, player);
   if (sheltered && campInReach(player)) energyRate += tuning.fireWarmthEnergyPerSecond;
   if (!sheltered) {
-    if (isNight(state.time)) energyRate -= tuning.coldNightEnergyPerSecond * scale;
-    energyRate -= tuning.stormEnergyPerSecond * scale * state.weather.stormLevel;
+    if (isNight(state.time)) energyRate -= tuning.coldNightEnergyPerSecond * scale * costShare;
+    energyRate -= tuning.stormEnergyPerSecond * scale * state.weather.stormLevel * costShare;
   }
   const starving = player.hunger <= 0 || player.thirst <= 0;
   if (starving) energyRate = Math.min(energyRate, 0) - tuning.starvingEnergyPerSecond * scale;

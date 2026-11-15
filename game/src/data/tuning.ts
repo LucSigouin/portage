@@ -46,6 +46,13 @@ export const TUNING = {
     fireWarmthEnergyPerSecond: 0.2,
     coldNightEnergyPerSecond: 0.1,
     stormEnergyPerSecond: 0.15,
+    /**
+     * Well fed (round 7, Luc: "when hunger adn thirst and 75%+ then your enevergy drain is 50% less"): while hunger
+     * and thirst are both at least this, what costs energy over time (running, the power stroke, bailing, a cold
+     * night, a storm) costs this share of it. What gives energy and an action's one-off cost are not changed.
+     */
+    wellFedAtLeast: 75,
+    wellFedEnergyCostShare: 0.5,
     starvingEnergyCap: 40,
     starvingEnergyPerSecond: 0.2,
     failMeterValue: 50,

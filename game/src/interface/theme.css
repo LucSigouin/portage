@@ -252,6 +252,22 @@ html.iw-document {
   padding-top: 0.2rem;
   color: var(--iw-ink-soft);
 }
+/* A word under a meter's bar while it holds ("Well fed"): there or not, never eased in. */
+.iw-meter .iw-meter-note {
+  grid-column: 3 / 5;
+  align-self: start;
+  margin-top: -0.42rem;
+  font-family: var(--iw-hand);
+  font-size: 0.78rem;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--iw-ink-soft);
+}
+.iw-meter:has(.iw-meter-note) {
+  height: auto;
+  min-height: 1.78rem;
+  padding-bottom: 0.2rem;
+}
 .iw-bar {
   position: relative;
   height: 0.66rem;
