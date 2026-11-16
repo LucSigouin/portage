@@ -3,9 +3,9 @@
  * The budget it is held to is `look/budget.ts`.
  */
 import { describe, expect, it } from 'vitest';
-import { placeAt, shoreGap } from '../../src/sim/country.ts';
+import { placeAt, shoreGap, walkable } from '../../src/sim/country.ts';
 import { terrainHeight } from '../../src/sim/index.ts';
-import { FOREST_NEAR, SHORE_FOREST_BAND, TREE_TRIANGLES, buildForest, forestGeometry, forestTrees } from '../../src/look/forest.ts';
+import { FOREST_NEAR, SHORE_FOREST_BAND, TREE_TRIANGLES, buildForest, bushStandIn, forestGeometry, forestTrees } from '../../src/look/forest.ts';
 
 const tiles = forestTrees();
 const all = tiles.flat();
@@ -58,5 +58,12 @@ describe('the forest', () => {
     expect(forest.count().near + forest.count().far).toBe(all.length);
     expect(FOREST_NEAR).toBe(650);
     forest.dispose();
+  });
+
+  it('plants no bush canopy where a walker may stand: trails and the shore band stay clear (the bush rule, not a stand-in)', () => {
+    const onWalkable = (trees: typeof all) => trees.filter((tree) => tree.canopy && walkable(tree.x, tree.z)).length;
+    expect(onWalkable(all)).toBe(0);
+    // The stand-in the forest was built on (a plain 40 m band) plants canopy on walkable ground: this check tells them apart.
+    expect(onWalkable(forestTrees(bushStandIn).flat())).toBeGreaterThan(0);
   });
 });

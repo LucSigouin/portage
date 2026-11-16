@@ -20,7 +20,7 @@ import * as THREE from 'three';
 import { KIND } from './b2/detail.js';
 import { Builder } from './b2/geo.js';
 import { PAL, inkMaterial } from './b2/palette.js';
-import { COUNTRY_BOX, placeAt, shoreGap } from '../sim/country.ts';
+import { bushEdge, COUNTRY_BOX, placeAt, shoreGap } from '../sim/country.ts';
 import { terrainHeight } from '../sim/index.ts';
 import { GROUND_BOX, TILE_COLUMNS, TILE_ROWS, TILE_SIZE, tileDistance } from './ground.ts';
 import { seededRandom } from './scatter.ts';
@@ -55,7 +55,7 @@ export function tileIndexAt(x: number, z: number): number {
  * Every tree of the country, by ground tile (`row * TILE_COLUMNS + column`). Pure: the same trees on every machine.
  * `bush` says how deep in the thick bush a point is (above 0: in it).
  */
-export function forestTrees(bush: BushAt = bushStandIn): ForestTree[][] {
+export function forestTrees(bush: BushAt = bushEdge): ForestTree[][] {
   const tiles: ForestTree[][] = Array.from({ length: TILE_COLUMNS * TILE_ROWS }, () => []);
   const plant = (tree: ForestTree): void => {
     const index = tileIndexAt(tree.x, tree.z);
