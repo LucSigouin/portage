@@ -146,12 +146,12 @@ describe('the tables', () => {
     const step = broken.find((quest) => quest.id === 'a_proper_edge')!.objectives[0];
     if (step.type === 'have_item') delete step.madeInto;
     expect(findStrandableSteps(broken)).toEqual([
-      'a_proper_edge step 1 (Find the hatchet head at Cabin Roofs): hatchet_head is found once and used up, so the step must say what it is made into',
+      'a_proper_edge step 1 (Find the hatchet head at Chopping Block): hatchet_head is found once and used up, so the step must say what it is made into',
     ]);
     const wrong = structuredClone(QUEST_LIST);
     const wrongStep = wrong.find((quest) => quest.id === 'a_proper_edge')!.objectives[0];
     if (wrongStep.type === 'have_item') wrongStep.madeInto = { toolId: 'saw' };
-    expect(findStrandableSteps(wrong)).toEqual(['a_proper_edge step 1 (Find the hatchet head at Cabin Roofs): {"toolId":"saw"} does not use up hatchet_head']);
+    expect(findStrandableSteps(wrong)).toEqual(['a_proper_edge step 1 (Find the hatchet head at Chopping Block): {"toolId":"saw"} does not use up hatchet_head']);
   });
 });
 

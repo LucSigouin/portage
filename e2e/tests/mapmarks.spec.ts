@@ -135,12 +135,13 @@ test('a click on the chart puts "Your mark" in the legend, and a click on the ma
 
 // --- The paper map (stage 7a) ------------------------------------------------------------------
 
-/** The fifteen places, as `game/src/data/world.ts` has them (`ISLANDS`): id and name. */
+/** The twenty places, as `game/src/data/world.ts` has them (`ISLANDS`): id and name. */
 const PLACES: readonly { id: string; name: string }[] = [
-  ['home_knoll', 'Home Knoll'], ['cabin_roofs', 'Cabin Roofs'], ['birch_islet', 'Birch Islet'], ['orchard_hill', 'Orchard Hill'],
-  ['the_boathouse', 'The Boathouse'], ['steeple_rock', 'Steeple Rock'], ['silo_twins', 'Silo Twins'], ['pylon_line', 'Pylon Line'],
-  ['scrapyard_bar', 'Scrapyard Bar'], ['heron_marsh', 'Heron Marsh'], ['truss_bridge', 'Truss Bridge'], ['quarry_face', 'Quarry Face'],
-  ['fire_tower_ridge', 'Fire Tower Ridge'], ['dam_crest', 'Dam Crest'], ['the_beacon', 'The Beacon'],
+  ['home_knoll', 'First Fire'], ['cabin_roofs', 'Chopping Block'], ['birch_islet', 'Birch Point'], ['orchard_hill', 'Odile\u2019s Clearing'],
+  ['the_boathouse', 'Pointer Landing'], ['heron_marsh', 'Trout Dam'], ['silo_twins', 'Gull Rock'], ['steeple_rock', 'Bell Dock'],
+  ['pylon_line', 'Windbound Rock'], ['scrapyard_bar', 'Camp Nine'], ['truss_bridge', 'Last Calm'], ['dam_crest', 'Drying Rocks'],
+  ['otter_rock', 'Otter Rock'], ['quarry_face', 'The Diggings'], ['fire_tower_ridge', 'Tower Landing'], ['fogbound', 'Fogbound'],
+  ['wolf_sand', 'Wolf Sand'], ['dads_lean_to', 'Dad\u2019s Lean-To'], ['the_beacon', 'The Cairn'], ['whistle_rock', 'Whistle Rock'],
 ].map(([id, name]) => ({ id: id!, name: name! }));
 
 /** A game with only `found` on the crew's map (null: every place), the map open, the fonts in, the sheet painted. */
@@ -213,7 +214,7 @@ for (const [width, height] of [[1366, 768], [390, 844]] as const) {
       };
     });
     console.log(`${width}x${height}: sheet ${seen.sheet.join(' x ')} px, ${seen.names} names`);
-    expect({ ...seen, sheet: null }).toEqual({ names: 15, off: [], over: [], ratio: 0.73, sheetOnScreen: true, panelOnScreen: true, pageScrolls: false, sheet: null });
+    expect({ ...seen, sheet: null }).toEqual({ names: 20, off: [], over: [], ratio: 0.73, sheetOnScreen: true, panelOnScreen: true, pageScrolls: false, sheet: null });
     // The names set after the map first saw the crew's list are new to it: they are written on. Let the ink dry.
     await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== 'running'));
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/paper-map-all-${width}x${height}.png` });

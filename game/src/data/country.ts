@@ -183,7 +183,9 @@ export const RISES: readonly { x: number; z: number; height: number; radius: num
 export const BUSH_PLUGS: readonly { x: number; z: number; radius: number }[] = [
   // 19 lattice nodes at -168 to -148, 268 to 288 (layout C), the band 26 m wide beside it and the patch 4 m off it.
   { x: -158, z: 278, radius: 16 },
-  // 9 lattice nodes at -460 to -452, -1012 to -1004 on Hush Lake's west shore, 16 m in from the band: left when Wolf
+  // 6 lattice nodes at -456 to -452, -972 to -964 on Hush Lake's west shore, a cell in from the band: left when Wolf
   // Sand, Dad's Lean-To and Whistle Rock were seated and the place divides moved (the lore's places).
+  { x: -454, z: -968, radius: 8 },
+  // 7 nodes at -460 to -452, -1012 to -1004, 16 m in from the band, from the same move.
   { x: -456, z: -1008, radius: 10 },
 ];

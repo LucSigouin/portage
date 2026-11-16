@@ -146,7 +146,7 @@ describe('every way the tables give or take an item is on its page', () => {
     expect(line('spruce_gum', 'Any pine')).toBeUndefined();
     // Crags stand on the high ground only.
     const crag = line('stone', 'Any crag');
-    expect(crag?.refs.flatMap((ref) => (ref.kind === 'island' ? [ref.id] : []))).toEqual(['quarry_face', 'fire_tower_ridge', 'the_beacon']);
+    expect(crag?.refs.flatMap((ref) => (ref.kind === 'island' ? [ref.id] : []))).toEqual(['quarry_face', 'fire_tower_ridge', 'dads_lean_to']);
   });
 
   it('a spot\'s own page names the wild ones of its kind, and a tool\'s page every wild kind it works', () => {

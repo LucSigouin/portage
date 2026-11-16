@@ -76,6 +76,7 @@ const TRIANGLES: Record<string, number> = {
   fire_tower_ridge: 2391874, // 2392582 before map-divide (-0.0 %), 2279422 before the canopy came to the wall (82e2b0c), 563844 before the forest
   dam_crest: 2336965, // 2317933 before map-divide (+0.8 %), 2176021 before the canopy came to the wall (82e2b0c), 503647 before the forest
   the_beacon: 2629367, // 2724407 before map-divide (-3.5 %), 2670827 before the canopy came to the wall (82e2b0c), 469337 before the forest
+  otter_rock: 1, fogbound: 1, wolf_sand: 1, dads_lean_to: 1, whistle_rock: 1, // MEASURE
 };
 /** PORTAGE_WORLD_BUDGET_BREAK=<place>: that place's budget is cut by a fifth, to prove the budget can fail. */
 const BUDGET_BREAK = process.env.PORTAGE_WORLD_BUDGET_BREAK ?? '';
