@@ -8,9 +8,9 @@ import {
   savedAgoText, settingsRows, toastForEvent, toastsFromEvents,
 } from '../../src/client/viewmodels/index.ts';
 import type { InterfaceModelInput } from '../../src/client/viewmodels/index.ts';
-import { ISLANDS, ISLANDS_BY_ID, NODES_BY_ISLAND, REGIONS, TUNING } from '../../src/data/index.ts';
-import { CHART, valleyChart } from '../../src/client/viewmodels/chart.ts';
-import { countryRegion, shoreGap } from '../../src/sim/country.ts';
+import { ISLANDS, NODES_BY_ISLAND, REGIONS, TUNING } from '../../src/data/index.ts';
+import { LAKE_BOX } from '../../src/data/lakes.ts';
+import { placeGround } from '../../src/sim/country.ts';
 import type { SlotSummary } from '../../src/save/index.ts';
 import { INPUT_ACTIONS, createDefaultSettings } from '../../src/settings/index.ts';
 import { buildSettingsPanel } from '../../src/client/viewmodels/settings.ts';
@@ -479,12 +479,19 @@ describe('the panels', () => {
     const state = newGame();
     const map = buildMapPanel(state);
     expect(map.islands.map((island) => island.islandId)).toEqual(['home_knoll']);
-    expect(map.summary).toMatch(new RegExp(`^1 of ${ISLANDS.length} places charted, \\d+% of the lake seen$`));
+    // Was "1 of 15 places charted, N% of the lake seen": with no fog of war there is no share of the lake to see,
+    // and the count names nothing (Luc's ruling on names).
+    expect(map.summary).toBe(`1 of ${ISLANDS.length} places found`);
     const home = map.islands[0];
-    // Where the country seats it across the chart's square (the islands' Home Knoll was at x = 0, so 0.5).
-    expect(home.left).toBeCloseTo((ISLANDS_BY_ID.home_knoll.center.x - (CHART.centerX - CHART.radius)) / (CHART.radius * 2));
-    expect(home.top).toBeGreaterThan(0.8); // far south: low on the chart
+    // Where the country seats it across the paper map's sheet (was the old round chart's square, 3300 m a side).
+    expect(home.left).toBeCloseTo((placeGround('home_knoll').x - LAKE_BOX.westX) / (LAKE_BOX.eastX - LAKE_BOX.westX));
+    expect(home.top).toBeCloseTo((placeGround('home_knoll').z - LAKE_BOX.northZ) / (LAKE_BOX.southZ - LAKE_BOX.northZ));
+    expect(home.top).toBeGreaterThan(0.9); // far south: low on the sheet
     expect(home.bearingText).toBe('');
+    // Its name is written near it, on the paper.
+    expect(Math.abs(home.nameLeft - home.left)).toBeLessThan(0.2);
+    // Within 450 m north or south: the Knoll sits 130 m from the sheet's south edge, so its name goes above it.
+    expect(Math.abs(home.nameTop - home.top)).toBeLessThan(0.15);
     const player = map.markers.find((marker) => marker.kind === 'player')!;
     expect(player.top).toBeLessThan(home.top); // the start is north of the knoll
     for (const marker of map.markers) {
@@ -493,32 +500,16 @@ describe('the panels', () => {
       expect(marker.top).toBeGreaterThanOrEqual(0);
       expect(marker.top).toBeLessThanOrEqual(1);
     }
-    expect(map.regions.map((region) => region.name)).toEqual(['The Shallows', 'The Reach', 'The Narrows', 'The Fog']);
-    // A region is a lake of the country, not a band of z across a valley: its name is written on its own water
-    // (20 m and more from any shore, the middle of a wide part), inside its own span north to south.
-    const side = CHART.radius * 2;
-    REGIONS.forEach((region, index) => {
-      const shown = map.regions[index];
-      const x = CHART.centerX - CHART.radius + shown.labelLeft * side;
-      const z = CHART.centerZ - CHART.radius + shown.labelTop * side;
-      expect(countryRegion(x, z), region.id).toBe(region.id);
-      expect(shoreGap(x, z), region.id).toBeLessThan(-20);
-      expect(shown.labelTop, region.id).toBeGreaterThan(shown.top);
-      expect(shown.labelTop, region.id).toBeLessThan(shown.top + shown.height);
-      // The span is the lake's own: water of the region on its first and last row, none of it past them.
-      expect(shown.height * side, region.id).toBeGreaterThan(200);
-    });
-    // The braid: the chain runs south to north, so each lake's name is north of the one before it, and the lakes
-    // do not stack end to end as the bands did (they summed to the valley's 2850 m): neighbours overlap or part.
-    const tops = map.regions.map((region) => region.labelTop);
-    expect([...tops].sort((first, second) => second - first)).toEqual(tops);
-    expect(map.regions.reduce((sum, region) => sum + region.height, 0)).not.toBeCloseTo((1400 + 1450) / 3300, 2);
-    // No line of z is ruled across the chart between regions.
-    expect(valleyChart().regionEdges).toEqual([]);
-    // Only the Shallows has been seen at the start: the others are not named yet.
-    expect(map.regions.map((region) => region.seen)).toEqual([true, false, false, false]);
+    // No water is named, anywhere in the panel: the regions are gone from it (were four, with their names and a
+    // spot for each). A water gets no name until the lore gives it one (Luc's ruling on names, 2026-11-15).
+    expect('regions' in map).toBe(false);
+    for (const region of REGIONS) expect(JSON.stringify(map)).not.toContain(region.name);
 
     state.canoe.attachments.push('map_table');
+    // Was: the table charted all 15 at once. Now it writes a name on sight (Luc's ruling), so building it names nothing.
+    expect(buildMapPanel(state).islands).toHaveLength(1);
+    expect(buildMapPanel(state).summary).toBe(`1 of ${ISLANDS.length} places found, map table aboard`);
+    state.discoveredIslands = ISLANDS.map((island) => island.id);
     const full = buildMapPanel(state);
     expect(full.fullChart).toBe(true);
     expect(full.islands).toHaveLength(ISLANDS.length);

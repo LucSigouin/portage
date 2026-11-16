@@ -6,7 +6,8 @@
 import { describe, expect, it } from 'vitest';
 import { CREW_MARKS } from '../../src/data/index.ts';
 import { buildInterfaceModel } from '../../src/client/viewmodels/index.ts';
-import { CHART, chartPings, valleyChart } from '../../src/client/viewmodels/chart.ts';
+import { chartPings } from '../../src/client/viewmodels/chart.ts';
+import { LAKE_BOX } from '../../src/data/lakes.ts';
 import type { ChartPingModel } from '../../src/client/viewmodels/chart.ts';
 import type { InterfaceIntent, MinimapModel } from '../../src/client/contracts.ts';
 import { createPanelState } from '../../src/client/panels.ts';
@@ -18,50 +19,55 @@ import { dispatch } from '../../src/sim/index.ts';
 import type { Command } from '../../src/sim/index.ts';
 import { newGame, run } from '../support.ts';
 
-const geometry = valleyChart();
-const SIZE = 560;
+/** The paper map's sheet: the whole country, 2200 m by 3000 m, portrait. */
+const box = LAKE_BOX;
+/** The map panel's sheet at 1366 by 768 (about 380 by 518 pixels). */
+const WIDE = 380;
+const TALL = 518;
+const middle = { x: (box.westX + box.eastX) / 2, z: (box.northZ + box.southZ) / 2 };
 
 const commandOf = (intent: InterfaceIntent | null): Command | null => (intent && intent.type === 'command' ? intent.command : null);
 const ping = (playerId: number, x: number, z: number): ChartPingModel => ({ playerId, x, z, color: CREW_MARKS[playerId]!.toque });
 
-/** Where a world spot is on a chart of `SIZE` pixels, as the map panel draws it. */
-const onChart = (x: number, z: number): [number, number] => toCanvas(mapChartView(geometry, SIZE, 1), SIZE, x, z);
+/** Where a world spot is on a sheet `width` by `height`, as the map panel draws it. */
+const onChart = (x: number, z: number, width = WIDE, height = TALL): [number, number] =>
+  toCanvas(mapChartView(box, width, height, 1), width, x, z, height);
 
 describe('a click on the map panel', () => {
-  it('marks the very spot under the pointer, to the metre', () => {
-    expect(commandOf(chartClick(geometry, [], SIZE, SIZE / 2, SIZE / 2))).toEqual({ type: 'ping', x: CHART.centerX, z: CHART.centerZ });
-    for (const [x, z] of [[412, -318], [-907, 1203], [0, 1000], [1100, -25]] as const) {
+  it('marks the very spot under the pointer, to the metre, all over the country', () => {
+    expect(commandOf(chartClick(box, [], WIDE, TALL, WIDE / 2, TALL / 2))).toEqual({ type: 'ping', ...middle });
+    for (const [x, z] of [[412, -318], [-907, 1203], [0, 1000], [1050, -25], [-1080, -1480], [1090, 1490]] as const) {
       const [px, py] = onChart(x, z);
-      const command = commandOf(chartClick(geometry, [], SIZE, px, py));
+      const command = commandOf(chartClick(box, [], WIDE, TALL, px, py));
       expect(command, `${x},${z}`).toEqual({ type: 'ping', x, z });
     }
   });
 
-  it('is the same spot whatever size the chart is drawn at', () => {
-    for (const size of [331, 560, 1120]) {
-      const view = mapChartView(geometry, size, 1);
-      const [px, py] = toCanvas(view, size, -640, 850);
-      expect(commandOf(chartClick(geometry, [], size, px, py)), String(size)).toEqual({ type: 'ping', x: -640, z: 850 });
+  it('is the same spot whatever size the sheet is drawn at: a phone\'s, 1366 by 768, 1920 by 1080, a high-density screen', () => {
+    for (const [width, height] of [[300, 409], [WIDE, TALL], [460, 627], [920, 1255]] as const) {
+      const [px, py] = onChart(-640, 850, width, height);
+      expect(commandOf(chartClick(box, [], width, height, px, py)), `${width}`).toEqual({ type: 'ping', x: -640, z: 850 });
     }
   });
 
-  it('does nothing off the round chart: its corners, and a chart with no size yet', () => {
-    expect(chartClick(geometry, [], SIZE, 4, 4)).toBeNull();
-    expect(chartClick(geometry, [], SIZE, SIZE - 30, SIZE - 30)).toBeNull();
-    expect(chartClick(geometry, [], SIZE, SIZE / 2, -1)).toBeNull();
-    expect(chartClick(geometry, [], 0, 0, 0)).toBeNull();
-    // Just inside the rim it still marks.
-    expect(commandOf(chartClick(geometry, [], SIZE, SIZE / 2, 1))?.type).toBe('ping');
+  it('does nothing off the sheet, and nothing on a sheet with no size yet', () => {
+    expect(chartClick(box, [], WIDE, TALL, -1, 10)).toBeNull();
+    expect(chartClick(box, [], WIDE, TALL, 10, TALL + 1)).toBeNull();
+    expect(chartClick(box, [], WIDE, TALL, WIDE + 0.5, 10)).toBeNull();
+    expect(chartClick(box, [], 0, 0, 0, 0)).toBeNull();
+    // Its very corners still mark: the whole sheet is the country.
+    expect(commandOf(chartClick(box, [], WIDE, TALL, 0, 0))).toEqual({ type: 'ping', x: box.westX, z: box.northZ });
+    expect(commandOf(chartClick(box, [], WIDE, TALL, WIDE, TALL))).toEqual({ type: 'ping', x: box.eastX, z: box.southZ });
   });
 
   it('takes down the ping whose mark was clicked, a crewmate\'s as well as your own', () => {
     const pings = [ping(0, 300, 300), ping(2, -700, -900)];
     const [ax, ay] = onChart(300, 300);
     const [bx, by] = onChart(-700, -900);
-    expect(commandOf(chartClick(geometry, pings, SIZE, ax + 3, ay - 4))).toEqual({ type: 'clear_ping', playerId: 0 });
-    expect(commandOf(chartClick(geometry, pings, SIZE, bx - PING_GRAB + 1, by))).toEqual({ type: 'clear_ping', playerId: 2 });
+    expect(commandOf(chartClick(box, pings, WIDE, TALL, ax + 3, ay - 4))).toEqual({ type: 'clear_ping', playerId: 0 });
+    expect(commandOf(chartClick(box, pings, WIDE, TALL, bx - PING_GRAB + 1, by))).toEqual({ type: 'clear_ping', playerId: 2 });
     // A click past the mark's reach marks a new spot beside it.
-    expect(commandOf(chartClick(geometry, pings, SIZE, ax + PING_GRAB + 2, ay))?.type).toBe('ping');
+    expect(commandOf(chartClick(box, pings, WIDE, TALL, ax + PING_GRAB + 2, ay))?.type).toBe('ping');
   });
 
   it('picks the nearer of two marks that overlap', () => {
@@ -69,8 +75,8 @@ describe('a click on the map panel', () => {
     const [ax, ay] = onChart(300, 300);
     const [bx] = onChart(330, 300);
     expect(bx - ax).toBeLessThan(PING_GRAB);
-    expect(commandOf(chartClick(geometry, pings, SIZE, ax - 1, ay))).toEqual({ type: 'clear_ping', playerId: 0 });
-    expect(commandOf(chartClick(geometry, pings, SIZE, bx + 1, ay))).toEqual({ type: 'clear_ping', playerId: 1 });
+    expect(commandOf(chartClick(box, pings, WIDE, TALL, ax - 1, ay))).toEqual({ type: 'clear_ping', playerId: 0 });
+    expect(commandOf(chartClick(box, pings, WIDE, TALL, bx + 1, ay))).toEqual({ type: 'clear_ping', playerId: 1 });
   });
 });
 
@@ -84,11 +90,11 @@ describe('the map panel\'s chart, clicked', () => {
       removeEventListener: (type: string) => void listeners.delete(type),
       setAttribute: (name: string, value: string) => void attributes.set(name, value),
     };
-    const canvas = { parentElement: card, getBoundingClientRect: () => ({ left: 100, top: 50, width: 400, height: 400 }), getContext: () => null };
+    const canvas = { parentElement: card, getBoundingClientRect: () => ({ left: 100, top: 50, width: 400, height: 545 }), getContext: () => null };
     const holder = { querySelector: () => canvas } as unknown as HTMLElement;
     return { holder, listeners, attributes };
   }
-  const chartOf = (pings: ChartPingModel[]) => ({ geometry, seen: new Uint8Array(1), fullChart: false, pings });
+  const chartOf = (pings: ChartPingModel[]) => ({ pings, named: [] });
 
   it('sends the ping for the spot clicked, and says on the card that it can be clicked', () => {
     const sent: InterfaceIntent[] = [];
@@ -97,11 +103,11 @@ describe('the map panel\'s chart, clicked', () => {
     const { holder, listeners, attributes } = page();
     chart.follow(holder, chartOf([]));
     expect(attributes.get('title')).toMatch(/mark a spot/);
-    listeners.get('click')!({ button: 0, clientX: 300, clientY: 250 });
-    expect(sent.map(commandOf)).toEqual([{ type: 'ping', x: CHART.centerX, z: CHART.centerZ }]);
-    // The secondary button, and a click in the card's corner, send nothing.
+    listeners.get('click')!({ button: 0, clientX: 300, clientY: 50 + 545 / 2 });
+    expect(sent.map(commandOf)).toEqual([{ type: 'ping', ...middle }]);
+    // The secondary button, and a click past the sheet's edge, send nothing.
     listeners.get('click')!({ button: 2, clientX: 300, clientY: 250 });
-    listeners.get('click')!({ button: 0, clientX: 104, clientY: 54 });
+    listeners.get('click')!({ button: 0, clientX: 98, clientY: 54 });
     expect(sent).toHaveLength(1);
   });
 
@@ -110,8 +116,7 @@ describe('the map panel\'s chart, clicked', () => {
     const chart = new MapChart();
     chart.listen((intent) => void sent.push(intent));
     const { holder, listeners } = page();
-    const view = mapChartView(geometry, 400, 1);
-    const [px, py] = toCanvas(view, 400, 500, -600);
+    const [px, py] = onChart(500, -600, 400, 545);
     chart.follow(holder, chartOf([ping(3, 500, -600)]));
     listeners.get('click')!({ button: 0, clientX: 100 + px, clientY: 50 + py });
     expect(sent.map(commandOf)).toEqual([{ type: 'clear_ping', playerId: 3 }]);

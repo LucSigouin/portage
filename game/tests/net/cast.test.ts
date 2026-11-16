@@ -200,11 +200,12 @@ describe('the host puts the pick on the player', () => {
   });
 });
 
-describe('version 10, and a tab of another version', () => {
-  it('is version 10', () => {
+describe('version 11, and a tab of another version', () => {
+  it('is version 11', () => {
     // It was 9 (the pick). The lake country took it to 10 on purpose: a tab on the island valley and a tab on the
-    // lakes must never share a canoe, their ground is not the same.
-    expect(PROTOCOL_VERSION).toBe(10);
+    // lakes must never share a canoe, their ground is not the same. It is 11 (the pin was 10) since the state lost
+    // the fog of war (`GameState.seen`, save version 6): a tab on 10 would wait for a chart that never comes.
+    expect(PROTOCOL_VERSION).toBe(11);
   });
 
   it('an old tab that joins is answered in its own version, the only one it reads: it is told to reload', () => {
@@ -220,11 +221,15 @@ describe('version 10, and a tab of another version', () => {
     const valley = rawWire(rig);
     valley.say({ v: 9, type: 'join', name: 'Valley', key: key('Valley'), character: 'scout' });
     expect(valley.heard).toEqual([{ v: 9, type: 'leave', reason: 'version' }]);
-    // A tab from the future is answered the same way (11: it was 10, which is this build now), and a version that is
+    // So is a tab of version 10, the lake country with the fog of war still on its state (the beta before this build).
+    const fogged = rawWire(rig);
+    fogged.say({ v: 10, type: 'join', name: 'Fogged', key: key('Fogged'), character: 'scout' });
+    expect(fogged.heard).toEqual([{ v: 10, type: 'leave', reason: 'version' }]);
+    // A tab from the future is answered the same way (12: it was 11, which is this build now), and a version that is
     // no number in this build's own.
     const next = rawWire(rig);
-    next.say({ v: 11, type: 'join', name: 'New', key: key('New'), character: 'scout' });
-    expect(next.heard).toEqual([{ v: 11, type: 'leave', reason: 'version' }]);
+    next.say({ v: 12, type: 'join', name: 'New', key: key('New'), character: 'scout' });
+    expect(next.heard).toEqual([{ v: 12, type: 'leave', reason: 'version' }]);
     const odd = rawWire(rig);
     odd.say({ v: 1e99, type: 'leave' });
     expect(odd.heard).toEqual([{ v, type: 'leave', reason: 'version' }]);

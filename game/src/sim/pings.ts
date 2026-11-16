@@ -12,20 +12,23 @@
  * ones standing. The field is optional: it is absent until the first ping,
  * so a game nobody pings in, and every save from before, is unchanged.
  */
+import { LAKE_BOX } from '../data/lakes.ts';
 import { CREW_MARKS } from '../data/crew.ts';
 import { connectedPlayers, emit } from './inventory.ts';
 import type { CommandResult, GameState, PlayerId, PlayerState } from './types.ts';
 
 /**
- * - `centerX`, `centerZ`, `radius`: where a ping may stand. The round chart of the map panel
- *   (`CHART` in `src/client/viewmodels/chart.ts`; a test holds the two together).
+ * - `westX`, `eastX`, `northZ`, `southZ`: where a ping may stand. The paper map's sheet, the whole country
+ *   (`LAKE_BOX`, as `MAP_BOUNDS` in `src/client/viewmodels/gamepanels.ts`; a test holds the two together). Was the
+ *   old round chart, 1650 m round (0, -25).
  * - `reachMetres`: a crewmate this near has got there, and the ping goes out.
  * - `restSteps`: steps between two pings of one player. One second: a beam never jumps about faster.
  */
 export const PING = {
-  centerX: 0,
-  centerZ: -25,
-  radius: 1650,
+  westX: LAKE_BOX.westX,
+  eastX: LAKE_BOX.eastX,
+  northZ: LAKE_BOX.northZ,
+  southZ: LAKE_BOX.southZ,
   reachMetres: 15,
   restSteps: 60,
 } as const;
@@ -74,9 +77,9 @@ function entries(state: GameState): Ping[] {
   return Array.isArray(pings) ? pings.filter(isPing) : [];
 }
 
-/** True when `x`, `z` is a spot a ping may stand on: on the round chart. */
+/** True when `x`, `z` is a spot a ping may stand on: on the paper map's sheet. */
 export function pingInBounds(x: number, z: number): boolean {
-  return Number.isFinite(x) && Number.isFinite(z) && Math.hypot(x - PING.centerX, z - PING.centerZ) <= PING.radius;
+  return Number.isFinite(x) && Number.isFinite(z) && x >= PING.westX && x <= PING.eastX && z >= PING.northZ && z <= PING.southZ;
 }
 
 /**

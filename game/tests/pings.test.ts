@@ -1,9 +1,9 @@
 /**
  * Pings in the rules: a spot marked on the map stands until it is replaced, cleared or reached,
- * one a player, inside the chart, no faster than one a second.
+ * one a player, on the paper map's sheet, no faster than one a second.
  */
 import { describe, expect, it } from 'vitest';
-import { CHART } from '../src/client/viewmodels/chart.ts';
+import { MAP_BOUNDS } from '../src/client/viewmodels/gamepanels.ts';
 import { deserialize, serialize } from '../src/save/index.ts';
 import { FIXED_STEP, NEUTRAL_INPUT, PING, dispatch, hashState, pingInBounds, setConnected, standingPings, step } from '../src/sim/index.ts';
 import type { GameState } from '../src/sim/index.ts';
@@ -144,12 +144,15 @@ describe('reaching a ping', () => {
 });
 
 describe('what the host refuses', () => {
-  it('a spot off the round chart, and a spot that is not a number', () => {
+  it('a spot off the paper map\'s sheet, and a spot that is not a number', () => {
     const game = crewGame();
-    const rim = PING.centerZ - PING.radius;
+    // The sheet's north edge (was the round chart's rim, 1650 m round (0, -25)).
+    const rim = PING.northZ;
     expect(dispatch(game, { type: 'ping', x: 0, z: rim - 2 }, 0)).toEqual({ ok: false, reason: 'off_the_map', missing: null });
-    expect(dispatch(game, { type: 'ping', x: 1700, z: 0 }, 0)).toMatchObject({ ok: false, reason: 'off_the_map' });
-    expect(dispatch(game, { type: 'ping', x: 1200, z: 1200 }, 0)).toMatchObject({ ok: false, reason: 'off_the_map' });
+    expect(dispatch(game, { type: 'ping', x: 1101, z: 0 }, 0)).toMatchObject({ ok: false, reason: 'off_the_map' });
+    expect(dispatch(game, { type: 'ping', x: -1101, z: 1501 }, 0)).toMatchObject({ ok: false, reason: 'off_the_map' });
+    // A corner of the sheet is on it: the round chart left the corners off (was refused at 1200, 1200, off the circle).
+    expect(pingInBounds(1100, 1500)).toBe(true);
     for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
       expect(dispatch(game, { type: 'ping', x: bad, z: 0 }, 0)).toMatchObject({ ok: false, reason: 'off_the_map' });
       expect(dispatch(game, { type: 'ping', x: 0, z: bad }, 0)).toMatchObject({ ok: false, reason: 'off_the_map' });
@@ -245,7 +248,7 @@ describe('a ping and the rest of the game', () => {
     expect(spots(game)).toEqual([[0, 100, 100]]);
   });
 
-  it('may stand anywhere the map panel shows: its bounds are the round chart\'s', () => {
-    expect([PING.centerX, PING.centerZ, PING.radius]).toEqual([CHART.centerX, CHART.centerZ, CHART.radius]);
+  it('may stand anywhere the map panel shows: its bounds are the paper map\'s sheet', () => {
+    expect([PING.westX, PING.eastX, PING.northZ, PING.southZ]).toEqual([MAP_BOUNDS.minimumX, MAP_BOUNDS.maximumX, MAP_BOUNDS.minimumZ, MAP_BOUNDS.maximumZ]);
   });
 });

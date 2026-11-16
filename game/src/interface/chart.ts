@@ -1,185 +1,199 @@
 /**
- * The valley's round chart, painted on a canvas: the map panel's (M) and the minimap's (top right).
+ * The paper map, painted: the map panel's (M) and the minimap's (top right).
  *
- * Ink & Wash, like the cards it sits on: the water a thin wash that deepens off the shore, the land a sage wash
- * going to stone up the valley walls, every shore in ink, two faint depth lines under the water like an old
- * chart's soundings, the borders between the waters dashed. What the crew has not seen stays paper, unmarked:
- * the chart is masked by the crew's fog, softened over half a fog cell at its edge.
+ * The whole country is painted once, on a hidden canvas the size of the sheet (`SHEET_PIXELS_PER_METRE`), from the
+ * paper map's list (`papermap.ts`) in its ink and wash layers (`paperink.ts`), then aged: the paper's grain and the
+ * wash's blotches. The map panel shows the whole sheet, portrait; the minimap is a round window onto it round its
+ * player. No word is ever painted: a place's name is written over the map by the panel, in the page.
  *
- * It is painted only when asked: the map when it opens, changes size or the crew sees more; the minimap when its
- * player moves a whole pixel or turns a whole degree, or a mark on it does. Nothing here runs on a clock, and
- * the minimap's chart slides in whole pixels, so its lines never shimmer as it moves.
+ * Nothing here runs on a clock. The sheet is painted when the game has a quiet moment after it starts
+ * (`preparePaperSheet`), or at once when a map needs it first. The minimap paints when its player moves a whole
+ * pixel or turns a whole degree, or a mark on it moves; its window slides in whole pixels, so its lines never shimmer.
  */
 import './pings.css';
-import type { ChartGeometry, ChartModel, ChartPingModel, InterfaceIntent, MinimapMarkModel, MinimapModel } from '../client/contracts.ts';
+import './papermap.css';
+import type { ChartModel, ChartPingModel, InterfaceIntent, MinimapMarkModel, MinimapModel } from '../client/contracts.ts';
+import { gamePaperMap } from './papermap.ts';
+import type { PaperMap } from './papermap.ts';
+import { PAPER_COLOUR, SHEET_PIXELS_PER_METRE, paperInk } from './paperink.ts';
+import type { InkLayer } from './paperink.ts';
 
 // The theme's tokens (theme.css), for a canvas that cannot read them by name.
 const INK = '#2a2b33';
 const PAPER = '#f3ebd9';
 const RUST = '#b5553a';
-/** Water: pale over the shallows, the theme's water over the deep. */
-const WATER_PALE: Rgb = [178, 199, 203];
-const WATER_DEEP: Rgb = [127, 158, 171];
-/** Land: sage on the islands and the low shore, warm stone up the valley walls. */
-const LAND_LOW: Rgb = [147, 168, 138];
-const LAND_HIGH: Rgb = [181, 168, 138];
 
-type Rgb = [number, number, number];
+// --- The sheet -------------------------------------------------------------------------------
 
-const smoothstep = (edge0: number, edge1: number, value: number): number => {
-  const share = Math.min(1, Math.max(0, (value - edge0) / (edge1 - edge0)));
-  return share * share * (3 - 2 * share);
-};
-const mix = (first: Rgb, second: Rgb, share: number): Rgb =>
-  [first[0] + (second[0] - first[0]) * share, first[1] + (second[1] - first[1]) * share, first[2] + (second[2] - first[2]) * share];
+/** The sheet's edges, world metres: the whole country, north up. */
+export interface SheetBox { westX: number; eastX: number; northZ: number; southZ: number }
 
-/** Pixels a fog cell spans in the mask. Smooth enough to draw the edge as a soft line, small enough to make at once. */
-export const FOG_MASK_SCALE = 4;
+/** A fixed 0..1 number from two whole numbers: the paper's grain, the same on every run. */
+function grain(a: number, b: number): number {
+  let hash = Math.imul(a ^ 0x27d4eb2d, 0x165667b1) ^ Math.imul(b + 0x3c6ef372, 0x85ebca77);
+  hash = Math.imul(hash ^ (hash >>> 15), 0x2c1b3c6d);
+  return ((hash ^ (hash >>> 13)) >>> 0) / 4294967296;
+}
 
-/** Weights of the blur that rounds the fog's steps: a binomial row, about one cell either way. */
-const BLUR = [1 / 16, 4 / 16, 6 / 16, 4 / 16, 1 / 16];
-
-/** The cells, blurred across and down by `BLUR`. Off the grid counts as fog. */
-function blurredCells(seen: Uint8Array, columns: number, rows: number): Float32Array {
-  const across = new Float32Array(columns * rows);
-  const reach = (BLUR.length - 1) / 2;
-  for (let row = 0; row < rows; row += 1) {
-    for (let column = 0; column < columns; column += 1) {
-      let sum = 0;
-      for (let tap = -reach; tap <= reach; tap += 1) {
-        const at = column + tap;
-        if (at >= 0 && at < columns) sum += BLUR[tap + reach]! * seen[row * columns + at]!;
-      }
-      across[row * columns + column] = sum;
+/** Draw the ink layers on a context whose transform puts world metres on the sheet. Paths only: never a word. */
+export function paintInk(context: CanvasRenderingContext2D, layers: readonly InkLayer[], pixelsPerMetre: number, soften = true): void {
+  context.lineCap = 'round';
+  context.lineJoin = 'round';
+  for (const layer of layers) {
+    if (!layer.d) continue;
+    const path = new Path2D(layer.d);
+    context.globalAlpha = layer.opacity ?? 1;
+    context.filter = soften && layer.soften ? `blur(${(layer.soften * pixelsPerMetre).toFixed(2)}px)` : 'none';
+    if (layer.fill) {
+      context.fillStyle = layer.fill;
+      context.fill(path, layer.fillRule ?? 'nonzero');
+    }
+    if (layer.stroke) {
+      context.strokeStyle = layer.stroke;
+      context.lineWidth = layer.width ?? 1;
+      context.setLineDash(layer.dash ? [...layer.dash] : []);
+      context.stroke(path);
     }
   }
-  const both = new Float32Array(columns * rows);
-  for (let row = 0; row < rows; row += 1) {
-    for (let column = 0; column < columns; column += 1) {
-      let sum = 0;
-      for (let tap = -reach; tap <= reach; tap += 1) {
-        const at = row + tap;
-        if (at >= 0 && at < rows) sum += BLUR[tap + reach]! * across[at * columns + column]!;
-      }
-      both[row * columns + column] = sum;
-    }
-  }
-  return both;
+  context.setLineDash([]);
+  context.filter = 'none';
+  context.globalAlpha = 1;
 }
 
 /**
- * The fog as an alpha mask, `FOG_MASK_SCALE` pixels a cell: 255 over what the crew has seen, 0 over the rest, and
- * a soft edge between. The cells are blurred by about a cell, blended between their middles and eased about the
- * half-way line, so the edge follows the seen ground with its steps rounded off. Row by row from the north-west,
- * like the cells.
+ * Age the painted sheet: broad blotches where the wash dried darker or paler, and the paper's fine grain, both
+ * multiplied in, so the colour is never flat. Made of fixed numbers: the same paper every time.
  */
-export function fogMaskAlpha(seen: Uint8Array, columns: number, rows: number, scale = FOG_MASK_SCALE): Uint8ClampedArray {
-  const width = columns * scale;
-  const height = rows * scale;
-  const alpha = new Uint8ClampedArray(width * height);
-  const blurred = blurredCells(seen, columns, rows);
-  const cell = (column: number, row: number): number =>
-    (column < 0 || row < 0 || column >= columns || row >= rows ? 0 : blurred[row * columns + column]!);
-  for (let y = 0; y < height; y += 1) {
-    const v = (y + 0.5) / scale - 0.5;
-    const row = Math.floor(v);
-    const down = v - row;
-    for (let x = 0; x < width; x += 1) {
-      const u = (x + 0.5) / scale - 0.5;
-      const column = Math.floor(u);
-      const across = u - column;
-      const top = cell(column, row) * (1 - across) + cell(column + 1, row) * across;
-      const bottom = cell(column, row + 1) * (1 - across) + cell(column + 1, row + 1) * across;
-      alpha[y * width + x] = Math.round(255 * smoothstep(0.32, 0.68, top * (1 - down) + bottom * down));
-    }
+function agePaper(context: CanvasRenderingContext2D, width: number, height: number): void {
+  const blotch = document.createElement('canvas');
+  blotch.width = Math.ceil(width / 24);
+  blotch.height = Math.ceil(height / 24);
+  const blotchContext = blotch.getContext('2d');
+  const fine = document.createElement('canvas');
+  fine.width = 128;
+  fine.height = 128;
+  const fineContext = fine.getContext('2d');
+  if (!blotchContext || !fineContext) return;
+  const coarse = blotchContext.createImageData(blotch.width, blotch.height);
+  for (let index = 0; index < blotch.width * blotch.height; index += 1) {
+    const column = index % blotch.width;
+    const row = (index - column) / blotch.width;
+    // Two octaves, so the blotches have edges of their own.
+    const value = 0.65 * grain(column >> 2, row >> 2) + 0.35 * grain(column, row + 7000);
+    const shade = Math.round(243 + value * 12);
+    coarse.data[index * 4] = shade;
+    coarse.data[index * 4 + 1] = Math.round(shade * 0.985);
+    coarse.data[index * 4 + 2] = Math.round(shade * 0.95);
+    coarse.data[index * 4 + 3] = 255;
   }
-  return alpha;
+  blotchContext.putImageData(coarse, 0, 0);
+  const speckle = fineContext.createImageData(128, 128);
+  for (let index = 0; index < 128 * 128; index += 1) {
+    const shade = Math.round(246 + grain(index, 99) * 9);
+    speckle.data[index * 4] = shade;
+    speckle.data[index * 4 + 1] = shade;
+    speckle.data[index * 4 + 2] = Math.round(shade * 0.97);
+    speckle.data[index * 4 + 3] = 255;
+  }
+  fineContext.putImageData(speckle, 0, 0);
+  context.save();
+  context.setTransform(1, 0, 0, 1, 0, 0);
+  context.globalCompositeOperation = 'multiply';
+  context.imageSmoothingEnabled = true;
+  context.imageSmoothingQuality = 'high';
+  context.filter = 'blur(6px)';
+  context.drawImage(blotch, 0, 0, width, height);
+  context.filter = 'none';
+  const pattern = context.createPattern(fine, 'repeat');
+  if (pattern) {
+    context.fillStyle = pattern;
+    context.fillRect(0, 0, width, height);
+  }
+  context.restore();
 }
 
-/** The colour and strength of the wash over one sample of ground. */
-export function washAt(height: number): [number, number, number, number] {
-  if (height < 0) {
-    const depth = smoothstep(0, 6, -height);
-    const [red, green, blue] = mix(WATER_PALE, WATER_DEEP, depth);
-    return [red, green, blue, 0.42 + 0.3 * depth];
-  }
-  const [red, green, blue] = mix(LAND_LOW, LAND_HIGH, smoothstep(6, 40, height));
-  return [red, green, blue, 0.82];
+/** Paint a paper map on a canvas of the sheet's size. */
+export function paintSheet(context: CanvasRenderingContext2D, map: PaperMap, pixelsPerMetre = SHEET_PIXELS_PER_METRE): void {
+  const width = Math.round((map.eastX - map.westX) * pixelsPerMetre);
+  const height = Math.round((map.southZ - map.northZ) * pixelsPerMetre);
+  context.setTransform(1, 0, 0, 1, 0, 0);
+  context.fillStyle = PAPER_COLOUR;
+  context.fillRect(0, 0, width, height);
+  context.setTransform(pixelsPerMetre, 0, 0, pixelsPerMetre, -map.westX * pixelsPerMetre, -map.northZ * pixelsPerMetre);
+  paintInk(context, paperInk(map), pixelsPerMetre);
+  agePaper(context, width, height);
+  context.setTransform(1, 0, 0, 1, 0, 0);
 }
 
-// --- What is made once and kept --------------------------------------------------------
+let sheet: HTMLCanvasElement | null = null;
+let waiting: (() => void)[] = [];
 
-const washes = new WeakMap<ChartGeometry, HTMLCanvasElement>();
-const lines = new WeakMap<ChartGeometry, { shore: Path2D; depths: Path2D; regions: Path2D }>();
-const masks = new WeakMap<Uint8Array, HTMLCanvasElement>();
-
-function canvasOf(width: number, height: number): HTMLCanvasElement {
+/** The game's paper map, painted: made on first call (about a second), then the same canvas. */
+export function paperSheet(): HTMLCanvasElement {
+  if (sheet) return sheet;
+  const map = gamePaperMap();
   const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  return canvas;
+  canvas.width = Math.round((map.eastX - map.westX) * SHEET_PIXELS_PER_METRE);
+  canvas.height = Math.round((map.southZ - map.northZ) * SHEET_PIXELS_PER_METRE);
+  const context = canvas.getContext('2d');
+  if (context) paintSheet(context, map);
+  sheet = canvas;
+  const told = waiting;
+  waiting = [];
+  for (const tell of told) tell();
+  return sheet;
 }
 
-/** The washes of the whole chart, one pixel a sample. Drawn stretched: a wash is soft anyway, the ink is not. */
-function washOf(geometry: ChartGeometry): HTMLCanvasElement {
-  let canvas = washes.get(geometry);
-  if (canvas) return canvas;
-  canvas = canvasOf(geometry.samples, geometry.samples);
-  const context = canvas.getContext('2d')!;
-  const image = context.createImageData(geometry.samples, geometry.samples);
-  for (let index = 0; index < geometry.heights.length; index += 1) {
-    const [red, green, blue, strength] = washAt(geometry.heights[index]!);
-    image.data[index * 4] = red;
-    image.data[index * 4 + 1] = green;
-    image.data[index * 4 + 2] = blue;
-    image.data[index * 4 + 3] = Math.round(strength * 255);
+const halves: HTMLCanvasElement[] = [];
+
+/**
+ * The painted sheet at about `pixels` wide or more, halved step by step from the full sheet: one big shrink in one
+ * draw skips pixels and leaves the forest speckled; halving averages every pixel in. Each half is made once.
+ */
+function sheetNear(painted: HTMLCanvasElement, pixels: number): HTMLCanvasElement {
+  let source = painted;
+  let step = 0;
+  while (source.width / 2 >= pixels && source.width >= 4) {
+    let half = halves[step];
+    if (!half) {
+      half = document.createElement('canvas');
+      half.width = Math.round(source.width / 2);
+      half.height = Math.round(source.height / 2);
+      const context = half.getContext('2d');
+      if (!context) return source;
+      context.imageSmoothingEnabled = true;
+      context.imageSmoothingQuality = 'high';
+      context.drawImage(source, 0, 0, half.width, half.height);
+      halves[step] = half;
+    }
+    source = half;
+    step += 1;
   }
-  context.putImageData(image, 0, 0);
-  washes.set(geometry, canvas);
-  return canvas;
+  return source;
 }
 
-function pathOf(segments: Float32Array): Path2D {
-  const path = new Path2D();
-  for (let index = 0; index + 3 < segments.length; index += 4) {
-    path.moveTo(segments[index]!, segments[index + 1]!);
-    path.lineTo(segments[index + 2]!, segments[index + 3]!);
-  }
-  return path;
+/** The sheet if it is painted, or null; `then` is called once when it is. */
+function sheetIfReady(then: () => void): HTMLCanvasElement | null {
+  if (sheet) return sheet;
+  if (!waiting.includes(then)) waiting.push(then);
+  return null;
 }
 
-/** The chart's ink, in world metres: drawn under a transform, so it is sharp at any size. */
-function linesOf(geometry: ChartGeometry): { shore: Path2D; depths: Path2D; regions: Path2D } {
-  let found = lines.get(geometry);
-  if (found) return found;
-  const regions = new Path2D();
-  for (const edge of geometry.regionEdges) {
-    regions.moveTo(edge.minimumX, edge.z);
-    regions.lineTo(edge.maximumX, edge.z);
-  }
-  found = { shore: pathOf(geometry.shore), depths: pathOf(geometry.depths), regions };
-  lines.set(geometry, found);
-  return found;
+/** Paint the sheet in the game's next quiet moment, so neither map waits on it. */
+export function preparePaperSheet(): void {
+  if (sheet) return;
+  const idle = (globalThis as { requestIdleCallback?: (run: () => void, options?: { timeout: number }) => number }).requestIdleCallback;
+  if (idle) idle(() => void paperSheet(), { timeout: 1500 });
+  else setTimeout(() => void paperSheet(), 200);
 }
 
-/** The fog mask for one record of the crew's chart. A new record is a new array: its mask is made once. */
-function maskOf(geometry: ChartGeometry, seen: Uint8Array): HTMLCanvasElement {
-  let canvas = masks.get(seen);
-  if (canvas) return canvas;
-  const { columns, rows } = geometry.fog;
-  const alpha = fogMaskAlpha(seen, columns, rows);
-  canvas = canvasOf(columns * FOG_MASK_SCALE, rows * FOG_MASK_SCALE);
-  const context = canvas.getContext('2d')!;
-  const image = context.createImageData(canvas.width, canvas.height);
-  for (let index = 0; index < alpha.length; index += 1) {
-    image.data[index * 4 + 3] = alpha[index]!;
-  }
-  context.putImageData(image, 0, 0);
-  masks.set(seen, canvas);
-  return canvas;
+/** The game's sheet box, world metres. */
+export function sheetBox(): SheetBox {
+  const map = gamePaperMap();
+  return { westX: map.westX, eastX: map.eastX, northZ: map.northZ, southZ: map.southZ };
 }
 
-// --- Painting -----------------------------------------------------------------------------
+// --- Painting a window onto the sheet -------------------------------------------------------
 
 /** What part of the world a canvas shows: the world point at its middle, and its pixels per metre. */
 export interface ChartView {
@@ -190,60 +204,31 @@ export interface ChartView {
   pixelRatio: number;
 }
 
-/** The world point to a canvas pixel. */
-export function toCanvas(view: ChartView, size: number, x: number, z: number): [number, number] {
-  return [size / 2 + (x - view.middleX) * view.pixelsPerMetre, size / 2 + (z - view.middleZ) * view.pixelsPerMetre];
+/** The world point to a canvas pixel, on a canvas `width` by `height` (square when one size is given). */
+export function toCanvas(view: ChartView, width: number, x: number, z: number, height = width): [number, number] {
+  return [width / 2 + (x - view.middleX) * view.pixelsPerMetre, height / 2 + (z - view.middleZ) * view.pixelsPerMetre];
 }
 
 /**
- * Paint the chart on a square canvas of `size` pixels, clipped to the circle in it. The canvas is left clear
- * where the fog lies, so the paper of the card under it shows.
+ * Lay the sheet under a view on a canvas `width` by `height`: plain paper where the sheet has not been painted yet
+ * (it is asked for, and `then` runs when it is ready), and plain paper past the sheet's edge.
  */
-export function paintChart(context: CanvasRenderingContext2D, size: number, chart: ChartModel, view: ChartView): void {
-  const { geometry } = chart;
-  const scale = view.pixelsPerMetre;
+function paintWindow(context: CanvasRenderingContext2D, width: number, height: number, view: ChartView, then: () => void): void {
   context.setTransform(1, 0, 0, 1, 0, 0);
   context.globalCompositeOperation = 'source-over';
-  context.clearRect(0, 0, size, size);
-  context.save();
-  context.beginPath();
-  context.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2);
-  context.clip();
-
+  context.fillStyle = PAPER_COLOUR;
+  context.fillRect(0, 0, width, height);
+  const painted = sheetIfReady(then);
+  if (!painted) {
+    preparePaperSheet();
+    return;
+  }
+  const box = sheetBox();
+  const [left, top] = toCanvas(view, width, box.westX, box.northZ, height);
   context.imageSmoothingEnabled = true;
   context.imageSmoothingQuality = 'high';
-  const [washX, washY] = toCanvas(view, size, geometry.minimumX - geometry.sampleMetres / 2, geometry.minimumZ - geometry.sampleMetres / 2);
-  const washSide = geometry.samples * geometry.sampleMetres * scale;
-  context.drawImage(washOf(geometry), washX, washY, washSide, washSide);
-
-  // The ink, in world metres.
-  const { shore, depths, regions } = linesOf(geometry);
-  context.setTransform(scale, 0, 0, scale, size / 2 - view.middleX * scale, size / 2 - view.middleZ * scale);
-  context.lineCap = 'round';
-  context.lineJoin = 'round';
-  context.strokeStyle = 'rgba(70, 104, 118, 0.45)';
-  context.lineWidth = (0.7 * view.pixelRatio) / scale;
-  context.stroke(depths);
-  context.strokeStyle = 'rgba(42, 43, 51, 0.5)';
-  context.lineWidth = (0.9 * view.pixelRatio) / scale;
-  context.setLineDash([(5 * view.pixelRatio) / scale, (4 * view.pixelRatio) / scale]);
-  context.stroke(regions);
-  context.setLineDash([]);
-  context.strokeStyle = INK;
-  context.lineWidth = (1.25 * view.pixelRatio) / scale;
-  context.stroke(shore);
-
-  // The fog: keep what the crew has seen, and nothing else.
-  if (!chart.fullChart) {
-    const fog = geometry.fog;
-    context.setTransform(1, 0, 0, 1, 0, 0);
-    context.globalCompositeOperation = 'destination-in';
-    const [maskX, maskY] = toCanvas(view, size, fog.minimumX, fog.minimumZ);
-    context.drawImage(maskOf(geometry, chart.seen), maskX, maskY, fog.columns * fog.cellMetres * scale, fog.rows * fog.cellMetres * scale);
-    context.globalCompositeOperation = 'source-over';
-  }
-  context.restore();
-  context.setTransform(1, 0, 0, 1, 0, 0);
+  const wide = (box.eastX - box.westX) * view.pixelsPerMetre;
+  context.drawImage(sheetNear(painted, wide), left, top, wide, (box.southZ - box.northZ) * view.pixelsPerMetre);
 }
 
 // --- The minimap ----------------------------------------------------------------------------
@@ -345,50 +330,6 @@ export function paintPingMarks(context: CanvasRenderingContext2D, places: readon
   }
 }
 
-/** The map panel's view of the world: the whole chart, its middle at the canvas's. */
-export function mapChartView(geometry: ChartGeometry, size: number, pixelRatio: number): ChartView {
-  return {
-    middleX: geometry.minimumX + geometry.sideMetres / 2,
-    middleZ: geometry.minimumZ + geometry.sideMetres / 2,
-    pixelsPerMetre: size / geometry.sideMetres,
-    pixelRatio,
-  };
-}
-
-/**
- * What a click on the map panel's chart asks for. `x`, `y` are from the chart's top left corner and `size` is its
- * side, all in the same pixels; `grab` is how near a mark counts as on it.
- * - Off the round chart: nothing.
- * - On a ping's mark (the nearest, when two are close): take that ping down.
- * - Anywhere else: mark that very spot, to the metre. Islands and landmarks pull nothing toward them, and the fog
- *   hides nothing from a click.
- */
-export function chartClick(
-  geometry: ChartGeometry, pings: readonly ChartPingModel[], size: number, x: number, y: number, grab = PING_GRAB,
-): InterfaceIntent | null {
-  if (!(size > 0) || Math.hypot(x - size / 2, y - size / 2) > size / 2) return null;
-  const view = mapChartView(geometry, size, 1);
-  let nearest: ChartPingModel | null = null;
-  let nearestDistance = grab;
-  for (const ping of pings) {
-    const [px, py] = toCanvas(view, size, ping.x, ping.z);
-    const distance = Math.hypot(px - x, py - y);
-    if (distance <= nearestDistance) {
-      nearest = ping;
-      nearestDistance = distance;
-    }
-  }
-  if (nearest) return { type: 'command', command: { type: 'clear_ping', playerId: nearest.playerId } };
-  return {
-    type: 'command',
-    command: {
-      type: 'ping',
-      x: Math.round(view.middleX + (x - size / 2) / view.pixelsPerMetre),
-      z: Math.round(view.middleZ + (y - size / 2) / view.pixelsPerMetre),
-    },
-  };
-}
-
 function markPath(context: CanvasRenderingContext2D, mark: MinimapMarkModel, x: number, y: number, unit: number): void {
   context.beginPath();
   if (mark.kind === 'crew') {
@@ -407,10 +348,17 @@ function markPath(context: CanvasRenderingContext2D, mark: MinimapMarkModel, x: 
   }
 }
 
-/** Paint the whole minimap: the chart round its player, the marks, and the player's arrow at the middle. */
-export function paintMinimap(context: CanvasRenderingContext2D, size: number, chart: ChartModel, model: MinimapModel, pixelRatio: number): void {
+/** Paint the whole minimap: its round window onto the sheet, the marks, and the player's arrow at the middle. */
+export function paintMinimap(context: CanvasRenderingContext2D, size: number, chart: ChartModel, model: MinimapModel, pixelRatio: number, then: () => void = () => {}): void {
   const view = minimapView(model, size, pixelRatio);
-  paintChart(context, size, chart, view);
+  context.setTransform(1, 0, 0, 1, 0, 0);
+  context.clearRect(0, 0, size, size);
+  context.save();
+  context.beginPath();
+  context.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2);
+  context.clip();
+  paintWindow(context, size, size, view, then);
+  context.restore();
   const unit = pixelRatio;
   context.lineJoin = 'round';
   context.lineCap = 'round';
@@ -450,7 +398,7 @@ export function paintMinimap(context: CanvasRenderingContext2D, size: number, ch
 
 /**
  * The minimap card: a round paper card in the top-right corner holding the canvas, with N written at the top.
- * `update` paints only when the picture would change (`minimapKey`) or the chart's record of the fog did.
+ * `update` paints only when the picture would change (`minimapKey`), or the sheet has just been painted.
  */
 export class MinimapCard {
   readonly element: HTMLElement;
@@ -459,10 +407,13 @@ export class MinimapCard {
   private size = 0;
   private pixelRatio = 1;
   private key = '';
-  private seen: Uint8Array | null = null;
-  private fullChart: boolean | null = null;
   private model: MinimapModel | null = null;
   private chart: ChartModel | null = null;
+  /** When the sheet is painted, paint again. */
+  private readonly repaint = (): void => {
+    this.key = '';
+    if (this.model && this.chart) this.update(this.model, this.chart);
+  };
 
   // (A click on the minimap does nothing: it is too small to aim a ping with. The map panel takes the clicks.)
   constructor(parent: HTMLElement) {
@@ -481,6 +432,7 @@ export class MinimapCard {
       this.observer = new ResizeObserver(() => this.measure());
       this.observer.observe(this.canvas);
     }
+    preparePaperSheet();
   }
 
   /** Read the canvas's size from the page, after it changed: never on a frame of its own. */
@@ -501,12 +453,11 @@ export class MinimapCard {
     this.chart = chart;
     if (this.size === 0) return;
     const key = minimapKey(model, this.size, this.pixelRatio, chart.pings);
-    if (key === this.key && chart.seen === this.seen && chart.fullChart === this.fullChart) return;
-    this.key = key;
-    this.seen = chart.seen;
-    this.fullChart = chart.fullChart;
+    if (key === this.key) return;
+    // A picture drawn before the sheet was ready is drawn again when it is (`repaint`).
+    this.key = sheet ? key : '';
     const context = this.canvas.getContext('2d');
-    if (context) paintMinimap(context, this.size, chart, model, this.pixelRatio);
+    if (context) paintMinimap(context, this.size, chart, model, this.pixelRatio, this.repaint);
   }
 
   dispose(): void {
@@ -515,41 +466,97 @@ export class MinimapCard {
   }
 }
 
+/** The map panel's view of the world: the whole sheet, filling a canvas `width` by `height`. */
+export function mapChartView(box: SheetBox, width: number, height: number, pixelRatio: number): ChartView {
+  return {
+    middleX: (box.westX + box.eastX) / 2,
+    middleZ: (box.northZ + box.southZ) / 2,
+    pixelsPerMetre: Math.min(width / (box.eastX - box.westX), height / (box.southZ - box.northZ)),
+    pixelRatio,
+  };
+}
+
 /**
- * The map panel's chart: the canvas the panel's view puts under its names and marks. It is painted when a new
- * one appears (the map opened), when it changes size, and when the crew's fog, the map table or a ping changes.
+ * What a click on the map panel's sheet asks for. `x`, `y` are from the sheet's top left corner and `width`,
+ * `height` its size, all in the same pixels; `grab` is how near a mark counts as on it.
+ * - Off the sheet: nothing.
+ * - On a ping's mark (the nearest, when two are close): take that ping down.
+ * - Anywhere else: mark that very spot, to the metre. Places pull nothing toward them.
+ */
+export function chartClick(
+  box: SheetBox, pings: readonly ChartPingModel[], width: number, height: number, x: number, y: number, grab = PING_GRAB,
+): InterfaceIntent | null {
+  if (!(width > 0) || !(height > 0) || x < 0 || y < 0 || x > width || y > height) return null;
+  const view = mapChartView(box, width, height, 1);
+  let nearest: ChartPingModel | null = null;
+  let nearestDistance = grab;
+  for (const ping of pings) {
+    const [px, py] = toCanvas(view, width, ping.x, ping.z, height);
+    const distance = Math.hypot(px - x, py - y);
+    if (distance <= nearestDistance) {
+      nearest = ping;
+      nearestDistance = distance;
+    }
+  }
+  if (nearest) return { type: 'command', command: { type: 'clear_ping', playerId: nearest.playerId } };
+  return {
+    type: 'command',
+    command: {
+      type: 'ping',
+      x: Math.round(view.middleX + (x - width / 2) / view.pixelsPerMetre),
+      z: Math.round(view.middleZ + (y - height / 2) / view.pixelsPerMetre),
+    },
+  };
+}
+
+/**
+ * The map panel's sheet: the canvas the panel's view puts under its names and marks. It is painted when a new one
+ * appears (the map opened), when it changes size, when a ping changes, and when the sheet is first ready.
  *
- * A click on the chart marks that spot for the crew, or takes down the ping whose mark was clicked (`chartClick`).
+ * A click on it marks that spot for the crew, or takes down the ping whose mark was clicked (`chartClick`).
+ *
+ * It also keeps the write-on (Luc: a place's name is scribbled on "when you find it"): it follows the crew's named
+ * places every frame, the map open or not, and a name written since the map was last open is marked `data-fresh`
+ * on the panel the next time it opens, so the page writes it on, once. The names already written when the game
+ * started are never written on again.
  */
 export class MapChart {
   private canvas: HTMLCanvasElement | null = null;
   private observer: ResizeObserver | null = null;
-  private size = 0;
+  private width = 0;
+  private height = 0;
   private pixelRatio = 1;
-  private seen: Uint8Array | null = null;
-  private fullChart: boolean | null = null;
   private pings: readonly ChartPingModel[] | null = null;
+  private painted = false;
   private chart: ChartModel | null = null;
-  /** The round card the canvas lies on: the clicks are heard there, so one on a name or a mark over the chart counts too. */
+  /** The names already shown, and the names written since that the map has not shown yet. */
+  private shown: Set<string> | null = null;
+  private readonly fresh = new Set<string>();
+  /** The card the canvas lies on: the clicks are heard there, so one on a name or a mark over the sheet counts too. */
   private card: HTMLElement | null = null;
   private emit: (intent: InterfaceIntent) => void = () => {};
   private readonly onClick = (event: MouseEvent): void => {
     const { canvas, chart } = this;
     if (!canvas || !chart || event.button !== 0) return;
     const box = canvas.getBoundingClientRect();
-    const intent = chartClick(chart.geometry, chart.pings, box.width, event.clientX - box.left, event.clientY - box.top);
+    const intent = chartClick(sheetBox(), chart.pings, box.width, box.height, event.clientX - box.left, event.clientY - box.top);
     if (intent) this.emit(intent);
   };
+  private readonly repaint = (): void => {
+    this.painted = false;
+    this.paint();
+  };
 
-  /** Where the chart's clicks go: the interface's own way of sending an intent to the game. */
+  /** Where the sheet's clicks go: the interface's own way of sending an intent to the game. */
   listen(emit: (intent: InterfaceIntent) => void): void {
     this.emit = emit;
   }
 
-  /** Call after the panel is drawn, with the panel's element (or null when the map is not open). */
+  /** Call every frame after the panel is drawn, with the panel's element (or null when the map is not open). */
   follow(holder: HTMLElement | null, chart: ChartModel | null): void {
-    const canvas = holder?.querySelector<HTMLCanvasElement>('canvas.iw-chart-canvas') ?? null;
     this.chart = chart;
+    if (chart) this.noteNames(chart.named);
+    const canvas = holder?.querySelector<HTMLCanvasElement>('canvas.iw-chart-canvas') ?? null;
     if (canvas !== this.canvas) {
       this.observer?.disconnect();
       this.observer = null;
@@ -558,43 +565,67 @@ export class MapChart {
       this.card?.addEventListener('click', this.onClick);
       this.card?.setAttribute('title', 'Click to mark a spot for the crew. Click a mark to take it down.');
       this.canvas = canvas;
-      this.size = 0;
-      this.seen = null;
+      this.width = 0;
+      this.height = 0;
+      this.painted = false;
       if (canvas && typeof ResizeObserver !== 'undefined') {
         this.observer = new ResizeObserver(() => this.measure());
         this.observer.observe(canvas);
       }
     }
+    if (holder) this.writeOn(holder);
     this.paint();
+  }
+
+  /** Note the names on the crew's map: the first list seen is all shown already; a name added later is fresh. */
+  private noteNames(named: readonly string[]): void {
+    if (!this.shown) {
+      this.shown = new Set(named);
+      return;
+    }
+    for (const id of named) if (!this.shown.has(id)) this.fresh.add(id);
+  }
+
+  /** On the open map, mark each fresh name to be written on, once, and count it shown. */
+  private writeOn(holder: HTMLElement): void {
+    if (this.fresh.size === 0) return;
+    for (const element of holder.querySelectorAll<HTMLElement>('.iw-place-name[data-place]')) {
+      const id = element.dataset['place'] ?? '';
+      if (!this.fresh.has(id)) continue;
+      element.setAttribute('data-fresh', '');
+      this.fresh.delete(id);
+      this.shown?.add(id);
+    }
   }
 
   private measure(): void {
     if (!this.canvas) return;
     const pixelRatio = window.devicePixelRatio || 1;
-    const size = Math.round(this.canvas.clientWidth * pixelRatio);
-    if (size === this.size && pixelRatio === this.pixelRatio) return;
-    this.size = size;
+    const width = Math.round(this.canvas.clientWidth * pixelRatio);
+    const height = Math.round(this.canvas.clientHeight * pixelRatio);
+    if (width === this.width && height === this.height && pixelRatio === this.pixelRatio) return;
+    this.width = width;
+    this.height = height;
     this.pixelRatio = pixelRatio;
-    this.canvas.width = size;
-    this.canvas.height = size;
-    this.seen = null;
+    this.canvas.width = width;
+    this.canvas.height = height;
+    this.painted = false;
     this.paint();
   }
 
   private paint(): void {
     const { canvas, chart } = this;
-    if (!canvas || !chart || this.size === 0) return;
-    if (chart.seen === this.seen && chart.fullChart === this.fullChart && chart.pings === this.pings) return;
-    this.seen = chart.seen;
-    this.fullChart = chart.fullChart;
+    if (!canvas || !chart || this.width === 0 || this.height === 0) return;
+    if (this.painted && chart.pings === this.pings) return;
     this.pings = chart.pings;
     const context = canvas.getContext('2d');
     if (!context) return;
-    const view = mapChartView(chart.geometry, this.size, this.pixelRatio);
-    paintChart(context, this.size, chart, view);
-    // The pings last, over the fog: a spot nobody has seen can be marked, and its mark shows.
+    const view = mapChartView(sheetBox(), this.width, this.height, this.pixelRatio);
+    paintWindow(context, this.width, this.height, view, this.repaint);
+    this.painted = sheet !== null;
+    // The pings last: any spot of the country can be marked, and its mark shows.
     paintPingMarks(context, chart.pings.map((ping) => {
-      const [x, y] = toCanvas(view, this.size, ping.x, ping.z);
+      const [x, y] = toCanvas(view, this.width, ping.x, ping.z, this.height);
       return { x: Math.round(x), y: Math.round(y), color: ping.color };
     }), this.pixelRatio);
   }

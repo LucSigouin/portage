@@ -36,8 +36,12 @@ const cameraAt = (x: number, y: number, z: number): THREE.PerspectiveCamera => {
 const shown = (marks: Marks): THREE.Object3D[] => marks.scene.children.filter((child) => child.visible);
 
 describe('the marks over the world: no mark on a landing', () => {
-  it('holds a name for each island, a name for each survivor, the loot ticks, and nothing else', () => {
+  it('holds a name for each survivor, the loot ticks, a name for each place once it is found, and nothing else', () => {
     const marks = new Marks(islandAnchors(), survivorAnchors());
+    // Was ISLANDS.length more from the start: a place's tag is painted only once its place is on the crew's map.
+    expect(marks.scene.children.length).toBe(NPC_IDS.length + LOOT_POOL);
+    const eye = { x: 0, y: 30, z: 0 };
+    marks.update(cameraAt(0, 30, 0), eye, true, [], true, true, () => true);
     expect(marks.scene.children.length).toBe(ISLANDS.length + NPC_IDS.length + LOOT_POOL);
     marks.dispose();
   });
@@ -49,7 +53,8 @@ describe('the marks over the world: no mark on a landing', () => {
     // Afloat 150 m off the first island: the old pennant stood on every landing within 420 m.
     const subject = { x: home.x + 150, y: 0, z: home.z };
     marks.update(cameraAt(subject.x + 8, 5, subject.z), subject, true, [], true, true, () => true);
-    const names = new Set(marks.scene.children.slice(0, islands.length));
+    // The place names are added after the survivors' tags and the loot ticks, as each is first drawn.
+    const names = new Set(marks.scene.children.slice(NPC_IDS.length + LOOT_POOL));
     const visible = shown(marks);
     expect(visible.length).toBeGreaterThan(0);
     for (const sprite of visible) expect(names.has(sprite)).toBe(true);
@@ -61,7 +66,7 @@ describe('the marks over the world: no mark on a landing', () => {
 function namesDrawn(marks: Marks, state: GameState, island: IslandDefinition, metres: number, atShore = true): IslandId[] {
   const eye = { x: island.center.x + metres, y: island.peakHeight + 8, z: island.center.z };
   marks.update(cameraAt(eye.x, eye.y, eye.z), eye, true, [], true, atShore, (islandId) => islandCharted(state, islandId));
-  return ISLANDS.filter((_, index) => marks.scene.children[index]!.visible).map((each) => each.id);
+  return marks.namesShown();
 }
 
 /** A spot `metres` from the middle of `island`, on the line toward the first island. */
@@ -90,6 +95,10 @@ describe('island names wait for the chart', () => {
   it('names the first island at the start and none of the islands not yet found', () => {
     const state = newGame();
     const marks = new Marks(islandAnchors(), survivorAnchors());
+    // Not even painted before it is found: no tag waits in the scene with a name the crew has not earned.
+    expect(marks.namesPainted()).toEqual([]);
+    namesDrawn(marks, state, ISLANDS[0]!, 300);
+    expect(marks.namesPainted()).toEqual(state.discoveredIslands);
     const charted = ISLANDS.filter((island) => islandCharted(state, island.id));
     expect(charted.map((island) => island.id)).toEqual(state.discoveredIslands);
     expect(charted.length).toBe(1);
@@ -109,6 +118,8 @@ describe('island names wait for the chart', () => {
 
   it('draws a name from the step its island is charted, and not a step before', () => {
     const state = newGame();
+    // Afloat, a name is written on sight only with the map table aboard (Luc's ruling, `tests/visited.test.ts`).
+    build(state, 'map_table');
     const marks = new Marks(islandAnchors(), survivorAnchors());
     const island = ISLANDS.find((each) => !islandCharted(state, each.id))!;
     const near = chartRange(island);
@@ -128,12 +139,15 @@ describe('island names wait for the chart', () => {
     marks.dispose();
   });
 
-  it('names every island with the map table, as the map shows them all', () => {
+  it('names no more islands for the map table being built: it writes a name on sight, never all at once', () => {
+    // Was "names every island with the map table, as the map shows them all" (Luc's ruling of 2026-11-15 ends that).
     const state = newGame();
     build(state, 'map_table');
     const marks = new Marks(islandAnchors(), survivorAnchors());
-    expect(selectMap(state).islands.every((island) => island.discovered)).toBe(true);
-    for (const island of ISLANDS) expect(namesDrawn(marks, state, island, 300), island.id).toContain(island.id);
+    expect(selectMap(state).islands.filter((island) => island.discovered)).toHaveLength(1);
+    for (const island of ISLANDS) {
+      if (!islandCharted(state, island.id)) expect(namesDrawn(marks, state, island, 300), island.id).not.toContain(island.id);
+    }
     marks.dispose();
   });
 
@@ -157,6 +171,7 @@ describe('island names wait for the chart', () => {
     const sam = rig.join('Sam');
     rig.run(0.5);
     expect(rig.settle()).toBe(true);
+    build(rig.game, 'map_table');
     const island = ISLANDS.find((each) => !islandCharted(rig.game, each.id))!;
     expect(islandCharted(sam.link.truth!, island.id)).toBe(false);
     const inside = spotOff(island, chartRange(island) - 5);

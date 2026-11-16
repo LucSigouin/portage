@@ -1,15 +1,39 @@
 /**
- * Whether the crew has an island on its chart: the one rule the map, the quest marks and the names drawn over
+ * Whether a place's name is on the crew's map: the one rule the map, the quest marks and the names drawn over
  * the world all ask (round 7: "the moment the island becomes charted is when it's name should appear").
  *
- * An island is charted once anyone in the crew has come within `TUNING.world.discoverRange` of its shore
- * (`updateSurroundings` in `step.ts` adds it to `state.discoveredIslands`), and a map table charts them all.
- * The chart is the crew's: a guest reads it from the host's state like everything else.
+ * Luc's ruling on the paper map (2026-11-15): the whole country is on the map from the start, with no names; a
+ * place's name is written on it when the crew gets there. With a map table aboard, it is written when the crew
+ * paddles within sight of the place; without the table, only when someone lands there. Never all at once.
+ * `updateSurroundings` in `step.ts` writes it (`state.discoveredIslands`, and the event `island_discovered` once).
+ * The map is the crew's: a guest reads it from the host's state like everything else.
  */
 import type { IslandId } from '../data/types.ts';
+import { TUNING } from '../data/tuning.ts';
+import { placeAt, placeGround } from './country.ts';
 import { hasAttachment } from './inventory.ts';
-import type { GameState } from './types.ts';
+import type { GameState, PlayerState } from './types.ts';
 
 export function islandCharted(state: GameState, islandId: IslandId): boolean {
-  return hasAttachment(state, 'map_table') || state.discoveredIslands.includes(islandId);
+  return state.discoveredIslands.includes(islandId);
+}
+
+/** True when a point is within sight of a place: `TUNING.world.discoverRange` metres of its ground. */
+export function placeInSight(islandId: IslandId, x: number, z: number): boolean {
+  const ground = placeGround(islandId);
+  return Math.hypot(ground.x - x, ground.z - z) <= TUNING.world.discoverRange + ground.reach;
+}
+
+/**
+ * The places whose names this player writes on the map right now, none already written. Ashore: the place they
+ * stand on. Aboard the canoe with the map table: every place in sight. Aboard without it: none.
+ */
+export function placesNamedNow(state: GameState, player: PlayerState, places: readonly IslandId[]): IslandId[] {
+  const unwritten = (islandId: IslandId): boolean => !state.discoveredIslands.includes(islandId);
+  if (player.mode === 'foot') {
+    const here = placeAt(player.position.x, player.position.z);
+    return here !== null && unwritten(here) ? [here] : [];
+  }
+  if (!hasAttachment(state, 'map_table')) return [];
+  return places.filter((islandId) => unwritten(islandId) && placeInSight(islandId, player.position.x, player.position.z));
 }

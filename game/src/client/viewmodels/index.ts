@@ -5,7 +5,7 @@
 import type { SlotSummary } from '../../save/index.ts';
 import type { InputAction, Settings } from '../../settings/index.ts';
 import type { GameState, PlayerId } from '../../sim/index.ts';
-import { chartPings, seenCells, valleyChart } from './chart.ts';
+import { chartPings } from './chart.ts';
 import type { CrewView } from '../crewlobby.ts';
 import { topPanel } from '../panels.ts';
 import type { PanelId, PanelState } from '../panels.ts';
@@ -170,10 +170,7 @@ export function buildInterfaceModel(input: InterfaceModelInput): InterfaceModel 
     openPanels: [...panels.stack],
     confirm: top === 'confirm' && panels.confirm ? buildConfirmModel(panels.confirm, isGuestScreen(input)) : null,
     built: input.built ? { ...input.built, hint: 'Any key', dismiss: { type: 'end_built_view' } } : null,
-    chart: game ? {
-      geometry: valleyChart(), seen: seenCells(game.seen), fullChart: game.canoe.attachments.includes('map_table'),
-      pings: chartPings(game),
-    } : null,
+    chart: game ? { pings: chartPings(game), named: game.discoveredIslands } : null,
     arrival: input.arrival ?? null,
     // The crew's vote on a canoe build (`vote.ts`): Y and N are the card's, unless the player put a key of their own there.
     vote: game && panels.screen === 'game' ? voteCard(game, input.playerId ?? 0, Object.values(settings.controls.keyBindings).flat()) : null,
