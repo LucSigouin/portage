@@ -7,7 +7,7 @@ import { ChaseCamera } from '../../src/client/camera.ts';
 import type { CameraSubject } from '../../src/client/camera.ts';
 import { parseDebugParameters, SHOT_NAMES } from '../../src/client/debug/parameters.ts';
 import type { ShotName } from '../../src/client/debug/parameters.ts';
-import { BEACON_SHOT_BACK, BEACON_SHOT_BOW_OFF, EYE_CLEARANCE_METRES, PLACE_SHOT_METRES, addIdleCrew, placeSight, stageShot } from '../../src/client/debug/staging.ts';
+import { BEACON_SHOT_AWAY, BEACON_SHOT_BACK, BEACON_SHOT_BOW_OFF, EYE_CLEARANCE_METRES, PLACE_SHOT_METRES, addIdleCrew, placeSight, stageShot } from '../../src/client/debug/staging.ts';
 import { clearOfFog, inFog, offLanding, openWater } from '../../src/client/debug/waters.ts';
 import { ISLAND_IDS, ISLANDS_BY_ID, TUNING } from '../../src/data/index.ts';
 import type { IslandId, RegionId } from '../../src/data/index.ts';
@@ -60,7 +60,7 @@ describe('the staged shots stand on the lake country', () => {
     // 30 m off the landing, where it stood first, was inside a bank of fog off The Beacon's old seat: the picture was
     // grey edge to edge. Off The Cairn's (the lore's, on the top of the lake) it is not, so that is no longer pinned.
     expect(inFog('fog', canoe.position.x, 1, canoe.position.z)).toBe(false);
-    const water = clearOfFog('the_beacon', BEACON_SHOT_BACK, BEACON_SHOT_BOW_OFF);
+    const water = clearOfFog('the_beacon', BEACON_SHOT_BACK, BEACON_SHOT_BOW_OFF, 12, BEACON_SHOT_AWAY);
     expect(water?.sightClear).toBe(true);
     // A second of settling drifts it a little from the staged point.
     expect(Math.hypot(canoe.position.x - water!.x, canoe.position.z - water!.z)).toBeLessThan(10);

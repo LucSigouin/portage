@@ -59,6 +59,10 @@ test.setTimeout(300_000);
  * keeps its own cells (the 23rd cell doubled a 7 m seam every 200 m: 7 216 trees fewer). 105 975 trees in all, from
  * 109 201. A view where a divide's bush shore faces the eye draws up to 4 % more (Steeple Rock), one that looks over
  * the hills draws up to 3.5 % less (the Beacon). The number before it stands first beside each.
+ *
+ * The lore's five new places (2026-11-16, lore-places, scratch/portage/map/lore-build/places/NOTES.md) are their
+ * first measured counts. Wolf Sand (2 875 255) and Whistle Rock (2 853 589) look over the most forest of any view,
+ * 9 % over the old highest (Pylon Line). The fifteen kept their numbers: each measured within 2.4 % of it.
  */
 const TRIANGLES: Record<string, number> = {
   home_knoll: 2396317, // 2452801 before map-divide (-2.3 %), 2388973 before the canopy came to the wall (82e2b0c), 471067 before the forest
@@ -66,17 +70,21 @@ const TRIANGLES: Record<string, number> = {
   birch_islet: 2577571, // 2622631 before map-divide (-1.7 %), 2545027 before the canopy came to the wall (82e2b0c), 516157 before the forest
   orchard_hill: 2465107, // 2464471 before map-divide (+0.0 %), 2353771 before the canopy came to the wall (82e2b0c), 644885 before the forest
   the_boathouse: 2313025, // 2239813 before map-divide (+3.3 %), 2087617 before the canopy came to the wall (82e2b0c), 602591 before the forest
-  steeple_rock: 2417146, // 2324782 before map-divide (+4.0 %), 2175232 before the canopy came to the wall (82e2b0c), 576694 before the forest
+  heron_marsh: 2388529, // 2335141 before map-divide (+2.3 %), 2190505 before the canopy came to the wall (82e2b0c), 566263 before the forest
   silo_twins: 2498996, // 2516168 before map-divide (-0.7 %), 2419868 before the canopy came to the wall (82e2b0c), 715042 before the forest
+  steeple_rock: 2417146, // 2324782 before map-divide (+4.0 %), 2175232 before the canopy came to the wall (82e2b0c), 576694 before the forest
   pylon_line: 2630997, // 2574501 before map-divide (+2.2 %), 2436753 before the canopy came to the wall (82e2b0c), 718991 before the forest
   scrapyard_bar: 2532841, // 2493733 before map-divide (+1.6 %), 2366317 before the canopy came to the wall (82e2b0c), 423631 before the forest
-  heron_marsh: 2388529, // 2335141 before map-divide (+2.3 %), 2190505 before the canopy came to the wall (82e2b0c), 566263 before the forest
   truss_bridge: 2345207, // 2272079 before map-divide (+3.2 %), 2125007 before the canopy came to the wall (82e2b0c), 662689 before the forest
+  dam_crest: 2336965, // 2317933 before map-divide (+0.8 %), 2176021 before the canopy came to the wall (82e2b0c), 503647 before the forest
+  otter_rock: 2503881, // the lore's place, first measured on lore-places
   quarry_face: 2316216, // 2292984 before map-divide (+1.0 %), 2157416 before the canopy came to the wall (82e2b0c), 612386 before the forest
   fire_tower_ridge: 2391874, // 2392582 before map-divide (-0.0 %), 2279422 before the canopy came to the wall (82e2b0c), 563844 before the forest
-  dam_crest: 2336965, // 2317933 before map-divide (+0.8 %), 2176021 before the canopy came to the wall (82e2b0c), 503647 before the forest
+  fogbound: 2620642, // the lore's place, first measured on lore-places
+  wolf_sand: 2875255, // the lore's place, first measured on lore-places
+  dads_lean_to: 2724049, // the lore's place, first measured on lore-places
   the_beacon: 2629367, // 2724407 before map-divide (-3.5 %), 2670827 before the canopy came to the wall (82e2b0c), 469337 before the forest
-  otter_rock: 1, fogbound: 1, wolf_sand: 1, dads_lean_to: 1, whistle_rock: 1, // MEASURE
+  whistle_rock: 2853589, // the lore's place, first measured on lore-places
 };
 /** PORTAGE_WORLD_BUDGET_BREAK=<place>: that place's budget is cut by a fifth, to prove the budget can fail. */
 const BUDGET_BREAK = process.env.PORTAGE_WORLD_BUDGET_BREAK ?? '';
@@ -156,7 +164,7 @@ async function differingPixels(page: Page, first: Buffer, second: Buffer): Promi
   }, [first.toString('base64'), second.toString('base64')]);
 }
 
-test('a view at each of the 15 islands: clean console, everything at the rules\' place, within its triangle budget', async ({ page }) => {
+test('a view at each of the 20 places: clean console, everything at the rules\' place, within its triangle budget', async ({ page }) => {
   const problems = watchConsole(page);
   await open(page, false);
   // On the graphics card the forest is drawn, not the shore stands: only software drawing and the ladder's floor shed

@@ -154,7 +154,7 @@ export interface ClearWater extends StagedWater {
  * clear, the nearest with the canoe and the eye clear (`sightClear` false: the tower is behind a bank). Null where
  * the lake has no water clear of its banks at all.
  */
-export function clearOfFog(placeId: IslandId, eyeBack: number, bowOff = 0, room = 12): ClearWater | null {
+export function clearOfFog(placeId: IslandId, eyeBack: number, bowOff = 0, room = 12, nearest = 0): ClearWater | null {
   const definition = ISLANDS_BY_ID[placeId];
   const regionId = definition.regionId;
   const towerX = definition.center.x;
@@ -164,6 +164,7 @@ export function clearOfFog(placeId: IslandId, eyeBack: number, bowOff = 0, room 
   for (let z = COUNTRY_BOX.northZ; z <= COUNTRY_BOX.southZ; z += SEARCH_STEP) {
     for (let x = COUNTRY_BOX.westX; x <= COUNTRY_BOX.eastX; x += SEARCH_STEP) {
       const away = Math.hypot(towerX - x, towerZ - z);
+      if (away < nearest) continue;
       if (best && best.sightClear && away >= best.away) continue;
       const here = -shoreGap(x, z);
       if (here < room || countryRegion(x, z) !== regionId) continue;

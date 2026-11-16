@@ -226,6 +226,13 @@ export const BEACON_SHOT_BACK = 13;
 /** How far the beacon shot's bow is turned off the tower, radians (negative is to the left): the tower stands right of the mast. */
 export const BEACON_SHOT_BOW_OFF = -0.22;
 
+/**
+ * The least distance from the beacon shot's canoe to the place's middle, metres. The Cairn (the lore's) stands by
+ * the water: its nearest clear water was 45 m off, and the lamp hung over the top of the picture. Clear water ends
+ * about 64 m out (the banks of fog stand past it).
+ */
+export const BEACON_SHOT_AWAY = 60;
+
 /** How far below its sight a place shot's figure may stand, metres, before it is moved to the uphill side. */
 export const PLACE_SHOT_STEP_UP = 1.2;
 
@@ -377,7 +384,7 @@ export function stageShot(name: ShotName, seed: number = BOT_SEED, ask: ShotAsk 
       // of fog covers: not the canoe, not the eye 13 m astern, not the line from the eye to the tower. (30 m off the
       // landing, where it stood first, is inside a bank 200 m long: that picture was grey from edge to edge.)
       // The bow a little left of the tower: straight at it, the canoe's own mast stands in front of the tower's.
-      const water = clearOfFog('the_beacon', BEACON_SHOT_BACK, BEACON_SHOT_BOW_OFF) ?? offLanding('the_beacon', 30);
+      const water = clearOfFog('the_beacon', BEACON_SHOT_BACK, BEACON_SHOT_BOW_OFF, 12, BEACON_SHOT_AWAY) ?? offLanding('the_beacon', 30);
       floatAt(state, water.x, water.z, water.heading);
       state.canoe.waterLevel = 0;
       setClock(state, 21.2);
