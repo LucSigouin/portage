@@ -622,5 +622,7 @@ export interface InterfaceModel {
   arrival?: ArrivalModel | null;
   /** The crew's vote on a canoe build, while one is open (`vote.ts`). Null or absent: none. */
   vote?: import('./vote.ts').VoteCardModel | null;
+  /** Tom's trip plan at the start of a new game, standing over the play until the first stroke (`notebook.ts`). Null or absent: none. */
+  note?: Extract<PanelModel, { id: 'notebook' }> | null;
   debug: DebugModel | null;
 }

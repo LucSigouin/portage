@@ -222,3 +222,22 @@ button.iw-nb-line:focus-visible,
     flex-wrap: wrap;
   }
 }
+
+/* The trip plan over the start of a new game: the card alone, high in the window, the play going on round it. */
+.iw-nb-layer {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  justify-items: center;
+  align-items: start;
+  padding-top: 9vh;
+  pointer-events: none;
+}
+.iw-nb-layer .iw-panel {
+  pointer-events: auto;
+  max-height: 80vh;
+}
+.iw.iw-holding .iw-nb-layer,
+.iw.iw-sheet-open .iw-nb-layer {
+  visibility: hidden;
+}

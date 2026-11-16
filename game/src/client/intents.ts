@@ -42,6 +42,8 @@ export type InterfaceIntent =
   | { type: 'answer_confirm'; accepted: boolean }
   /** A page of Tom's notebook: an index line, Earlier or Later, or the card's Notebook button (`viewmodels/notebook.ts`). */
   | { type: 'notebook_page'; page: NoteId }
+  /** The trip plan's Close: it goes, and stays the notebook's first page. */
+  | { type: 'dismiss_note' }
   // the rules engine
   | { type: 'command'; command: Command }
   // settings

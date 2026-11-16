@@ -120,7 +120,8 @@ export function buildNotebookPanel(
     return {
       id: 'notebook', mode: 'card',
       title: isJar(pageId) ? 'A jar from Tom' : 'Tom\'s trip plan',
-      page, countText: jarCountText(state), index: [], earlier: null, later: null,
+      // The trip plan is no jar: its foot says where it goes when it is put away.
+      page, countText: isJar(pageId) ? jarCountText(state) : 'Page one of your notebook', index: [], earlier: null, later: null,
       notebook: turnTo(pageId, 'Notebook'), keyHint,
     };
   }
@@ -144,6 +145,15 @@ export function buildNotebookPanel(
     later: at >= 0 && at < found.length - 1 ? turnTo(found[at + 1]!, 'Later') : null,
     notebook: null, keyHint,
   };
+}
+
+/**
+ * The trip plan as it stands over the start of a new game: the card, with a Close that puts it away. It is no panel:
+ * nothing pauses and the keys are the game's, and the first stroke or step puts it away (`Session.tripPlan`).
+ */
+export function buildTripPlanCard(state: GameState, keyBindings: KeyBindings): Extract<import('./types.ts').PanelModel, { id: 'notebook' }> {
+  const card = buildNotebookPanel(state, { page: 'trip_plan', card: true }, keyBindings);
+  return { ...card, close: { label: 'Close', intent: { type: 'dismiss_note' }, enabled: true, note: null } };
 }
 
 /** The note a crewmate reads when someone else finds a jar: who, which, and where to read it. The finder gets the card. */

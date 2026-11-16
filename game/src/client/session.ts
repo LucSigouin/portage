@@ -34,6 +34,7 @@ import type { ConfirmAction, PanelAction, PanelEffect, PanelId, PanelState, Scre
 import { failureText, keyLabel, refusalText } from './viewmodels/format.ts';
 import { partMovedText } from './viewmodels/inventory.ts';
 import { jarFoundText } from './viewmodels/notebook.ts';
+import type { NoteId } from '../data/bottles.ts';
 import { GuestLink, HostLink } from '../net/index.ts';
 import type { Transport } from '../net/index.ts';
 import type { CrewLobby } from './crewlobby.ts';
@@ -172,6 +173,11 @@ export class Session {
    * (`builtview.ts`). Null the rest of the time.
    */
   builtView: BuiltView | null = null;
+  /**
+   * True while Tom's trip plan stands over a new game: from the start until the first stroke or step, a panel opening,
+   * or its Close. It is no panel: nothing pauses and the keys stay the game's.
+   */
+  tripPlan = false;
 
   private readonly store: SaveStore;
   private readonly storage: SessionStorage;
@@ -285,8 +291,8 @@ export class Session {
     if (character) setPlayerCharacter(state, playerOf(state, this.localPlayerId).id, character);
     this.enterGame(state, slot);
     this.saveNow();
-    // Tom's trip plan, once, before the paddle: the first page of the notebook (`viewmodels/notebook.ts`).
-    if (!this.driver) this.applyPanels({ type: 'show_note', page: 'trip_plan', card: true }, true);
+    // Tom's trip plan, once, before the paddle: it stands over the start and is the notebook's first page (`notebook.ts`).
+    this.tripPlan = !this.driver;
     return true;
   }
 
@@ -371,6 +377,7 @@ export class Session {
     this.stopSharing();
     this.game = state;
     this.joinPick = null;
+    this.tripPlan = false;
     this.slot = slot;
     this.driver = null;
     this.driverCarry = 0;
@@ -651,6 +658,8 @@ export class Session {
   private stepWithKeys(game: GameState, seconds: number, cameraYaw: number): void {
     const input = this.input.sample(this.inputSnapshot(), cameraYaw);
     this.lastInput = input;
+    // The trip plan goes at the first stroke, turn or step. Bailing first is what it asks for: that keeps it up.
+    if (this.tripPlan && (input.paddle !== 0 || input.steer !== 0 || input.moveX !== 0 || input.moveY !== 0)) this.tripPlan = false;
     const before = game.playedSeconds;
     let remaining = seconds;
     const inputs = this.host ? this.host.crewInput(input, this.localPlayerId) : this.crewInput(input, this.localPlayerId);
@@ -884,6 +893,7 @@ export class Session {
     const result = reducePanels(this.panels, action, this.panelContext());
     const opened = result.state.stack.length > this.panels.stack.length;
     this.panels = result.state;
+    if (opened || result.state.screen !== 'game') this.tripPlan = false;
     // The pick screen is only ever its panel: closed, backed out of or swept away with the lobby, it is over.
     if (this.cast && !isPanelOpen(this.panels, 'character_select')) this.cast = null;
     if (opened) this.input.releaseAll();
@@ -958,6 +968,11 @@ export class Session {
     if (this.slot !== null) this.saveNow();
   }
 
+  /** Open a page of Tom's notebook on its card, as a jar is shown the moment it is found. For staged shots. */
+  showNote(page: NoteId): void {
+    this.applyPanels({ type: 'show_note', page, card: true }, true);
+  }
+
   /** True when a panel is open, by id. */
   isOpen(panel: PanelId): boolean {
     return isPanelOpen(this.panels, panel);
@@ -1005,8 +1020,17 @@ export class Session {
         this.applyPanels({ type: 'answer_confirm', accepted: intent.accepted });
         break;
       case 'notebook_page':
+        // From the trip plan over the play (no panel open): the notebook opens, as the book, on that page.
+        if (!this.isOpen('notebook')) {
+          this.applyPanels({ type: 'show_note', page: intent.page, card: false });
+          break;
+        }
         if (this.panels.notebook?.page !== intent.page || this.panels.notebook.card) this.sound('tab');
         this.applyPanels({ type: 'select_note_page', page: intent.page });
+        break;
+      case 'dismiss_note':
+        if (this.tripPlan) this.sound('close');
+        this.tripPlan = false;
         break;
       case 'command':
         if (this.dispatch(intent.command).ok) this.sound('click');

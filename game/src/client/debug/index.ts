@@ -27,6 +27,7 @@ export function applyDebugParameters(app: App, parameters: DebugParameters): voi
     const shot = stageShot(parameters.shot, seed, { placeId: parameters.placeId, point: parameters.point });
     if (shot.state) session.adoptGame(stageVote(addIdleCrew(shot.state, parameters.crew), parameters.vote ?? null));
     if (shot.panel) session.handleIntent({ type: 'open_panel', panel: shot.panel });
+    if (shot.note) session.showNote(shot.note);
     // `?shot=cast`: the first slot's "New game here", which leads to the pick screen.
     if (parameters.shot === 'cast') session.handleIntent({ type: 'new_game', slot: 0 });
     if (shot.state) {

@@ -17,7 +17,7 @@ import { buildCrewHostPanel, buildCrewJoinPanel } from './crew.ts';
 import { buildFeedbackPanel, withFeedbackEntry } from './feedback.ts';
 import { withFullscreenEntry } from './fullscreen.ts';
 import { buildCastPanel } from './cast.ts';
-import { buildNotebookPanel } from './notebook.ts';
+import { buildNotebookPanel, buildTripPlanCard } from './notebook.ts';
 import { buildHudModel } from './hud.ts';
 import {
   buildConfirmModel, buildCreditsPanel, buildHowToPlayPanel, buildLobbyModel, buildPausePanel, buildSaveSlotsPanel,
@@ -85,6 +85,8 @@ export interface InterfaceModelInput {
   built?: { kicker: string; title: string; text: string } | null;
   /** The arrival card on the screen this frame (`ArrivalQueue.model`). Null or absent the rest of the time. */
   arrival?: ArrivalModel | null;
+  /** True while Tom's trip plan stands over a new game (`Session.tripPlan`). */
+  tripPlan?: boolean;
   debug: DebugModel | null;
 }
 
@@ -177,6 +179,7 @@ export function buildInterfaceModel(input: InterfaceModelInput): InterfaceModel 
     built: input.built ? { ...input.built, hint: 'Any key', dismiss: { type: 'end_built_view' } } : null,
     chart: game ? { pings: chartPings(game), named: game.discoveredIslands } : null,
     arrival: input.arrival ?? null,
+    note: game && input.tripPlan && panels.screen === 'game' ? buildTripPlanCard(game, settings.controls.keyBindings) : null,
     // The crew's vote on a canoe build (`vote.ts`): Y and N are the card's, unless the player put a key of their own there.
     vote: game && panels.screen === 'game' ? voteCard(game, input.playerId ?? 0, Object.values(settings.controls.keyBindings).flat()) : null,
     debug: input.debug,

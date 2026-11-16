@@ -21,6 +21,7 @@ import {
   confirmView, debugView, hintView, hotbarView, itemDetailKey, itemDetailKeys, lineNoteView, lobbyView, notesView, panelView, promptView,
   toastsView, vitalsView,
 } from '../../src/interface/views.ts';
+import { notebookView } from '../../src/interface/notebook.ts';
 
 const worldView: WorldView = {
   mount: () => {}, resize: () => {}, applyGraphicsSettings: () => {}, showStage: () => {}, sync: () => {},
@@ -110,6 +111,8 @@ function viewsOf(model: InterfaceModel): ViewNode[] {
     ...toastsView(model.toasts),
     ...(panel ? panelViews(panel) : []),
     ...(confirm ? confirmView(confirm) : []),
+    // Tom's trip plan over a new game (`notebook.ts`): a card, not a panel.
+    ...(model.note ? notebookView(model.note) : []),
     ...(debug ? debugView(debug) : []),
   ];
 }
@@ -154,6 +157,8 @@ function wordsOf(model: InterfaceModel): string[] {
   // The paper map is painted, not written (`chart.ts`): `chart.named` is the places' ids, for the write-on, never shown.
   delete pruned.chart;
   const panel = pruned.panel;
+  // The notebook's card or book is its layout, drawn as a class, never as a word (`notebook.ts`).
+  for (const notebook of [panel, pruned.note]) if (notebook?.id === 'notebook') delete notebook.mode;
   if (panel?.id === 'quest_log') {
     // A finished quest keeps its name and story; its ticked-off steps are not listed again.
     for (const group of panel.groups) for (const quest of group.quests) if (quest.done) delete quest.objectives;
@@ -218,8 +223,8 @@ describe('the Ink & Wash views', () => {
     expect(models.length).toBe(SHOT_NAMES.length + 3 + 5 + 3);
     const panels = new Set(models.map(({ model }) => model.panel?.id).filter(Boolean));
     expect([...panels].sort()).toEqual([
-      'canoe_builder', 'character_select', 'crafting', 'credits', 'dialogue', 'how_to_play', 'inventory', 'map', 'pause', 'quest_log',
-      'save_slots', 'settings',
+      'canoe_builder', 'character_select', 'crafting', 'credits', 'dialogue', 'how_to_play', 'inventory', 'map', 'notebook', 'pause',
+      'quest_log', 'save_slots', 'settings',
     ]);
     expect(models.some(({ model }) => model.confirm !== null)).toBe(true);
     expect(models.some(({ model }) => model.toasts.length > 0)).toBe(true);

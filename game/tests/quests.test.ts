@@ -147,7 +147,8 @@ describe('side quests', () => {
     standOn(state, 'home_knoll');
     teleportToNode(state, 'home_knoll.bottle');
     const events = scavenge(state);
-    expect(events).toContainEqual({ type: 'bottle_found', bottleId: 'bottle_01' });
+    // The finder is on the event: they get the jar's card, the rest of a crew a note (`viewmodels/notebook.ts`).
+    expect(events).toContainEqual({ type: 'bottle_found', bottleId: 'bottle_01', playerId: 0 });
     expect(state.bottlesFound).toEqual(['bottle_01']);
     const entry = selectQuestLog(state).find((quest) => quest.questId === 'ten_bottles')!;
     expect(entry.objectives[0]).toMatchObject({ progress: 1, required: 10, done: false });

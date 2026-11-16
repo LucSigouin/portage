@@ -32,7 +32,7 @@ const AFLOAT: [ShotName, RegionId][] = [['play', 'shallows'], ['storm', 'reach']
 /** The shots ashore, and the place each stands at. */
 const ASHORE: [ShotName, IslandId][] = [
   ['island', 'home_knoll'], ['inventory', 'home_knoll'], ['crafting', 'home_knoll'], ['builder', 'home_knoll'], ['pause', 'home_knoll'],
-  ['quests', 'steeple_rock'], ['map', 'steeple_rock'], ['dialogue', 'orchard_hill'],
+  ['quests', 'steeple_rock'], ['map', 'steeple_rock'], ['dialogue', 'orchard_hill'], ['jar', 'home_knoll'], ['notebook', 'home_knoll'],
 ];
 
 describe('the staged shots stand on the lake country', () => {

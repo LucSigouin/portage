@@ -188,7 +188,7 @@ export class App {
     if (!built) this.toasts.update(frameSeconds);
     // An arrival card waits for a free screen: never over the built view, a panel, a conversation or the lobby.
     this.arrivals.addAll(arrivalsFromEvents(events));
-    this.arrivals.update(frameSeconds, built !== null || session.screen !== 'game' || session.panels.stack.length > 0, session.settings.accessibility.arrivalCards);
+    this.arrivals.update(frameSeconds, built !== null || session.screen !== 'game' || session.panels.stack.length > 0 || session.tripPlan, session.settings.accessibility.arrivalCards);
     if (built !== this.builtFor) {
       this.builtFor = built;
       this.builtPose = null;
@@ -244,6 +244,7 @@ export class App {
       fullscreen: session.fullscreen?.view ?? null,
       built: built ? builtWords(built.piece, built.by) : null,
       arrival: this.arrivals.model(),
+      tripPlan: session.tripPlan,
       debug: showFrameRate || debugLines.length > 0 ? {
         showFrameRate,
         framesPerSecond: Math.round(stats?.framesPerSecond ?? 0),

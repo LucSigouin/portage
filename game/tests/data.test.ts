@@ -182,11 +182,13 @@ describe('quests, survivors and bottles', () => {
     }
   });
 
-  it('places each of the ten message bottles exactly once, on ten different islands', () => {
-    expect(BOTTLE_IDS).toHaveLength(10);
-    const bottleNodes = NODES.filter((node) => node.bottleId !== null);
-    expect(bottleNodes.map((node) => node.bottleId).sort()).toEqual([...BOTTLE_IDS].sort());
-    expect(new Set(bottleNodes.map((node) => node.islandId)).size).toBe(10);
+  it('has Tom\'s 27 jars, and places none of them twice and nothing that is not one of them', () => {
+    expect(BOTTLE_IDS).toHaveLength(27);
+    const placed = NODES.flatMap((node) => (node.bottleId !== null ? [node.bottleId] : []));
+    expect(new Set(placed).size).toBe(placed.length);
+    for (const bottleId of placed) expect(BOTTLE_IDS).toContain(bottleId);
+    // Until the places part seats all 27 (lore build, leg 1), the ten bottle nodes of today hold jars 1 to 10.
+    expect(placed.length).toBeGreaterThanOrEqual(10);
     for (const bottleId of BOTTLE_IDS) expect(BOTTLES[bottleId].text.length).toBeGreaterThan(60);
   });
 
