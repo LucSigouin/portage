@@ -230,7 +230,7 @@ describe('the camp trails', () => {
     // 0.7: under the bot's own limit (0.92 of the rule's) and the rule's 0.839. Measured 0.48, 0.62, 0.53 (fire tower,
     // Beacon, quarry): the steepest metres are by the beach, where the cut may not move the ground (no waterline moves).
     // Without the cut the same lines measure 1.59, 1.91, 1.02 (the pads' banks under each camp, review fix 11).
-    expect(COUNTRY.trails.map((trail) => trail.placeId).sort()).toEqual(['fire_tower_ridge', 'quarry_face', 'the_beacon']);
+    expect(COUNTRY.trails.map((trail) => trail.placeId).sort()).toEqual(['dads_lean_to', 'fire_tower_ridge', 'quarry_face']);
     for (const trail of COUNTRY.trails) {
       const definition = ISLANDS.find((island) => island.id === trail.placeId)!;
       const first = trail.path[0];

@@ -27,7 +27,7 @@
  *
  * The old names (`islandAt`, `nearestIsland`, `islandLanding` in `sim/world.ts`) are thin wrappers over this file.
  */
-import { BUSH_PLUGS, COUNTRY, RISES } from '../data/country.ts';
+import { BUSH_PLUGS, COUNTRY, RISES, SEATS } from '../data/country.ts';
 import { LAKE_BOX } from '../data/lakes.ts';
 import { placeShoreDistance } from '../data/places.ts';
 import { TUNING } from '../data/tuning.ts';
@@ -684,14 +684,17 @@ function placeWaters(): number[] {
   return placeWaterIndexes;
 }
 
-/** Each place's ground-plan ellipse with its turn worked out once: `bushAt` asks all fifteen at every lattice node. */
+/**
+ * Each place's ground-plan ellipse with its turn worked out once: `bushAt` asks every place at every lattice node.
+ * The seventh number is how far past its rim a place alone on an islet has dry ground (`Seat.alone`), or -1.
+ */
 let placeRimCache: Float64Array | null = null;
-const RIM_STRIDE = 6;
+const RIM_STRIDE = 7;
 function placeRims(): Float64Array {
   if (placeRimCache !== null) return placeRimCache;
   const rims = new Float64Array(ISLANDS.length * RIM_STRIDE);
   ISLANDS.forEach((definition, index) => {
-    rims.set([definition.center.x, definition.center.z, Math.cos(definition.rotation), Math.sin(definition.rotation), definition.radiusX, definition.radiusZ], index * RIM_STRIDE);
+    rims.set([definition.center.x, definition.center.z, Math.cos(definition.rotation), Math.sin(definition.rotation), definition.radiusX, definition.radiusZ, SEATS[definition.id].alone ?? -1], index * RIM_STRIDE);
   });
   placeRimCache = rims;
   return rims;
@@ -728,12 +731,17 @@ function bushAt(x: number, z: number, shore: number): number {
   }
   let margin = (second - first) / 2;
   // The same between the nearest place and the next, by the metres to each one's rim; and the nearest rim itself.
+  // A place alone on its islet makes no divide off it: water lies between it and every other place.
   let best = -Infinity;
   let next = -Infinity;
   let nearest = 0;
+  let closest = -Infinity;
   const rims = placeRims();
   for (let index = 0; index < ISLANDS.length; index += 1) {
     const gap = rimGap(rims, index, x, z);
+    if (gap > closest) closest = gap;
+    const alone = rims[index * RIM_STRIDE + 6];
+    if (alone >= 0 && gap < -alone) continue;
     if (gap > best) { next = best; best = gap; nearest = index; } else if (gap > next) next = gap;
   }
   if ((best - next) / 2 < margin) margin = (best - next) / 2;
@@ -747,7 +755,7 @@ function bushAt(x: number, z: number, shore: number): number {
   }
   const share = margin >= DIVIDE_HALF ? 1 : margin / DIVIDE_HALF;
   let into = shore - (-BUSH_REACH_OUT + (BUSH_BAND + BUSH_REACH_OUT) * share);
-  if (-best < into) into = -best;
+  if (-closest < into) into = -closest;
   const trail = Math.min(trailDistance(COUNTRY, x, z), campTrailDistance(x, z)) - TRAIL_HALF_WIDTH;
   if (trail < into) into = trail;
   // A hollow of the band that stands off its shore is filled with bush (`BUSH_PLUGS`).

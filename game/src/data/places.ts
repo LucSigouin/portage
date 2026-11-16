@@ -32,13 +32,16 @@ export const ISLAND_ARRIVAL_METRES = 40;
 /** A landmark is reached when a crewmate walks this near it. Metres. On foot only: paddling past is not arriving. */
 export const LANDMARK_ARRIVAL_METRES = 14;
 
-/** The landmarks with a card of their own: three survivors' homes, and the two towers the last quests climb to. */
+/**
+ * The landmarks with a card of their own: three bush folk's homes, the fire tower the bearing is taken from, and Dad's
+ * fire by the cairn (`scratch/portage/map/lore/BUILD.md`, section 9). The cairn is the `radio_tower` kind, redrawn.
+ */
 const LANDMARK_WORDS: readonly { islandId: IslandId; kind: LandmarkKind; name: string; line: string }[] = [
-  { islandId: 'orchard_hill', kind: 'farmhouse', name: 'The Farmhouse', line: 'Odile kept the orchard for fifty years. She will not leave it.' },
-  { islandId: 'steeple_rock', kind: 'steeple', name: 'The Steeple', line: 'Wren rings the hours from it, so the valley still has a clock.' },
-  { islandId: 'scrapyard_bar', kind: 'forge_hearth', name: 'Tink’s Hearth', line: 'A forge among the wrecks, and a use for every bolt.' },
-  { islandId: 'fire_tower_ridge', kind: 'fire_tower', name: 'The Fire Tower', line: 'Climb it for a bearing on the Beacon.' },
-  { islandId: 'the_beacon', kind: 'radio_tower', name: 'The Radio Tower', line: 'Dark on the summit, waiting to be lit.' },
+  { islandId: 'orchard_hill', kind: 'farmhouse', name: 'Odile’s Cabin', line: 'Fifty years on this trapline. She knew your father.' },
+  { islandId: 'steeple_rock', kind: 'steeple', name: 'The Bell', line: 'Wren rings it morning and night, so anyone out in the murk can find the dock.' },
+  { islandId: 'scrapyard_bar', kind: 'forge_hearth', name: 'Tink’s Smithy', line: 'A logging camp’s forge that still draws, and a use for every bolt.' },
+  { islandId: 'fire_tower_ridge', kind: 'fire_tower', name: 'The Fire Tower', line: 'Climb it for a bearing on the cairn.' },
+  { islandId: 'the_beacon', kind: 'radio_tower', name: 'Dad’s Fire', line: 'Dry spruce, laid ready and never lit.' },
 ];
 
 export const islandPlaceId = (islandId: IslandId): PlaceId => `island:${islandId}`;

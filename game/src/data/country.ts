@@ -43,6 +43,15 @@ export interface Seat {
   /** The same for the plan's across radius alone, where the dry ground is longer one way than the other. Without it: `room`. */
   roomAcross?: number;
   rise?: SeatRise;
+  /**
+   * The place stands alone on an islet whose dry ground and shallows reach this many metres past its plan's rim at the
+   * most (the islet, and `BUSH_REACH_OUT` over the water past it).
+   * Off the islet its rim makes no place divide in the shore band (`sim/country.ts`, `bushAt`): water lies between it
+   * and every other place, so the band on a mainland shore facing it is not thinned for it. The lore's two islet
+   * places have it; the four older ones (Gull Rock, Windbound Rock, Drying Rocks, Trout Dam) keep the divides the
+   * thick bush was measured with.
+   */
+  alone?: number;
 }
 
 const degrees = (angle: number): number => (angle * Math.PI) / 180;
@@ -94,7 +103,8 @@ export const SEATS: Readonly<Record<IslandId, Seat>> = {
   dam_crest: { slot: 'c-10', inland: 64, inlandTurn: degrees(10), room: 72 },
   // Otter Rock. The islet c-i7 is 16 to 45 m from its slot's spot to the waterline, longest toward its landing (the
   // north face, where the otters' slide is): the plan stands 20 m toward the landing, so its beach is 8 m.
-  otter_rock: { slot: 'c-14', inland: -20, inlandTurn: degrees(-30), room: 20 },
+  // Without `alone`, the divide between its rim and The Diggings' thinned the band at the quarry's beach to nothing.
+  otter_rock: { slot: 'c-14', inland: -20, inlandTurn: degrees(-30), room: 20, alone: 30 },
   // c-head
   // Fogbound: a gravel landing at the end of the east arm.
   fogbound: { slot: 'c-18', inland: 14, room: 30, roomAcross: 24 },
@@ -107,7 +117,7 @@ export const SEATS: Readonly<Record<IslandId, Seat>> = {
   // water: the first ground that holds a plan lies west along the shore.
   the_beacon: { slot: 'goal', inland: 72, inlandTurn: degrees(-90), room: 16 },
   // Whistle Rock. The islet c-i5 is 14.5 to 21.5 m from its middle to the waterline: a plan of 14, the smallest place.
-  whistle_rock: { slot: 'c-16', inland: 2, inlandTurn: degrees(-75), room: 14 },
+  whistle_rock: { slot: 'c-16', inland: 2, inlandTurn: degrees(-75), room: 14, alone: 24 },
 };
 
 /**
@@ -172,4 +182,7 @@ export const RISES: readonly { x: number; z: number; height: number; radius: num
 export const BUSH_PLUGS: readonly { x: number; z: number; radius: number }[] = [
   // 19 lattice nodes at -168 to -148, 268 to 288 (layout C), the band 26 m wide beside it and the patch 4 m off it.
   { x: -158, z: 278, radius: 16 },
+  // 9 lattice nodes at -460 to -452, -1012 to -1004 on Hush Lake's west shore, 16 m in from the band: left when Wolf
+  // Sand, Dad's Lean-To and Whistle Rock were seated and the place divides moved (the lore's places).
+  { x: -456, z: -1008, radius: 10 },
 ];

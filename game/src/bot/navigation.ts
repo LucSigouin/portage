@@ -544,7 +544,9 @@ function footPathWith(islandId: IslandId, from: Point, to: Point, clearance: num
   const goal = cellAt(to);
   const canStep = (current: number, next: number): boolean => {
     const height = heightAt(next);
-    if (height < LAND_STANDING_DEPTH && !wadingOut(heightAt(current), height)) return false;
+    // The goal may stand in a wade: a long hull's berth puts its highest boarding point 0.46 m down at Birch Point.
+    const wadeToGoal = next === goal && height >= -TUNING.foot.wadeDepth;
+    if (height < LAND_STANDING_DEPTH && !wadeToGoal && !wadingOut(heightAt(current), height)) return false;
     // Round trees, rocks and landmarks. The goal itself is let through: the last step to it slides along whatever is there.
     if (next !== goal && solidAt(next)) return false;
     if (bushAt(current, next)) return false;
