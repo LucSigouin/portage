@@ -707,7 +707,7 @@ describe('a save of the beta before the fog of war went (version 5)', () => {
   // Version 6 dropped `GameState.seen`. The beta's saves reset freely (Luc's ruling), so there is no step from 5:
   // it is refused with the same words an island save gets, and its text is left in its slot.
   const BETA_V5 = import.meta.glob<string>('./fixtures/beta-v5-*.json', { eager: true, query: '?raw', import: 'default' });
-  const text = BETA_V5['./fixtures/beta-v5-lake-seed7-min012.json']!;
+  const text = BETA_V5['./fixtures/beta-v5-seed7-min012.json']!;
 
   it('is a real one: version 5, of this world, with the fog record in it', () => {
     const old = JSON.parse(text);

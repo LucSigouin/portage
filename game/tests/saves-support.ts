@@ -8,7 +8,7 @@
  * `LAKE_SAVES`: `fixtures/lake-*.json`, version 6, made on the lake country by `fixtures/make-lake-saves.mjs` (the
  * bot's own play: two afloat, two ashore). A test that needs a saved game to load and play from takes these.
  * (Moved from version 5 to 6 on 2026-11-15 by taking `seen` out and stamping 6, the whole of that step: the fog of
- * war went. `fixtures/beta-v5-lake-seed7-min012.json` is one of them as version 5 wrote it, kept to be refused.)
+ * war went. `fixtures/beta-v5-seed7-min012.json` is one of them as version 5 wrote it, kept to be refused.)
  */
 import { expect } from 'vitest';
 import { SAVE_MIGRATIONS, deserialize } from '../src/save/index.ts';
