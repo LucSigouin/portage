@@ -122,6 +122,10 @@ describe('a capsize washes you to a landing on your own lake', () => {
         expect(water.kind).toBe('side');
         expect(washed).toMatchObject({ cause: 'capsized', islandId: null });
         expect(state.canoe.lastBeached.islandId).toBeNull();
+        // At the end of a portage trail on this lake, so on ground a walker can leave: within a hull's length and a few steps of the mark.
+        const ends = COUNTRY.links.flatMap((link) => link.kind === 'portage' ? [link.path[0], link.path[link.path.length - 1]] : []);
+        const toTrail = Math.min(...ends.map((end) => Math.hypot(end.x - player.position.x, end.z - player.position.z)));
+        expect(toTrail).toBeLessThan(12);
       } else {
         const away = (placeId: (typeof places)[number]): number => {
           const { approach } = islandLanding(placeId);
