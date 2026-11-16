@@ -1,5 +1,5 @@
 /**
- * The country the game is played in: the lake layout Luc picked, and where each of the 15 places sits on it.
+ * The country the game is played in: the lake layout Luc picked, and where each of the 20 places seated today sits on it.
  *
  * `COUNTRY` is layout C, the braid (`data/lakes.ts`). `SEATS` names the slot of the lake data each place stands on.
  * `data/world.ts` reads both to give every place its centre, its size, its turn and its landing; `sim/country.ts`
@@ -16,7 +16,7 @@ export const COUNTRY: LakeLayout = LAKE_LAYOUTS_BY_ID.c;
  * The name of this world in a save. A save carrying another name is refused, never loaded: its people would stand
  * in a hillside. Raise the number whenever a place moves or the ground changes.
  */
-export const WORLD_ID = 'lakes-c-1';
+export const WORLD_ID = 'lakes-c-2';
 
 /** A hill a tall place stands on: a smooth dome added to the lake country's ground, never moving a shore. */
 export interface SeatRise {
@@ -30,8 +30,8 @@ export interface Seat {
   /** The slot of `COUNTRY.places` the place stands on. */
   slot: string;
   /**
-   * Where the lore sends the place for good, when that is not `slot`: a slot on a side lake (out of reach until the
-   * portage, stage 6), `goal`, or `none` for a place the lore lets go (stage 8). Recorded here, not used yet.
+   * Where the lore sends the place for good, when that is not `slot`: a slot on a side lake, out of reach until the
+   * carries (stage 6). Recorded here, not used yet.
    */
   finalSlot?: string;
   /** The place's middle stands this many metres inland of the slot's spot, away from its landing. */
@@ -48,14 +48,15 @@ export interface Seat {
 const degrees = (angle: number): number => (angle * Math.PI) / 180;
 
 /**
- * The 15 places on layout C, each with the room it needs: a place on the mainland has land behind it, so its middle
+ * The 20 places on layout C, each with the room it needs: a place on the mainland has land behind it, so its middle
  * stands `inland` of its slot, far enough for a plan of its old size (cut to `room`) to lie whole on dry ground with a
  * straight dry way up from its landing. The numbers come from a survey of the ground
  * (`scratch/portage/map/s3b/tools/survey.ts`); `tests/seats.test.ts` holds every one of them to the ground.
  *
- * The lore's seats (`scratch/portage/map/lore/LORE.md`, section 7) where they are on a
- * main lake. The rest take a free seat on the main chain, in water no rougher than their old region's, so today's
- * quests can still be finished by canoe alone and in their order.
+ * The lore's seats (`scratch/portage/map/lore/LORE.md`, section 7; `BUILD.md`, section 1), on the main chain. Two
+ * wait for stage 6 (the carries): Trout Dam (`heron_marsh`) stays on `c-03` until its pond is reached over the
+ * Hourglass Carry, and Supper Rock, which takes `c-03` after it, is not seated yet. Nor are the four places on side
+ * lakes (`blue_burn`, `boom_bay`, `plane_bay`, `leaning_pine`).
  */
 export const SEATS: Readonly<Record<IslandId, Seat>> = {
   // c-foot
@@ -65,29 +66,48 @@ export const SEATS: Readonly<Record<IslandId, Seat>> = {
   birch_islet: { slot: 'c-06', inland: 32, room: 42 },
   orchard_hill: { slot: 'c-04', inland: 64, inlandTurn: degrees(-20), room: 72 },
   the_boathouse: { slot: 'c-05', inland: 44, room: 52 },
-  // The islet c-i8 has 0.5 ha of dry ground, 56 m across at its widest: the smallest place by its old plan and its
-  // nodes takes it. The lore folds Silo Twins into another place (stage 8), so it is the one to stand small.
-  silo_twins: { slot: 'c-24', finalSlot: 'none', inland: 2, inlandTurn: degrees(-90), room: 20, roomAcross: 22 },
-  // The island c-i1 has 2.2 ha: room for the marsh and its 19 nodes.
+  // Gull Rock. The islet c-i8 has 0.5 ha of dry ground, 56 m across at its widest: a bare islet, its machines gone to
+  // Camp Nine.
+  silo_twins: { slot: 'c-24', inland: 2, inlandTurn: degrees(-90), room: 20, roomAcross: 22 },
+  // Trout Dam. The island c-i1 has 2.2 ha: room for the marsh and its nodes. Its pond is `c-19`, over the Hourglass
+  // Carry: it moves there with stage 6, and Supper Rock takes this seat.
   heron_marsh: { slot: 'c-03', finalSlot: 'c-19', inland: 60, room: 60 },
   // c-waist
-  // The lore's slot c-09 stands 132 m past the Reach's door, and the chop ramps in over 80 m: a bare canoe ran aground
-  // 43 m from its landing with the hull at the brim, not swamped (builder 3d's fault 6). Steeple Rock has a seat of our
-  // own 90 m further along the same north shore (`s-02`, 214 m past the door), where the same canoe is swamped on the way.
-  steeple_rock: { slot: 's-02', finalSlot: 'c-09', inland: 44, room: 46 },
+  // Bell Dock. The slot c-09 stands 132 m past the Reach's door, and the chop ramps in over 80 m: a bare canoe ran
+  // aground 43 m from its landing with the hull at the brim, not swamped (builder 3d's fault 6). So Bell Dock has a
+  // seat of our own 90 m further along the same north shore (`s-02`, 214 m past the door), where the same canoe is
+  // swamped on the way, and the lore keeps it there for good. `c-09` is bare shore.
+  steeple_rock: { slot: 's-02', inland: 44, room: 46 },
+  // Camp Nine: 72 m of room holds the smithy, the cook shack, the bunkhouse and the office.
   scrapyard_bar: { slot: 'c-07', inland: 64, room: 72 },
-  // The islet c-i4 has 0.44 ha, about 36 m each way from its middle: the lore keeps the struck rock on it.
-  pylon_line: { slot: 'c-08', finalSlot: 'none', inland: 6, room: 32 },
-  // The bridge keeps its south end in the Reach, as in the old valley: the crystal for the radio is fetched from it in a
-  // hull that cannot take the Narrows yet. No slot of the waist is free, so it has a seat of our own (`OWN_SLOTS`).
-  truss_bridge: { slot: 's-01', finalSlot: 'none', inland: 54, inlandTurn: degrees(10), room: 60 },
+  // Windbound Rock. The islet c-i4 has 0.44 ha, about 36 m each way from its middle: the struck pine and its rock.
+  pylon_line: { slot: 'c-08', inland: 6, room: 32 },
+  // Last Calm, a flat rock on the Draw's south bank, where the water is still Whitecap Lake's chop: the last water one
+  // float holds. No slot of the waist is free, so it has a seat of our own (`OWN_SLOTS`). Its plan keeps the bridge's
+  // old 17 by 60 (the lore says it may shrink to 16: nothing gains by it, and the seat, its survey and its bush stay).
+  truss_bridge: { slot: 's-01', inland: 54, inlandTurn: degrees(10), room: 60 },
   // c-braid-north
   quarry_face: { slot: 'c-12', inland: 70, inlandTurn: Math.PI / 12, room: 45, rise: { height: 30, radius: 100 } },
   // The land behind c-11 is a neck between two waters: the ridge stands to the south-east of the slot, where it is widest.
   fire_tower_ridge: { slot: 'c-11', inland: 70, inlandTurn: Math.PI / 3, room: 40, rise: { height: 26, radius: 90 } },
-  dam_crest: { slot: 'c-10', finalSlot: 'none', inland: 64, inlandTurn: degrees(10), room: 72 },
+  // Drying Rocks: bare granite on the big island's west side.
+  dam_crest: { slot: 'c-10', inland: 64, inlandTurn: degrees(10), room: 72 },
+  // Otter Rock. The islet c-i7 is 16 to 45 m from its slot's spot to the waterline, longest toward its landing (the
+  // north face, where the otters' slide is): the plan stands 20 m toward the landing, so its beach is 8 m.
+  otter_rock: { slot: 'c-14', inland: -20, inlandTurn: degrees(-30), room: 20 },
   // c-head
-  the_beacon: { slot: 'c-15', finalSlot: 'goal', inland: 80, room: 55, rise: { height: 30, radius: 100 } },
+  // Fogbound: a gravel landing at the end of the east arm.
+  fogbound: { slot: 'c-18', inland: 14, room: 30, roomAcross: 24 },
+  // Wolf Sand: the sand beach at the tip of the west arm.
+  wolf_sand: { slot: 'c-17', inland: 18, room: 36, roomAcross: 26 },
+  // Dad's Lean-To, on the ridge below the cairn: the seat The Beacon held, its rise and its camp trail (`c-t-beacon`
+  // in `data/lakes.ts`, the switchback up to the fire) and all.
+  dads_lean_to: { slot: 'c-15', inland: 80, room: 55, rise: { height: 30, radius: 100 } },
+  // The Cairn, on bare rock at the top of the lake (`COUNTRY.goal`). The goal's own spot is a flat 0.25 m over the
+  // water: the first ground that holds a plan lies west along the shore.
+  the_beacon: { slot: 'goal', inland: 72, inlandTurn: degrees(-90), room: 16 },
+  // Whistle Rock. The islet c-i5 is 14.5 to 21.5 m from its middle to the waterline: a plan of 14, the smallest place.
+  whistle_rock: { slot: 'c-16', inland: 2, inlandTurn: degrees(-75), room: 14 },
 };
 
 /**
@@ -102,7 +122,13 @@ export const OWN_SLOTS: readonly LakePlace[] = [
   { id: 's-02', waterId: 'c-waist', x: -333, z: 438.7, room: 14, landing: { x: -318, z: 412.7 } },
 ];
 
-const SLOTS_BY_ID: Readonly<Record<string, LakePlace>> = Object.fromEntries([...COUNTRY.places, ...OWN_SLOTS].map((place) => [place.id, place]));
+/**
+ * The top of the lake (`COUNTRY.goal`) as a slot, for the place that stands there: The Cairn. Its room is the least a
+ * slot of the lake data gives a mainland place.
+ */
+export const GOAL_SLOT: LakePlace = { id: 'goal', waterId: COUNTRY.goal.waterId, x: COUNTRY.goal.x, z: COUNTRY.goal.z, room: 16, landing: COUNTRY.goal.landing };
+
+const SLOTS_BY_ID: Readonly<Record<string, LakePlace>> = Object.fromEntries([...COUNTRY.places, ...OWN_SLOTS, GOAL_SLOT].map((place) => [place.id, place]));
 
 /** The slot of the lake data a place stands on. */
 export function seatSlot(placeId: IslandId): LakePlace {

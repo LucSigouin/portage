@@ -323,7 +323,7 @@ const CAMP_TRAILS: Record<LakeLayout['id'], readonly LakeTrail[]> = {
   b: [],
   c: [
     { id: 'c-t-fire-tower', kind: 'trail', placeId: 'fire_tower_ridge', path: [{ x: 548.2, z: -497.1 }, { x: 585.3, z: -496.7 }, { x: 544.2, z: -449.8 }, { x: 572.7, z: -461.8 }] },
-    { id: 'c-t-beacon', kind: 'trail', placeId: 'the_beacon', path: [{ x: -512.5, z: -1192.5 }, { x: -495.8, z: -1227.6 }, { x: -556.8, z: -1185 }, { x: -549.4, z: -1229.4 }] },
+    { id: 'c-t-beacon', kind: 'trail', placeId: 'dads_lean_to', path: [{ x: -512.5, z: -1192.5 }, { x: -495.8, z: -1227.6 }, { x: -556.8, z: -1185 }, { x: -549.4, z: -1229.4 }] },
     { id: 'c-t-quarry', kind: 'trail', placeId: 'quarry_face', path: [{ x: -76.2, z: -311.3 }, { x: -96.4, z: -272.3 }, { x: -154.4, z: -304.9 }, { x: -154.9, z: -275 }] },
   ],
 };

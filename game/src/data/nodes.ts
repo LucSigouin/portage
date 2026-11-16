@@ -224,11 +224,29 @@ function placeAfloat(islandId: IslandId, typeId: NodeTypeId, out: number, across
   resolve(islandId, typeId, { x: approach.x + outX * out - outZ * across, z: approach.z + outZ * out + outX * across }, overrides);
 }
 
+/**
+ * The four floats over sunk loads (`BUILD.md`, section 2b), metres off each one's landing (`placeAfloat`): each in
+ * 3 m of water or more, a wreck's open water.
+ */
+const FLOATS = {
+  // Off Pointer Landing's skids, along the shore: 4.1 m of water.
+  driveChest: { out: 12, across: 40 },
+  // Off Bell Dock: 4.4 m.
+  outboard: { out: 10, across: 10 },
+  // Off Camp Nine's landing: its shore shelves, so 40 m out for 3.6 m.
+  cookCrate: { out: 40, across: 20 },
+  // Off Tower Landing, into the top of the Chute: 4.5 m.
+  tomsPack: { out: 10, across: -30 },
+} as const;
+
 const bottle = (islandId: IslandId, along: number, across: number, bottleId: BottleId): void =>
   place(islandId, 'message_bottle', along, across, { id: 'bottle', bottleId });
 
-// --- The Shallows -----------------------------------------------------------
+// --- Calm water: Kettle Lake and Wishbone Lake --------------------------------------
+// Each place as `scratch/portage/map/lore/BUILD.md`, section 2, has it. Every place gets its jar with the notes'
+// part (section 7): the ten `bottle()` lines below stand where the ten bottles stood.
 
+// First Fire
 place('home_knoll', 'driftwood_pile', -0.5, -0.55);
 place('home_knoll', 'driftwood_pile', 0.55, -0.5);
 place('home_knoll', 'driftwood_pile', 0.7, 0.2);
@@ -248,9 +266,11 @@ place('home_knoll', 'rain_barrel', -0.18, -0.3);
 place('home_knoll', 'fishing_spot', 0.32, -0.84);
 bottle('home_knoll', -0.38, -0.8, 'bottle_01');
 
+
+// Chopping Block: the hunt shack. Its attics are the shack's loft.
 place('cabin_roofs', 'cache', -0.3, -0.2, {
-  id: 'attic_chest', name: 'Attic chest', lootTableId: 'cache_hatchet_head',
-  description: 'A cedar chest under the eaves of the biggest roof.',
+  id: 'attic_chest', name: 'Chopping block', lootTableId: 'cache_hatchet_head',
+  description: 'A hatchet head sunk in the block, its handle rotted off.',
 });
 place('cabin_roofs', 'attic', 0.1, 0.25);
 place('cabin_roofs', 'attic', 0.35, -0.3);
@@ -262,6 +282,8 @@ place('cabin_roofs', 'garden_bed', 0.05, -0.15);
 place('cabin_roofs', 'rain_barrel', 0.45, 0.05);
 bottle('cabin_roofs', 0.2, 0.82, 'bottle_02');
 
+
+// Birch Point
 place('birch_islet', 'birch', -0.35, -0.1);
 place('birch_islet', 'birch', -0.05, -0.4);
 place('birch_islet', 'birch', 0.1, 0.1);
@@ -275,6 +297,8 @@ place('birch_islet', 'stone_outcrop', 0.65, 0.05);
 place('birch_islet', 'cattail_stand', -0.55, -0.5);
 bottle('birch_islet', 0.6, 0.62, 'bottle_03');
 
+
+// Odile's Clearing
 place('orchard_hill', 'apple_tree', -0.3, -0.1);
 place('orchard_hill', 'apple_tree', -0.45, 0.15);
 place('orchard_hill', 'apple_tree', -0.15, 0.25);
@@ -292,13 +316,15 @@ place('orchard_hill', 'shed', 0.02, 0.12);
 place('orchard_hill', 'driftwood_pile', 0.72, 0.3);
 bottle('orchard_hill', -0.2, 0.85, 'bottle_04');
 
+
+// Pointer Landing: the log drive's old depot.
 place('the_boathouse', 'cache', 0.1, -0.1, {
-  id: 'tool_rack', name: 'Tool rack', lootTableId: 'cache_pry_bar',
-  description: 'Pegboard in the boathouse office. One tool still hangs there.',
+  id: 'tool_rack', name: 'Shed wall', lootTableId: 'cache_pry_bar',
+  description: 'One tool still hangs on its nail: a pry bar.',
 });
 place('the_boathouse', 'cache', 0.3, 0.15, {
-  id: 'locker', name: 'Steel locker', lootTableId: 'cache_saw_blade', tool: 'pry_bar',
-  description: 'A padlocked locker. The pry bar will argue with it.',
+  id: 'locker', name: 'Tool chest', lootTableId: 'cache_saw_blade', tool: 'pry_bar',
+  description: 'A drive company chest, padlocked. The pry bar will argue with it.',
 });
 place('the_boathouse', 'crate', -0.25, 0.3);
 place('the_boathouse', 'crate', 0.5, -0.25);
@@ -313,83 +339,12 @@ place('the_boathouse', 'driftwood_pile', 0.75, -0.1);
 place('the_boathouse', 'fishing_spot', -0.6, 0.66);
 place('the_boathouse', 'clay_bank', 0.2, -0.7);
 
-// --- The Reach --------------------------------------------------------------
-
-place('steeple_rock', 'attic', 0.0, -0.12, {
-  name: 'Belfry loft', description: 'Hymn books, choir robes, and a great deal of curtain.',
-});
-place('steeple_rock', 'spruce', -0.5, -0.2);
-place('steeple_rock', 'spruce', 0.5, -0.3);
-place('steeple_rock', 'stone_outcrop', -0.4, 0.3);
-place('steeple_rock', 'stone_outcrop', 0.3, -0.6);
-place('steeple_rock', 'berry_bush', 0.55, 0.2);
-place('steeple_rock', 'driftwood_pile', -0.3, 0.7);
-place('steeple_rock', 'crate', 0.45, 0.55);
-place('steeple_rock', 'rain_barrel', -0.15, 0.25);
-place('steeple_rock', 'cattail_stand', -0.65, 0.4);
-bottle('steeple_rock', -0.7, -0.5, 'bottle_05');
-
-place('silo_twins', 'machinery', -0.1, 0.25, {
-  name: 'Auger motor', lootTableId: 'machinery_motor',
-  description: 'The grain auger’s motor, still bolted to its sled.',
-});
-place('silo_twins', 'machinery', 0.45, 0.2, {
-  name: 'Tractor', lootTableId: 'machinery_generator',
-  description: 'A tractor up to its axles in gravel. The battery box is dry.',
-});
-place('silo_twins', 'cache', -0.35, -0.3, {
-  id: 'surveyor_case', name: 'Surveyor’s case', lootTableId: 'cache_lens', tool: 'pry_bar',
-  description: 'A brass-cornered case, swollen shut.',
-});
-place('silo_twins', 'junk_heap', 0.05, -0.4);
-place('silo_twins', 'junk_heap', -0.6, 0.1);
-place('silo_twins', 'crate', 0.6, -0.2);
-place('silo_twins', 'crate', -0.35, 0.5);
-place('silo_twins', 'garden_bed', 0.25, 0.55);
-place('silo_twins', 'driftwood_pile', 0.75, 0.2);
-place('silo_twins', 'spruce', 0.1, 0.6);
-place('silo_twins', 'spruce', -0.15, -0.65);
-bottle('silo_twins', -0.75, -0.4, 'bottle_06');
-
-place('pylon_line', 'machinery', -0.55, 0.15, {
-  name: 'Transformer', lootTableId: 'machinery_transformer',
-  description: 'A pole transformer on its side. Copper all the way through.',
-});
-place('pylon_line', 'machinery', 0.0, -0.2, {
-  name: 'Cable spool', lootTableId: 'machinery_cable_spool',
-  description: 'A line crew’s spool of guy cable, half unwound.',
-});
-place('pylon_line', 'cache', 0.55, 0.15, {
-  id: 'struck_rock', name: 'Lightning-struck rock', lootTableId: 'cache_lodestone',
-  description: 'A blackened boulder at the foot of the last pylon. Your knife swings toward it.',
-});
-place('pylon_line', 'junk_heap', -0.25, -0.1);
-place('pylon_line', 'stone_outcrop', 0.3, 0.2);
-place('pylon_line', 'driftwood_pile', -0.75, -0.2);
-place('pylon_line', 'fishing_spot', 0.82, -0.3);
-bottle('pylon_line', 0.8, 0.35, 'bottle_07');
-
-place('scrapyard_bar', 'junk_heap', -0.3, 0.1);
-place('scrapyard_bar', 'junk_heap', -0.55, -0.2);
-place('scrapyard_bar', 'junk_heap', -0.1, -0.45);
-place('scrapyard_bar', 'junk_heap', 0.05, 0.45);
-place('scrapyard_bar', 'machinery', -0.45, 0.4, {
-  name: 'Generator', lootTableId: 'machinery_generator',
-  description: 'A diesel generator Tink has not got round to.',
-});
-place('scrapyard_bar', 'machinery', -0.7, 0.1, {
-  name: 'Winch truck', lootTableId: 'machinery_cable_spool',
-  description: 'A tow truck with a full drum of cable.',
-});
-place('scrapyard_bar', 'crate', 0.15, -0.2);
-place('scrapyard_bar', 'crate', 0.6, -0.3);
-place('scrapyard_bar', 'boat_wreck', 0.2, 0.7);
-place('scrapyard_bar', 'clay_bank', 0.7, 0.3);
-place('scrapyard_bar', 'driftwood_pile', 0.55, 0.45);
-place('scrapyard_bar', 'spruce', -0.2, 0.25, {
-  name: 'Lone spruce', description: 'The one tree on the bar. Tink says she likes the shade.',
+placeAfloat('the_boathouse', 'wreck_buoy', FLOATS.driveChest.out, FLOATS.driveChest.across, {
+  name: 'Drive chest float', lootTableId: 'wreck_tackle_locker',
+  description: 'Marks the drive company’s tool chest, lost off the skids.',
 });
 
+// Trout Dam, on `c-03` until its pond is reached over the Hourglass Carry (stage 6). Two fishing spots below the dam.
 place('heron_marsh', 'cattail_stand', -0.5, 0.2);
 place('heron_marsh', 'cattail_stand', -0.3, -0.35);
 place('heron_marsh', 'cattail_stand', 0.1, 0.45);
@@ -410,31 +365,116 @@ place('heron_marsh', 'spruce', 0.05, -0.05);
 place('heron_marsh', 'spruce', -0.35, 0.3);
 bottle('heron_marsh', 0.45, 0.72, 'bottle_08');
 
-// --- The Narrows ------------------------------------------------------------
+// Gull Rock: a bare islet. Its machines and the case went to Camp Nine.
+place('silo_twins', 'driftwood_pile', 0.55, 0.3);
+place('silo_twins', 'stone_outcrop', -0.2, -0.35);
+place('silo_twins', 'fishing_spot', 0.75, -0.3);
+bottle('silo_twins', -0.75, -0.4, 'bottle_06');
 
-place('truss_bridge', 'cache', 0.0, -0.72, {
-  id: 'signal_hut', name: 'Signal hut', lootTableId: 'cache_radio_crystal', tool: 'pry_bar',
-  description: 'The signalman’s hut at the far end of the deck. The door is rusted shut.',
+// --- Open water: Whitecap Lake ------------------------------------------------------
+
+// Bell Dock: the fly-in fishing outpost.
+place('steeple_rock', 'attic', 0.0, -0.12, {
+  name: 'Outpost storeroom', description: 'Life jackets, spare line, and a great deal of curtain.',
 });
-place('truss_bridge', 'junk_heap', 0.1, 0.55);
-place('truss_bridge', 'junk_heap', -0.1, -0.2);
-place('truss_bridge', 'crate', 0.15, 0.2);
-place('truss_bridge', 'boat_wreck', -0.15, -0.5);
-place('truss_bridge', 'driftwood_pile', -0.1, 0.75);
-placeAfloat('truss_bridge', 'wreck_buoy', 20, 40, {
-  name: 'Tug wreck buoy', lootTableId: 'wreck_tackle_locker',
-  description: 'Marks a tug on the bottom east of the bridge.',
-});
-// 16 m out and 50 m west: 3.4 m of water. At 20 and 40 it stood in 2.9 m, short of the 3 m a wreck's open water has.
-placeAfloat('truss_bridge', 'wreck_buoy', 16, -50, {
-  name: 'Launch wreck buoy', lootTableId: 'wreck_engine_bay',
-  description: 'Marks a motor launch under the west pier.',
-});
-placeAfloat('truss_bridge', 'wreck_buoy', 20, 80, {
-  name: 'Houseboat wreck buoy', lootTableId: 'wreck_galley',
-  description: 'Marks a houseboat that went down with its pantry full.',
+place('steeple_rock', 'spruce', -0.5, -0.2);
+place('steeple_rock', 'spruce', 0.5, -0.3);
+place('steeple_rock', 'stone_outcrop', -0.4, 0.3);
+place('steeple_rock', 'stone_outcrop', 0.3, -0.6);
+place('steeple_rock', 'berry_bush', 0.55, 0.2);
+place('steeple_rock', 'driftwood_pile', -0.3, 0.7);
+place('steeple_rock', 'crate', 0.45, 0.55);
+place('steeple_rock', 'rain_barrel', -0.15, 0.25);
+place('steeple_rock', 'cattail_stand', -0.65, 0.4);
+bottle('steeple_rock', -0.7, -0.5, 'bottle_05');
+
+placeAfloat('steeple_rock', 'wreck_buoy', FLOATS.outboard.out, FLOATS.outboard.across, {
+  name: 'Outboard float', lootTableId: 'wreck_engine_bay',
+  description: 'Marks the outpost’s outboard, lost off the dock.',
 });
 
+// Windbound Rock: one pine, split by lightning. The transformer went to Camp Nine; the cable spool goes to Boom Bay
+// when Sliver Lake is reached (stage 6).
+place('pylon_line', 'cache', 0.55, 0.15, {
+  id: 'struck_rock', name: 'Lightning-struck rock', lootTableId: 'cache_lodestone',
+  description: 'A blackened boulder under the split pine. Your knife swings toward it.',
+});
+place('pylon_line', 'stone_outcrop', 0.3, 0.2);
+place('pylon_line', 'stone_outcrop', -0.3, -0.1);
+place('pylon_line', 'driftwood_pile', -0.75, -0.2);
+place('pylon_line', 'driftwood_pile', -0.2, 0.5);
+place('pylon_line', 'fishing_spot', 0.82, -0.3);
+bottle('pylon_line', 0.8, 0.35, 'bottle_07');
+
+// Camp Nine: a logging camp, forty years quiet. It gains Gull Rock's machines and case, Windbound Rock's transformer
+// and Last Calm's signal hut, each as a thing a logging camp leaves behind.
+place('scrapyard_bar', 'junk_heap', -0.3, 0.1);
+place('scrapyard_bar', 'junk_heap', -0.55, -0.2);
+place('scrapyard_bar', 'junk_heap', -0.1, -0.45);
+place('scrapyard_bar', 'junk_heap', 0.05, 0.45);
+place('scrapyard_bar', 'machinery', -0.45, 0.4, {
+  name: 'Cook shack generator', lootTableId: 'machinery_generator',
+  description: 'A diesel generator behind the cook shack. Tink has not got round to it.',
+});
+place('scrapyard_bar', 'machinery', -0.7, 0.1, {
+  name: 'Jammer winch', lootTableId: 'machinery_cable_spool',
+  description: 'The jammer that loaded the trucks. A full drum of cable.',
+});
+place('scrapyard_bar', 'crate', 0.15, -0.2);
+place('scrapyard_bar', 'crate', 0.6, -0.3);
+place('scrapyard_bar', 'boat_wreck', 0.2, 0.7);
+place('scrapyard_bar', 'clay_bank', 0.7, 0.3);
+place('scrapyard_bar', 'driftwood_pile', 0.55, 0.45);
+place('scrapyard_bar', 'spruce', -0.2, 0.25, {
+  name: 'Lone spruce', description: 'The one tree Tink will not let anybody cut. She says she likes the shade.',
+});
+place('scrapyard_bar', 'machinery', -0.3, -0.25, {
+  name: 'Light plant', lootTableId: 'machinery_motor',
+  description: 'The camp’s light plant, still bolted to its skid.',
+});
+place('scrapyard_bar', 'machinery', 0.0, -0.1, {
+  name: 'Crawler tractor', lootTableId: 'machinery_generator',
+  description: 'A crawler tractor sunk to its tracks in moss. The battery box is dry.',
+});
+place('scrapyard_bar', 'cache', -0.38, 0.22, {
+  id: 'cruiser_case', name: 'Timber cruiser’s case', lootTableId: 'cache_lens', tool: 'pry_bar',
+  description: 'A brass-cornered case on the cook shack shelf, swollen shut.',
+});
+place('scrapyard_bar', 'machinery', 0.3, -0.45, {
+  name: 'Truck on its rims', lootTableId: 'machinery_transformer',
+  description: 'A camp truck on four flat tires. Copper in the starter, wire everywhere.',
+});
+// Where the tote road leaves the camp, on its inland side.
+place('scrapyard_bar', 'cache', -0.82, -0.05, {
+  id: 'camp_office', name: 'Camp office', lootTableId: 'cache_radio_crystal', tool: 'pry_bar',
+  description: 'The camp office. Its door is rusted shut, and its dead radio set is inside.',
+});
+placeAfloat('scrapyard_bar', 'wreck_buoy', FLOATS.cookCrate.out, FLOATS.cookCrate.across, {
+  name: 'Cook’s crate float', lootTableId: 'wreck_galley',
+  description: 'Marks a cook’s crate that went in off the landing, pantry and all.',
+});
+
+// Last Calm: a flat rock on the Draw, the last water one float holds.
+place('truss_bridge', 'driftwood_pile', 0.1, 0.7);
+place('truss_bridge', 'stone_outcrop', -0.2, 0.3);
+place('truss_bridge', 'spruce', 0.2, -0.1);
+place('truss_bridge', 'spruce', -0.15, -0.4);
+
+// --- Fast water: Quickwater -----------------------------------------------------------
+
+// Drying Rocks: bare granite and a drying rack. No camp.
+place('dam_crest', 'driftwood_pile', -0.6, 0.2);
+place('dam_crest', 'stone_outcrop', -0.2, -0.1);
+place('dam_crest', 'berry_bush', 0.2, 0.15);
+place('dam_crest', 'spruce', 0.45, -0.1);
+bottle('dam_crest', 0.75, -0.1, 'bottle_10');
+
+// Otter Rock: a tiny islet, deep water all round. Two fishing spots.
+place('otter_rock', 'fishing_spot', 0.7, 0.45);
+place('otter_rock', 'fishing_spot', -0.72, 0.4);
+place('otter_rock', 'driftwood_pile', 0.0, 0.65);
+
+// The Diggings: a prospector's pit under a cliff.
 place('quarry_face', 'stone_outcrop', -0.5, 0.0);
 place('quarry_face', 'stone_outcrop', -0.2, 0.1);
 place('quarry_face', 'stone_outcrop', 0.1, -0.1);
@@ -444,8 +484,8 @@ place('quarry_face', 'stone_outcrop', 0.4, 0.1);
 place('quarry_face', 'clay_bank', 0.72, -0.12);
 place('quarry_face', 'clay_bank', 0.7, 0.25);
 place('quarry_face', 'machinery', 0.55, 0.0, {
-  name: 'Rock crusher', lootTableId: 'machinery_crusher',
-  description: 'The quarry’s crusher, with its haul cable still rigged.',
+  name: 'Prospector’s hoist', lootTableId: 'machinery_crusher',
+  description: 'A rusted hoist over the pit, its cable still rigged.',
 });
 place('quarry_face', 'shed', 0.3, -0.05);
 place('quarry_face', 'spruce', -0.35, -0.1);
@@ -454,9 +494,11 @@ place('quarry_face', 'spruce', 0.0, 0.15);
 place('quarry_face', 'fishing_spot', 0.8, -0.2);
 bottle('quarry_face', 0.85, 0.05, 'bottle_09');
 
+
+// Tower Landing: a fire tower on the ridge, and a ranger's hut.
 place('fire_tower_ridge', 'cache', 0.05, 0.0, {
-  id: 'lookout', name: 'Lookout alidade', lootTableId: 'cache_beacon_bearing',
-  description: 'The sighting ring at the top of the tower. Line it up on the dark shape in the Fog.',
+  id: 'lookout', name: 'Sighting table', lootTableId: 'cache_beacon_bearing',
+  description: 'The table at the top of the ladder, its brass ring still turning. Line it up on the grey lid to the north-west.',
 });
 place('fire_tower_ridge', 'spruce', -0.3, 0.1);
 place('fire_tower_ridge', 'spruce', -0.15, -0.15);
@@ -471,32 +513,37 @@ place('fire_tower_ridge', 'rain_barrel', -0.1, 0.1);
 place('fire_tower_ridge', 'shed', 0.12, 0.14);
 place('fire_tower_ridge', 'fishing_spot', -0.86, 0.12);
 
-place('dam_crest', 'machinery', 0.5, 0.0, {
-  name: 'Gatehouse generator', lootTableId: 'machinery_generator',
-  description: 'The dam’s standby generator, under a fallen roof.',
-});
-place('dam_crest', 'machinery', 0.3, 0.1, {
-  name: 'Sluice motor', lootTableId: 'machinery_motor',
-  description: 'The motor that once lifted the sluice gate.',
-});
-place('dam_crest', 'crate', -0.2, 0.1);
-place('dam_crest', 'crate', 0.1, -0.1);
-place('dam_crest', 'junk_heap', -0.45, 0.0);
-place('dam_crest', 'fishing_spot', -0.7, 0.3);
-bottle('dam_crest', 0.75, -0.1, 'bottle_10');
-placeAfloat('dam_crest', 'wreck_buoy', 60, 40, {
-  name: 'Barge wreck buoy', lootTableId: 'wreck_sail_locker',
-  description: 'Marks a work barge pinned against the dam.',
+placeAfloat('fire_tower_ridge', 'wreck_buoy', FLOATS.tomsPack.out, FLOATS.tomsPack.across, {
+  name: 'Tom’s pack float', lootTableId: 'wreck_sail_locker',
+  description: 'Tom’s throw-line float. His big pack is under it, in the fast water.',
 });
 
-// --- The Fog ----------------------------------------------------------------
+// --- Fog: Hush Lake --------------------------------------------------------------------
 
-place('the_beacon', 'beacon_lamp', 0.0, 0.0, { id: 'lamp' });
-place('the_beacon', 'spruce', -0.3, 0.4);
-place('the_beacon', 'spruce', 0.35, 0.35);
-place('the_beacon', 'stone_outcrop', 0.2, 0.2);
-place('the_beacon', 'berry_bush', -0.2, 0.62);
-place('the_beacon', 'rain_barrel', 0.12, 0.45);
+// Fogbound: a gravel landing at the end of the east arm.
+place('fogbound', 'driftwood_pile', 0.3, 0.6);
+place('fogbound', 'stone_outcrop', -0.4, 0.3);
+place('fogbound', 'spruce', 0.1, -0.4);
+place('fogbound', 'cattail_stand', -0.6, 0.55);
+
+// Wolf Sand: the only sand beach on the chain.
+place('wolf_sand', 'driftwood_pile', 0.2, 0.65);
+place('wolf_sand', 'cattail_stand', -0.6, 0.5);
+place('wolf_sand', 'mushroom_log', 0.4, -0.3);
+place('wolf_sand', 'spruce', -0.3, -0.4);
+place('wolf_sand', 'spruce', 0.1, -0.6);
+
+// Dad's Lean-To: the last camp, on the ridge below the cairn.
+place('dads_lean_to', 'spruce', -0.3, 0.4);
+place('dads_lean_to', 'stone_outcrop', 0.2, 0.2);
+place('dads_lean_to', 'berry_bush', -0.2, 0.62);
+place('dads_lean_to', 'mushroom_log', 0.35, 0.35);
+place('dads_lean_to', 'driftwood_pile', 0.3, 0.7);
+
+// The Cairn: Dad's signal wood, laid ready by the cairn.
+place('the_beacon', 'beacon_lamp', 0.0, 0.15, { id: 'lamp' });
+
+// Whistle Rock: nothing to gather. The fishing line is Tom's.
 
 /** Every placed scavenge node in the valley. */
 export const NODES: NodeDefinition[] = placed;
@@ -577,9 +624,9 @@ export const NODE_IDS = {
   atticChest: 'cabin_roofs.attic_chest',
   toolRack: 'the_boathouse.tool_rack',
   locker: 'the_boathouse.locker',
-  surveyorCase: 'silo_twins.surveyor_case',
+  surveyorCase: 'scrapyard_bar.cruiser_case',
   struckRock: 'pylon_line.struck_rock',
-  signalHut: 'truss_bridge.signal_hut',
+  signalHut: 'scrapyard_bar.camp_office',
   lookout: 'fire_tower_ridge.lookout',
   beaconLamp: 'the_beacon.lamp',
 } as const;

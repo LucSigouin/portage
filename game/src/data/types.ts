@@ -201,7 +201,11 @@ export type IslandId =
   | 'home_knoll' | 'cabin_roofs' | 'birch_islet' | 'orchard_hill' | 'the_boathouse'
   | 'steeple_rock' | 'silo_twins' | 'pylon_line' | 'scrapyard_bar' | 'heron_marsh'
   | 'truss_bridge' | 'quarry_face' | 'fire_tower_ridge' | 'dam_crest'
-  | 'the_beacon';
+  | 'the_beacon'
+  // The lore's new places on the main chain (`scratch/portage/map/lore/BUILD.md`, section 1). The five on side lakes
+  // or on a seat a side-lake place leaves (`supper_rock`, `blue_burn`, `boom_bay`, `plane_bay`, `leaning_pine`)
+  // come with stage 6, the carries.
+  | 'otter_rock' | 'fogbound' | 'wolf_sand' | 'dads_lean_to' | 'whistle_rock';
 
 /**
  * A spot on an island in island-local units: `along` is a fraction of radiusX

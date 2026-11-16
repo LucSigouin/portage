@@ -1,5 +1,6 @@
 /**
- * The 15 places on their seats in the lake country: the gate of the switch (stage 3 of the lake chain).
+ * The 20 places on their seats in the lake country: the gate of the switch (stage 3 of the lake chain), and the
+ * lore's places since (`scratch/portage/map/lore/BUILD.md`, section 1).
  *
  * The ground is `terrainHeight`, the game's own, never the lake files' functions, except where a check says
  * "agrees with the lake data".
@@ -115,13 +116,16 @@ const paddledWithin = (roughest: number) => {
 /** Any water at all a canoe reaches from the start. */
 const paddled = paddledWithin(Infinity);
 
-describe('the seats of the 15 places', () => {
+describe('the seats of the 20 places', () => {
   it('seats every place on its own slot of the layout Luc picked', () => {
     expect(COUNTRY.id).toBe('c');
-    expect(WORLD_ID).toBe('lakes-c-1');
+    expect(WORLD_ID).toBe('lakes-c-2');
     expect(Object.keys(SEATS).sort()).toEqual(ISLANDS.map((definition) => definition.id).sort());
     const slots = ISLANDS.map((definition) => SEATS[definition.id].slot);
-    expect(new Set(slots).size).toBe(15);
+    expect(new Set(slots).size).toBe(20);
+    // The Cairn stands on the top of the lake, the goal of the layout.
+    expect(SEATS.the_beacon.slot).toBe('goal');
+    expect(seatSlot('the_beacon')).toMatchObject({ x: COUNTRY.goal.x, z: COUNTRY.goal.z, landing: COUNTRY.goal.landing });
     for (const definition of ISLANDS) {
       const slot = seatSlot(definition.id);
       // On the main chain: a side lake is out of reach until the portage exists.
@@ -149,7 +153,8 @@ describe('the seats of the 15 places', () => {
   it('lets a walker reach every camp, landmark and person from the landing', () => {
     for (const definition of ISLANDS) {
       const landing = placeLanding(definition.id);
-      const far = Math.max(...furniture(definition.id).map((thing) => Math.hypot(thing.x - landing.shore.x, thing.z - landing.shore.z)));
+      // A place with nothing standing on it (Gull Rock, Last Calm, the lore's bare rocks) has nothing to walk to.
+      const far = Math.max(0, ...furniture(definition.id).map((thing) => Math.hypot(thing.x - landing.shore.x, thing.z - landing.shore.z)));
       const reached = walkable(landing.shore.x, landing.shore.z, far + 40);
       for (const thing of furniture(definition.id)) expect(reached(thing.x, thing.z), thing.what).toBe(true);
     }
@@ -157,12 +162,14 @@ describe('the seats of the 15 places', () => {
 
   it('keeps every place within reach of the hull the old valley asked for', () => {
     // The roughest water on the way to each landing. The quests hand out steadier hulls in the old order, so a place
-    // that was reached across the Shallows (1) or the Reach (2) must not now lie behind rougher water: Truss Bridge,
-    // its south end in the Reach, holds the radio's crystal, wanted before any hull takes the Narrows (3).
+    // that was reached across calm water (1) or open water (2) must not now lie behind rougher water: Last Calm is the
+    // last water one float holds (the lore), and Camp Nine holds the radio's crystal, wanted before any hull takes the
+    // fast water (3).
     const hulls: Record<IslandId, number> = {
       home_knoll: 1, cabin_roofs: 1, birch_islet: 1, orchard_hill: 1, the_boathouse: 1,
       steeple_rock: 2, silo_twins: 2, pylon_line: 2, scrapyard_bar: 2, heron_marsh: 2, truss_bridge: 2,
       quarry_face: 3, fire_tower_ridge: 3, dam_crest: 3, the_beacon: 3,
+      otter_rock: 3, fogbound: 3, wolf_sand: 3, dads_lean_to: 3, whistle_rock: 3,
     };
     const within = [1, 2, 3].map((roughest) => paddledWithin(roughest));
     for (const definition of ISLANDS) {
@@ -177,7 +184,8 @@ describe('the seats of the 15 places', () => {
     for (const definition of ISLANDS) {
       const landing = placeLanding(definition.id);
       const nodes = NODES_BY_ISLAND[definition.id] ?? [];
-      const far = Math.max(...nodes.map((node) => Math.hypot(node.position.x - landing.shore.x, node.position.z - landing.shore.z)));
+      // Whistle Rock has no node: there is nothing to gather on it.
+      const far = Math.max(0, ...nodes.map((node) => Math.hypot(node.position.x - landing.shore.x, node.position.z - landing.shore.z)));
       const reached = walkable(landing.shore.x, landing.shore.z, far + 40);
       for (const node of nodes) {
         const { x, z } = node.position;
@@ -197,7 +205,10 @@ describe('the seats of the 15 places', () => {
       }
     }
     expect(afloat).toBe(4);
-    expect(onFoot).toBe(177);
+    // The lore's places (`BUILD.md`, section 2): 177 on the 15, now 181 on the 20. Gull Rock gave 12 for 4, Windbound
+    // Rock 8 for 7, Last Calm 6 for 4, Drying Rocks 7 for 5 and the Cairn 6 for 1; Camp Nine took 5 more (17); the five
+    // new places bring 17.
+    expect(onFoot).toBe(181);
   });
 
   it('gives every place a landing a canoe can reach from the start: a berth afloat, within 12 m of dry ground', () => {
@@ -225,7 +236,8 @@ describe('the seats of the 15 places', () => {
   });
 
   it('keeps the three tall places tall', () => {
-    const tall: [IslandId, string, number][] = [['quarry_face', 'quarry_cut', 30], ['fire_tower_ridge', 'fire_tower', 26], ['the_beacon', 'radio_tower', 30]];
+    // Dad's Lean-To stands on the rise The Beacon had (`data/country.ts`); The Cairn is on bare rock at the water.
+    const tall: [IslandId, string, number][] = [['quarry_face', 'quarry_cut', 30], ['fire_tower_ridge', 'fire_tower', 26], ['dads_lean_to', 'lean_to', 30]];
     for (const [placeId, kind, height] of tall) {
       const definition = ISLANDS_BY_ID[placeId];
       expect(SEATS[placeId].rise?.height).toBe(height);
@@ -271,12 +283,19 @@ describe('the seats of the 15 places', () => {
       // A bridge deck 160 long and a dam 150 long, both let go by the lore: cut to the land behind their slots.
       truss_bridge: [17, 60], dam_crest: [72, 15],
       // The three tall places stand on rises that stage 3a sized: 100 by 38, 95 by 48 and 150 by 110 in the old valley.
-      quarry_face: [45, 38], fire_tower_ridge: [40, 40], the_beacon: [55, 55],
+      // The third was The Beacon's: Dad's Lean-To has its seat and its plan.
+      quarry_face: [45, 38], fire_tower_ridge: [40, 40], dads_lean_to: [55, 55],
+      // The lore's new places had no island: each plan from a survey of its seat
+      // (`scratch/portage/map/lore-build/places/tools/survey.ts`). Islet c-i7 holds 20; the goal's flat shore 16 m
+      // west along it; c-17 and c-18 hold more than a camp-less place needs.
+      otter_rock: [20, 20], the_beacon: [16, 16], fogbound: [30, 24], wolf_sand: [36, 26],
+      // Islet c-i5 is 14.5 m from its middle to the water at its narrowest: the one plan under 15.
+      whistle_rock: [14, 14],
     };
     for (const definition of ISLANDS) {
       expect([definition.radiusX, definition.radiusZ], definition.id).toEqual(plans[definition.id]);
       // Never the 8 m of an islet's slot again: a plan a camp, its nodes and its trees can share.
-      expect(Math.min(definition.radiusX, definition.radiusZ), definition.id).toBeGreaterThanOrEqual(15);
+      expect(Math.min(definition.radiusX, definition.radiusZ), definition.id).toBeGreaterThanOrEqual(definition.id === 'whistle_rock' ? 14 : 15);
     }
   });
 
@@ -397,8 +416,10 @@ describe('the ground of the lake country', () => {
         stood += 1;
       }
     }
-    // 30 landmarks that take a pad and the 6 camps.
-    expect(stood).toBe(36);
+    // 23 landmarks that take a pad and the 6 camps. It was 30 and 6: the lore took two cabin roofs, two silos, three
+    // pylons, the keeper's hut and the Beacon's fire, and Dad's Lean-To brought its lean-to and its fire (and the camp
+    // The Beacon had).
+    expect(stood).toBe(29);
     // No waterline moves: within 6 m of a shore, on either side, the ground is the lake data's own, to the lattice's
     // blend (the same 0.5 m the check above allows), on every node of every terrace's box.
     let byShore = 0;
