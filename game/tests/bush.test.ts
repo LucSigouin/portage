@@ -10,7 +10,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { ISLANDS, TUNING, floraMixFor, spotPosition } from '../src/data/index.ts';
-import { scatterIsland } from '../src/sim/scatter.ts';
+import { MARSH_TILE, marshScatter, scatterIsland } from '../src/sim/scatter.ts';
 import { solidIndex } from '../src/sim/solids.ts';
 import type { IslandId } from '../src/data/index.ts';
 import { COUNTRY } from '../src/data/country.ts';
@@ -19,7 +19,7 @@ import {
   BUSH_BAND, COUNTRY_BOX, TRAIL_HALF_WIDTH, bushDepth, bushEdge, countryHeight, placeLanding, placeShoreGap, shoreGap, walkable,
 } from '../src/sim/country.ts';
 import { WALK_EDGE_MARGIN, bushStops, canWalk } from '../src/sim/foot.ts';
-import { lakeAt, trailDistance } from '../src/sim/lakes.ts';
+import { isMarsh, lakeAt, trailDistance } from '../src/sim/lakes.ts';
 import { newGame, teleport } from './support.ts';
 
 /** The flood's grid: the country's own lattice, 4 m. */
@@ -187,6 +187,41 @@ describe('what stands in the country', () => {
     const plants = ISLANDS.flatMap((island) => scatterIsland(island, floraMixFor(island)));
     expect(plants.filter((placement) => !walkable(placement.x, placement.z)).map((placement) => placement.kind)).toEqual([]);
     console.log(`${solidIndex().circles.length} solids and ${plants.length} plants of the scatter, none in the bush`);
+  });
+});
+
+describe('the marsh shores', () => {
+  it('reeds in the shallows off a marsh and sedge on it, outside the places, never in the bush, the same every time', () => {
+    const columns = Math.ceil((COUNTRY_BOX.eastX - COUNTRY_BOX.westX) / MARSH_TILE);
+    const rows = Math.ceil((COUNTRY_BOX.southZ - COUNTRY_BOX.northZ) / MARSH_TILE);
+    const counts = { reed: 0, sedge: 0 };
+    const started = performance.now();
+    let dearest = 0;
+    for (let row = 0; row < rows; row += 1) {
+      for (let column = 0; column < columns; column += 1) {
+        const tileStarted = performance.now();
+        const plants = marshScatter(column, row);
+        dearest = Math.max(dearest, performance.now() - tileStarted);
+        for (const plant of plants) {
+          expect(walkable(plant.x, plant.z)).toBe(true);
+          for (const island of ISLANDS) expect(placeShoreGap(island.id, plant.x, plant.z)).toBeLessThan(-12);
+          if (plant.kind === 'reed') {
+            expect(shoreGap(plant.x, plant.z)).toBeLessThan(0);
+            expect(shoreGap(plant.x, plant.z)).toBeGreaterThanOrEqual(-4);
+          } else {
+            expect(plant.kind).toBe('sedge');
+            expect(isMarsh(COUNTRY, plant.x, plant.z)).toBe(true);
+          }
+          counts[plant.kind as 'reed' | 'sedge'] += 1;
+        }
+      }
+    }
+    expect(marshScatter(12, 20)).toEqual(marshScatter(12, 20));
+    console.log(`marsh scatter over ${columns * rows} tiles: ${counts.reed} reeds, ${counts.sedge} sedge, ${(performance.now() - started).toFixed(0)} ms in all, the dearest tile ${dearest.toFixed(1)} ms`);
+    // Measured 2026-11-15: 1532 reeds, 1160 sedge over the country, 1.1 ms the dearest tile once the ground is baked.
+    // Asked: more than 1000 of each, so a marsh shore reads as a bed of them, not a scatter of three.
+    expect(counts.reed).toBeGreaterThan(1000);
+    expect(counts.sedge).toBeGreaterThan(1000);
   });
 });
 
