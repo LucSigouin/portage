@@ -23,7 +23,7 @@
  * - `landingPath(definition, share)`: the way up from the landing toward the middle of a place.
  * - `COUNTRY_BOX`: the edges of the whole country.
  * - `walkable(x, z)` and `bushEdge(x, z)`: where a walker may go, and how deep in the thick bush a point lies.
- * - `bushWayOut(x, z)`: the nearest ground outside the bush, for someone put in it.
+ * - `bushDepth(x, z)`: the walk out of the bush, for someone put in it.
  *
  * The old names (`islandAt`, `nearestIsland`, `islandLanding` in `sim/world.ts`) are thin wrappers over this file.
  */
@@ -557,7 +557,7 @@ function bushAt(x: number, z: number, shore: number): number {
  * Metres into the thick bush at a point: above 0 in the bush, 0 on its edge, below 0 on ground a walker may stand on
  * (and on the water). Read from the lattice by blend, so it is cheap enough to ask at every lattice node. It is the
  * shore's own measure (`shoreGap` less the band), wobble and all: right at the edge, close inland, with hollows far
- * inland. For the nearest way out of the bush ask `bushWayOut`.
+ * inland. For the walk out of the bush ask `bushDepth`.
  */
 export function bushEdge(x: number, z: number): number {
   return blended(BUSH, x, z);
@@ -567,10 +567,6 @@ export function bushEdge(x: number, z: number): number {
 const WAY_OUT_DEEPEST = -TUNING.foot.wadeDepth;
 /** A way out lies this many metres inside walkable ground: the ground round it is walkable too, read by blend, so a walker can arrive. */
 const WAY_OUT_INSIDE = 2;
-/** The search for a way out gives up this many nodes off: 1.2 km, more than the deepest bush inside the country. */
-const WAY_OUT_REACH = 300;
-const WAYS_OUT_OF_BUSH = new Map<number, { x: number; z: number }>();
-
 function nodeOf(layer: (Float32Array | undefined)[], nodeX: number, nodeZ: number): number {
   const slot = (nodeZ >> BLOCK_SHIFT) * BLOCKS_X + (nodeX >> BLOCK_SHIFT);
   let block = layer[slot];
@@ -581,49 +577,101 @@ function nodeOf(layer: (Float32Array | undefined)[], nodeX: number, nodeZ: numbe
   return block[(nodeZ & BLOCK_MASK) * BLOCK_NODES + (nodeX & BLOCK_MASK)];
 }
 
+/** The lattice nodes the country's box covers: the walk out of the bush is worked out over these. */
+const DEPTH_WEST = Math.floor((COUNTRY_BOX.westX - WEST_X) / CELL);
+const DEPTH_NORTH = Math.floor((COUNTRY_BOX.northZ - NORTH_Z) / CELL);
+const DEPTH_COLUMNS = Math.ceil((COUNTRY_BOX.eastX - WEST_X) / CELL) - DEPTH_WEST + 1;
+const DEPTH_ROWS = Math.ceil((COUNTRY_BOX.southZ - NORTH_Z) / CELL) - DEPTH_NORTH + 1;
+/** Ground nobody can walk out of (there is none inside the box) reads as this far in, metres. */
+const DEPTH_NO_WAY = 10_000;
+let bushDepths: Float32Array | null = null;
+
 /**
- * The nearest ground outside the bush that a walker can stand on, from a point in the bush: the nearest lattice node
- * that is walkable (`WAY_OUT_INSIDE` metres inside the edge) and no deeper than a wade. `bushEdge` is the shore's own measure, wobble and all, and has hollows
- * far inland, so walking down it is no sure way out; walking toward this point is (`bushStops` in `sim/foot.ts`).
- * Searched ring by ring over the lattice and kept by the lattice cell asked from: the same for the same cell on
- * every machine. Asked only for someone standing in the bush, which no walker reaches on foot.
+ * The walk out of the bush from every lattice node of the box, metres: 0 on ground a walker can stand on outside
+ * the bush, and from there outward over ground no deeper than a wade, node to node, eight ways. Worked out once, the
+ * first time someone stands in the bush (it bakes the whole box: about a second), the same on every machine.
  */
-export function bushWayOut(x: number, z: number): { x: number; z: number } {
-  let gridX = Math.round((x - WEST_X) / CELL);
-  let gridZ = Math.round((z - NORTH_Z) / CELL);
-  const lastX = BLOCKS_X * BLOCK_CELLS - 1;
-  const lastZ = BLOCKS_Z * BLOCK_CELLS - 1;
-  if (gridX < 0) gridX = 0; else if (gridX > lastX) gridX = lastX;
-  if (gridZ < 0) gridZ = 0; else if (gridZ > lastZ) gridZ = lastZ;
-  const key = gridZ * (lastX + 1) + gridX;
-  const known = WAYS_OUT_OF_BUSH.get(key);
-  if (known) return known;
-  let best = Infinity;
-  let bestX = gridX;
-  let bestZ = gridZ;
-  const tryNode = (nodeX: number, nodeZ: number): void => {
-    if (nodeX < 0 || nodeZ < 0 || nodeX > lastX || nodeZ > lastZ) return;
-    const distance = (nodeX - gridX) * (nodeX - gridX) + (nodeZ - gridZ) * (nodeZ - gridZ);
-    if (distance >= best || nodeOf(BUSH, nodeX, nodeZ) > -WAY_OUT_INSIDE || nodeOf(HEIGHTS, nodeX, nodeZ) < WAY_OUT_DEEPEST) return;
-    best = distance;
-    bestX = nodeX;
-    bestZ = nodeZ;
-  };
-  // Rings of nodes, each a square one node further off; done when the ring is farther than the best found.
-  for (let ring = 0; ring <= WAY_OUT_REACH && ring * ring <= best; ring += 1) {
-    for (let along = -ring; along <= ring; along += 1) {
-      tryNode(gridX + along, gridZ - ring);
-      tryNode(gridX + along, gridZ + ring);
-      if (along > -ring && along < ring) {
-        tryNode(gridX - ring, gridZ + along);
-        tryNode(gridX + ring, gridZ + along);
+function bushDepthField(): Float32Array {
+  if (bushDepths !== null) return bushDepths;
+  const depths = new Float32Array(DEPTH_COLUMNS * DEPTH_ROWS).fill(Infinity);
+  const ground = new Uint8Array(DEPTH_COLUMNS * DEPTH_ROWS);
+  for (let row = 0; row < DEPTH_ROWS; row += 1) {
+    for (let column = 0; column < DEPTH_COLUMNS; column += 1) {
+      const index = row * DEPTH_COLUMNS + column;
+      if (nodeOf(HEIGHTS, DEPTH_WEST + column, DEPTH_NORTH + row) < WAY_OUT_DEEPEST) continue;
+      ground[index] = 1;
+      if (nodeOf(BUSH, DEPTH_WEST + column, DEPTH_NORTH + row) <= -WAY_OUT_INSIDE) depths[index] = 0;
+    }
+  }
+  const straight = CELL;
+  const slant = CELL * Math.SQRT2;
+  // Sweeps down and back up the box until nothing changes: each carries the walk a node further round every bay.
+  for (let changed = true; changed;) {
+    changed = false;
+    for (let turn = 0; turn < 2; turn += 1) {
+      const back = turn === 1;
+      for (let step = 0; step < depths.length; step += 1) {
+        const index = back ? depths.length - 1 - step : step;
+        if (ground[index] === 0) continue;
+        const column = index % DEPTH_COLUMNS;
+        const side = back ? 1 : -1;
+        const row = index + side * DEPTH_COLUMNS;
+        let least = depths[index];
+        const beside = column + side;
+        if (beside >= 0 && beside < DEPTH_COLUMNS && depths[index + side] + straight < least) least = depths[index + side] + straight;
+        if (row >= 0 && row < depths.length) {
+          if (depths[row] + straight < least) least = depths[row] + straight;
+          if (column > 0 && depths[row - 1] + slant < least) least = depths[row - 1] + slant;
+          if (column < DEPTH_COLUMNS - 1 && depths[row + 1] + slant < least) least = depths[row + 1] + slant;
+        }
+        // The layer holds single-precision numbers: only a change that survives the rounding is a change.
+        least = Math.fround(least);
+        if (least < depths[index]) {
+          depths[index] = least;
+          changed = true;
+        }
       }
     }
   }
-  const out = { x: WEST_X + bestX * CELL, z: NORTH_Z + bestZ * CELL };
-  if (WAYS_OUT_OF_BUSH.size >= 4096) WAYS_OUT_OF_BUSH.clear();
-  WAYS_OUT_OF_BUSH.set(key, out);
-  return out;
+  // Water too deep to stand in reads a step deeper than the ground beside it, so the blend at a wade line leans ashore.
+  const settled = depths.slice();
+  for (let index = 0; index < depths.length; index += 1) {
+    if (ground[index] === 1) {
+      if (depths[index] === Infinity) settled[index] = DEPTH_NO_WAY;
+      continue;
+    }
+    const column = index % DEPTH_COLUMNS;
+    let least = DEPTH_NO_WAY;
+    for (const off of [-DEPTH_COLUMNS, DEPTH_COLUMNS, -1, 1]) {
+      const beside = index + off;
+      if (beside < 0 || beside >= depths.length || (off === -1 && column === 0) || (off === 1 && column === DEPTH_COLUMNS - 1)) continue;
+      if (ground[beside] === 1 && depths[beside] + slant < least) least = depths[beside] + slant;
+    }
+    settled[index] = least;
+  }
+  bushDepths = settled;
+  return settled;
+}
+
+/**
+ * The walk from a point in the bush to the nearest ground outside it that a walker can stand on, metres, round the
+ * bays and never through water deeper than a wade: 0 on that ground. `bushEdge` is the shore's own measure, wobble
+ * and all, and has hollows far inland, so walking down it is no sure way out; walking down this is (`bushStops` in
+ * `sim/foot.ts`). Asked only for someone standing in the bush, which no walker reaches on foot.
+ */
+export function bushDepth(x: number, z: number): number {
+  const depths = bushDepthField();
+  let gridX = (x - WEST_X) / CELL - DEPTH_WEST;
+  let gridZ = (z - NORTH_Z) / CELL - DEPTH_NORTH;
+  if (gridX < 0) gridX = 0; else if (gridX > DEPTH_COLUMNS - 1 - 1e-6) gridX = DEPTH_COLUMNS - 1 - 1e-6;
+  if (gridZ < 0) gridZ = 0; else if (gridZ > DEPTH_ROWS - 1 - 1e-6) gridZ = DEPTH_ROWS - 1 - 1e-6;
+  const cellX = Math.floor(gridX);
+  const cellZ = Math.floor(gridZ);
+  const index = cellZ * DEPTH_COLUMNS + cellX;
+  const shareX = gridX - cellX;
+  const north = depths[index] + (depths[index + 1] - depths[index]) * shareX;
+  const south = depths[index + DEPTH_COLUMNS] + (depths[index + DEPTH_COLUMNS + 1] - depths[index + DEPTH_COLUMNS]) * shareX;
+  return north + (south - north) * (gridZ - cellZ);
 }
 
 /** True where a walker may stand as far as the bush goes: a shore's band, a place's ground, a trail. The water is not bush either. */

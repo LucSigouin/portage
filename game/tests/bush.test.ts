@@ -14,7 +14,7 @@ import type { IslandId } from '../src/data/index.ts';
 import { COUNTRY } from '../src/data/country.ts';
 import { FIXED_STEP, NEUTRAL_INPUT, bodyBlocked, step } from '../src/sim/index.ts';
 import {
-  BUSH_BAND, COUNTRY_BOX, TRAIL_HALF_WIDTH, bushEdge, bushWayOut, countryHeight, placeLanding, placeShoreGap, shoreGap, walkable,
+  BUSH_BAND, COUNTRY_BOX, TRAIL_HALF_WIDTH, bushDepth, bushEdge, countryHeight, placeLanding, placeShoreGap, shoreGap, walkable,
 } from '../src/sim/country.ts';
 import { WALK_EDGE_MARGIN, bushStops, canWalk } from '../src/sim/foot.ts';
 import { lakeAt, trailDistance } from '../src/sim/lakes.ts';
@@ -238,11 +238,7 @@ describe('the bush is a wall', () => {
     expect(slid).toBeGreaterThan(0);
   });
 
-  // OPEN (leg 1, 2026-11-15): expected to fail, and it does: 383 of 3589 drops are shut in. `bushWayOut` is the
-  // nearest walkable ground in a straight line, and where that lies across a bay (a side lake's shore that is bush
-  // to the water) the walker ends at the wade line. Leg 2: a walking distance over the lattice instead of a straight
-  // line, then drop the `fails` mark.
-  it.fails('a walker dropped anywhere in the bush gets out: a step toward the nearest way out is always allowed, all the way', () => {
+  it('a walker dropped anywhere in the bush gets out: a step that shortens the walk out is always allowed, all the way', () => {
     const turns = Array.from({ length: 16 }, (_, index) => (index / 16) * 2 * Math.PI);
     let dropped = 0;
     let longest = 0;
@@ -256,16 +252,15 @@ describe('the bush is a wall', () => {
         let z = startZ;
         let walked = 0;
         while (walked < 3000 && !walkable(x, z)) {
-          // The step the rules allow that brings the way out nearest: a player holding the stick toward it.
-          const out = bushWayOut(x, z);
+          // The step the rules allow that shortens the walk out most: a player holding the stick the way out.
           let bestX = x;
           let bestZ = z;
-          let best = Math.hypot(x - out.x, z - out.z);
+          let best = bushDepth(x, z);
           for (const turn of turns) {
             const toX = x + Math.sin(turn) * 0.5;
             const toZ = z - Math.cos(turn) * 0.5;
             if (!canWalk(x, z, toX, toZ)) continue;
-            const left = Math.hypot(toX - out.x, toZ - out.z);
+            const left = bushDepth(toX, toZ);
             if (left < best) { best = left; bestX = toX; bestZ = toZ; }
           }
           if (bestX === x && bestZ === z) break;
