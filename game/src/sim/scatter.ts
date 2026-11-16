@@ -43,6 +43,9 @@ export const LANDMARK_CLEARANCE: Record<LandmarkKind, number> = {
   lean_to: 4, campfire: 3.2, stump_bench: 3, cabin_roof: 5.5, birch_grove: 0, orchard_rows: 11.5, farmhouse: 9, boathouse: 8.5, dock: 4,
   steeple: 6.5, silo: 5.5, pylon: 5.5, scrap_stack: 6.5, crane_arm: 4.5, reed_bed: 0, truss_span: 6, quarry_cut: 6, fire_tower: 5, dam_wall: 8,
   gatehouse: 5, radio_tower: 5, keeper_hut: 5, bedroll: 2, forge_hearth: 4,
+  // The lore build's wild country (look/world/wilds.ts): each round what is drawn.
+  beaver_dam: 6, beaver_lodge: 3.5, burn_snags: 0, struck_pine: 4, boom_logs: 7, blaze: 1.5, drying_rack: 3,
+  bush_plane: 7.5, ranger_hut: 4, leaning_pine: 2.5, red_canoe: 3.5,
 };
 
 /**

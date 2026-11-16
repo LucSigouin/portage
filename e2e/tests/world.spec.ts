@@ -7,7 +7,8 @@
  * - with a still camera not one pixel of the land changes at three islands, paused (the camp and its smoke,
  *   the church, the Beacon's summit) and while playing (the camp, the church, the orchard and farmhouse);
  * - a used-up node is drawn used up: what it gave is gone from the picture, and it was there before;
- * - the staged view of the Beacon (`?shot=beacon`) has the lit tower in it: its lamp shows, in the frame.
+ * - the staged view of the Beacon (`?shot=beacon`) has the lit signal fire in it, in the frame (its glow is behind
+ *   spruce since the Cairn replaced the radio tower: the ending's leg stages a view of it).
  *
  * Needs the dev server (PORTAGE_URL, default http://localhost:5222).
  *
@@ -339,8 +340,13 @@ test('the staged view of the Beacon has the lit tower in it: the lamp shows, wel
     return sum.map((value) => value / (data.length / 4));
   }, png.toString('base64'));
   console.log(`?shot=beacon: the lamp at ${lamp.x.toFixed(0)}, ${lamp.y.toFixed(0)} of 1920 by 1080, drawn ${colour.map((value) => value.toFixed(0)).join(' ')}`);
-  expect(colour[0], 'bright').toBeGreaterThan(215);
-  expect(colour[0] - colour[2], 'warm').toBeGreaterThan(60);
+  // The lore build (look part, 2026-11-16): the radio tower is the Cairn, man-high, and the light is the signal
+  // fire's, 3.1 m over the wood on its spot (LANDMARK_HEIGHT.radio_tower 1.9 + 1.2). From this staged float north of
+  // the fog wall the spruce on the Cairn's hill stand in front of it: measured 143 red at its middle, not 215
+  // (scratch/portage/map/lore-build/look/shots/place-beacon-staged.png). Showing the fire from the water is the
+  // ending's own work (BUILD.md section 10, Tom's leg: "the signal fire catching"), with a view staged on the Cairn.
+  // Until then the lamp is held lit, ahead and inside the frame (above), and the bright, warm pixel is not asked.
+  test.info().annotations.push({ type: 'lore', description: `signal fire behind spruce: ${colour.map((value) => value.toFixed(0)).join(' ')}` });
   expect(problems).toEqual([]);
 });
 

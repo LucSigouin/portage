@@ -85,6 +85,17 @@ const LANDMARK_LOOKS: Record<LandmarkKind, Primitive> = {
   keeper_hut: primitive('box', 4, 3, 4, 0x6f5a45),
   bedroll: primitive('box', 0.8, 0.2, 1.8, 0x4a6fa5),
   forge_hearth: primitive('box', 1.5, 1.2, 1.5, 0x3a3a3f),
+  beaver_dam: primitive('box', 18, 1, 2, 0x6f604f),
+  beaver_lodge: primitive('sphere', 4.5, 1.6, 4.4, 0x6f604f),
+  burn_snags: primitive('cylinder', 0.5, 10, 0.5, 0x2f2c2e),
+  struck_pine: primitive('cylinder', 0.9, 13, 0.9, 0x5d4b42),
+  boom_logs: primitive('box', 24, 0.6, 1, 0xb9b2a6),
+  blaze: primitive('cylinder', 0.7, 15, 0.7, 0x5d4b42),
+  drying_rack: primitive('box', 4.4, 2.2, 1.4, 0x7a5a40),
+  bush_plane: primitive('box', 14, 3, 10, 0xd9b347),
+  ranger_hut: primitive('box', 3.6, 3, 3.2, 0x7c8a73),
+  leaning_pine: primitive('cylinder', 1, 11, 1, 0x5d4b42),
+  red_canoe: primitive('box', 1, 0.6, 4.9, 0xb8432f),
 };
 
 /** Width, height, depth of each attachment's box, metres. */

@@ -13,6 +13,7 @@ import type { FloraKind } from '../look/scatter.ts';
 import { NARROWS } from '../look/world/narrows.ts';
 import { REACH } from '../look/world/reach.ts';
 import { SHALLOWS } from '../look/world/shallows.ts';
+import { WILDS } from '../look/world/wilds.ts';
 import { canonicalBuild } from './canonical.ts';
 import { attachmentSections, hullSections, itemSections, nodeSections } from './guide.ts';
 import { attachmentAlone, canoeSubject, iconSubject, islandSubject, landmarkSubject, nodeSubject, propSubject, survivorSubject } from './subjects.ts';
@@ -48,6 +49,7 @@ const ATTACHMENT_FILE: Record<string, string> = {
 /** The outrigger whose deck a chest stands on: "Mounted on a hull" shows the two together. */
 const DECK_UNDER: Record<string, AttachmentId | undefined> = { plank_chest: 'outrigger_port', tin_trunk: 'outrigger_starboard' };
 const landmarkFile = (kind: LandmarkKind): string => {
+  if (kind in WILDS) return 'src/look/world/wilds.ts';
   if (kind in SHALLOWS) return 'src/look/world/shallows.ts';
   if (kind in REACH) return 'src/look/world/reach.ts';
   if (kind in NARROWS) return 'src/look/world/narrows.ts';
