@@ -8,6 +8,7 @@ import { TUNING } from '../data/tuning.ts';
 import { ISLANDS, REGIONS, START } from '../data/world.ts';
 import { approachTo, bodyBlocked, freeSpotNear, groundHeight, regionAt, terrainHeight } from '../sim/index.ts';
 import { COUNTRY_BOX, placeGround, placeLanding } from '../sim/country.ts';
+import { bushStops } from '../sim/foot.ts';
 
 export interface Point {
   x: number;
@@ -372,12 +373,20 @@ export function clearGround(from: Point, to: Point, clearance: number = SOLID_CL
   const distance = Math.hypot(to.x - from.x, to.z - from.z);
   const steps = Math.max(1, Math.ceil(distance / 0.5));
   let previousHeight = groundHeight(from.x, from.z);
+  let previousX = from.x;
+  let previousZ = from.z;
   const stepLength = distance / steps;
   for (let step = 1; step <= steps; step += 1) {
-    const height = groundHeight(from.x + ((to.x - from.x) * step) / steps, from.z + ((to.z - from.z) * step) / steps);
+    const x = from.x + ((to.x - from.x) * step) / steps;
+    const z = from.z + ((to.z - from.z) * step) / steps;
+    const height = groundHeight(x, z);
     if (height < LAND_STANDING_DEPTH && !wadingOut(previousHeight, height)) return false;
     if (stepLength > 1e-6 && (height - previousHeight) / stepLength > slopeLimit) return false;
+    // The thick bush, as the walking rule has it (`bushStops`): no step into it, and out of it only the way out.
+    if (bushStops(previousX, previousZ, x, z)) return false;
     previousHeight = height;
+    previousX = x;
+    previousZ = z;
   }
   // Solids, finer than the ground: a wall's corner is narrower than half a metre.
   const tight = bodyBlocked(from.x, from.z, clearance);
@@ -417,6 +426,8 @@ interface LandGrid {
   heightAt(index: number): number;
   /** True where a walker with the bot's berth would touch a tree, a rock or a landmark. */
   solidAt(index: number): boolean;
+  /** True where the thick bush stops the step from one cell's middle to the next's (`bushStops`). */
+  bushAt(current: number, next: number): boolean;
 }
 
 /** An island's ground and solids never change, so each island's grid is kept, and filled in as searches reach it. */
@@ -448,7 +459,9 @@ function landGrid(islandId: IslandId, clearance: number, cell: number): LandGrid
     if (solids[index] === 0) solids[index] = bodyBlocked(middleX(index), middleZ(index), clearance) ? 2 : 1;
     return solids[index] === 2;
   };
-  const grid = { originX, originZ, size, cell, heightAt, solidAt };
+  // The thick bush between two cells' middles, as the walking rule has it.
+  const bushAt = (current: number, next: number): boolean => bushStops(middleX(current), middleZ(current), middleX(next), middleZ(next));
+  const grid = { originX, originZ, size, cell, heightAt, solidAt, bushAt };
   landGrids.set(key, grid);
   return grid;
 }
@@ -462,7 +475,7 @@ const reachedFromLanding = new Map<IslandId, Uint8Array>();
  * For the wild trees and stones the bot may gather from: hundreds an island, so one flood per island, not a search each.
  */
 export function footReachable(islandId: IslandId, to: Point): boolean {
-  const { originX, originZ, size, cell, heightAt, solidAt } = landGrid(islandId, SOLID_CLEARANCE, LAND_CELL);
+  const { originX, originZ, size, cell, heightAt, solidAt, bushAt } = landGrid(islandId, SOLID_CLEARANCE, LAND_CELL);
   const cellAt = (point: Point): number => {
     const column = Math.max(0, Math.min(size - 1, Math.floor((point.x - originX) / cell)));
     const row = Math.max(0, Math.min(size - 1, Math.floor((point.z - originZ) / cell)));
@@ -478,6 +491,7 @@ export function footReachable(islandId: IslandId, to: Point): boolean {
       const height = heightAt(next);
       if (height < LAND_STANDING_DEPTH && !wadingOut(heightAt(current), height)) return false;
       if (solidAt(next)) return false;
+      if (bushAt(current, next)) return false;
       const diagonal = current % size !== next % size && Math.floor(current / size) !== Math.floor(next / size);
       return (height - heightAt(current)) / (diagonal ? cell * Math.SQRT2 : cell) <= slopeLimit;
     };
@@ -517,7 +531,7 @@ export function findFootPath(islandId: IslandId, from: Point, to: Point): Point[
 
 function footPathWith(islandId: IslandId, from: Point, to: Point, clearance: number, cellSize: number): Point[] | null {
   if (clearGround(from, to, clearance)) return [to];
-  const { originX, originZ, size, cell, heightAt, solidAt } = landGrid(islandId, clearance, cellSize);
+  const { originX, originZ, size, cell, heightAt, solidAt, bushAt } = landGrid(islandId, clearance, cellSize);
   const centre = (index: number): Point => ({
     x: originX + ((index % size) + 0.5) * cell,
     z: originZ + (Math.floor(index / size) + 0.5) * cell,
@@ -533,6 +547,7 @@ function footPathWith(islandId: IslandId, from: Point, to: Point, clearance: num
     if (height < LAND_STANDING_DEPTH && !wadingOut(heightAt(current), height)) return false;
     // Round trees, rocks and landmarks. The goal itself is let through: the last step to it slides along whatever is there.
     if (next !== goal && solidAt(next)) return false;
+    if (bushAt(current, next)) return false;
     const diagonal = current % size !== next % size && Math.floor(current / size) !== Math.floor(next / size);
     const run = diagonal ? cell * Math.SQRT2 : cell;
     return (height - heightAt(current)) / run <= slopeLimit;
