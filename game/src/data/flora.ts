@@ -38,7 +38,6 @@ const has = (island: IslandDefinition, ...kinds: LandmarkKind[]): boolean =>
 
 /** The kind of ground of an island, from its data alone: `presetIdFor` in `look/presets.ts`. */
 export function floraPresetFor(island: IslandDefinition): FloraPresetId {
-  if (has(island, 'dam_wall', 'truss_span')) return 'works';
   if (has(island, 'reed_bed') || island.peakHeight < 2.6) return 'marsh';
   if (island.peakHeight >= 20) return island.regionId === 'fog' ? 'ridge' : 'granite';
   if (island.regionId === 'reach' && island.peakHeight <= 4.5) return 'gravel';
@@ -49,12 +48,12 @@ export function floraPresetFor(island: IslandDefinition): FloraPresetId {
 export function floraMixFor(island: IslandDefinition): FloraMix {
   const mix = { ...FLORA_PRESETS[floraPresetFor(island)] };
   if (has(island, 'birch_grove')) Object.assign(mix, { birch: 1, spruce: 0.04, pine: 0, treesPerHectare: mix.treesPerHectare * 1.5 });
-  if (has(island, 'orchard_rows', 'scrap_stack', 'silo')) mix.treesPerHectare *= 0.5;
+  if (has(island, 'orchard_rows', 'scrap_stack')) mix.treesPerHectare *= 0.5;
   if (has(island, 'steeple')) mix.treesPerHectare *= 0.65;
   if (has(island, 'cabin_roof')) Object.assign(mix, { treesPerHectare: mix.treesPerHectare * 0.4, spruce: 0.25, pine: 0.15, birch: 0.6 });
   if (has(island, 'boathouse')) Object.assign(mix, { treesPerHectare: mix.treesPerHectare * 0.45, spruce: 0.25, pine: 0.6, birch: 0.15 });
-  if (has(island, 'pylon')) mix.treesPerHectare *= 0.3;
   if (has(island, 'quarry_cut')) mix.treesPerHectare *= 0.55;
   if (has(island, 'fire_tower')) Object.assign(mix, { spruce: 0.45, pine: 0.55 });
+  if (has(island, 'radio_tower', 'red_canoe')) mix.treesPerHectare = 0;
   return mix;
 }

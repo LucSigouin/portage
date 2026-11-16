@@ -41,8 +41,8 @@ export interface Placement {
 /** Ground kept clear round each landmark, metres. */
 export const LANDMARK_CLEARANCE: Record<LandmarkKind, number> = {
   lean_to: 4, campfire: 3.2, stump_bench: 3, cabin_roof: 5.5, birch_grove: 0, orchard_rows: 11.5, farmhouse: 9, boathouse: 8.5, dock: 4,
-  steeple: 6.5, silo: 5.5, pylon: 5.5, scrap_stack: 6.5, crane_arm: 4.5, reed_bed: 0, truss_span: 6, quarry_cut: 6, fire_tower: 5, dam_wall: 8,
-  gatehouse: 5, radio_tower: 5, keeper_hut: 5, bedroll: 2, forge_hearth: 4,
+  steeple: 6.5, scrap_stack: 6.5, crane_arm: 4.5, reed_bed: 0, quarry_cut: 6, fire_tower: 5,
+  radio_tower: 5, bedroll: 2, forge_hearth: 4,
   // The lore build's wild country (look/world/wilds.ts): each round what is drawn.
   beaver_dam: 6, beaver_lodge: 3.5, burn_snags: 0, struck_pine: 4, boom_logs: 7, blaze: 1.5, drying_rack: 3,
   bush_plane: 7.5, ranger_hut: 4, leaning_pine: 2.5, red_canoe: 3.5,
@@ -51,16 +51,19 @@ export const LANDMARK_CLEARANCE: Record<LandmarkKind, number> = {
 /**
  * Landmarks that are longer than a circle: more ground kept clear, as circles [x, z, radius] in the
  * landmark's own frame (x to its right, -z its front). The nave, the dock, the boathouse's slip, the
- * crane's boom, a truss span, the quarry's benches and the dam's wall.
+ * crane's boom and the quarry's benches.
  */
 export const LANDMARK_FOOTPRINT: Partial<Record<LandmarkKind, [number, number, number][]>> = {
   steeple: [[0, -5, 6], [0, -11, 6]],
   dock: Array.from({ length: 8 }, (_, index): [number, number, number] => [0, 4 + index * 4, 3]),
   boathouse: [[-3.6, 7, 3], [-3.6, 12, 3], [-6.5, 0, 3]],
   crane_arm: [[0, -4, 3], [0, -8, 3]],
-  truss_span: Array.from({ length: 11 }, (_, index): [number, number, number] => [0, -40 + index * 8, 6]),
   quarry_cut: [-20, -10, 0, 10, 20].flatMap((x): [number, number, number][] => [[x, -13, 7], [x, -5, 7], [x, 3, 7]]),
-  dam_wall: Array.from({ length: 29 }, (_, index): [number, number, number] => [2, -140 + index * 10, 10]),
+  // The lore's long things, from their drawings (look/world/wilds.ts): the beaver dam's bowed 18 m, the struck pine's
+  // torn half lying 9 m along its -x, the boom timbers chained 28 m along the bar.
+  beaver_dam: [-8, -4, 0, 4, 8].map((x): [number, number, number] => [x, -Math.sin((x / 18 + 0.5) * Math.PI) * 2.6, 3]),
+  struck_pine: [[-4, 0.6, 2.5], [-7.5, 1.6, 2.5]],
+  boom_logs: [-12, -6, 0, 6, 12].map((x): [number, number, number] => [x, 1, 3]),
 };
 
 /** The way up from the landing is a lane: ground kept clear this far each side of it, metres. */

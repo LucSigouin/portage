@@ -3,14 +3,15 @@
  *
  * - every landmark kind and every node type has a real drawing, not a stand-in;
  * - every node type has parts that go when it is used up, and node meshes wear the material that hides them;
- * - one-of-a-kind landmarks are fitted to the rules' own ground (the dam along its crest, the dock down to the water);
- * - the dressing follows the island table: wires where pylons stand, a wreck by every wreck buoy, fog round the Fog;
+ * - one-of-a-kind landmarks are fitted to the rules' own ground (the dock down to the water);
+ * - the dressing follows the island table: a wreck by every wreck buoy, herons by the reeds, fog round the Fog;
  * - all 15 islands have their own outline from the water;
  * - far islands are cheap: trees, landmarks and ground each drop to a coarser drawing with distance, and come back;
  * - a cottage's roof stands on its walls, high enough to carry the outline, the attic's cupola clears its ridge,
  *   and what the rules put under it can be seen from outside;
  * - plain wilderness: no kept id drawn again wears what the flooded valley was made of; the Cairn is man-high;
- * - each truss span follows its own ground, and the island's watcher gives each its own drawing.
+ * - each dock is drawn on its own ground (the depot's skids, Bell Dock's plain dock), and the island's watcher gives
+ *   each its own drawing.
  */
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
@@ -239,7 +240,7 @@ describe('scavenge nodes', () => {
     expect(material.fragmentShader).toBe(inkMaterial.fragmentShader);
     expect((material.userData.mirror as THREE.ShaderMaterial).defines.MIRROR).toBe(1);
     expect(() => withSpentSwitch('void main(){}')).toThrow();
-    const tree = instancedMesh(landmarkGeometry('silo'), [{ x: 0, y: 0, z: 0, yaw: 0, scale: 1 }], 1);
+    const tree = instancedMesh(landmarkGeometry('fire_tower'), [{ x: 0, y: 0, z: 0, yaw: 0, scale: 1 }], 1);
     expect(tree.material).toBe(inkMaterial);
   });
 });
@@ -248,8 +249,6 @@ describe('dressing', () => {
   const counts = Object.fromEntries(ISLANDS.map((island) => [island.id, dressIsland(island).counts]));
 
   it('follows the island table', () => {
-    // The pylons' wires and the bridge's track went with the lore's places: nowhere now.
-    for (const island of ISLANDS) expect(counts[island.id].wire_span ?? 0, island.id).toBe(0), expect(counts[island.id].track ?? 0, island.id).toBe(0);
     expect(counts.home_knoll.signal_pine).toBe(1);
     expect(counts.heron_marsh.heron).toBeGreaterThanOrEqual(3);
     expect(counts.heron_marsh.snag).toBeGreaterThan(6);
@@ -265,7 +264,6 @@ describe('dressing', () => {
       if (island.peakHeight >= 20) expect(counts[island.id].crag).toBeGreaterThanOrEqual(5);
       // Nothing an island's data does not call for.
       if (island.regionId !== 'fog') expect(counts[island.id].fog_heap).toBeUndefined();
-      if (!island.landmarks.some((landmark) => landmark.kind === 'pylon')) expect(counts[island.id].wire_span).toBeUndefined();
       if (!island.landmarks.some((landmark) => landmark.kind === 'reed_bed')) expect(counts[island.id].heron).toBeUndefined();
     }
     // 24 with The Beacon's; Dad's Lean-To has its seat and its rise, and 14 crags of its own (measured): 7, 5 and 14.
@@ -277,7 +275,6 @@ describe('dressing', () => {
     expect(counts.dam_crest.skerry).toBeGreaterThan(0);
   });
 
-  // The pylons' wires went with the pylons (the lore made Pylon Line Windbound Rock): `follows the island table` holds none.
   it('gives the fog one normal that takes the plain tone by day and by night, from outside and from inside', () => {
     const normal = fogNormal();
     for (const light of [DAY.lightDirection, NIGHT.lightDirection]) {
@@ -328,9 +325,45 @@ function skyline(island: IslandDefinition): number[] {
   return bins;
 }
 
-describe('the truss spans', () => {
-  it('stand nowhere: the lore made the bridge Last Calm, a flat rock', () => {
-    for (const island of ISLANDS) expect(island.landmarks.filter((landmark) => landmark.kind === 'truss_span'), island.id).toEqual([]);
+describe('the docks', () => {
+  // A dock is the depot's skids where a tool shed stands by it, and a plain dock anywhere else (Bell Dock's): one id,
+  // two things, each built on its own ground. The world view hands every landmark its kind's shared drawing; the
+  // island's watcher swaps each dock's own in.
+  const docks = ISLANDS.flatMap((island) => island.landmarks.filter((landmark) => landmark.kind === 'dock').map((landmark) => ({ island, landmark })));
+  const placing = (island: IslandDefinition, landmark: LandmarkDefinition): THREE.Matrix4 => {
+    const spot = spotPosition(island, landmark.spot);
+    return new THREE.Matrix4().makeRotationY(-(landmark.bearing + island.rotation)).setPosition(spot.x, Math.max(0, terrainHeight(spot.x, spot.z)) - LANDMARK_SUNK, spot.z);
+  };
+
+  it('are the skids at the depot and a plain dock at Bell Dock, each its own drawing', () => {
+    expect(FITTED_KINDS.has('dock')).toBe(true);
+    expect(docks.map(({ island }) => island.id).sort()).toEqual(['steeple_rock', 'the_boathouse']);
+    const depot = docks.find(({ island }) => island.id === 'the_boathouse')!;
+    const bell = docks.find(({ island }) => island.id === 'steeple_rock')!;
+    const skids = landmarkGeometryAt(depot.island, depot.landmark);
+    const plain = landmarkGeometryAt(bell.island, bell.landmark);
+    expect(skids).not.toBe(plain);
+    expect(skids).not.toBe(landmarkGeometry('dock'));
+    // The skids carry a pointer boat and a sunk one, the stone cribs and the winch: far more than a plank dock.
+    expect(triangles(skids)).toBeGreaterThan(triangles(plain) * 1.5);
+  });
+
+  it('get a drawing each from the island\'s watcher, with every stroke near by and as an outline far off', () => {
+    for (const { island, landmark } of docks) {
+      const group = new THREE.Group();
+      const ground = new THREE.Object3D();
+      const close = new THREE.Object3D();
+      const mesh = new THREE.Mesh(landmarkGeometry('dock'), inkMaterial);
+      mesh.position.setFromMatrixPosition(placing(island, landmark));
+      group.add(ground, mesh);
+      const watch = islandWatcher(island, ground, close);
+      watch(new THREE.Vector3(island.center.x + 60, 3, island.center.z));
+      expect(mesh.geometry, island.id).toBe(landmarkGeometryAt(island, landmark));
+      watch(new THREE.Vector3(island.center.x + 900, 3, island.center.z));
+      expect(mesh.geometry, `${island.id} far`).toBe(landmarkGeometryAt(island, landmark).userData.far);
+      watch(new THREE.Vector3(island.center.x + 60, 3, island.center.z));
+      expect(mesh.geometry, `${island.id} back`).toBe(landmarkGeometryAt(island, landmark));
+    }
   });
 });
 
@@ -467,9 +500,9 @@ describe('detail by distance', () => {
     const island = ISLANDS_BY_ID.pylon_line;
     const group = new THREE.Group();
     const ground = buildIslandTerrain(island);
-    const pylon = new THREE.Mesh(landmarkGeometry('pylon'), inkMaterial);
+    const pine = new THREE.Mesh(landmarkGeometry('struck_pine'), inkMaterial);
     const steepleRock = new THREE.Mesh(landmarkGeometry('steeple'), inkMaterial);
-    group.add(ground, pylon, steepleRock);
+    group.add(ground, pine, steepleRock);
     const close = ground.children[1];
     const detail = ground.userData.detail as { fine: THREE.BufferGeometry; coarse: THREE.BufferGeometry };
     expect(triangles(detail.coarse)).toBeLessThan(triangles(detail.fine) * 0.3);
@@ -483,12 +516,12 @@ describe('detail by distance', () => {
     };
     drawGround(900);
     expect(ground.geometry).toBe(detail.coarse);
-    expect(pylon.geometry).toBe(landmarkFarGeometry('pylon'));
+    expect(pine.geometry).toBe(landmarkFarGeometry('struck_pine'));
     expect(steepleRock.geometry).toBe(landmarkFarGeometry('steeple'));
     expect(close.visible).toBe(false);
     drawGround(60);
     expect(ground.geometry).toBe(detail.fine);
-    expect(pylon.geometry).toBe(landmarkGeometry('pylon'));
+    expect(pine.geometry).toBe(landmarkGeometry('struck_pine'));
     expect(close.visible).toBe(true);
     // Each range has a gap between on and off.
     for (const range of [FINE_GROUND, FINE_LANDMARKS, CLOSE_DRESSING, FINE_TREES]) expect(range[1] - range[0]).toBeGreaterThanOrEqual(25);

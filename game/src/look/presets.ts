@@ -89,7 +89,6 @@ const has = (island: IslandDefinition, ...kinds: LandmarkKind[]): boolean =>
 
 /** The preset for an island, from its data alone. */
 export function presetIdFor(island: IslandDefinition): PresetId {
-  if (has(island, 'dam_wall', 'truss_span')) return 'works';
   if (has(island, 'reed_bed') || island.peakHeight < 2.6) return 'marsh';
   if (island.peakHeight >= 20) return island.regionId === 'fog' ? 'ridge' : 'granite';
   if (island.regionId === 'reach' && island.peakHeight <= 4.5) return 'gravel';
@@ -101,16 +100,17 @@ export function floraFor(island: IslandDefinition): FloraMix {
   const mix = { ...PRESETS[presetIdFor(island)].flora };
   // A grove of birch crowds everything else out.
   if (has(island, 'birch_grove')) Object.assign(mix, { birch: 1, spruce: 0.04, pine: 0, treesPerHectare: mix.treesPerHectare * 1.5 });
-  // Orchards, farm yards, a scrap yard and a churchyard were cleared ground.
-  if (has(island, 'orchard_rows', 'scrap_stack', 'silo')) mix.treesPerHectare *= 0.5;
+  // An orchard, a logging camp's yard and an outpost's clearing are cleared ground.
+  if (has(island, 'orchard_rows', 'scrap_stack')) mix.treesPerHectare *= 0.5;
   if (has(island, 'steeple')) mix.treesPerHectare *= 0.65;
-  // Cottage lots: a few birch and the odd pine left for shade, so the roofs show.
+  // A hunt shack's clearing: a few birch and the odd pine, so the shack shows.
   if (has(island, 'cabin_roof')) Object.assign(mix, { treesPerHectare: mix.treesPerHectare * 0.4, spruce: 0.25, pine: 0.15, birch: 0.6 });
-  // A marina keeps its tall pines and little else.
+  // The drive's old depot keeps its tall pines and little else.
   if (has(island, 'boathouse')) Object.assign(mix, { treesPerHectare: mix.treesPerHectare * 0.45, spruce: 0.25, pine: 0.6, birch: 0.15 });
-  // The hydro line was kept cut back; a quarry is bare rock; a lookout stands among pine.
-  if (has(island, 'pylon')) mix.treesPerHectare *= 0.3;
+  // A prospector's pit is bare rock; a lookout stands among pine.
   if (has(island, 'quarry_cut')) mix.treesPerHectare *= 0.55;
   if (has(island, 'fire_tower')) Object.assign(mix, { spruce: 0.45, pine: 0.55 });
+  // The Cairn stands on bare rock at the top of the lake, and Whistle Rock is a bare islet with no trees (LORE.md).
+  if (has(island, 'radio_tower', 'red_canoe')) mix.treesPerHectare = 0;
   return mix;
 }

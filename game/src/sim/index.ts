@@ -250,7 +250,7 @@ export { attachmentTransformForHull, seatTransformForHull } from '../data/canoe.
 // --- Solids on the islands (Luc's list, line 1) -------------------------------
 // What a walker cannot pass: trees, rocks, landmarks. The look draws its trees from the same placements.
 export { anchorSolids, approachTo, bodyBlocked, dressingAnchors, dressingSolids, freeSpotNear, solidIndex, TRUNK_RADIUS } from './solids.ts';
-export { bufferStopSolids, nodeSolids, nodeYaw, survivorSolids } from './solids.ts';
+export { nodeSolids, nodeYaw, survivorSolids } from './solids.ts';
 export { beachedInTheBush, clearSpot, standClear } from './interact.ts';
 export { SWIM_OUT_PROMPT, canSwimOut } from './swimout.ts';
 export type { DressingAnchor, SolidCircle, PlacedFootprint } from './solids.ts';

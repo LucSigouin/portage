@@ -24,7 +24,7 @@ import { TUNING } from '../data/tuning.ts';
 import { ISLANDS, REGIONS_BY_ID, START, spotPosition } from '../data/world.ts';
 import { hashText, keepOutCircles, scatterIsland, seededRandom, shoreLength } from './scatter.ts';
 import type { Placement } from './scatter.ts';
-import { groundOf, walkable } from './country.ts';
+import { walkable } from './country.ts';
 import { terrainHeight } from './world.ts';
 
 /** A solid circle on the ground, world metres. */
@@ -259,24 +259,6 @@ export function survivorSolids(island: IslandDefinition): SolidCircle[] {
   }));
 }
 
-/** The buffer stop's bar, metres: half its length, and the circles it is made of. */
-const BUFFER_STOP = { sides: [-0.9, -0.3, 0.3, 0.9], radius: 0.35 } as const;
-
-/**
- * The buffer stop where the bridge's track gives out at its north end (`track` in `look/world/dressing.ts`): a bar
- * across the rails at chest height. Its numbers are the look's: the track runs nine tenths of the island's length.
- */
-export function bufferStopSolids(island: IslandDefinition): SolidCircle[] {
-  if (!island.landmarks.some((landmark) => landmark.kind === 'truss_span')) return [];
-  const { halfAlong, halfAcross } = groundOf(island);
-  const long = halfAcross >= halfAlong;
-  const half = (long ? halfAcross : halfAlong) * 0.9;
-  return BUFFER_STOP.sides.map((side) => ({
-    ...spotPosition(island, long ? { along: side / halfAlong, across: -half / halfAcross } : { along: -half / halfAlong, across: side / halfAcross }),
-    radius: BUFFER_STOP.radius, kind: 'buffer_stop', islandId: island.id,
-  }));
-}
-
 /** Every landmark of the island table that has a footprint, where it stands. */
 function placedFootprints(island: IslandDefinition): PlacedFootprint[] {
   const placedList: PlacedFootprint[] = [];
@@ -343,7 +325,7 @@ export function solidIndex(): SolidIndex {
   const index: SolidIndex = { circles: [], footprints: [], cells: new Map() };
   for (const island of ISLANDS) {
     index.circles.push(...scatterSolids(island, scatterIsland(island, floraMixFor(island))), ...dressingSolids(island));
-    index.circles.push(...(NODES_BY_ISLAND[island.id] ?? []).flatMap(nodeSolids), ...survivorSolids(island), ...bufferStopSolids(island));
+    index.circles.push(...(NODES_BY_ISLAND[island.id] ?? []).flatMap(nodeSolids), ...survivorSolids(island));
     index.footprints.push(...placedFootprints(island));
   }
   index.circles.forEach((circle, at) => {

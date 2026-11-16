@@ -401,7 +401,7 @@ describe('the ground of the lake country', () => {
     let stood = 0;
     for (const definition of ISLANDS) {
       const spots = definition.landmarks
-        .filter((landmark) => !['dock', 'truss_span', 'dam_wall', 'gatehouse', 'quarry_cut', 'reed_bed'].includes(landmark.kind))
+        .filter((landmark) => !['dock', 'quarry_cut', 'reed_bed', 'beaver_dam'].includes(landmark.kind))
         .map((landmark) => ({ name: landmark.kind as string, ...spotPosition(definition, landmark.spot) }));
       if (definition.camp) spots.push({ name: 'camp', ...spotPosition(definition, definition.camp.spot) });
       for (const spot of spots) {
@@ -416,10 +416,12 @@ describe('the ground of the lake country', () => {
         stood += 1;
       }
     }
-    // 23 landmarks that take a pad and the 6 camps. It was 30 and 6: the lore took two cabin roofs, two silos, three
-    // pylons, the keeper's hut and the Beacon's fire, and Dad's Lean-To brought its lean-to and its fire (and the camp
-    // The Beacon had).
-    expect(stood).toBe(29);
+    // 29 landmarks that take a pad and the 6 camps. It was 30 and 6; the lore's places made it 23 and 6: they took two
+    // cabin roofs, two silos, three pylons, the keeper's hut and the Beacon's fire, and Dad's Lean-To brought its
+    // lean-to and its fire (and the camp The Beacon had). The merge seated six more that take a pad: the beaver lodge,
+    // the struck pine, the blaze, the drying rack, the ranger's hut and the red canoe (the beaver dam lies on the
+    // ground as it is, `PAD_NONE`).
+    expect(stood).toBe(35);
     // No waterline moves: within 6 m of a shore, on either side, the ground is the lake data's own, to the lattice's
     // blend (the same 0.5 m the check above allows), on every node of every terrace's box.
     let byShore = 0;

@@ -192,7 +192,7 @@ describe('terrain', () => {
       // as high as the land there is, not its old island's peak: dry by a metre and a half (1.6 to 8.0 m measured;
       // `tests/seats.test.ts` holds each plan whole on dry ground).
       if (island.peakHeight >= 20) expect(middle, island.id).toBeGreaterThan(island.peakHeight * 0.9);
-      // Whistle Rock is a bare islet whose top is 1.51 m: its plan's middle stands 1.46 m up.
+      // Whistle Rock is a bare islet whose top is 1.51 m: its plan's middle stands 1.50 m up, on the red canoe's pad.
       else expect(middle, island.id).toBeGreaterThan(island.id === 'whistle_rock' ? 1.4 : 1.5);
     }
     // The valley's flat seabed 6 m down is gone: a lake deepens from its shores to 4.5 m and no further.

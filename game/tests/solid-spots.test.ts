@@ -11,7 +11,7 @@ import { ISLANDS, ISLANDS_BY_ID, NODES, NODES_BY_ID, NPCS, NPC_IDS, TUNING, spot
 import { NODE_SOLIDS } from '../src/data/footprints.ts';
 import type { IslandId, NodeTypeId } from '../src/data/index.ts';
 import {
-  FIXED_STEP, NEUTRAL_INPUT, approachTo, bodyBlocked, bufferStopSolids, dressingSolids, drainEvents, nodeSolids, selectInteractable,
+  FIXED_STEP, NEUTRAL_INPUT, approachTo, bodyBlocked, dressingSolids, drainEvents, nodeSolids, selectInteractable,
   solidIndex, step, survivorSolids, terrainHeight,
 } from '../src/sim/index.ts';
 import type { GameState, SolidCircle, StepInput } from '../src/sim/index.ts';
@@ -225,12 +225,6 @@ describe('the herons and the buffer stop', () => {
     const reachable = herons.find((heron) => approachOf([heron]) !== null)!;
     expect(reachable, 'one can be waded up to').toBeDefined();
     walkAt([reachable], 'a heron');
-  });
-
-  it('no buffer stop is left: the bridge and its track went with the lore (Last Calm is a flat rock)', () => {
-    // It stopped a walker at the north end of the bridge's track (Luc, Round 4). The bridge's landmarks are gone
-    // (`BUILD.md`, section 1), so no place gives its circles.
-    for (const island of ISLANDS) expect(bufferStopSolids(island), island.id).toEqual([]);
   });
 });
 

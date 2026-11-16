@@ -1,8 +1,7 @@
 /**
- * What makes each island its own place, beyond its landmarks: the hydro wires
- * between the pylons, the track along the bridge, the wrecks under the buoys,
- * crags on the steep ground and skerries off it, drowned snags, the marsh's
- * herons, the lone pine over the camp, and the fog wall.
+ * What makes each island its own place, beyond its landmarks: the wrecks under
+ * the buoys, crags on the steep ground and skerries off it, dead snags, the
+ * marsh's herons, the lone pine over the camp, and the fog wall.
  *
  * Every rule reads the island's data (its landmarks, height, region and
  * nodes), never its name, and stands things on the rules' own ground.
@@ -27,7 +26,7 @@ import { presetIdFor } from '../presets.ts';
 import { instancedMesh } from '../props.ts';
 import type { InstanceTransform } from '../props.ts';
 import { hashText, seededRandom } from '../scatter.ts';
-import { LANDMARK_SUNK, PEN, TONE } from './kit.ts';
+import { PEN, TONE } from './kit.ts';
 
 export interface Dressing {
   always: THREE.Group;
@@ -35,12 +34,6 @@ export interface Dressing {
   /** How many of each thing were placed: for the tests and the guide. */
   counts: Record<string, number>;
 }
-
-/** Where a pylon's wires hang, in its own frame: height, and reach along the arm. The earth wire runs from the peak. */
-const WIRE_POINTS: readonly [number, number][] = [[17.7, 6.2], [17.7, -6.2], [23.2, 4.4], [23.2, -4.4], [28.1, 0]];
-/** How far the pylon leans, radians (landmarks: the same number). */
-const PYLON_LEAN = 0.04;
-const WIRE_SAG = 3.4;
 
 const library = new Map<string, THREE.BufferGeometry>();
 function shape(key: string, seed: number, draw: (builder: Builder) => void, finish: (geometry: THREE.BufferGeometry) => THREE.BufferGeometry = (geometry) => geometry): THREE.BufferGeometry {
@@ -182,72 +175,6 @@ export function fogBanks(regionId: RegionId, random: () => number): InstanceTran
   return transforms;
 }
 
-const worldPoint = (island: IslandDefinition, landmark: LandmarkDefinition, x: number, y: number, z: number): Triple => {
-  const spot = spotPosition(island, landmark.spot);
-  const turn = -(landmark.bearing + island.rotation);
-  const cosine = Math.cos(turn);
-  const sine = Math.sin(turn);
-  return [spot.x + x * cosine + z * sine, Math.max(0, terrainHeight(spot.x, spot.z)) - LANDMARK_SUNK + y, spot.z - x * sine + z * cosine];
-};
-
-/** A wire hung between two points, with `sag` metres of belly. */
-function wire(builder: Builder, from: Triple, to: Triple, sag: number, radius = 0.035): void {
-  const steps = 8;
-  let before = from;
-  for (let step = 1; step <= steps; step += 1) {
-    const share = step / steps;
-    const point: Triple = [
-      from[0] + (to[0] - from[0]) * share,
-      from[1] + (to[1] - from[1]) * share - sag * 4 * share * (1 - share),
-      from[2] + (to[2] - from[2]) * share,
-    ];
-    builder.beam(before, point, radius, '#59656d', PEN, 4);
-    before = point;
-  }
-}
-
-/** The hydro line: five wires from pylon to pylon, and at each end two that droop away into the flood. */
-function hydroLine(island: IslandDefinition, pylons: LandmarkDefinition[]): THREE.Mesh {
-  const builder = new Builder(2400);
-  const hang = (pylon: LandmarkDefinition, [height, reach]: readonly [number, number]): Triple => worldPoint(island, pylon, -PYLON_LEAN * height, height, reach);
-  const line = [...pylons].sort((first, second) => first.spot.along - second.spot.along);
-  for (let index = 0; index + 1 < line.length; index += 1) {
-    for (const point of WIRE_POINTS) wire(builder, hang(line[index], point), hang(line[index + 1], point), WIRE_SAG);
-  }
-  for (const [end, away] of [[line[0], -1], [line[line.length - 1], 1]] as const) {
-    for (const point of [WIRE_POINTS[1], WIRE_POINTS[2]]) {
-      const from = hang(end, point);
-      const reach = 46 + point[0];
-      const drowned = worldPoint(island, end, away * reach, 0, point[1] * 1.4);
-      wire(builder, from, [drowned[0], -0.6, drowned[2]], 4.5);
-    }
-  }
-  return builder.mesh();
-}
-
-/** The railway along the bridge: two rails on the rules' ground from end to end, and the sleepers under them. */
-function track(island: IslandDefinition): { rails: THREE.Mesh; sleepers: THREE.Mesh } {
-  const rails = new Builder(2410);
-  const sleepers = new Builder(2411);
-  const long = island.radiusZ >= island.radiusX;
-  const half = (long ? island.radiusZ : island.radiusX) * 0.9;
-  const at = (along: number, side: number): Triple => {
-    const point = spotPosition(island, long ? { along: side / island.radiusX, across: along / island.radiusZ } : { along: along / island.radiusX, across: side / island.radiusZ });
-    return [point.x, terrainHeight(point.x, point.z), point.z];
-  };
-  const lift = (point: Triple, by: number): Triple => [point[0], point[1] + by, point[2]];
-  for (let along = -half; along < half; along += 8) {
-    for (const side of [-0.75, 0.75]) rails.beam(lift(at(along, side), 0.2), lift(at(Math.min(half, along + 8), side), 0.2), 0.07, '#6b5a50', { kind: KIND.METAL, flat: true, id: PEN.id }, 4);
-  }
-  for (let along = -half, index = 0; along <= half; along += 2.4, index += 1) {
-    sleepers.plank(lift(at(along, -1.25), 0.08), lift(at(along, 1.25), 0.08), 0.26, 0.14, index % 3 ? PAL.woodDark : '#6a5444', { kind: KIND.WOOD });
-  }
-  // The buffer stop where the line gives out at the north end.
-  const stop = at(-half, 0);
-  rails.box(2.4, 0.3, 0.3, PAL.rust, { pos: lift(stop, 1), kind: KIND.METAL });
-  for (const side of [-0.75, 0.75]) rails.beam(lift(at(-half, side), 0), lift(at(-half, side), 1), 0.07, PAL.rust, { kind: KIND.METAL }, 5);
-  return { rails: rails.mesh(), sleepers: sleepers.mesh() };
-}
 
 const group = (): THREE.Group => {
   const made = new THREE.Group();
@@ -307,19 +234,6 @@ export function dressIsland(island: IslandDefinition): Dressing {
     const top = spotPosition(island, { along: 0.02, across: 0.05 });
     add(always, 'signal_pine', shape('signal_pine', 2450, (builder) => whitePine(builder, 0, 0, 0, 15, seededRandom(5))),
       [{ x: top.x, y: terrainHeight(top.x, top.z), z: top.z, yaw: 0.4, scale: 1.7 }], 51);
-  }
-  // Wires between the pylons.
-  const pylons = island.landmarks.filter((landmark) => landmark.kind === 'pylon');
-  if (pylons.length >= 2) {
-    always.add(hydroLine(island, pylons));
-    counts.wire_span = pylons.length - 1;
-  }
-  // The track along the bridge.
-  if (has('truss_span')) {
-    const laid = track(island);
-    always.add(laid.rails);
-    close.add(laid.sleepers);
-    counts.track = 1;
   }
   // A wreck shows beside every buoy that marks one.
   const buoys = (NODES_BY_ISLAND[island.id] ?? []).filter((node) => node.typeId === 'wreck_buoy');

@@ -148,10 +148,13 @@ export const ISLANDS: IslandDefinition[] = [
   island('the_boathouse', 'Pointer Landing', 'shallows', 330, 690, 52, 36, 3, spot(-1, 0),
     'The log drive’s old depot. A tool shed, and a pointer boat rotting on the skids.',
     { landmarks: [landmark('boathouse', 0.1, 0, 1.57), landmark('dock', -0.6, 0.3, 1.57)] }),
-  // Trout Dam waits on `c-03` for its pond over the Hourglass Carry (stage 6). TODO(lore-look): `beaver_dam`, `beaver_lodge`.
+  // Trout Dam waits on `c-03` for its pond over the Hourglass Carry (stage 6). Until then the dam lies on the low ground
+  // by the north shore, the lodge at its west end by the water.
   island('heron_marsh', 'Trout Dam', 'reach', 260, -215, 76, 60, 2.2, spot(-1, 0),
     'A beaver dam across the pond, a lodge, and a wide marsh.',
-    { landmarks: [landmark('reed_bed', -0.3, 0.3), landmark('reed_bed', 0.3, -0.2)] }),
+    {
+      landmarks: [landmark('reed_bed', -0.3, 0.3), landmark('reed_bed', 0.3, -0.2), landmark('beaver_dam', -0.3, -0.85), landmark('beaver_lodge', -0.62, -0.72)],
+    }),
   island('silo_twins', 'Gull Rock', 'reach', -420, 170, 62, 36, 4, spot(1, 0),
     'A bare islet, white with gulls.'),
   // Open water
@@ -161,34 +164,34 @@ export const ISLANDS: IslandDefinition[] = [
       camp: camp(0.1, 0.45, ['fire']),
       landmarks: [landmark('steeple', -0.38, 0.3), landmark('dock', -0.45, 0.5), landmark('campfire', 0.1, 0.45), landmark('bedroll', 0.2, 0.4)],
     }),
-  // TODO(lore-look): `struck_pine`.
+  // The struck pine stands 7 m from the blackened boulder (the cache `pylon_line.struck_rock`), its torn half lying
+  // toward it, 22 m out from the middle so its pad leaves the islet's crown as it was.
   island('pylon_line', 'Windbound Rock', 'reach', 430, 60, 95, 26, 4, spot(-1, 0),
     'An islet with one pine, split by lightning.',
-    { rotation: 0.5 }),
+    { rotation: 0.5, landmarks: [landmark('struck_pine', 0.7, -0.05)] }),
   island('scrapyard_bar', 'Camp Nine', 'reach', -300, -170, 82, 40, 3, spot(1, 0),
     'A logging camp, forty years quiet. The smithy still draws.',
     {
       camp: camp(0.35, 0.1, ['fire', 'forge']),
       landmarks: [landmark('scrap_stack', -0.3, 0.1), landmark('crane_arm', -0.55, -0.2), landmark('forge_hearth', 0.35, 0.1), landmark('bedroll', 0.42, 0.2)],
     }),
-  // TODO(lore-look): `blaze`.
   island('truss_bridge', 'Last Calm', 'narrows', 0, -440, 17, 160, 4.5, spot(0, 1),
-    'A flat rock on the Draw. Past here the water pulls.'),
+    'A flat rock on the Draw. Past here the water pulls.',
+    { landmarks: [landmark('blaze', 0.6, 0.85)] }),
   // Fast water
-  // TODO(lore-look): `drying_rack`.
   island('dam_crest', 'Drying Rocks', 'narrows', -40, -905, 150, 15, 5, spot(-1, 0),
-    'Bare granite and a drying rack. No fire here.'),
+    'Bare granite and a drying rack. No fire here.',
+    { landmarks: [landmark('drying_rack', -0.7, -0.5)] }),
   island('otter_rock', 'Otter Rock', 'narrows', 0, 0, 20, 20, 3, spot(0, 1),
     'A tiny islet with an otter slide. Deep water all round.'),
   island('quarry_face', 'The Diggings', 'narrows', -300, -650, 100, 38, 30, spot(1, 0),
     'A prospector’s pit under a cliff, and a rusted hoist.',
     { landmarks: [landmark('quarry_cut', -0.2, 0.5, 3.14)] }),
-  // TODO(lore-look): `ranger_hut`; until it is drawn, the bedroll alone.
   island('fire_tower_ridge', 'Tower Landing', 'narrows', 310, -735, 95, 48, 26, spot(-1, 0),
     'A fire tower on the ridge, and a ranger’s hut.',
     {
       camp: camp(-0.5, 0, ['fire']),
-      landmarks: [landmark('fire_tower', 0.05, 0), landmark('campfire', -0.5, 0), landmark('bedroll', -0.45, 0.12)],
+      landmarks: [landmark('fire_tower', 0.05, 0), landmark('campfire', -0.5, 0), landmark('bedroll', -0.45, 0.12), landmark('ranger_hut', 0.3, 0.4)],
     }),
   // Fog
   island('fogbound', 'Fogbound', 'fog', 0, 0, 30, 24, 3, spot(0, 1),
@@ -206,10 +209,11 @@ export const ISLANDS: IslandDefinition[] = [
   island('the_beacon', 'The Cairn', 'fog', 0, 0, 16, 16, 3, spot(0, 1),
     'A pile of stones as tall as a man, and Dad’s signal wood, laid ready.',
     { landmarks: [landmark('radio_tower', 0, -0.2)] }),
-  // TODO(lore-look): `red_canoe`. Under 2.6 m of peak its ground is marsh, the mix with the fewest trees (`floraPresetFor`):
-  // the lore has none on this rock.
+  // Under 2.6 m of peak its ground is marsh, the mix with the fewest trees (`floraPresetFor`): the lore has none on
+  // this rock. Tom's red canoe is pulled up on the top of the rock, 9 m from the landing.
   island('whistle_rock', 'Whistle Rock', 'fog', 0, 0, 14, 14, 2, spot(0, 1),
-    'A bare islet. A red canoe, pulled up.'),
+    'A bare islet. A red canoe, pulled up.',
+    { landmarks: [landmark('red_canoe', 0.15, 0.25)] }),
 ];
 
 export const ISLAND_IDS: IslandId[] = ISLANDS.map((definition) => definition.id);

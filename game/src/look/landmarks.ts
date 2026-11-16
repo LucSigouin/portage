@@ -1,8 +1,9 @@
 /**
  * Landmarks: the big things that name an island. Each kind is one mesh in
  * B2's hand, built round the origin (ground at y = 0, front toward -z) and
- * placed by the island table. The drawings live in `world/` by region:
- * `shallows.ts`, `reach.ts`, `narrows.ts` (which also holds the Fog's).
+ * placed by the island table. The drawings live in `world/`: the wild
+ * country's in `wilds.ts`, the camp things and older kinds by region in
+ * `shallows.ts`, `reach.ts`, `narrows.ts`.
  *
  * Every kind is built twice: with every stroke, and as its outline alone for
  * far off. `world/distance.ts` swaps a landmark between the two.
@@ -20,7 +21,7 @@ import { NEW_KINDS, WILDS } from './world/wilds.ts';
 
 export type { LandmarkBuilder } from './world/kit.ts';
 
-/** The wild country's drawings come last: the kept ids they redraw (the cabin roof as the hunt shack, the radio tower as the Cairn...) win over the old ones. */
+/** Each kind is drawn in one file; the kept ids redrawn for the lore (the cabin roof as the hunt shack, the radio tower as the Cairn...) are in `wilds.ts` alone. */
 const BUILDERS = { ...SHALLOWS, ...REACH, ...NARROWS, ...WILDS } as Record<LandmarkKind, LandmarkBuilder>;
 
 export { NEW_KINDS };
@@ -29,7 +30,7 @@ export { NEW_KINDS };
  * How tall each landmark stands, metres. The Beacon's light hangs 1.2 m above the radio tower's: the radio tower is the
  * Cairn now (1.9 m), so the light is the signal fire's, over the wood stacked on the landmark's own spot.
  */
-export const LANDMARK_HEIGHT: Partial<Record<LandmarkKind, number>> = { radio_tower: 1.9, steeple: 3.4, fire_tower: 26.5, pylon: 28, silo: 13.6, crane_arm: 8.6 };
+export const LANDMARK_HEIGHT: Partial<Record<LandmarkKind, number>> = { radio_tower: 1.9, steeple: 3.4, fire_tower: 26.5, crane_arm: 8.6 };
 
 /** Replace how a landmark is drawn. `build` is called twice: with `detail` true for the near mesh, false for the far one. */
 export function registerLandmark(kind: LandmarkKind, build: LandmarkBuilder): void {
@@ -68,12 +69,10 @@ export function landmarkGeometry(kind: LandmarkKind): THREE.BufferGeometry {
 }
 
 /**
- * Kinds the island table has several times that are still drawn to fit each one's own ground. A truss span's
- * deck is the rules' ground, which falls away toward the bridge's ends: a level span stood on a tall pier at one
- * end and sat on the rail at the other. A dock is the depot's skids where a tool shed stands by it and a plain dock
- * elsewhere, each run down its own bank.
+ * Kinds the island table has more than once that are drawn to fit each one's own ground. A dock is the depot's
+ * skids where a tool shed stands by it and a plain dock elsewhere, each run down its own bank.
  */
-export const FITTED_KINDS: ReadonlySet<LandmarkKind> = new Set<LandmarkKind>(['truss_span', 'dock']);
+export const FITTED_KINDS: ReadonlySet<LandmarkKind> = new Set<LandmarkKind>(['dock']);
 
 const fitted = new Map<LandmarkDefinition, THREE.BufferGeometry>();
 

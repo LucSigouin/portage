@@ -6,9 +6,10 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { FLORA_PRESETS, ISLANDS, floraMixFor, floraPresetFor } from '../../src/data/index.ts';
-import type { IslandId } from '../../src/data/index.ts';
-import { LANDMARK_FOOTPRINTS, WALK_ON_LANDMARKS } from '../../src/data/footprints.ts';
-import { anchorSolids, bufferStopSolids, dressingAnchors, scatterIsland as rulesScatter } from '../../src/sim/index.ts';
+import type { IslandId, LandmarkKind } from '../../src/data/index.ts';
+import { FOOTPRINT_CELL, LANDMARK_FOOTPRINTS, WALK_ON_LANDMARKS } from '../../src/data/footprints.ts';
+import { PAD_NONE, PAD_REACH } from '../../src/sim/country.ts';
+import { anchorSolids, dressingAnchors, scatterIsland as rulesScatter } from '../../src/sim/index.ts';
 import type { DressingAnchor } from '../../src/sim/index.ts';
 import { PRESETS, floraFor, presetIdFor } from '../../src/look/presets.ts';
 import { scatterIsland as lookScatter } from '../../src/look/scatter.ts';
@@ -149,11 +150,21 @@ describe('the rules hold every landmark by the outline of its drawing', () => {
   it.each(kinds.filter((kind) => !WALK_ON_LANDMARKS.includes(kind)))('%s: the outline is the drawing\'s', (kind) => {
     expect(LANDMARK_FOOTPRINTS[kind]).toEqual(measureFootprint(kind));
   });
-});
-
-describe('the buffer stop at the end of the bridge\'s track (Luc, Round 4)', () => {
-  it('is gone with the bridge: no place gives its circles, and none is drawn', () => {
-    // The lore made the bridge Last Calm, a flat rock (`BUILD.md`, section 1): its spans and track are no place's.
-    for (const island of ISLANDS) expect(bufferStopSolids(island), island.id).toEqual([]);
+  it('levels the ground under each landmark as far as its outline reaches', () => {
+    // A pad is the landmark's reach plus a margin (`countryTerraces`). The reaches were the flooded valley's drawings
+    // until the lore redrew the kept ids: the bell post had the church's 17 m and the Cairn the mast's 21.3 m, while
+    // the cook shack and bunkhouse reach 10.7 m on a pad made for 5.1. Each is now its outline's farthest corner.
+    for (const kind of Object.keys(LANDMARK_FOOTPRINTS) as LandmarkKind[]) {
+      if (PAD_NONE.includes(kind)) continue;
+      const footprint = LANDMARK_FOOTPRINTS[kind]!;
+      let reach = 0;
+      footprint.rows.forEach((row, rowIndex) => [...row].forEach((cell, column) => {
+        if (cell !== '#') return;
+        for (const x of [0, FOOTPRINT_CELL]) for (const z of [0, FOOTPRINT_CELL]) {
+          reach = Math.max(reach, Math.hypot(footprint.x + column * FOOTPRINT_CELL + x, footprint.z + rowIndex * FOOTPRINT_CELL + z));
+        }
+      }));
+      expect(PAD_REACH[kind] ?? 2, kind).toBeCloseTo(reach, 1);
+    }
   });
 });

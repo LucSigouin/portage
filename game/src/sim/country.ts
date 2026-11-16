@@ -151,14 +151,18 @@ function riseAt(x: number, z: number, shore: number): number {
  *   `PAD_SHORE_SLOPE` a metre: no waterline moves, and no bank comes down to a beach as a cliff.
  *
  * Not padded (`PAD_NONE`): what is fitted to a slope or to the water by its own drawing (the dock down its bank, the
- * bridge's spans, the dam and its gatehouse on the crest, the quarry's cut, the reed beds).
+ * quarry's cut, the reed beds, and a beaver dam, 18 m of sticks and mud lying along the ground as it is).
  */
-const PAD_NONE: readonly LandmarkKind[] = ['dock', 'truss_span', 'dam_wall', 'gatehouse', 'quarry_cut', 'reed_bed'];
-/** Metres from a landmark's middle to the farthest corner of its outline. A kind not listed (a bedroll, a camp's own spot) has 2. */
-const PAD_REACH: Partial<Record<LandmarkKind, number>> = {
-  birch_grove: 5.7, boathouse: 11.3, cabin_roof: 4.9, campfire: 2.2, crane_arm: 3.4, farmhouse: 8.5, fire_tower: 4.2,
-  forge_hearth: 2.8, keeper_hut: 5.1, lean_to: 2.5, orchard_rows: 13.1, pylon: 4.9, radio_tower: 21.3, scrap_stack: 5.1,
-  silo: 6.1, steeple: 17, stump_bench: 2.7,
+export const PAD_NONE: readonly LandmarkKind[] = ['dock', 'quarry_cut', 'reed_bed', 'beaver_dam'];
+/**
+ * Metres from a landmark's middle to the farthest corner of its outline in `data/footprints.ts`, to a tenth (held to
+ * the footprints by `tests/look/solids.test.ts`). A kind not listed (a bedroll, a camp's own spot) has 2.
+ */
+export const PAD_REACH: Partial<Record<LandmarkKind, number>> = {
+  beaver_lodge: 4.5, birch_grove: 4.9, blaze: 0.7, boathouse: 7, boom_logs: 15.5, burn_snags: 10.4, bush_plane: 6.5,
+  cabin_roof: 6.4, campfire: 2.2, crane_arm: 10, drying_rack: 3, farmhouse: 6.1, fire_tower: 4.2, forge_hearth: 2.8,
+  lean_to: 2.5, leaning_pine: 1.8, orchard_rows: 5.7, radio_tower: 5.4, ranger_hut: 3.4, red_canoe: 3.4, scrap_stack: 10.7,
+  steeple: 7.8, struck_pine: 9.8, stump_bench: 2.7,
 };
 const PAD_REACH_MOST = 8;
 const PAD_MARGIN = 6;

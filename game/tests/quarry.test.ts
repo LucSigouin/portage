@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { ISLANDS, ISLANDS_BY_ID, QUARRY_BENCHES, TUNING, spotPosition } from '../src/data/index.ts';
 import { LANDMARK_SUNK } from '../src/look/world/kit.ts';
-import { NARROWS } from '../src/look/world/narrows.ts';
+import { WILDS } from '../src/look/world/wilds.ts';
 import { findFootPath } from '../src/bot/navigation.ts';
 import { groundHeight, terrainHeight } from '../src/sim/index.ts';
 import { newGame, run } from './support.ts';
@@ -32,7 +32,7 @@ function drawnBlocks(): { x: number; z: number; width: number; depth: number; to
       }
       : () => undefined),
   });
-  NARROWS.quarry_cut!(builder as never, false);
+  WILDS.quarry_cut!(builder as never, false);
   // The benches are the big blocks. The derrick's stone and the cut blocks at the foot are turned (rot) or small.
   return boxes.filter((box) => box.width > 4);
 }

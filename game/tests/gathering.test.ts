@@ -101,7 +101,10 @@ describe('every tree and stone counts', () => {
     // (their presets grew no tree), so trees 448 against 360 (spruce 175, pine 69, birch 116 before); boulders 326, the
     // 297 less The Beacon's 46 plus the six new counts in `ISLAND_BOULDERS`; crags 26, Dad's Lean-To's 14 for The
     // Beacon's 12.
-    expect(counts).toEqual({ spruce: 216, pine: 83, birch: 149, boulder: 326, crag: 26 });
+    // The merge seated the lore's new landmarks (struck pine, blaze, drying rack, ranger's hut, red canoe, beaver dam and
+    // lodge), which turned one spruce into a birch where the scatter's draws moved round their clearings, and left The
+    // Cairn's bare rock and Whistle Rock without trees (LORE.md): 442 trees, six fewer (spruce 213, pine 82, birch 147).
+    expect(counts).toEqual({ spruce: 213, pine: 82, birch: 147, boulder: 326, crag: 26 });
     // 41 placed until the lore's places (`BUILD.md`, section 2) gave theirs.
     expect(NODES.filter((node) => ['spruce', 'birch', 'stone_outcrop'].includes(node.typeId))).toHaveLength(49);
   });
