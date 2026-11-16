@@ -519,6 +519,10 @@ describe('the panels', () => {
     expect(map.regions.map((region) => region.seen)).toEqual([false, false, false, false]);
 
     state.canoe.attachments.push('map_table');
+    // Was: the table charted all 15 at once. Now it writes a name on sight (Luc's ruling), so building it names nothing.
+    expect(buildMapPanel(state).islands).toHaveLength(1);
+    expect(buildMapPanel(state).summary).toBe(`1 of ${ISLANDS.length} places found, map table aboard`);
+    state.discoveredIslands = ISLANDS.map((island) => island.id);
     const full = buildMapPanel(state);
     expect(full.fullChart).toBe(true);
     expect(full.islands).toHaveLength(ISLANDS.length);

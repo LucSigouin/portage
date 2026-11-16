@@ -26,7 +26,7 @@ describe('canoe stats', () => {
 });
 
 describe('map', () => {
-  it('starts with Home Knoll and discovers islands as you come near', () => {
+  it('starts with Home Knoll and writes a place on the map as the crew lands there', () => {
     const state = newGame();
     const map = selectMap(state);
     expect(map.fullChart).toBe(false);
@@ -35,7 +35,10 @@ describe('map', () => {
     expect(map.islands[0].bearing).toBeNull();
     state.canoe.hullTier = 1;
     floatCanoeAt(state, 150, 1000);
-    const events = run(state, { paddle: 1 }, 1);
+    // Was: coming near wrote the name. Without a map table only a landing does (Luc's ruling, `tests/visited.test.ts`).
+    expect(run(state, { paddle: 1 }, 1).some((event) => event.type === 'island_discovered')).toBe(false);
+    standOn(state, 'birch_islet');
+    const events = run(state, {}, 1);
     expect(events).toContainEqual({ type: 'island_discovered', islandId: 'birch_islet' });
     expect(selectMap(state).islands.find((island) => island.islandId === 'birch_islet')!.discovered).toBe(true);
     expect(selectMap(state).islands.find((island) => island.islandId === 'steeple_rock')!.discovered).toBe(false);
@@ -52,7 +55,7 @@ describe('map', () => {
     expect(selectMap(state).markers.find((marker) => marker.kind === 'canoe')).toMatchObject({ islandId: 'home_knoll' });
   });
 
-  it('shows quest markers on unseen islands only with the radio, and the whole chart with the map table', () => {
+  it('shows quest markers on unfound places only with the radio, and bearings with the map table', () => {
     const state = newGame();
     state.quests.bail_out.status = 'completed';
     state.quests.the_bellkeeper.status = 'active';
@@ -63,9 +66,12 @@ describe('map', () => {
     expect(questMarkers()).toContain('steeple_rock');
     expect(selectMap(state).markers.some((marker) => marker.kind === 'survivor')).toBe(false);
     build(state, 'map_table');
+    // Was: the table charted every island at once and showed all three survivors. Luc's ruling (2026-11-15): it
+    // writes a name only as the canoe comes in sight of a place, never all at once (`tests/visited.test.ts`).
+    expect(selectMap(state).islands.filter((island) => island.discovered)).toHaveLength(1);
+    state.discoveredIslands = ISLANDS.map((island) => island.id);
     const chart = selectMap(state);
     expect(chart.fullChart).toBe(true);
-    expect(chart.islands.every((island) => island.discovered)).toBe(true);
     expect(chart.markers.filter((marker) => marker.kind === 'survivor').map((marker) => marker.label)).toEqual(['Odile', 'Wren', 'Tink']);
     const steeple = chart.islands.find((island) => island.islandId === 'steeple_rock')!;
     // Steeple Rock's middle was (40, 250), almost due north of the island valley's start (a bearing under 0.1). It is

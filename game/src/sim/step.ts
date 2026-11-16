@@ -18,7 +18,8 @@ import { createWeather, rollNextWeather, updateWeather } from './weather.ts';
 import { updatePings } from './pings.ts';
 import { settleVote } from './vote.ts';
 import { defaultTracking } from './tracking.ts';
-import { placeAt, placeGround } from './country.ts';
+import { placeAt } from './country.ts';
+import { placesNamedNow } from './charted.ts';
 import { landingBerth, regionAt, waterRoughnessAt, waveHeight } from './world.ts';
 
 /** The fixed simulation step, seconds. */
@@ -208,7 +209,9 @@ export function createGame(seed: number, options: GameOptions = {}): GameState {
   return state;
 }
 
-/** One player's region, island underfoot and island discovery. Cheap, run a few times a second. */
+const PLACE_IDS = ISLANDS.map((definition) => definition.id);
+
+/** One player's region, island underfoot and the places whose names the crew writes. Cheap, run a few times a second. */
 function updateSurroundings(state: GameState, player: PlayerState): void {
   const regionId = regionAt(player.position.x, player.position.z).id;
   if (regionId !== player.regionId) {
@@ -218,15 +221,12 @@ function updateSurroundings(state: GameState, player: PlayerState): void {
     if (player.mode === 'canoe' && !state.canoe.beached) emit(state, { type: 'region_entered', regionId }, player);
   }
   if (player.mode === 'foot') player.islandId = placeAt(player.position.x, player.position.z);
-  if (state.discoveredIslands.length < ISLANDS.length) {
-    for (const definition of ISLANDS) {
-      if (state.discoveredIslands.includes(definition.id)) continue;
-      const ground = placeGround(definition.id);
-      const distance = Math.hypot(ground.x - player.position.x, ground.z - player.position.z);
-      if (distance <= TUNING.world.discoverRange + ground.reach) {
-        state.discoveredIslands.push(definition.id);
-        emit(state, { type: 'island_discovered', islandId: definition.id });
-      }
+  // A place's name goes on the crew's map when someone lands there, or, with the map table aboard, when the canoe
+  // comes within sight of it (Luc's ruling, `sim/charted.ts`). A crewmate who is away writes nothing.
+  if (player.connected && state.discoveredIslands.length < ISLANDS.length) {
+    for (const islandId of placesNamedNow(state, player, PLACE_IDS)) {
+      state.discoveredIslands.push(islandId);
+      emit(state, { type: 'island_discovered', islandId });
     }
   }
 }

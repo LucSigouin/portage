@@ -109,6 +109,8 @@ describe('island names wait for the chart', () => {
 
   it('draws a name from the step its island is charted, and not a step before', () => {
     const state = newGame();
+    // Afloat, a name is written on sight only with the map table aboard (Luc's ruling, `tests/visited.test.ts`).
+    build(state, 'map_table');
     const marks = new Marks(islandAnchors(), survivorAnchors());
     const island = ISLANDS.find((each) => !islandCharted(state, each.id))!;
     const near = chartRange(island);
@@ -128,12 +130,15 @@ describe('island names wait for the chart', () => {
     marks.dispose();
   });
 
-  it('names every island with the map table, as the map shows them all', () => {
+  it('names no more islands for the map table being built: it writes a name on sight, never all at once', () => {
+    // Was "names every island with the map table, as the map shows them all" (Luc's ruling of 2026-11-15 ends that).
     const state = newGame();
     build(state, 'map_table');
     const marks = new Marks(islandAnchors(), survivorAnchors());
-    expect(selectMap(state).islands.every((island) => island.discovered)).toBe(true);
-    for (const island of ISLANDS) expect(namesDrawn(marks, state, island, 300), island.id).toContain(island.id);
+    expect(selectMap(state).islands.filter((island) => island.discovered)).toHaveLength(1);
+    for (const island of ISLANDS) {
+      if (!islandCharted(state, island.id)) expect(namesDrawn(marks, state, island, 300), island.id).not.toContain(island.id);
+    }
     marks.dispose();
   });
 
@@ -157,6 +162,7 @@ describe('island names wait for the chart', () => {
     const sam = rig.join('Sam');
     rig.run(0.5);
     expect(rig.settle()).toBe(true);
+    build(rig.game, 'map_table');
     const island = ISLANDS.find((each) => !islandCharted(rig.game, each.id))!;
     expect(islandCharted(sam.link.truth!, island.id)).toBe(false);
     const inside = spotOff(island, chartRange(island) - 5);

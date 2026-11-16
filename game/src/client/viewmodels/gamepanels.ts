@@ -406,10 +406,9 @@ export function buildMapPanel(state: GameState, playerId: PlayerId = 0): PanelBo
   return {
     id: 'map',
     fullChart: map.fullChart,
-    summary: map.fullChart
-      ? 'Full chart from the map table, with bearings'
-      // The count names nothing: how many places the crew has found, of how many there are.
-      : `${islands.length} of ${ISLANDS.length} places found`,
+    // The count names nothing: how many places the crew has found, of how many there are. The map table writes a
+    // name on sight, not all at once (Luc's ruling), so it adds only that it is aboard.
+    summary: `${islands.length} of ${ISLANDS.length} places found${map.fullChart ? ', map table aboard' : ''}`,
     regions: REGIONS.map((region) => {
       // A region is a lake of the country: its span is its own water's, north to south. Its name is not written:
       // nothing is hidden on the map any more, and a water gets no name until the lore gives it one (Luc's ruling

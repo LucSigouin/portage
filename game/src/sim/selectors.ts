@@ -16,7 +16,7 @@ import { TUNING } from '../data/tuning.ts';
 import { WEATHER } from '../data/weather.ts';
 import { ISLANDS, ISLANDS_BY_ID, spotPosition } from '../data/world.ts';
 import { canCrossFog, canoeStability, floodRate, sailFactor } from './canoe.ts';
-import { islandCharted } from './charted.ts';
+import { islandCharted, placeInSight } from './charted.ts';
 import { visibleDialogueOptions } from './commands.ts';
 import {
   accessibleStations, attachmentMissing, craftableCount, hullUpgradeMissing, recipeMissing,
@@ -245,7 +245,7 @@ export interface MapMarker {
 }
 
 export interface MapData {
-  /** True with the map table: every island is charted, with bearings, and the fog is lifted. */
+  /** True with the map table aboard: it writes the name of each place the canoe comes in sight of, with a bearing. */
   fullChart: boolean;
   islands: {
     islandId: IslandId;
@@ -299,16 +299,19 @@ export interface QuestTarget {
 /**
  * Where the first quest on a player's card (or, with none followed, the first
  * active one) sends them next, for a mark in the world. Null when its next
- * step has no place, or the place is on an island not yet charted and there is
- * no radio to mark it: the same rule as the quest marks on the map.
+ * step has no place, or the place's name is not on the crew's map, it is out of the player's sight, and there is
+ * no radio to mark it: the same rule as the quest marks on the map. (A place in sight is marked without its name:
+ * since the name waits for a landing, sight alone keeps the way to a new place shown, as it was before the ruling.)
  */
 export function selectTrackedQuestTarget(state: GameState, playerId: PlayerId = 0): QuestTarget | null {
   const quest = selectActiveQuests(state, playerId)[0];
   if (!quest) return null;
   const place = objectivePlace(state, quest.questId);
   if (!place) return null;
-  const charted = islandCharted(state, place.islandId);
-  if (!charted && !hasAttachment(state, 'radio')) return null;
+  const player = playerOf(state, playerId);
+  const marked = islandCharted(state, place.islandId) || hasAttachment(state, 'radio')
+    || placeInSight(place.islandId, player.position.x, player.position.z);
+  if (!marked) return null;
   return {
     questId: quest.questId,
     islandId: place.islandId,
@@ -344,7 +347,7 @@ export function selectMap(state: GameState, playerId: PlayerId = 0): MapData {
   }
   for (const quest of selectActiveQuests(state, playerId)) {
     const islandId = objectiveIsland(state, quest.questId);
-    if (!islandId || !(discovered(islandId) || hasRadio)) continue;
+    if (!islandId || !(discovered(islandId) || hasRadio || placeInSight(islandId, x, z))) continue;
     markers.push({ kind: 'quest', label: quest.name, position: placeMiddle(islandId), islandId, questId: quest.questId });
   }
   return {
