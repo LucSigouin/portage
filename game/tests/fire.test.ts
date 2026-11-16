@@ -35,7 +35,7 @@ function ring(x: number, z: number, radius: number): { x: number; z: number }[] 
 
 describe('"F Cook at the fire"', () => {
   it('there is a fire in every camp: five rings of stones and one forge hearth', () => {
-    expect(CAMPFIRES.map((fire) => fire.islandId).sort()).toEqual(['fire_tower_ridge', 'home_knoll', 'orchard_hill', 'steeple_rock', 'the_beacon']);
+    expect(CAMPFIRES.map((fire) => fire.islandId).sort()).toEqual(['dads_lean_to', 'fire_tower_ridge', 'home_knoll', 'orchard_hill', 'steeple_rock']);
     expect(FIRES.filter((fire) => fire.kind === 'forge_hearth').map((fire) => fire.islandId)).toEqual(['scrapyard_bar']);
     // No camp without one: wherever the rules cook, there is a fire to press F at.
     for (const island of ISLANDS) if (island.camp) expect(FIRES.some((fire) => fire.islandId === island.id), island.id).toBe(true);

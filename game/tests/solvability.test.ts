@@ -41,7 +41,7 @@ describe('solvability', () => {
     expect([...reach.recipes].sort()).toEqual([...RECIPE_IDS].sort());
     expect(reach.attachments.size).toBe(22);
     expect(reach.hullTier).toBe(3);
-    expect(reach.islands.size).toBe(15);
+    expect(reach.islands.size).toBe(20);
     expect(reach.stations).toEqual(new Set(['hands', 'fire', 'bench', 'forge', 'smoker']));
     expect(reach.completedQuests.size).toBe(data.quests.length);
     expect(reach.stability).toBe(3);
@@ -103,14 +103,14 @@ describe('the analysis has teeth: broken tables are caught', () => {
     const broken = loadGameData();
     for (const attachment of broken.attachments) attachment.stabilityBonus = 0;
     const problems = findSolvabilityProblems(broken);
-    expect(problems).toContain('main quest 7 (steady_now): "Cross into the Reach" cannot be done when the quest starts');
+    expect(problems).toContain('main quest 7 (steady_now): "Cross into Whitecap Lake" cannot be done when the quest starts');
     expect(problems).toContain('region reach needs stability 2, but only stability 1 without fog gear can be had before it');
     expect(problems).toContain('island steeple_rock cannot be reached');
   });
 
   it('catches a region that needs something found only beyond it', () => {
     const broken = loadGameData();
-    // Move the radio crystal to the Beacon: the Fog would need a radio built from a part inside the Fog.
+    // Move the radio crystal to The Cairn: the fog would need a radio built from a part inside the fog.
     const hut = broken.nodes.find((node) => node.id === NODE_IDS.signalHut)!;
     hut.islandId = 'the_beacon';
     const problems = findSolvabilityProblems(broken);

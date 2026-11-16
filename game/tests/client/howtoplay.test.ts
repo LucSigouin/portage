@@ -80,7 +80,7 @@ describe('How to Play says where sleep is', () => {
       'Energy comes back when you rest. Sleep at a bed (the lean-to, or a bedroll) after 19:00 to refill it and skip the night.');
     expect(everyWord).not.toMatch(/sleep at a camp/i);
     // What the page calls a bed is what the valley has: every camp that sleeps has a lean-to, a bedroll or the keeper's hut.
-    expect([...BED_LANDMARK_KINDS].sort()).toEqual(['bedroll', 'keeper_hut', 'lean_to']);
+    expect([...BED_LANDMARK_KINDS].sort()).toEqual(['bedroll', 'lean_to']);
     const beds = new Set<LandmarkKind>();
     for (const island of Object.values(ISLANDS_BY_ID)) {
       if (!island.camp?.sleep) continue;

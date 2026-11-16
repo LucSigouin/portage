@@ -56,7 +56,7 @@ describe('a camp\'s reach', () => {
     expect(campIslands).toHaveLength(6);
     expect(landmarks.length).toBeGreaterThanOrEqual(13);
     expect(landmarks.map((landmark) => `${landmark.islandId} ${landmark.kind}`)).toEqual(expect.arrayContaining([
-      'home_knoll lean_to', 'home_knoll stump_bench', 'home_knoll campfire', 'the_beacon keeper_hut',
+      'home_knoll lean_to', 'home_knoll stump_bench', 'home_knoll campfire', 'dads_lean_to lean_to',
     ]));
     // Some of them stand past the fire's own reach, or this proves nothing. Two do (re-pinned 2026-11-15 from three):
     // the plans of the tall places are smaller than their islands were, and a camp's things are shares of the plan,

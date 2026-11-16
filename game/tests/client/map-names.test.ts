@@ -27,7 +27,8 @@ describe('the names on the paper map', () => {
     for (const [title, state] of [['start', start], ['half', half], ['whole', whole]] as const) {
       const text = JSON.stringify(buildMapPanel(state));
       // Was 1, 4 and 4 waters named (start, half, whole): the names went with the fog. None until the lore names one.
-      for (const region of REGIONS) expect(text, `${title}: ${region.name}`).not.toContain(region.name);
+      // As a word of its own, not inside a place's name: Fogbound is a place, and the region's name is "Fog".
+      for (const region of REGIONS) expect(text, `${title}: ${region.name}`).not.toMatch(new RegExp(`\\b${region.name}\\b`));
     }
   });
 

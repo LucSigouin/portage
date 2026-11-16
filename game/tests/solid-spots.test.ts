@@ -102,8 +102,11 @@ function spotOf(typeId: NodeTypeId): { nodeId: string; circles: SolidCircle[] } 
   return null;
 }
 
-/** Kinds nobody can walk up to: the Beacon's lamp stands between the legs of its tower, and the tower stops a walker first. */
-const BEHIND_A_LANDMARK: readonly NodeTypeId[] = ['beacon_lamp'];
+/**
+ * Kinds nobody can walk up to. The Beacon's lamp stood between the legs of its tower, and the tower stopped a walker
+ * first; since the lore the signal wood (the same node) is laid beside the cairn, and is walked up to like any spot.
+ */
+const BEHIND_A_LANDMARK: readonly NodeTypeId[] = [];
 
 const solidTypes = (Object.keys(NODE_SOLIDS) as NodeTypeId[]).filter((typeId) => NODE_SOLIDS[typeId].length > 0);
 
@@ -224,11 +227,10 @@ describe('the herons and the buffer stop', () => {
     walkAt([reachable], 'a heron');
   });
 
-  it('the buffer stop at the north end of the bridge\'s track stops a walker', () => {
-    const stop = bufferStopSolids(ISLANDS_BY_ID.truss_bridge);
-    expect(stop).toHaveLength(4);
-    walkAt(stop, 'the buffer stop');
-    for (const island of ISLANDS) if (island.id !== 'truss_bridge') expect(bufferStopSolids(island)).toEqual([]);
+  it('no buffer stop is left: the bridge and its track went with the lore (Last Calm is a flat rock)', () => {
+    // It stopped a walker at the north end of the bridge's track (Luc, Round 4). The bridge's landmarks are gone
+    // (`BUILD.md`, section 1), so no place gives its circles.
+    for (const island of ISLANDS) expect(bufferStopSolids(island), island.id).toEqual([]);
   });
 });
 

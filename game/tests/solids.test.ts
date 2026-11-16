@@ -151,7 +151,8 @@ describe('a landmark', () => {
     throw new Error(`no open way up to the ${kind}`);
   }
 
-  it.each(['lean_to', 'stump_bench', 'campfire', 'keeper_hut', 'radio_tower', 'boathouse', 'fire_tower'] as const)('%s: walked into, it stops the walker at its edge', (kind) => {
+  // The keeper's hut went with The Beacon's camp (the lore): no place has one.
+  it.each(['lean_to', 'stump_bench', 'campfire', 'radio_tower', 'boathouse', 'fire_tower'] as const)('%s: walked into, it stops the walker at its edge', (kind) => {
     const { game, yaw, edge } = approach(kind);
     const trail = walk(game, { moveY: 1, cameraYaw: yaw }, 8);
     for (const point of trail) expect(bodyBlocked(point.x, point.z), `${kind} at ${point.x.toFixed(2)},${point.z.toFixed(2)}`).toBe(false);

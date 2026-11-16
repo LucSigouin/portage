@@ -166,7 +166,7 @@ describe('hidden, not greyed: a recipe whose station is out of reach is not list
     build(state, 'workbench');
     teleport(state, 'cabin_roofs', -330, 985);
     expect(buildCraftingPanel(state).elsewhere).toEqual([{
-      stationId: 'bench', questText: 'For Ribs and rails', text: 'Saw and hammer need a bench: the camp on Home Knoll, or the workbench on the canoe.',
+      stationId: 'bench', questText: 'For Ribs and rails', text: 'Saw and hammer need a bench: the camp on First Fire, or the workbench on the canoe.',
     }]);
   });
 });

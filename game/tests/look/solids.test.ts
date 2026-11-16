@@ -5,10 +5,10 @@
  */
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { FLORA_PRESETS, ISLANDS, ISLANDS_BY_ID, TUNING, floraMixFor, floraPresetFor } from '../../src/data/index.ts';
+import { FLORA_PRESETS, ISLANDS, floraMixFor, floraPresetFor } from '../../src/data/index.ts';
 import type { IslandId } from '../../src/data/index.ts';
-import { FOOTPRINT_BAND, LANDMARK_FOOTPRINTS, WALK_ON_LANDMARKS } from '../../src/data/footprints.ts';
-import { anchorSolids, bufferStopSolids, dressingAnchors, scatterIsland as rulesScatter, terrainHeight } from '../../src/sim/index.ts';
+import { LANDMARK_FOOTPRINTS, WALK_ON_LANDMARKS } from '../../src/data/footprints.ts';
+import { anchorSolids, bufferStopSolids, dressingAnchors, scatterIsland as rulesScatter } from '../../src/sim/index.ts';
 import type { DressingAnchor } from '../../src/sim/index.ts';
 import { PRESETS, floraFor, presetIdFor } from '../../src/look/presets.ts';
 import { scatterIsland as lookScatter } from '../../src/look/scatter.ts';
@@ -151,42 +151,9 @@ describe('the rules hold every landmark by the outline of its drawing', () => {
   });
 });
 
-describe('the rules hold the buffer stop at the end of the bridge\'s track by its drawing (Luc, Round 4)', () => {
-  it('has its circles on the bar the look draws across the rails, and nowhere else', () => {
-    const island = ISLANDS_BY_ID.truss_bridge;
-    const dressing = dressIsland(island);
-    const circles = bufferStopSolids(island);
-    expect(circles).toHaveLength(4);
-    const end = { x: circles.reduce((sum, circle) => sum + circle.x, 0) / 4, z: circles.reduce((sum, circle) => sum + circle.z, 0) / 4 };
-    // The rails are one plain mesh in world metres. Within three metres of the track's north end, what stands at
-    // body height over the ground is the buffer stop: the rails themselves lie at the ankle there.
-    const standing: { x: number; z: number }[] = [];
-    dressing.always.traverse((object) => {
-      if (!(object instanceof THREE.Mesh) || object instanceof THREE.InstancedMesh) return;
-      const position = object.geometry.getAttribute('position');
-      const index = object.geometry.getIndex();
-      const count = index ? index.count : position.count;
-      const vertex = (at: number): THREE.Vector3 => new THREE.Vector3().fromBufferAttribute(position, index ? index.getX(at) : at);
-      for (let triangle = 0; triangle + 2 < count; triangle += 3) {
-        const a = vertex(triangle);
-        const b = vertex(triangle + 1);
-        const c = vertex(triangle + 2);
-        const steps = Math.max(1, Math.ceil(Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)) / 0.1));
-        for (let i = 0; i <= steps; i += 1) {
-          for (let j = 0; i + j <= steps; j += 1) {
-            const point = new THREE.Vector3().copy(a).addScaledVector(new THREE.Vector3().subVectors(b, a), i / steps).addScaledVector(new THREE.Vector3().subVectors(c, a), j / steps);
-            const above = point.y - terrainHeight(point.x, point.z);
-            if (above >= FOOTPRINT_BAND.low && above <= FOOTPRINT_BAND.high && Math.hypot(point.x - end.x, point.z - end.z) <= 3) standing.push({ x: point.x, z: point.z });
-          }
-        }
-      }
-    });
-    expect(standing.length).toBeGreaterThan(50);
-    for (const point of standing) {
-      const outside = Math.min(...circles.map((circle) => Math.hypot(point.x - circle.x, point.z - circle.z) - circle.radius));
-      expect(outside, `drawn at ${point.x.toFixed(2)}, ${point.z.toFixed(2)}`).toBeLessThan(TUNING.foot.bodyRadius);
-    }
-    for (const circle of circles) expect(standing.some((point) => Math.hypot(point.x - circle.x, point.z - circle.z) <= circle.radius)).toBe(true);
-    disposeDressing();
+describe('the buffer stop at the end of the bridge\'s track (Luc, Round 4)', () => {
+  it('is gone with the bridge: no place gives its circles, and none is drawn', () => {
+    // The lore made the bridge Last Calm, a flat rock (`BUILD.md`, section 1): its spans and track are no place's.
+    for (const island of ISLANDS) expect(bufferStopSolids(island), island.id).toEqual([]);
   });
 });

@@ -16,8 +16,10 @@ describe('region presets', () => {
   it('picks a preset for every island from its data', () => {
     const chosen = Object.fromEntries(ISLANDS.map((island) => [island.id, presetIdFor(island)]));
     expect(chosen).toMatchObject({
-      home_knoll: 'knoll', heron_marsh: 'marsh', scrapyard_bar: 'gravel', quarry_face: 'granite', the_beacon: 'ridge',
-      dam_crest: 'works', truss_bridge: 'works',
+      home_knoll: 'knoll', heron_marsh: 'marsh', scrapyard_bar: 'gravel', quarry_face: 'granite',
+      // The lore's places: Dad's Lean-To has The Beacon's ridge; The Cairn is low rock; the dam and the bridge, the
+      // two works, are Drying Rocks and Last Calm; Whistle Rock's peak is under 2.6 m (the fewest trees).
+      dads_lean_to: 'ridge', the_beacon: 'knoll', dam_crest: 'knoll', truss_bridge: 'gravel', whistle_rock: 'marsh',
     });
     for (const island of ISLANDS) expect(PRESETS[chosen[island.id]]).toBeDefined();
   });

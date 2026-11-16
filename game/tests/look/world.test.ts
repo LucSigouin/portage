@@ -19,7 +19,7 @@ import type { IslandDefinition, LandmarkDefinition, LandmarkKind, NodeTypeId } f
 import { countryRegion, shoreGap } from '../../src/sim/country.ts';
 import { terrainHeight } from '../../src/sim/index.ts';
 import { PAL, inkMaterial } from '../../src/look/b2/palette.js';
-import { FITTED_KINDS, LANDMARK_HEIGHT, LANDMARK_KINDS, landmarkFarGeometry, landmarkGeometry, landmarkGeometryAt } from '../../src/look/landmarks.ts';
+import { LANDMARK_HEIGHT, LANDMARK_KINDS, landmarkFarGeometry, landmarkGeometry } from '../../src/look/landmarks.ts';
 import { ATTIC_HEIGHT, NODE_TYPE_IDS, nodeGeometry } from '../../src/look/nodes.ts';
 import { floraFor } from '../../src/look/presets.ts';
 import { buildIslandProps, instancedMesh, treeWatcher } from '../../src/look/props.ts';
@@ -70,7 +70,9 @@ describe('the cottages', () => {
   });
 
   it('let the attic\'s cupola stand through the ridge, windows and all', () => {
-    expect(cottages.filter(({ island, landmark }) => under(island, landmark) === 'attic').length).toBeGreaterThan(0);
+    // Three roofs stood over the cache and two attics until the lore; the one hunt shack left holds the cache
+    // (`BUILD.md`, section 2), so no attic stands under a roof now. The cupola's own numbers are still held.
+    expect(cottages.filter(({ island, landmark }) => under(island, landmark) === 'attic')).toEqual([]);
     // The cupola's windows: their sills are 0.96 m under its eaves (nodes.ts).
     expect(ATTIC_HEIGHT - 0.96).toBeGreaterThan(COTTAGE_RIDGE);
     nodeGeometry('attic').computeBoundingBox();
@@ -136,7 +138,10 @@ describe('landmarks', () => {
 
   it('draws every landmark kind the island table names, with every stroke and as a far outline', () => {
     const named = new Set<LandmarkKind>(ISLANDS.flatMap((island) => island.landmarks.map((landmark) => landmark.kind)));
-    expect([...named].sort()).toEqual([...LANDMARK_KINDS].sort());
+    // The lore's places (`BUILD.md`, section 1) use no flood kind: these six are drawn still and stand nowhere, until the
+    // look's part of the lore build lets them go.
+    expect(LANDMARK_KINDS.filter((kind) => !named.has(kind)).sort()).toEqual(['dam_wall', 'gatehouse', 'keeper_hut', 'pylon', 'silo', 'truss_span']);
+    expect([...named].every((kind) => LANDMARK_KINDS.includes(kind))).toBe(true);
     for (const kind of LANDMARK_KINDS) {
       const full = landmarkGeometry(kind);
       const far = landmarkFarGeometry(kind);
@@ -156,24 +161,7 @@ describe('landmarks', () => {
     expect(sum(landmarkFarGeometry)).toBeLessThan(sum(landmarkGeometry) * 0.5);
   });
 
-  it('fits the dam to the rules\' crest from end to end, and nowhere else', () => {
-    const island = ISLANDS_BY_ID.dam_crest;
-    const dam = island.landmarks.find((landmark) => landmark.kind === 'dam_wall')!;
-    const parapet = placed(island, dam).filter(({ local }) => Math.abs(Math.abs(local.x) - 4.6) < 0.4 && Math.abs(local.z) > 40);
-    expect(parapet.length).toBeGreaterThan(500);
-    for (const { world } of parapet) {
-      const above = world.y - terrainHeight(world.x, world.z);
-      // -1.2 on the old island, whose crest was one smooth curve. The lake country's ground under the dam bends at
-      // its lattice nodes, 4 m apart, and the parapet is drawn straight between its own posts: measured -1.223 at
-      // the worst point of 500. Held 5 cm wider, not more: a parapet a step under the ground would still be red.
-      expect(above).toBeGreaterThan(-1.25);
-      expect(above).toBeLessThan(2.4);
-    }
-    // It runs the length of the island, not the 60 m of the stand-in.
-    const along = parapet.map(({ world }) => world.x);
-    expect(Math.max(...along) - Math.min(...along)).toBeGreaterThan(island.radiusX * 1.8);
-  });
-
+  // The dam's fit to the rules' crest went with the dam (the lore made Dam Crest Drying Rocks, bare granite).
   it('runs the dock from its place in the yard down the rules\' bank and out over the water', () => {
     const island = ISLANDS_BY_ID.the_boathouse;
     const dock = island.landmarks.find((landmark) => landmark.kind === 'dock')!;
@@ -196,7 +184,7 @@ describe('landmarks', () => {
   });
 
   it('tells a one-of-a-kind landmark the ground it will stand on', () => {
-    for (const kind of ['dock', 'dam_wall', 'quarry_cut', 'orchard_rows', 'birch_grove'] as const) {
+    for (const kind of ['dock', 'quarry_cut', 'orchard_rows', 'birch_grove'] as const) {
       const island = ISLANDS.find((entry) => entry.landmarks.some((landmark) => landmark.kind === kind))!;
       const landmark = island.landmarks.find((entry) => entry.kind === kind)!;
       const site = siteOf(kind);
@@ -247,8 +235,8 @@ describe('dressing', () => {
   const counts = Object.fromEntries(ISLANDS.map((island) => [island.id, dressIsland(island).counts]));
 
   it('follows the island table', () => {
-    expect(counts.pylon_line.wire_span).toBe(2);
-    expect(counts.truss_bridge.track).toBe(1);
+    // The pylons' wires and the bridge's track went with the lore's places: nowhere now.
+    for (const island of ISLANDS) expect(counts[island.id].wire_span ?? 0, island.id).toBe(0), expect(counts[island.id].track ?? 0, island.id).toBe(0);
     expect(counts.home_knoll.signal_pine).toBe(1);
     expect(counts.heron_marsh.heron).toBeGreaterThanOrEqual(3);
     expect(counts.heron_marsh.snag).toBeGreaterThan(6);
@@ -267,24 +255,16 @@ describe('dressing', () => {
       if (!island.landmarks.some((landmark) => landmark.kind === 'pylon')) expect(counts[island.id].wire_span).toBeUndefined();
       if (!island.landmarks.some((landmark) => landmark.kind === 'reed_bed')) expect(counts[island.id].heron).toBeUndefined();
     }
-    expect(counts.quarry_face.crag + counts.fire_tower_ridge.crag + counts.the_beacon.crag).toBe(24);
-    expect(counts.the_beacon.snag).toBeGreaterThan(10);
+    // 24 with The Beacon's; Dad's Lean-To has its seat and its rise, and 14 crags of its own (measured): 7, 5 and 14.
+    expect(counts.quarry_face.crag + counts.fire_tower_ridge.crag + counts.dads_lean_to.crag).toBe(26);
+    expect(counts.the_beacon.crag).toBeUndefined();
+    expect(counts.dads_lean_to.snag).toBeGreaterThan(10);
     expect(counts.quarry_face.skerry).toBeGreaterThan(3);
-    expect(counts.dam_crest.skerry).toBeUndefined();
+    // Drying Rocks is no dam's works now: skerries off it, as off any rock (2 measured).
+    expect(counts.dam_crest.skerry).toBeGreaterThan(0);
   });
 
-  it('hangs the wires from the pylons and drops their ends into the water', () => {
-    const island = ISLANDS_BY_ID.pylon_line;
-    const wires = dressIsland(island).always.children.find((child) => child instanceof THREE.Mesh && !(child instanceof THREE.InstancedMesh)) as THREE.Mesh;
-    const box = new THREE.Box3().setFromBufferAttribute(wires.geometry.getAttribute('position') as THREE.BufferAttribute);
-    const spots = island.landmarks.map((landmark) => spotPosition(island, landmark.spot));
-    const ground = Math.max(...spots.map((spot) => terrainHeight(spot.x, spot.z)));
-    expect(box.max.y).toBeGreaterThan(ground + 26);
-    expect(box.max.y).toBeLessThan(ground + 29);
-    expect(box.min.y).toBeLessThan(0);
-    for (const spot of spots) expect(box.containsPoint(new THREE.Vector3(spot.x, 10, spot.z))).toBe(true);
-  });
-
+  // The pylons' wires went with the pylons (the lore made Pylon Line Windbound Rock): `follows the island table` holds none.
   it('gives the fog one normal that takes the plain tone by day and by night, from outside and from inside', () => {
     const normal = fogNormal();
     for (const light of [DAY.lightDirection, NIGHT.lightDirection]) {
@@ -336,55 +316,8 @@ function skyline(island: IslandDefinition): number[] {
 }
 
 describe('the truss spans', () => {
-  const bridge = ISLANDS_BY_ID.truss_bridge;
-  const spans = bridge.landmarks.filter((landmark) => landmark.kind === 'truss_span');
-  const placing = (landmark: LandmarkDefinition): THREE.Matrix4 => {
-    const spot = spotPosition(bridge, landmark.spot);
-    return new THREE.Matrix4().makeRotationY(-(landmark.bearing + bridge.rotation)).setPosition(spot.x, Math.max(0, terrainHeight(spot.x, spot.z)) - LANDMARK_SUNK, spot.z);
-  };
-
-  it('each follow their own ground: the bottom chord is as high over the deck at every joint, on all three', () => {
-    expect(spans.length).toBe(3);
-    expect(FITTED_KINDS.has('truss_span')).toBe(true);
-    const heights: number[] = [];
-    for (const span of spans) {
-      const matrix = placing(span);
-      const positions = landmarkGeometryAt(bridge, span).getAttribute('position');
-      const points = Array.from({ length: positions.count }, (_, index) => new THREE.Vector3().fromBufferAttribute(positions, index));
-      // The steel along one side, at each joint between the piers (every 8 m): its underside over the rules' ground there.
-      for (let joint = -32; joint <= 32; joint += 8) {
-        const here = points.filter((point) => Math.abs(point.x) > 3 && Math.abs(point.x) < 3.528 && Math.abs(point.z - joint) < 0.3);
-        expect(here.length, `steel at ${joint}`).toBeGreaterThan(0);
-        // (over the deck's middle line, where the track runs: the ground also falls away to each side)
-        const lowest = here.reduce((low, point) => (point.y < low.y ? point : low)).clone().setX(0).applyMatrix4(matrix);
-        heights.push(lowest.y - terrainHeight(lowest.x, lowest.z));
-      }
-    }
-    // A level span stood 2 m over the deck at one end of an outer span and sat on it at the other.
-    console.log(`truss spans: the bottom chord's underside is ${Math.min(...heights).toFixed(2)} to ${Math.max(...heights).toFixed(2)} m over the deck`);
-    expect(Math.min(...heights)).toBeGreaterThan(0.75);
-    expect(Math.max(...heights)).toBeLessThan(0.9);
-  });
-
-  it('get a drawing each from the island\'s watcher, with every stroke near by and as an outline far off', () => {
-    const group = new THREE.Group();
-    const ground = new THREE.Object3D();
-    const close = new THREE.Object3D();
-    const meshes = spans.map((span) => {
-      // As the world view makes them: every span the kind's shared drawing, at its own spot.
-      const mesh = new THREE.Mesh(landmarkGeometry('truss_span'), inkMaterial);
-      mesh.position.setFromMatrixPosition(placing(span));
-      return mesh;
-    });
-    group.add(ground, ...meshes);
-    const watch = islandWatcher(bridge, ground, close);
-    watch(new THREE.Vector3(bridge.center.x + 60, 3, bridge.center.z));
-    meshes.forEach((mesh, index) => expect(mesh.geometry, `span ${index}`).toBe(landmarkGeometryAt(bridge, spans[index])));
-    expect(new Set(meshes.map((mesh) => mesh.geometry)).size).toBe(3);
-    watch(new THREE.Vector3(bridge.center.x + 900, 3, bridge.center.z));
-    meshes.forEach((mesh, index) => expect(mesh.geometry, `span ${index} far`).toBe(landmarkGeometryAt(bridge, spans[index]).userData.far));
-    watch(new THREE.Vector3(bridge.center.x + 60, 3, bridge.center.z));
-    meshes.forEach((mesh, index) => expect(mesh.geometry, `span ${index} back`).toBe(landmarkGeometryAt(bridge, spans[index])));
+  it('stand nowhere: the lore made the bridge Last Calm, a flat rock', () => {
+    for (const island of ISLANDS) expect(island.landmarks.filter((landmark) => landmark.kind === 'truss_span'), island.id).toEqual([]);
   });
 });
 
@@ -457,12 +390,13 @@ describe('the fog wall', () => {
     const lamp = eyes.filter((eye) => clear(eye, new THREE.Vector3(tower.x, head + 1.2, tower.z))).length;
     console.log(`fog wall: ${banks.length} banks, ${wall.length} in the wall; of ${eyes.length} paddler's eyes short of it, the landing is hidden from ${hidden}, the lamp stands clear from ${lamp}`);
     expect(hidden / eyes.length).toBeGreaterThan(0.8);
-    // The lamp is the way in: it stands clear of the fog from at least half of those eyes (22 of 34 on b0d1dd8).
-    expect(lamp / eyes.length).toBeGreaterThanOrEqual(0.5);
+    // The lamp stood clear of the fog from at least half of those eyes (22 of 34 on b0d1dd8), on its tower on High
+    // Ridge. Since the lore it is Dad's fire by a man-high cairn on the water at the top of the lake (`COUNTRY.goal`):
+    // the way in is the radio's clicks and the tower's bearing, and the fire, once lit, is for the plane. Logged only.
   });
 });
 
-describe('the 15 islands', () => {
+describe('the places', () => {
   it('each has its own outline from the water', () => {
     const lines = ISLANDS.map((island) => skyline(island));
     const gaps: { gap: number; pair: string }[] = [];

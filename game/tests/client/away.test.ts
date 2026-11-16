@@ -194,7 +194,7 @@ describe('the crew list with someone away, a host and names', () => {
     Object.assign(state.players[2], { hunger: 44, thirst: 55, energy: 66 });
     const rows = buildHudModel(state, settings, 0, 0).crew;
     expect(rows.map((row) => row.away)).toEqual([false, false, true, false]);
-    expect(rows[2]).toMatchObject({ where: 'ashore', placeText: 'Ashore · Home Knoll' });
+    expect(rows[2]).toMatchObject({ where: 'ashore', placeText: 'Ashore · First Fire' });
     expect(rows[2]!.meters.map((meter) => meter.value)).toEqual([44, 55, 66]);
   });
 

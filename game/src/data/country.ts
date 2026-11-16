@@ -108,8 +108,9 @@ export const SEATS: Readonly<Record<IslandId, Seat>> = {
   // c-head
   // Fogbound: a gravel landing at the end of the east arm.
   fogbound: { slot: 'c-18', inland: 14, room: 30, roomAcross: 24 },
-  // Wolf Sand: the sand beach at the tip of the west arm.
-  wolf_sand: { slot: 'c-17', inland: 18, room: 36, roomAcross: 26 },
+  // Wolf Sand: the sand beach at the tip of the west arm. 22 m in (the survey's first fit was 18) stands its middle
+  // 1.6 m up, over the 1.5 m every low place has (`tests/world.test.ts`).
+  wolf_sand: { slot: 'c-17', inland: 22, room: 36, roomAcross: 26 },
   // Dad's Lean-To, on the ridge below the cairn: the seat The Beacon held, its rise and its camp trail (`c-t-beacon`
   // in `data/lakes.ts`, the switchback up to the fire) and all.
   dads_lean_to: { slot: 'c-15', inland: 80, room: 55, rise: { height: 30, radius: 100 } },

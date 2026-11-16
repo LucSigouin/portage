@@ -144,7 +144,7 @@ describe('scavenging', () => {
     const state = newGame();
     state.canoe.hullTier = 3;
     build(state, 'outrigger_port', 'outrigger_starboard');
-    const buoy = NODES_BY_ID['truss_bridge.wreck_buoy.1'];
+    const buoy = NODES_BY_ID['the_boathouse.wreck_buoy.1'];
     floatCanoeAt(state, buoy.position.x + 3, buoy.position.z);
     state.weather.windSpeed = 0;
     state.weather.windTarget = 0;
@@ -152,7 +152,7 @@ describe('scavenging', () => {
     expect(selectInteractable(state)).toMatchObject({ kind: 'node', available: false, missing: { attachments: ['winch'] } });
     expect(dispatch(state, { type: 'scavenge' })).toMatchObject({ ok: false, reason: 'missing_requirements', missing: { attachments: ['winch'] } });
     build(state, 'winch');
-    expect(selectInteractable(state)).toMatchObject({ available: true, prompt: 'Haul up: Tug wreck buoy' });
+    expect(selectInteractable(state)).toMatchObject({ available: true, prompt: 'Haul up: Drive chest float' });
     const events = scavenge(state);
     expect(events).toContainEqual({ type: 'cache_hauled', nodeId: buoy.id });
     expect(countIn(state.canoe.cargo, 'steel_cable')).toBe(1);

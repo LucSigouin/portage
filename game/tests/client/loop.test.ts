@@ -322,7 +322,7 @@ describe('one frame of the app', () => {
     expect(seen.worldEvents.at(-1)).toEqual(events);
     expect(game.events).toEqual([]); // drained
     const toasts = seen.models.at(-1)!.toasts.map((toast) => toast.text);
-    expect(toasts).toEqual(expect.arrayContaining(['New quest: Bail out', 'Ashore on Home Knoll', 'Game saved']));
+    expect(toasts).toEqual(expect.arrayContaining(['New quest: Bail out', 'Ashore on First Fire', 'Game saved']));
 
     // The next frame has nothing left to hand out.
     app.frame(1 / 60);

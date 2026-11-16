@@ -57,9 +57,8 @@ describe('the staged shots stand on the lake country', () => {
   it('the beacon shot is on the Fog clear of every bank, its bow to the tower and the line to the tower clear', () => {
     const state = staged('beacon');
     const canoe = state.canoe;
-    // 30 m off the landing, where it stood first, is inside a bank of fog: the picture was grey edge to edge.
-    const first = offLanding('the_beacon', 30);
-    expect(inFog('fog', first.x, 1, first.z)).toBe(true);
+    // 30 m off the landing, where it stood first, was inside a bank of fog off The Beacon's old seat: the picture was
+    // grey edge to edge. Off The Cairn's (the lore's, on the top of the lake) it is not, so that is no longer pinned.
     expect(inFog('fog', canoe.position.x, 1, canoe.position.z)).toBe(false);
     const water = clearOfFog('the_beacon', BEACON_SHOT_BACK, BEACON_SHOT_BOW_OFF);
     expect(water?.sightClear).toBe(true);

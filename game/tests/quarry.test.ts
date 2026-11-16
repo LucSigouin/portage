@@ -79,8 +79,10 @@ describe('the quarry benches', () => {
         for (let z = island.center.z - 160; z <= island.center.z + 160; z += 3.7) {
           checked += 1;
           if (groundHeight(x, z) === terrainHeight(x, z)) continue;
-          raised += 1;
-          expect(island.id).toBe('quarry_face');
+          if (island.id === 'quarry_face') raised += 1;
+          // Only the quarry's or a near neighbour's box finds them (Otter Rock, the lore's islet, is 130 m off the cut):
+          // wherever found, they lie in the cut's own footprint below.
+          expect(['quarry_face', 'otter_rock']).toContain(island.id);
           expect(groundHeight(x, z)).toBeGreaterThan(terrainHeight(x, z));
           // Inside the cut's footprint, in its own frame.
           const localX = (x - origin.x) * Math.cos(turn) - (z - origin.z) * Math.sin(turn);

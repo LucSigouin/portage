@@ -695,6 +695,6 @@ describe('the interact key at a station opens that station\'s own menu', () => {
         worked.push(label);
       }
     }
-    expect(worked).toContain('Stump bench on Home Knoll');
+    expect(worked).toContain('Stump bench on First Fire');
   });
 });

@@ -3,7 +3,7 @@
  *
  * Quest 3, "Stop the leak", said "Peel birch bark on Birch Islet" and "bark from Birch Islet across the water".
  * Since every birch is a spot, Home Knoll's birches give bark too and the step counts any bark: the words no longer
- * say bark comes from one island. They still name Birch Islet, the island thickest with birch, so a new player is
+ * say bark comes from one island. They still name Birch Point (Birch Islet before the lore), the place thickest with birch, so a new player is
  * still pointed at the first voyage.
  */
 import { describe, expect, it } from 'vitest';
@@ -28,16 +28,16 @@ describe('quest 3, Stop the leak', () => {
     expect(quest.objectives.map((objective) => objective.type)).toEqual(['have_item', 'have_item', 'craft', 'hull']);
   });
 
-  it('does not say the bark comes from Birch Islet alone, on the card or in the story', () => {
-    expect(step.text).toBe('Peel birch bark, plenty on Birch Islet');
-    expect(quest.description).toBe('Gum from the spruce, bark from any birch. Birch Islet, across the water, is thick with them. Cook pitch and patch the seams.');
+  it('does not say the bark comes from Birch Point alone, on the card or in the story', () => {
+    expect(step.text).toBe('Peel birch bark, plenty on Birch Point');
+    expect(quest.description).toBe('Gum from the spruce, bark from any birch. Birch Point is thick with them. Cook pitch and patch the seams.');
     for (const words of [step.text, quest.description]) {
-      expect(words).not.toMatch(/bark (on|from) Birch Islet/);
+      expect(words).not.toMatch(/bark (on|from) Birch Point/);
       expect(words).not.toMatch(/\bonly\b/i);
     }
   });
 
-  it('still names Birch Islet, and what it says of it is true: no island has more birch, and Home Knoll has some', () => {
+  it('still names Birch Point, and what it says of it is true: no island has more birch, and Home Knoll has some', () => {
     expect(step.text).toContain(ISLANDS_BY_ID.birch_islet.name);
     expect(quest.description).toContain(ISLANDS_BY_ID.birch_islet.name);
     const counts = ISLANDS.map((island) => [island.id, birches(island.id)] as const);
@@ -52,6 +52,6 @@ describe('quest 3, Stop the leak', () => {
     const state = newGame();
     const index = quest.objectives.indexOf(step);
     expect(toastForEvent({ type: 'quest_advanced', questId: 'stop_the_leak', objectiveIndex: index, progress: 3, required: 3 }, state))
-      .toEqual({ text: 'Done: Peel birch bark, plenty on Birch Islet', tone: 'good' });
+      .toEqual({ text: 'Done: Peel birch bark, plenty on Birch Point', tone: 'good' });
   });
 });

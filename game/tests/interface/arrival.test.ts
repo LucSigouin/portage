@@ -45,7 +45,7 @@ const child = (view: ViewNode[], className: string): ViewNode => {
 describe('the card', () => {
   it('reads like a chapter title: the region, the name, the line, and nothing to press', () => {
     const view = arrivalView(at(2));
-    expect(collectText(view)).toBe('The Reach Steeple Rock The church hill. The steeple still stands, and Wren still rings the hours.');
+    expect(collectText(view)).toBe('Open water Bell Dock A fly-in fishing outpost, shut for the season. A bell on the dock post.');
     expect(view[0].classes).toBe('iw-arrival-card iw-paper');
     expect(view[0].attributes).toMatchObject({ role: 'status', 'data-place': 'island:steeple_rock', 'data-motion': 'animated' });
     // It takes no input: no control, no intent, no button anywhere in it.
@@ -60,7 +60,7 @@ describe('the card', () => {
     const words = (view: ViewNode[]): string => JSON.stringify(['iw-arrival-kicker', 'iw-arrival-title', 'iw-arrival-line'].map((name) => child(view, name)));
     // With the two moving styles taken out, every frame is the same drawing.
     const rest = (view: ViewNode[]): string => JSON.stringify(view, (key, value: unknown) => (key === 'style' ? undefined : value));
-    expect(collectText(frames[0])).toContain('Steeple Rock');
+    expect(collectText(frames[0])).toContain('Bell Dock');
     expect(new Set(frames.map(words)).size).toBe(1);
     expect(new Set(frames.map(rest)).size).toBe(1);
     // The words carry no style at all: nothing slides them, scales them or fades them.
@@ -83,7 +83,7 @@ describe('the card', () => {
     expect(new Set(frames.map((view) => JSON.stringify(view))).size).toBe(1);
     expect(view0Style(frames[0])).toEqual(['', '']);
     expect(frames[0][0].attributes['data-motion']).toBe('still');
-    expect(collectText(frames[0])).toContain('Steeple Rock');
+    expect(collectText(frames[0])).toContain('Bell Dock');
   });
 });
 

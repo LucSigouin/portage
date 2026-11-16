@@ -97,8 +97,13 @@ describe('every tree and stone counts', () => {
     //   stage 4's;
     // - crags 24 against 58: a crag ring goes by the length of a tall place's rim, and the three tall plans are
     //   0.5 to 0.95 ha where their islands were up to 5.2 ha.
-    expect(counts).toEqual({ spruce: 175, pine: 69, birch: 116, boulder: 297, crag: 24 });
-    expect(NODES.filter((node) => ['spruce', 'birch', 'stone_outcrop'].includes(node.typeId))).toHaveLength(41);
+    // The lore's places (`BUILD.md`, section 1) took it to these: five plans more, and the dam and the bridge no works
+    // (their presets grew no tree), so trees 448 against 360 (spruce 175, pine 69, birch 116 before); boulders 326, the
+    // 297 less The Beacon's 46 plus the six new counts in `ISLAND_BOULDERS`; crags 26, Dad's Lean-To's 14 for The
+    // Beacon's 12.
+    expect(counts).toEqual({ spruce: 216, pine: 83, birch: 149, boulder: 326, crag: 26 });
+    // 41 placed until the lore's places (`BUILD.md`, section 2) gave theirs.
+    expect(NODES.filter((node) => ['spruce', 'birch', 'stone_outcrop'].includes(node.typeId))).toHaveLength(49);
   });
 
   it('stands each place\'s boulders where its island had them in number, clear of the camp, the way up and every spot', () => {

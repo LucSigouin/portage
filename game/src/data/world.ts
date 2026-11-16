@@ -159,7 +159,7 @@ export const ISLANDS: IslandDefinition[] = [
     'A fly-in fishing outpost, shut for the season. A bell on the dock post.',
     {
       camp: camp(0.1, 0.45, ['fire']),
-      landmarks: [landmark('steeple', -0.18, 0.5), landmark('dock', -0.05, 0.62), landmark('campfire', 0.1, 0.45), landmark('bedroll', 0.2, 0.4)],
+      landmarks: [landmark('steeple', -0.38, 0.3), landmark('dock', -0.45, 0.5), landmark('campfire', 0.1, 0.45), landmark('bedroll', 0.2, 0.4)],
     }),
   // TODO(lore-look): `struck_pine`.
   island('pylon_line', 'Windbound Rock', 'reach', 430, 60, 95, 26, 4, spot(-1, 0),

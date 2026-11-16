@@ -134,15 +134,15 @@ describe('every way the tables give or take an item is on its page', () => {
 
   it('names the wild sources a player would find by looking: three checked by hand', () => {
     const line = (itemId: ItemId, lead: string): GuideLine | undefined => itemGuide(itemId).where.find((candidate) => candidate.lead === lead);
-    // Home Knoll's own birches peel, so bark is no longer Birch Islet's alone.
+    // First Fire's own birches peel (Home Knoll's, before the lore), so bark is no longer Birch Point's alone.
     const bark = line('birch_bark', 'Any birch');
     expect(bark?.text).toMatch(/^Peel with the stone knife\. Always 2 to 3\./);
-    expect(bark?.text).toContain('Home Knoll');
-    expect(bark?.text).toContain('most on Birch Islet');
-    // A pine gives logs with the hatchet, and no gum; none grow on Birch Islet.
+    expect(bark?.text).toContain('First Fire');
+    expect(bark?.text).toContain('most on Birch Point');
+    // A pine gives logs with the hatchet, and no gum; none grow on Birch Point.
     const pine = line('log', 'Any pine');
     expect(pine?.text).toMatch(/^Chop with the hatchet\. Always 3\./);
-    expect(pine?.text).not.toContain('Birch Islet');
+    expect(pine?.text).not.toContain('Birch Point');
     expect(line('spruce_gum', 'Any pine')).toBeUndefined();
     // Crags stand on the high ground only.
     const crag = line('stone', 'Any crag');

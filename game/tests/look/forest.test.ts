@@ -17,8 +17,9 @@ describe('the forest', () => {
     const canopy = all.filter((tree) => tree.canopy);
     console.log(`forest: ${all.length} trees, ${band.length} in the shore band, ${canopy.length} in the bush canopy, on ${tiles.filter((trees) => trees.length > 0).length} tiles`);
     // The band is the shore stands' rule on walkable ground only (1 587 trees): past the bush's wall the canopy stands,
-    // so the band lost its trees from the wall to 58 m (2 4xx before, review-wave4 fix 1).
-    expect(band.length).toBeGreaterThan(1500);
+    // so the band lost its trees from the wall to 58 m (2 4xx before, review-wave4 fix 1). The lore's five places
+    // took it to 1 344 (measured): their plans are clear of the forest, and their divides thin Hush Lake's band.
+    expect(band.length).toBeGreaterThan(1300);
     expect(band.every((tree) => walkable(tree.x, tree.z) || bushEdge(tree.x, tree.z) <= 0)).toBe(true);
     expect(canopy.length).toBeGreaterThan(band.length * 4);
     for (const tree of all) {

@@ -111,9 +111,9 @@ describe('exhaustion', () => {
 });
 
 describe('respawn point', () => {
-  it('is Home Knoll by default, then the last camp slept at', () => {
+  it('is First Fire by default, then the last camp slept at', () => {
     const state = newGame();
-    expect(selectRespawnPoint(state)).toMatchObject({ islandId: 'home_knoll', islandName: 'Home Knoll', mobile: false });
+    expect(selectRespawnPoint(state)).toMatchObject({ islandId: 'home_knoll', islandName: 'First Fire', mobile: false });
     standOn(state, 'orchard_hill');
     teleportToBed(state, 'orchard_hill');
     state.time = 23 * 60;

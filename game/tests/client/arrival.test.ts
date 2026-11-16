@@ -42,14 +42,14 @@ const wordsOf = (model: ArrivalModel): string => `${model.placeId}|${model.kicke
 describe('the words of a card', () => {
   it('an island: its region over its name, and the world table\'s line under it', () => {
     expect(STEEPLE).toEqual({
-      placeId: 'island:steeple_rock', kicker: 'The Reach', title: 'Steeple Rock',
-      line: 'The church hill. The steeple still stands, and Wren still rings the hours.',
+      placeId: 'island:steeple_rock', kicker: 'Open water', title: 'Bell Dock',
+      line: 'A fly-in fishing outpost, shut for the season. A bell on the dock post.',
     });
   });
 
   it('a landmark: its island over its name', () => {
     expect(arrivalWords('landmark:the_beacon:radio_tower')).toEqual({
-      placeId: 'landmark:the_beacon:radio_tower', kicker: 'The Beacon', title: 'The Radio Tower', line: 'Dark on the summit, waiting to be lit.',
+      placeId: 'landmark:the_beacon:radio_tower', kicker: 'The Cairn', title: 'Dad’s Fire', line: 'Dry spruce, laid ready and never lit.',
     });
   });
 
@@ -69,7 +69,7 @@ describe('the words of a card', () => {
       { type: 'island_discovered', islandId: 'steeple_rock' }, { type: 'place_reached', placeId: 'island:steeple_rock' },
       { type: 'landed', islandId: 'steeple_rock', playerId: 0 }, { type: 'region_entered', regionId: 'reach', playerId: 0 },
     ], state).map((toast) => toast.text);
-    expect(texts).toEqual(['Charted: Steeple Rock', 'Ashore on Steeple Rock', 'Entering The Reach']);
+    expect(texts).toEqual(['Charted: Bell Dock', 'Ashore on Bell Dock', 'Entering Open water']);
   });
 });
 
@@ -169,9 +169,9 @@ describe('two places at once', () => {
     const frames = play(queue);
     const titles = frames.map((frame) => frame?.title ?? null);
     const runs = titles.filter((title, index) => title !== titles[index - 1]);
-    expect(runs).toEqual(['Steeple Rock', null, 'Home Knoll', null]);
-    const firstEnd = titles.lastIndexOf('Steeple Rock');
-    const secondStart = titles.indexOf('Home Knoll');
+    expect(runs).toEqual(['Bell Dock', null, 'First Fire', null]);
+    const firstEnd = titles.lastIndexOf('Bell Dock');
+    const secondStart = titles.indexOf('First Fire');
     expect((secondStart - firstEnd - 1) / 60).toBeCloseTo(ARRIVAL.gap, 1);
     // The second card is whole too: it starts from no ink.
     expect(frames[secondStart]).toMatchObject({ ink: 0, seal: 0, phase: 'arriving' });
@@ -200,7 +200,7 @@ describe('something has the screen', () => {
     queue.update(FRAME, true, 'animated');
     expect(queue.model()).toBeNull();
     const again = shown(play(queue));
-    expect(again[0]).toMatchObject({ title: 'Steeple Rock', ink: 0, phase: 'arriving' });
+    expect(again[0]).toMatchObject({ title: 'Bell Dock', ink: 0, phase: 'arriving' });
     expect(again.length / 60).toBeCloseTo(ARRIVAL_TOTAL, 1);
   });
 
@@ -208,10 +208,10 @@ describe('something has the screen', () => {
     const queue = new ArrivalQueue();
     queue.addAll([STEEPLE, KNOLL]);
     for (let frame = 0; frame < 120; frame += 1) queue.update(FRAME, false, 'animated');
-    expect(queue.model()).toMatchObject({ title: 'Steeple Rock', phase: 'holding' });
+    expect(queue.model()).toMatchObject({ title: 'Bell Dock', phase: 'holding' });
     queue.update(FRAME, true, 'animated');
     expect(queue.model()).toBeNull();
-    expect(new Set(shown(play(queue)).map((frame) => frame.title))).toEqual(new Set(['Home Knoll']));
+    expect(new Set(shown(play(queue)).map((frame) => frame.title))).toEqual(new Set(['First Fire']));
   });
 });
 
@@ -258,7 +258,7 @@ function offShore(islandId: keyof typeof ISLANDS_BY_ID, metres: number): { x: nu
   return { x: island.center.x, z };
 }
 
-/** A new game afloat 10 m off Cabin Roofs: the next look at the surroundings reaches it. */
+/** A new game afloat 10 m off Chopping Block: the next look at the surroundings reaches it. */
 function offCabinRoofs(crew = 1): GameState {
   const game = newGame(7, { crew });
   const near = offShore('cabin_roofs', 10);
@@ -273,9 +273,9 @@ describe('on the screen', () => {
     const { app, models } = client();
     app.session.adoptGame(offCabinRoofs());
     run(app, 6);
-    expect(cardsShown(models)).toEqual(['Cabin Roofs']);
+    expect(cardsShown(models)).toEqual(['Chopping Block']);
     const frames = models.filter((model) => model.arrival);
-    expect(frames[0].arrival).toMatchObject({ kicker: 'The Shallows', title: 'Cabin Roofs', motion: 'animated', ink: 0 });
+    expect(frames[0].arrival).toMatchObject({ kicker: 'Calm water', title: 'Chopping Block', motion: 'animated', ink: 0 });
     expect(frames.length * FIXED_STEP).toBeCloseTo(ARRIVAL_TOTAL, 1);
     expect(models.at(-1)!.arrival).toBeNull();
     // Second arrival: paddle off and come back. Nothing.
@@ -285,7 +285,7 @@ describe('on the screen', () => {
     const near = offShore('cabin_roofs', 10);
     floatCanoeAt(game, near.x, near.z, 0);
     run(app, 6);
-    expect(cardsShown(models)).toEqual(['Cabin Roofs']);
+    expect(cardsShown(models)).toEqual(['Chopping Block']);
   });
 
   it('never over an open panel: it waits for the panel to close', () => {
@@ -297,7 +297,7 @@ describe('on the screen', () => {
     expect(cardsShown(models)).toEqual([]);
     app.session.handleIntent({ type: 'close_panel' });
     run(app, 6);
-    expect(cardsShown(models)).toEqual(['Cabin Roofs']);
+    expect(cardsShown(models)).toEqual(['Chopping Block']);
     for (const model of models) if (model.arrival) expect(model.openPanels).toEqual([]);
   });
 
@@ -311,7 +311,7 @@ describe('on the screen', () => {
     expect(cardsShown(models)).toEqual([]);
     app.session.handleIntent({ type: 'close_panel' });
     run(app, 6);
-    expect(cardsShown(models)).toEqual(['Cabin Roofs']);
+    expect(cardsShown(models)).toEqual(['Chopping Block']);
   });
 
   it('never over a conversation', () => {
@@ -330,7 +330,7 @@ describe('on the screen', () => {
     expect(cardsShown(models)).toEqual([]);
     app.session.handleIntent({ type: 'close_panel' });
     run(app, 6);
-    expect(cardsShown(models)).toEqual(['The Farmhouse']);
+    expect(cardsShown(models)).toEqual(['Odile’s Cabin']);
   });
 
   it('never over the built view: reached while the canoe is held on the screen, shown once the screen is free', () => {
@@ -352,7 +352,7 @@ describe('on the screen', () => {
     expect(dispatch(game, { type: 'vote_build', yes: true }, 1).ok).toBe(true);
     app.frame(FIXED_STEP);
     expect(app.session.builtView).not.toBeNull();
-    // The crewmate walks up to Cabin Roofs meanwhile.
+    // The crewmate walks up to Chopping Block meanwhile.
     const near = offShore('cabin_roofs', 5);
     Object.assign(game.players[1], { mode: 'foot', seat: null, position: { x: near.x, y: 0, z: near.z } });
     run(app, 1);
@@ -364,7 +364,7 @@ describe('on the screen', () => {
     expect(cardsShown(models)).toEqual([]);
     app.session.handleIntent({ type: 'close_panel' });
     run(app, 6);
-    expect(cardsShown(models)).toEqual(['Cabin Roofs']);
+    expect(cardsShown(models)).toEqual(['Chopping Block']);
     for (const model of models) if (model.arrival) expect([model.built, model.openPanels]).toEqual([null, []]);
   });
 
@@ -394,8 +394,8 @@ describe('on the screen', () => {
     const near = offShore('cabin_roofs', 10);
     floatCanoeAt(game, near.x, near.z, 0);
     tick(6);
-    expect(cardsShown(host.models)).toEqual(['Cabin Roofs']);
-    expect(cardsShown(guest.models)).toEqual(['Cabin Roofs']);
+    expect(cardsShown(host.models)).toEqual(['Chopping Block']);
+    expect(cardsShown(guest.models)).toEqual(['Chopping Block']);
     // And the guest's copy of the game knows the place: joining again later would not replay it.
     expect(guest.app.session.game!.reachedPlaces).toContain('island:cabin_roofs');
   });
@@ -457,7 +457,7 @@ describe('the setting', () => {
     const frames = still.models.filter((model) => model.arrival).map((model) => model.arrival);
     expect(frames.length * FIXED_STEP).toBeCloseTo(ARRIVAL.still, 1);
     expect(new Set(frames.map((frame) => JSON.stringify(frame))).size).toBe(1);
-    expect(frames[0]).toMatchObject({ title: 'Cabin Roofs', motion: 'still', ink: 1, lift: 0, seal: 1 });
+    expect(frames[0]).toMatchObject({ title: 'Chopping Block', motion: 'still', ink: 1, lift: 0, seal: 1 });
 
     const off = client();
     off.app.session.handleIntent({ type: 'change_setting', setting: 'accessibility.arrivalCards', value: 'off' });

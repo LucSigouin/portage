@@ -41,7 +41,7 @@ describe('the paper map, as a list', () => {
     expect(map.trees.length).toBeGreaterThan(1000);
     expect(map.tufts.length).toBeGreaterThan(0);
     expect(map.ripples.length).toBeGreaterThan(100);
-    expect(map.tents).toHaveLength(15);
+    expect(map.tents).toHaveLength(20);
     expect(map.tents.map((tent) => ({ x: tent.x, z: tent.z }))).toEqual(camps.map((camp) => ({ x: camp.x, z: camp.z })));
     // The bare layout's picture (the tool's): a tent at every slot.
     expect(paperMap(COUNTRY).tents).toHaveLength(COUNTRY.places.length);

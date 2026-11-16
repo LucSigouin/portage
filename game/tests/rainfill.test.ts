@@ -32,9 +32,10 @@ const full = (state: GameState) => rainStillNeeded(state, BARREL.id, 0) === 0;
 const prompt = (state: GameState) => selectInteractable(state);
 
 describe('a rain barrel', () => {
-  it('is the one kind of spot marked to fill with rain, five of them', () => {
+  it('is the one kind of spot marked to fill with rain, four of them', () => {
     expect(WAIT).toBe(60);
-    expect(RAIN_FILLED.map((spot) => spot.definition.typeId)).toEqual(['rain_barrel', 'rain_barrel', 'rain_barrel', 'rain_barrel', 'rain_barrel']);
+    // Five until the lore: The Beacon's barrel went with its camp (The Cairn is bare rock, `BUILD.md` section 2).
+    expect(RAIN_FILLED.map((spot) => spot.definition.typeId)).toEqual(['rain_barrel', 'rain_barrel', 'rain_barrel', 'rain_barrel']);
     const marked = NODES.filter((node) => node.actions.some((action) => action.fillsWithRain));
     expect(new Set(marked.map((node) => node.typeId))).toEqual(new Set(['rain_barrel']));
     expect(NODES.filter((node) => node.typeId === 'rain_barrel')).toHaveLength(marked.length);
