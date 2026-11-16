@@ -9,7 +9,9 @@
  * `canWalk` and so by this rule.)
  */
 import { describe, expect, it } from 'vitest';
-import { ISLANDS, TUNING, spotPosition } from '../src/data/index.ts';
+import { ISLANDS, TUNING, floraMixFor, spotPosition } from '../src/data/index.ts';
+import { scatterIsland } from '../src/sim/scatter.ts';
+import { solidIndex } from '../src/sim/solids.ts';
 import type { IslandId } from '../src/data/index.ts';
 import { COUNTRY } from '../src/data/country.ts';
 import { FIXED_STEP, NEUTRAL_INPUT, bodyBlocked, step } from '../src/sim/index.ts';
@@ -173,6 +175,18 @@ describe('the gate', () => {
       if (trails) expect([...joined].sort()).toEqual([...portages].sort());
       else expect([...joined]).toEqual([]);
     }
+  });
+});
+
+describe('what stands in the country', () => {
+  it('no tree, stone or other solid stands in the thick bush, and no plant of the scatter either', () => {
+    // Before the rule kept them out: 32 boulder circles (19 boulders) and 8 skerries stood where the bush comes down
+    // to the water, and 2 reeds and 5 sedge with them. The dense forest of the bush is drawn by the look, not held here.
+    const inBush = solidIndex().circles.filter((circle) => !walkable(circle.x, circle.z)).map((circle) => `${circle.kind} at ${circle.x.toFixed(0)}, ${circle.z.toFixed(0)}`);
+    expect(inBush).toEqual([]);
+    const plants = ISLANDS.flatMap((island) => scatterIsland(island, floraMixFor(island)));
+    expect(plants.filter((placement) => !walkable(placement.x, placement.z)).map((placement) => placement.kind)).toEqual([]);
+    console.log(`${solidIndex().circles.length} solids and ${plants.length} plants of the scatter, none in the bush`);
   });
 });
 

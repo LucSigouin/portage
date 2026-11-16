@@ -3,6 +3,9 @@
  * same on every run, from the rules engine's own ground (`terrainHeight`).
  * Nothing is placed by hand, and nothing is placed where the game needs the
  * ground: the landing, the camp, landmarks, scavenge nodes and survivors.
+ * Nothing stands in the thick bush (`walkable` in `sim/country.ts`): what the
+ * rules hold solid and a player can use stands where a player can walk. The
+ * dense forest of the bush is the look's alone.
  *
  * In the rules, not the look, because trees and rocks are solid (Luc's list,
  * line 1): the rules read where they stand (`sim/solids.ts`), and the look
@@ -11,7 +14,7 @@
  */
 import { CAMP_LANDMARK_KINDS, NODES_BY_ISLAND, NPCS, NPC_IDS, spotPosition } from '../data/index.ts';
 import type { FloraMix, IslandDefinition, IslandId, LandmarkKind } from '../data/index.ts';
-import { groundOf, landingPath } from './country.ts';
+import { groundOf, landingPath, walkable } from './country.ts';
 import { anchorSolids, dressingAnchors, waterlines } from './solids.ts';
 import { terrainHeight } from './world.ts';
 
@@ -254,6 +257,9 @@ export function scatterIsland(island: IslandDefinition, mix: FloraMix): Placemen
       const point = { x: rim.x + outX * (wet + past), z: rim.z + outZ * (wet + past) };
       const height = terrainHeight(point.x, point.z);
       if (height < lowest || height > highest || inside(circles, point.x, point.z, 1)) continue;
+      // Not in the thick bush, where the bush comes down to the water: nobody could reach it. The three numbers it
+      // would have drawn are drawn anyway, so every placement after it stands where it did.
+      if (!walkable(point.x, point.z)) { random(); random(); random(); continue; }
       place(kind, point.x, point.z, 1 - scaleSpread / 2 + random() * scaleSpread);
     }
   };
@@ -299,7 +305,7 @@ export function scatterIsland(island: IslandDefinition, mix: FloraMix): Placemen
       const reach = 0.6 + random() * 0.38;
       point = spotPosition(island, { along: Math.cos(angle) * reach, across: Math.sin(angle) * reach });
     }
-    if (terrainHeight(point.x, point.z) < -0.35) continue;
+    if (terrainHeight(point.x, point.z) < -0.35 || !walkable(point.x, point.z)) continue;
     if (inside(circles, point.x, point.z, 1) || byCrag(point.x, point.z)) continue;
     if (trunks.some((trunk) => Math.hypot(trunk.x - point.x, trunk.z - point.z) < BOULDER_ROOM)) continue;
     if (stones.some((stone) => Math.hypot(stone.x - point.x, stone.z - point.z) < BOULDER_ROOM)) continue;
