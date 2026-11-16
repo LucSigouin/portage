@@ -24,9 +24,10 @@ function beachedOnABareShore() {
 
 describe('a beach with no name, kept and sent', () => {
   it('the versions did not move', () => {
-    // Stage 5 changes no shape: these are dev-map's numbers at fc4fe98 (the beta adds 1000 to the second).
-    expect(SAVE_VERSION).toBe(5);
-    expect(PROTOCOL_VERSION % 1000).toBe(10);
+    // Stage 5 changes no shape: these are the versions it was merged onto. Stage 7 (the paper map, no fog of war)
+    // moved them from 5 and 10 to 6 and 11 in the same wave; a null beach must still need no move of its own.
+    expect(SAVE_VERSION).toBe(6);
+    expect(PROTOCOL_VERSION % 1000).toBe(11);
   });
 
   it('loads from a save as it was written: null, not a place and not a refusal', () => {
