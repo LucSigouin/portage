@@ -5,7 +5,7 @@ import { emit, hasAttachment } from './inventory.ts';
 import { countryWayOut } from './country.ts';
 import type { GameState, PlayerState, StepInput } from './types.ts';
 import {
-  bearingDifference, currentAt, hullGrounding, nearestIsland, regionAt, terrainHeight, waterRoughnessAt,
+  bearingDifference, currentAt, hullGrounding, islandAt, regionAt, terrainHeight, waterRoughnessAt,
   waveGradient, waveHeight,
 } from './world.ts';
 
@@ -51,13 +51,17 @@ export function floodRate(state: GameState): number {
   return Math.max(0, roughness - canoeStability(state)) * TUNING.canoe.floodPerSecondPerExcess;
 }
 
-/** Mark the canoe as resting on the ground and remember where. */
+/**
+ * Mark the canoe as resting on the ground and remember where. Any shore will do: the beach carries the name of the
+ * place it is at (`islandAt`: on a place's ground, its skirt or the way up from its landing), and no name (null)
+ * on a shore between places. It is found again by its x and z.
+ */
 export function beachCanoe(state: GameState): void {
   const canoe = state.canoe;
   const wasBeached = canoe.beached;
   canoe.beached = true;
   canoe.speed = 0;
-  const islandId = nearestIsland(canoe.position.x, canoe.position.z);
+  const islandId = islandAt(canoe.position.x, canoe.position.z);
   canoe.lastBeached = { x: canoe.position.x, z: canoe.position.z, heading: canoe.heading, islandId };
   if (!wasBeached) emit(state, { type: 'canoe_beached', islandId });
 }

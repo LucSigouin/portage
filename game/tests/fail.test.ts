@@ -3,11 +3,19 @@ import { TUNING } from '../src/data/index.ts';
 import { dispatch, landingBerth, selectRespawnPoint, selectTimeOfDay } from '../src/sim/index.ts';
 import { distanceToHull } from '../src/sim/interact.ts';
 import { openWater } from './country-support.ts';
+import { nearestLandingOn } from './mainland-support.ts';
 import { build, countIn, floatCanoeAt, give, newGame, run, runUntilFail, standOn, teleportToBed } from './support.ts';
 
 /** Open water of the Reach and of the Narrows, asked of the lake country. They were (150, 100) and (150, -500) in the island valley: dry land now. */
 const REACH = openWater('reach');
 const NARROWS = openWater('narrows');
+/**
+ * Stage 5: a capsize washes you to the nearest landing on the lake you went under on, never across land. In the
+ * island valley every water was one sea, so these tests woke at the camp slept at (Home Knoll, Orchard Hill). The
+ * place is worked out from the lake data, not typed in.
+ */
+const REACH_LANDING = nearestLandingOn(REACH.x, REACH.z);
+const NARROWS_LANDING = nearestLandingOn(NARROWS.x, NARROWS.z);
 
 /** Afloat in the Reach in a bare canoe, loaded, about to go under. */
 function aboutToCapsize() {
@@ -39,13 +47,14 @@ describe('capsize', () => {
     expect(types).toContain('capsized');
     expect(types).toContain('washed_ashore');
 
-    // Wake at the respawn point: Home Knoll by default...
+    // Wake at the nearest landing on the Reach's own lake (was: the respawn point, Home Knoll, a lake away by land)...
+    expect(REACH_LANDING).not.toBe('home_knoll');
     expect(state.players[0].mode).toBe('foot');
-    expect(state.players[0].islandId).toBe('home_knoll');
+    expect(state.players[0].islandId).toBe(REACH_LANDING);
     // ...canoe beached beside you...
     expect(state.canoe.beached).toBe(true);
     expect(distanceToHull(state, state.players[0].position.x, state.players[0].position.z)).toBeLessThan(TUNING.canoe.boardRange);
-    const berth = landingBerth('home_knoll', 2);
+    const berth = landingBerth(REACH_LANDING, 2);
     expect(Math.hypot(state.canoe.position.x - berth.x, state.canoe.position.z - berth.z)).toBeLessThan(0.01);
     expect(state.canoe.waterLevel).toBe(0);
     // ...six hours later...
@@ -62,7 +71,7 @@ describe('capsize', () => {
     expect(countIn(state.canoe.cargo, 'clean_water')).toBe(2);
     const washed = events.find((event) => event.type === 'washed_ashore');
     expect(washed).toMatchObject({
-      cause: 'capsized', islandId: 'home_knoll',
+      cause: 'capsized', islandId: REACH_LANDING,
       lost: [{ itemId: 'plank', count: 10 }, { itemId: 'nails', count: 2 }, { itemId: 'clean_water', count: 2 }],
     });
 
@@ -112,10 +121,14 @@ describe('respawn point', () => {
     expect(selectRespawnPoint(state).islandId).toBe('orchard_hill');
     expect(selectTimeOfDay(state).clock).toBe('06:00');
 
+    // The fail that goes to the camp slept at is a collapse (was a capsize here: that now stays on its own lake).
     state.canoe.hullTier = 1;
     floatCanoeAt(state, REACH.x, REACH.z);
-    state.canoe.waterLevel = 99;
-    runUntilFail(state, {}, 5);
+    state.players[0].hunger = 0;
+    state.players[0].energy = 1;
+    const events = runUntilFail(state, {}, 10);
+    expect(events.map((event) => event.type)).toContain('exhausted');
+    expect(events.find((event) => event.type === 'washed_ashore')).toMatchObject({ cause: 'exhausted', islandId: 'orchard_hill' });
     expect(state.players[0].islandId).toBe('orchard_hill');
     const berth = landingBerth('orchard_hill', 1);
     expect(Math.hypot(state.canoe.position.x - berth.x, state.canoe.position.z - berth.z)).toBeLessThan(0.01);
@@ -128,13 +141,29 @@ describe('respawn point', () => {
     standOn(state, 'silo_twins');
     const beachedAt = { ...state.canoe.lastBeached };
     expect(selectRespawnPoint(state)).toMatchObject({ islandId: 'silo_twins', mobile: true });
-    floatCanoeAt(state, NARROWS.x, NARROWS.z); // the Narrows on one outrigger
-    state.canoe.waterLevel = 99;
-    runUntilFail(state, {}, 5);
+    // A collapse afloat in the Narrows (was a capsize: the canopy is for the fail that goes to where you slept).
+    floatCanoeAt(state, NARROWS.x, NARROWS.z);
+    state.players[0].hunger = 0;
+    state.players[0].energy = 1;
+    runUntilFail(state, {}, 10);
     expect(state.statistics.fails).toBe(1);
     expect(state.players[0].islandId).toBe('silo_twins');
     expect(state.canoe.position.x).toBeCloseTo(beachedAt.x, 6);
     expect(state.canoe.position.z).toBeCloseTo(beachedAt.z, 6);
     expect(state.canoe.beached).toBe(true);
+  });
+
+  it('a capsize under the canopy still washes up on its own lake, not where the canoe was last beached', () => {
+    const state = newGame();
+    state.canoe.hullTier = 2;
+    build(state, 'canopy', 'outrigger_port');
+    standOn(state, 'home_knoll');
+    floatCanoeAt(state, NARROWS.x, NARROWS.z); // the Narrows on one outrigger
+    state.canoe.waterLevel = 99;
+    const events = runUntilFail(state, {}, 5);
+    expect(events.find((event) => event.type === 'washed_ashore')).toMatchObject({ cause: 'capsized', islandId: NARROWS_LANDING });
+    expect(NARROWS_LANDING).not.toBe('home_knoll');
+    const berth = landingBerth(NARROWS_LANDING, 2);
+    expect(Math.hypot(state.canoe.position.x - berth.x, state.canoe.position.z - berth.z)).toBeLessThan(0.01);
   });
 });

@@ -208,7 +208,7 @@ export interface CanoeState {
   /** Touching ground, or pulled up by the player. */
   beached: boolean;
   /** Where the canoe last touched ground. The canopy respawns here. */
-  lastBeached: { x: number; z: number; heading: number; islandId: IslandId };
+  lastBeached: { x: number; z: number; heading: number; islandId: IslandId | null };
   sailRaised: boolean;
   lanternLit: boolean;
   /** True while anyone aboard is bailing. */
@@ -502,7 +502,7 @@ type GameEventBody =
   | { type: 'swamping_warning'; waterLevel: number }
   | { type: 'capsized' }
   | { type: 'exhausted' }
-  | { type: 'washed_ashore'; cause: FailCause; islandId: IslandId; lost: ItemAmount[] }
+  | { type: 'washed_ashore'; cause: FailCause; islandId: IslandId | null; lost: ItemAmount[] }
   | { type: 'canoe_beached'; islandId: IslandId | null }
   | { type: 'canoe_launched' }
   | { type: 'boarded' }
