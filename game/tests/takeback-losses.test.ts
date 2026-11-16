@@ -21,12 +21,16 @@ type Dropped = 'stone' | 'clay' | 'driftwood' | 'berries';
 const CARGO: Dropped[] = ['stone', 'clay', 'driftwood'];
 const HOUR = TUNING.time.hourSeconds;
 
-/** A crew afloat south of Home Knoll in a tight dry hull, under a sky that holds, the first quest behind. */
+/** A crew afloat at the launch, off Home Knoll, in a tight dry hull, under a sky that holds, the first quest behind. */
 function afloat(crew = 1): GameState {
   const state = newGame(7, { crew });
   state.quests.bail_out.status = 'completed';
   state.canoe.hullTier = 1;
-  floatCanoeAt(state, 200, 1300, 0);
+  // Where a new game floats. The old valley's open water at 200, 1300 is a hillside in the lake country, where the
+  // hull was set down on dry ground (stage 5, 2026-11-15). Every count below is the same from real water.
+  const { x, z } = state.canoe.position;
+  if (terrainHeight(x, z) >= -1) throw new Error(`the launch is not open water: ${terrainHeight(x, z)}`);
+  floatCanoeAt(state, x, z, 0);
   for (const player of state.players) player.position = { ...state.canoe.position };
   state.weather.secondsRemaining = 99999;
   drainEvents(state);
