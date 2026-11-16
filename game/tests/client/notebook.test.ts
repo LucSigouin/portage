@@ -14,7 +14,7 @@ import type { InterfaceModelInput } from '../../src/client/viewmodels/index.ts';
 import { DEFAULT_KEY_BINDINGS, cloneKeyBindings, createDefaultSettings } from '../../src/settings/index.ts';
 import { FIXED_STEP, NEUTRAL_INPUT, addPlayer } from '../../src/sim/index.ts';
 import type { GameState } from '../../src/sim/index.ts';
-import { FakeStorage, newGame, scavenge, standOn, teleportToNode } from '../support.ts';
+import { FakeStorage, newGame, standOn, teleportToNode } from '../support.ts';
 
 /** Words as a reader counts them: a hyphen makes two ("rip-saw", "Thirty-one"). */
 const wordsIn = (text: string): number => text.split(/[\s—-]+/).filter((word) => /[A-Za-z0-9]/.test(word)).length;
