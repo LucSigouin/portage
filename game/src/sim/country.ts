@@ -22,6 +22,7 @@
  * - `placeGround(placeId)`: the box a place's content lies in.
  * - `landingPath(definition, share)`: the way up from the landing toward the middle of a place.
  * - `COUNTRY_BOX`: the edges of the whole country.
+ * - `walkable(x, z)` and `bushEdge(x, z)`: where a walker may go, and how deep in the thick bush a point lies.
  *
  * The old names (`islandAt`, `nearestIsland`, `islandLanding` in `sim/world.ts`) are thin wrappers over this file.
  */
@@ -31,7 +32,7 @@ import { placeShoreDistance } from '../data/places.ts';
 import { TUNING } from '../data/tuning.ts';
 import type { IslandDefinition, IslandId, LandmarkKind, RegionId } from '../data/types.ts';
 import { ISLANDS, ISLANDS_BY_ID, QUARRY_BENCHES, REGIONS, spotPosition } from '../data/world.ts';
-import { groundFromShore, shoreDistance, waterDistances } from './lakes.ts';
+import { groundFromShore, shoreDistance, trailDistance, waterDistances } from './lakes.ts';
 import type { Landing } from './world.ts';
 
 /** The edges of the country, world metres: the lake data's box. Everything the rules search (the bot's water grid) lies inside it. */
@@ -69,6 +70,7 @@ const ROUGHNESS: (Float32Array | undefined)[] = new Array(BLOCKS_X * BLOCKS_Z);
 const CURRENTS_X: (Float32Array | undefined)[] = new Array(BLOCKS_X * BLOCKS_Z);
 const CURRENTS_Z: (Float32Array | undefined)[] = new Array(BLOCKS_X * BLOCKS_Z);
 const REGION_INDEXES: (Uint8Array | undefined)[] = new Array(BLOCKS_X * BLOCKS_Z);
+const BUSH: (Float32Array | undefined)[] = new Array(BLOCKS_X * BLOCKS_Z);
 
 /** Each water's region, as an index into `REGIONS`, and the waters a canoe can paddle to from it through a narrows. */
 const WATER_REGION: number[] = COUNTRY.waters.map((water) => Math.max(0, REGIONS.findIndex((region) => region.id === water.regionId)));
@@ -319,6 +321,7 @@ const distances: number[] = COUNTRY.waters.map(() => 0);
 function bakeBlock(blockX: number, blockZ: number): void {
   const heights = new Float32Array(BLOCK_NODES * BLOCK_NODES);
   const shores = new Float32Array(BLOCK_NODES * BLOCK_NODES);
+  const bush = new Float32Array(BLOCK_NODES * BLOCK_NODES);
   const roughness = new Float32Array(WATER_NODES * WATER_NODES);
   const currentsX = new Float32Array(WATER_NODES * WATER_NODES);
   const currentsZ = new Float32Array(WATER_NODES * WATER_NODES);
@@ -331,6 +334,7 @@ function bakeBlock(blockX: number, blockZ: number): void {
       const index = row * BLOCK_NODES + column;
       const shore = shoreDistance(COUNTRY, x, z);
       shores[index] = shore;
+      bush[index] = bushAt(x, z, shore);
       heights[index] = padded(x, z, groundFromShore(COUNTRY, x, z, shore) + riseAt(x, z, shore), shore);
     }
   }
@@ -385,6 +389,7 @@ function bakeBlock(blockX: number, blockZ: number): void {
   const slot = blockZ * BLOCKS_X + blockX;
   HEIGHTS[slot] = heights;
   SHORES[slot] = shores;
+  BUSH[slot] = bush;
   ROUGHNESS[slot] = roughness;
   CURRENTS_X[slot] = currentsX;
   CURRENTS_Z[slot] = currentsZ;
@@ -445,6 +450,51 @@ export function countryHeight(x: number, z: number): number {
 /** Metres from a point to the nearest shore: above 0 ashore, below 0 afloat. True to within the lattice's blend. */
 export function shoreGap(x: number, z: number): number {
   return blended(SHORES, x, z);
+}
+
+// --- The thick bush -------------------------------------------------------------
+
+/**
+ * Luc's ruling: the bush is thick, you walk shores, camps and trails. Dry ground is walkable within `BUSH_BAND` metres
+ * of a shore, on a place's own ground plan, or within `TRAIL_HALF_WIDTH` of a trail. Everything else is bush: a wall
+ * to a walker (`sim/foot.ts`), forest to the look.
+ */
+export const BUSH_BAND = 40;
+export const TRAIL_HALF_WIDTH = 5;
+
+/**
+ * Metres into the bush at a point, worked out at the point itself (the lattice bakes this): the least of its metres
+ * past the shore band, past the rim of the nearest place's ground plan, and past a trail's edge. Below 0 on walkable
+ * ground, and on the water (the water is no bush).
+ */
+function bushAt(x: number, z: number, shore: number): number {
+  let into = shore - BUSH_BAND;
+  if (into <= 0) return into;
+  const trail = trailDistance(COUNTRY, x, z) - TRAIL_HALF_WIDTH;
+  if (trail < into) into = trail;
+  for (const definition of ISLANDS) {
+    const ground = GROUNDS[definition.id];
+    // A cheap way out first: a place farther off than the best so far cannot be the nearest.
+    const far = ground.reach + into;
+    if (Math.abs(x - ground.x) > far || Math.abs(z - ground.z) > far) continue;
+    const outside = -placeShoreGap(definition.id, x, z);
+    if (outside < into) into = outside;
+  }
+  return into;
+}
+
+/**
+ * Metres into the thick bush at a point: above 0 in the bush, 0 on its edge, below 0 on ground a walker may stand on
+ * (and on the water). Read from the lattice by blend, so it is cheap enough to ask at every lattice node. In the bush
+ * it falls toward the nearest walkable ground, so walking down it is the way out.
+ */
+export function bushEdge(x: number, z: number): number {
+  return blended(BUSH, x, z);
+}
+
+/** True where a walker may stand as far as the bush goes: a shore's band, a place's ground, a trail. The water is not bush either. */
+export function walkable(x: number, z: number): boolean {
+  return blended(BUSH, x, z) <= 0;
 }
 
 /** Water roughness at a point without weather: its lake's, ramping in along a narrows from a calmer lake. */

@@ -1,6 +1,6 @@
 import { TUNING } from '../data/tuning.ts';
 import type { GameState, Leap, PlayerState, StepInput } from './types.ts';
-import { COUNTRY_BOX } from './country.ts';
+import { COUNTRY_BOX, bushEdge } from './country.ts';
 import { bodyBlocked } from './solids.ts';
 import { bearingDifference, groundHeight } from './world.ts';
 
@@ -23,10 +23,20 @@ export function pastWalkEdge(x: number, z: number): number {
 }
 
 /**
+ * True when the thick bush stops a step: it ends in the bush (`bushEdge` above 0) and no nearer its edge than it
+ * began. So the bush is a wall from outside, and anyone put inside it (a fail, an old save, a thing washed ashore)
+ * can always walk out: every step toward the edge is allowed, and `bushEdge` falls all the way to walkable ground.
+ */
+export function bushStops(fromX: number, fromZ: number, toX: number, toZ: number): boolean {
+  const into = bushEdge(toX, toZ);
+  return into > 0 && into >= bushEdge(fromX, fromZ);
+}
+
+/**
  * True when a step from one ground point to another is allowed: not deeper
- * than the wading limit, not out past the edge of the country, and not a
- * climb steeper than the slope limit. Anyone found past the edge (it should
- * not happen) may only step back toward it.
+ * than the wading limit, not out past the edge of the country, not into the
+ * thick bush, and not a climb steeper than the slope limit. Anyone found past
+ * the edge or in the bush (it should not happen) may only step back out.
  */
 export function canWalk(fromX: number, fromZ: number, toX: number, toZ: number): boolean {
   const toHeight = groundHeight(toX, toZ);
@@ -35,6 +45,7 @@ export function canWalk(fromX: number, fromZ: number, toX: number, toZ: number):
   if (distance < 1e-9) return true;
   const past = pastWalkEdge(toX, toZ);
   if (past > 0 && past >= pastWalkEdge(fromX, fromZ)) return false;
+  if (bushStops(fromX, fromZ, toX, toZ)) return false;
   const rise = toHeight - groundHeight(fromX, fromZ);
   return rise / distance <= TUNING.foot.slopeLimit;
 }
@@ -209,14 +220,15 @@ export function stepOnFoot(state: GameState, player: PlayerState, input: StepInp
   const held = !bodyBlocked(x, z);
   const free = (toX: number, toZ: number): boolean => canWalk(x, z, toX, toZ) && (!held || !bodyBlocked(toX, toZ));
 
-  // Try the full step. Into a solid: slide along it, the smallest turn first. Then along either axis.
+  // Try the full step. Into a solid or the bush: slide along it, the smallest turn first. Then along either axis.
   let nextX = x;
   let nextZ = z;
   if (free(x + stepX, z + stepZ)) {
     nextX = x + stepX;
     nextZ = z + stepZ;
   } else {
-    const slide = held && bodyBlocked(x + stepX, z + stepZ) ? slideAlong(stepX, stepZ, free, x, z) : null;
+    // The bush turns a walker along its edge as a wall does.
+    const slide = (held && bodyBlocked(x + stepX, z + stepZ)) || bushStops(x, z, x + stepX, z + stepZ) ? slideAlong(stepX, stepZ, free, x, z) : null;
     if (slide) {
       nextX = slide.x;
       nextZ = slide.z;
