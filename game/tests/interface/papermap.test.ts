@@ -5,8 +5,9 @@
 import { describe, expect, it } from 'vitest';
 import { COUNTRY } from '../../src/data/country.ts';
 import { ISLANDS } from '../../src/data/index.ts';
-import { CONTOUR_LEVELS, DEPTH_ROOMS, contourLines, paperMap } from '../../src/interface/papermap.ts';
-import { isMarsh, shoreDistance } from '../../src/sim/lakes.ts';
+import { BANK_ROOMS, BEAST_KINDS, CONTOUR_LEVELS, DEPTH_ROOMS, WATERLINE_ROOMS, contourLines, gamePaperMap, paperMap } from '../../src/interface/papermap.ts';
+import { spotPosition } from '../../src/data/world.ts';
+import { isMarsh, landHeight, shoreDistance } from '../../src/sim/lakes.ts';
 
 /** Every leaf of a value, with the road to it. */
 function leaves(value: unknown, road: string, out: { road: string; value: unknown }[]): void {
@@ -32,7 +33,7 @@ describe('the paper map, as a list', () => {
     expect(JSON.stringify(map)).not.toMatch(/[A-Za-z]{3,}":"|"[A-Za-z ]+"(?!:)/);
   });
 
-  it('lists the whole country: shore, deeps, contours every 5 m, trees, tufts, ripples, trails, a tent a place, the launch', () => {
+  it('lists the whole country: shore, deeps, contours every 2 m, form lines, banks, trees, tufts, ripples, rocks, animals, trails, tents, the launch, the compass', () => {
     expect(map.shore.length).toBeGreaterThan(0);
     expect(map.deeps.map((wash) => wash.room)).toEqual([...DEPTH_ROOMS]);
     expect(map.contours.map((contour) => contour.level)).toEqual([...CONTOUR_LEVELS]);
@@ -44,7 +45,17 @@ describe('the paper map, as a list', () => {
     expect(map.tents.map((tent) => ({ x: tent.x, z: tent.z }))).toEqual(camps.map((camp) => ({ x: camp.x, z: camp.z })));
     // The bare layout's picture (the tool's): a tent at every slot.
     expect(paperMap(COUNTRY).tents).toHaveLength(COUNTRY.places.length);
-    expect(map.trails).toHaveLength(COUNTRY.links.filter((link) => link.kind === 'portage').length);
+    // The portages' trails, and the camp trails up the hills when the lake data has them (the bush rule's, stage 4).
+    const campTrails = (COUNTRY as { trails?: readonly unknown[] }).trails?.length ?? 0;
+    expect(map.trails).toHaveLength(COUNTRY.links.filter((link) => link.kind === 'portage').length + campTrails);
+    expect(map.waterlines.map((line) => line.room)).toEqual([...WATERLINE_ROOMS]);
+    expect(map.banks.map((line) => line.room)).toEqual([...BANK_ROOMS]);
+    for (const line of [...map.waterlines, ...map.banks]) expect(line.lines.length, `${line.room} m`).toBeGreaterThan(5);
+    expect(map.forms.length).toBeGreaterThan(300);
+    expect(map.rocks.length).toBeGreaterThan(10);
+    expect(map.beasts.length).toBeGreaterThan(10);
+    expect(map.beasts.some((beast) => beast.kind === 0)).toBe(true);
+    expect(map.beasts.some((beast) => beast.kind !== 0)).toBe(true);
     expect(map.trails.length).toBeGreaterThan(0);
     expect({ x: map.launch.x, z: map.launch.z }).toEqual({ x: COUNTRY.spawn.x, z: COUNTRY.spawn.z });
     console.log(`paper map: ${map.shore.length} shore lines, ${map.deeps.map((wash) => wash.lines.length).join('/')} deep lines, `
@@ -55,8 +66,24 @@ describe('the paper map, as a list', () => {
   it('puts every mark where it belongs: trees on dry land clear of the shore, tufts on marsh, ripples on open water, all on the sheet', () => {
     for (const tree of map.trees) expect(shoreDistance(COUNTRY, tree.x, tree.z)).toBeGreaterThanOrEqual(7);
     for (const tuft of map.tufts) expect(isMarsh(COUNTRY, tuft.x, tuft.z)).toBe(true);
-    for (const ripple of map.ripples) expect(shoreDistance(COUNTRY, ripple.x, ripple.z)).toBeLessThanOrEqual(-16);
-    for (const spot of [...map.trees, ...map.tufts, ...map.ripples, ...map.tents, map.launch]) {
+    // 12 m out at least (was 16: the water is stroked closer in and thicker now, as on Luc's pick).
+    for (const ripple of map.ripples) expect(shoreDistance(COUNTRY, ripple.x, ripple.z)).toBeLessThanOrEqual(-12);
+    for (const rock of map.rocks) expect(shoreDistance(COUNTRY, rock.x, rock.z)).toBeGreaterThan(0.5);
+    // A loon on open water, every other animal on dry ground well back from the shore, none on a marsh.
+    for (const beast of map.beasts) {
+      expect(beast.kind).toBeGreaterThanOrEqual(0);
+      expect(beast.kind).toBeLessThan(BEAST_KINDS.length);
+      if (beast.kind === 0) expect(shoreDistance(COUNTRY, beast.x, beast.z)).toBeLessThan(-45);
+      else {
+        expect(shoreDistance(COUNTRY, beast.x, beast.z)).toBeGreaterThan(60);
+        expect(isMarsh(COUNTRY, beast.x, beast.z)).toBe(false);
+        expect(landHeight(COUNTRY, beast.x, beast.z)).toBeLessThan(26);
+      }
+    }
+    // The compass rose lies over dry land, in a corner, clear of every tent and the launch.
+    expect(shoreDistance(COUNTRY, map.compass.x, map.compass.z)).toBeGreaterThan(0);
+    for (const spot of [...map.tents, map.launch]) expect(Math.hypot(spot.x - map.compass.x, spot.z - map.compass.z)).toBeGreaterThan(map.compass.size);
+    for (const spot of [...map.trees, ...map.tufts, ...map.ripples, ...map.tents, ...map.rocks, ...map.beasts, map.launch, map.compass]) {
       expect(spot.x).toBeGreaterThanOrEqual(map.westX);
       expect(spot.x).toBeLessThanOrEqual(map.eastX);
       expect(spot.z).toBeGreaterThanOrEqual(map.northZ);
@@ -64,6 +91,14 @@ describe('the paper map, as a list', () => {
     }
     // North to south, so a nearer tree is drawn over a farther one.
     for (let index = 1; index < map.trees.length; index += 1) expect(map.trees[index]!.z).toBeGreaterThanOrEqual(map.trees[index - 1]!.z);
+  });
+
+  it('is the game\'s own map: a tent where each camp\'s fire is, at the six places with a camp, and no other', () => {
+    const game = gamePaperMap();
+    const camps = ISLANDS.filter((island) => island.camp !== null);
+    expect(camps).toHaveLength(6);
+    expect(game.tents.map((tent) => ({ x: tent.x, z: tent.z }))).toEqual(camps.map((island) => spotPosition(island, island.camp!.spot)));
+    expect(gamePaperMap()).toBe(game);
   });
 
   it('is worked out once: the same list every time it is asked for', () => {

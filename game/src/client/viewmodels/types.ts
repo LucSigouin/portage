@@ -7,9 +7,9 @@ import type { AttachmentId, IslandId, ItemId, QuestId, RecipeId, StationId, Tool
 import type { InputAction } from '../../settings/index.ts';
 import type { PlayerId } from '../../sim/index.ts';
 import type { InterfaceIntent, SettingId, SettingValue } from '../intents.ts';
-import type { ChartGeometry, ChartPingModel } from './chart.ts';
+import type { ChartPingModel } from './chart.ts';
 
-export type { ChartGeometry, ChartPingModel } from './chart.ts';
+export type { ChartPingModel } from './chart.ts';
 import type { PanelId, ScreenId, SettingsTabId } from '../panels.ts';
 import type { BoatStationModel, BoatTabModel, CraftElsewhereModel } from './stations.ts';
 import type { CraftDoorModel } from './handcraft.ts';
@@ -112,17 +112,15 @@ export interface MinimapModel {
 }
 
 /**
- * The valley's round chart and the crew's fog over it, for the map and the minimap. The geometry is the same
- * object every frame; `seen` is the same array while nothing new is seen. Neither is compared by value.
+ * What the paper map and the minimap need beyond the map itself, which the interface paints once from the lake data
+ * (`interface/papermap.ts`): the crew's marks, and which places have their names written (so a name new since the
+ * map was last open can be written on as it opens).
  */
 export interface ChartModel {
-  geometry: ChartGeometry;
-  /** One byte a fog cell, 1 where the crew has seen it. */
-  seen: Uint8Array;
-  /** The map table: every island charted and the fog lifted. */
-  fullChart: boolean;
   /** The spots the crew has marked (`chartPings`). The same array while none changes. */
   pings: ChartPingModel[];
+  /** The places whose names are on the crew's map (`state.discoveredIslands`), in the order they were written. */
+  named: readonly IslandId[];
 }
 
 export interface CompassMarkModel {
@@ -446,6 +444,22 @@ export interface MapIslandModel {
   rotationDegrees: number;
   /** "NNE, 420 m" with the map table, otherwise an empty string. */
   bearingText: string;
+  /** Where its name is written: the middle of the name, shares of the sheet from its west and north edges. */
+  nameLeft: number;
+  nameTop: number;
+  /** The hand it is written in, fixed for the place: a scribble, never the same twice on one map. */
+  hand: PlaceHandModel;
+}
+
+/** How one place's name is scribbled on the paper map. */
+export interface PlaceHandModel {
+  /** Degrees the whole name leans, clockwise. */
+  tilt: number;
+  /** Each letter: how far it rides above or below the line (em) and how far it turns (degrees). */
+  letters: { letter: string; rise: number; turn: number }[];
+  /** The short pen stroke under it: degrees it leans and its length as a share of the name's width. */
+  strokeTilt: number;
+  strokeLength: number;
 }
 
 export interface MapMarkerModel {
@@ -533,15 +547,9 @@ export type PanelModel = { title: string; close: ButtonModel } & (
   | {
     id: 'map';
     fullChart: boolean;
-    /** "9 of 15 places charted, 40% of the lake seen". */
+    /** "3 of 15 places found": it names none of the places not found. */
     summary: string;
-    /**
-     * The four waters, south to north, each a lake of the country: how far its own water runs north to south
-     * (`top` and `height`, shares of the square's side; lakes side by side overlap) and where its name is written,
-     * on its widest water. `seen` is false while nobody has seen any of its water: then it is not named.
-     */
-    regions: { name: string; top: number; height: number; roughness: number; labelLeft: number; labelTop: number; seen: boolean }[];
-    /** The islands the crew has found (every island with the map table). The chart itself draws them. */
+    /** The places whose names are on the crew's map, each with its name in its own hand. No other place is here. */
     islands: MapIslandModel[];
     markers: MapMarkerModel[];
     /** The marks standing (the crew's pings), in player order: a legend row each. Absent: none. */

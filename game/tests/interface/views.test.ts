@@ -153,11 +153,9 @@ function wordsOf(model: InterfaceModel): string[] {
     // The trend draws as an arrow as well as its word; the mode word shows only while holding.
     if (pruned.hud.prompt && pruned.hud.prompt.mode !== 'hold') delete pruned.hud.prompt.mode;
   }
+  // The paper map is painted, not written (`chart.ts`): `chart.named` is the places' ids, for the write-on, never shown.
+  delete pruned.chart;
   const panel = pruned.panel;
-  if (panel?.id === 'map') {
-    // A water nobody in the crew has been on is not named: it is still in the fog.
-    panel.regions = panel.regions.filter((region: { seen: boolean }) => region.seen);
-  }
   if (panel?.id === 'quest_log') {
     // A finished quest keeps its name and story; its ticked-off steps are not listed again.
     for (const group of panel.groups) for (const quest of group.quests) if (quest.done) delete quest.objectives;

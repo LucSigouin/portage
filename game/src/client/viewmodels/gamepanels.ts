@@ -1,6 +1,6 @@
 /** The in-game panels: inventory, crafting, canoe builder, quest log, map and dialogue. */
 import {
-  ATTACHMENTS, HULL_TIERS, ISLANDS, ITEMS, NPCS, QUESTS, RECIPE_IDS, RECIPES, REGIONS, STATIONS, STOCK_FOOD_IDS,
+  ATTACHMENTS, HULL_TIERS, ISLANDS, ITEMS, NPCS, QUESTS, RECIPE_IDS, RECIPES, STATIONS, STOCK_FOOD_IDS,
   isStackable,
 } from '../../data/index.ts';
 import type { AttachmentId, ItemAmount, ItemId, StationId } from '../../data/index.ts';
@@ -20,10 +20,11 @@ import { DEFAULT_KEY_BINDINGS } from '../../settings/index.ts';
 import type { KeyBindings } from '../../settings/index.ts';
 import { FLAG_SOURCES, capitalise, cardinalName, distanceText, itemName, needsText, primaryKey, recipeOutputText } from './format.ts';
 import { crewElsewhere, crewName, crewTag, objectiveRows } from './hud.ts';
-import { CHART, regionLake } from './chart.ts';
-import type { NameBox } from './chart.ts';
+import { LAKE_BOX } from '../../data/lakes.ts';
+import { placeGround } from '../../sim/country.ts';
+import type { IslandId } from '../../data/index.ts';
 import type {
-  BuildRowModel, ButtonModel, CostRowModel, MapIslandModel, MapMarkerModel, MapMarkModel, NeedChipModel, PanelModel,
+  BuildRowModel, ButtonModel, CostRowModel, MapIslandModel, MapMarkerModel, MapMarkModel, NeedChipModel, PanelModel, PlaceHandModel,
   QuestRowModel, RecipeRowModel,
 } from './types.ts';
 
@@ -349,50 +350,144 @@ export function buildQuestLogPanel(state: GameState, playerId: PlayerId = 0): Pa
 
 // --- Map -------------------------------------------------------------------------
 
-/** The chart's square in world metres, north up: the round chart (`CHART`) is drawn inside it, touching its sides. */
+/**
+ * The paper map's sheet in world metres, north up: the whole country (`LAKE_BOX`, 2200 m by 3000 m), portrait. Every
+ * share on the map panel is of this box. (Was the square round the old round chart, 3300 m a side.)
+ */
 export const MAP_BOUNDS = {
-  minimumX: CHART.centerX - CHART.radius, maximumX: CHART.centerX + CHART.radius,
-  minimumZ: CHART.centerZ - CHART.radius, maximumZ: CHART.centerZ + CHART.radius,
+  minimumX: LAKE_BOX.westX, maximumX: LAKE_BOX.eastX,
+  minimumZ: LAKE_BOX.northZ, maximumZ: LAKE_BOX.southZ,
 } as const;
 
 const mapLeft = (x: number): number => (x - MAP_BOUNDS.minimumX) / (MAP_BOUNDS.maximumX - MAP_BOUNDS.minimumX);
 const mapTop = (z: number): number => (z - MAP_BOUNDS.minimumZ) / (MAP_BOUNDS.maximumZ - MAP_BOUNDS.minimumZ);
 
-/**
- * How much of the chart a name covers, world metres, measured on the chart at its full size (35 rem for 3300 m, so
- * 5.9 m a pixel) with a tenth added, reckoned from the style sheet and not measured on a screen: a water's name in spaced capitals with "rough N" under it, centred on its
- * spot; a place's name in the hand font, one line, or two with its bearing on a full chart, hung under its drawing.
- */
-export const WATER_NAME = { wide: 700, tall: 220 } as const;
-export const PLACE_NAME = { wide: 550, tall: 90, tallWithBearing: 175 } as const;
+/** A name's box on the sheet, world metres: its middle and its whole width and height. */
+export interface NameBox { x: number; z: number; wide: number; tall: number }
 
-/** The box of a place's name on the chart: centred under the place's widest reach. */
-export function placeNameBox(island: { position: { x: number; z: number }; radiusX: number; radiusZ: number }, withBearing: boolean): NameBox {
-  const tall = withBearing ? PLACE_NAME.tallWithBearing : PLACE_NAME.tall;
-  return { x: island.position.x, z: island.position.z + Math.max(island.radiusX, island.radiusZ) + tall / 2, wide: PLACE_NAME.wide, tall };
+/** The area two name boxes share, square metres: 0 when they do not meet. */
+export function nameOverlap(first: NameBox, second: NameBox): number {
+  const across = (first.wide + second.wide) / 2 - Math.abs(first.x - second.x);
+  const down = (first.tall + second.tall) / 2 - Math.abs(first.z - second.z);
+  return across > 0 && down > 0 ? across * down : 0;
 }
 
 /**
- * The map of one player: the round chart with the crew's fog over it (drawn by the interface from the
- * `chart` beside the model), the names of the islands found, the waters, and the marks: the player, the canoe,
- * the camp, the survivors, the open quests' places, the crewmates.
+ * How much of the sheet a place's name covers, world metres, reckoned for the map at 1366 by 768 (the sheet 518 px
+ * tall, 5.8 m a pixel, the root 14.5 px) from the style sheet (the hand font at 0.8 rem, about 5.6 px a letter): a
+ * letter, the line with its pen stroke, the bearing's line under it with the map table. `below` is how far under the place's middle its name hangs, `margin` the paper kept
+ * clear at the sheet's edge.
+ */
+export const PLACE_NAME = { letter: 36, tall: 92, bearing: 62, below: 70, margin: 40 } as const;
+
+/** The box a place's name takes, written at (x, z), with room for the bearing's line. */
+export const placeNameBox = (name: string, x: number, z: number): NameBox =>
+  ({ x, z, wide: name.length * PLACE_NAME.letter, tall: PLACE_NAME.tall + PLACE_NAME.bearing });
+
+let nameSpots: Map<IslandId, { x: number; z: number }> | null = null;
+
+/** Where a name may go instead, in its own heights down and widths across, nearest first. */
+const NAME_NUDGES: readonly (readonly [number, number])[] = (() => {
+  const nudges: [number, number][] = [];
+  for (const down of [0, 1, -1.7, 2, -2.7, 3, -3.7]) for (const across of [0, 0.35, -0.35, 0.7, -0.7]) nudges.push([down, across]);
+  return nudges.sort((first, second) => Math.hypot(first[0], first[1] * 3) - Math.hypot(second[0], second[1] * 3));
+})();
+
+/**
+ * Where each place's name is written, worked out once for all fifteen, so a name never moves when another is
+ * written: under its place, or the nearest spot below, above or beside that is clear of the names placed before it
+ * (north first), always on the paper.
+ */
+export function placeNameSpot(islandId: IslandId): { x: number; z: number } {
+  if (!nameSpots) {
+    nameSpots = new Map();
+    const taken: NameBox[] = [];
+    const order = [...ISLANDS].sort((first, second) => placeMiddleOf(first.id).z - placeMiddleOf(second.id).z);
+    for (const island of order) {
+      const middle = placeMiddleOf(island.id);
+      const home = placeNameBox(island.name, middle.x, middle.z + PLACE_NAME.below);
+      const fit = (box: NameBox): NameBox => {
+        const halfWide = box.wide / 2 + PLACE_NAME.margin;
+        const halfTall = box.tall / 2 + PLACE_NAME.margin;
+        return {
+          ...box,
+          x: Math.min(LAKE_BOX.eastX - halfWide, Math.max(LAKE_BOX.westX + halfWide, box.x)),
+          z: Math.min(LAKE_BOX.southZ - halfTall, Math.max(LAKE_BOX.northZ + halfTall, box.z)),
+        };
+      };
+      let best = fit(home);
+      let bestCover = Infinity;
+      for (const [down, across] of NAME_NUDGES) {
+        const box = fit({ ...home, x: home.x + across * home.wide, z: home.z + down * home.tall });
+        const cover = taken.reduce((sum, other) => sum + nameOverlap(box, other), 0);
+        if (cover < bestCover) {
+          best = box;
+          bestCover = cover;
+        }
+        if (cover === 0) break;
+      }
+      taken.push(best);
+      nameSpots.set(island.id, { x: best.x, z: best.z });
+    }
+  }
+  return nameSpots.get(islandId)!;
+}
+
+/** A fixed 0..1 number from a place's id and a salt: the same scribble every time. */
+function handChance(islandId: string, salt: number): number {
+  let hash = 2166136261 ^ salt;
+  for (let index = 0; index < islandId.length; index += 1) hash = Math.imul(hash ^ islandId.charCodeAt(index), 16777619);
+  hash = Math.imul(hash ^ (hash >>> 13), 0x5bd1e995);
+  return ((hash ^ (hash >>> 15)) >>> 0) / 4294967296;
+}
+
+/**
+ * The hand a place's name is written in: a slight lean, each letter a little off the line and turned, a short pen
+ * stroke under it. Fixed for the place (from its id), so it is the same scribble on every map and every screen.
+ */
+export function placeHand(islandId: IslandId, name: string): PlaceHandModel {
+  return {
+    tilt: Math.round((handChance(islandId, 1) - 0.5) * 70) / 10,
+    letters: [...name].map((letter, index) => ({
+      letter,
+      rise: Math.round((handChance(islandId, 100 + index) - 0.5) * 16) / 100,
+      turn: Math.round((handChance(islandId, 200 + index) - 0.5) * 90) / 10,
+    })),
+    strokeTilt: Math.round((handChance(islandId, 2) - 0.5) * 50) / 10,
+    strokeLength: Math.round((0.55 + handChance(islandId, 3) * 0.35) * 100) / 100,
+  };
+}
+
+/** A place's middle as the map shows it: its ground's (`placeGround`), as `selectMap` gives it. */
+const placeMiddleOf = (islandId: IslandId): { x: number; z: number } => ({ x: placeGround(islandId).x, z: placeGround(islandId).z });
+
+/**
+ * The map of one player: the paper map of the whole country (painted by the interface), the names of the places
+ * the crew has found, scribbled on, and the marks: the player, the canoe, the camp, the survivors, the open quests'
+ * places, the crewmates.
  */
 export function buildMapPanel(state: GameState, playerId: PlayerId = 0): PanelBody<'map'> {
   const map = selectMap(state, playerId);
   const width = MAP_BOUNDS.maximumX - MAP_BOUNDS.minimumX;
   const height = MAP_BOUNDS.maximumZ - MAP_BOUNDS.minimumZ;
-  const islands: MapIslandModel[] = map.islands.filter((island) => island.discovered).map((island) => ({
-    islandId: island.islandId,
-    name: island.name,
-    left: mapLeft(island.position.x),
-    top: mapTop(island.position.z),
-    width: (Math.max(island.radiusX, island.radiusZ) * 2) / width,
-    height: (Math.max(island.radiusX, island.radiusZ) * 2) / height,
-    rotationDegrees: Math.round((island.rotation * 180) / Math.PI),
-    bearingText: island.bearing !== null && island.distance !== null
-      ? `${cardinalName(island.bearing)}, ${distanceText(island.distance)}`
-      : '',
-  }));
+  const islands: MapIslandModel[] = map.islands.filter((island) => island.discovered).map((island) => {
+    const spot = placeNameSpot(island.islandId);
+    return {
+      islandId: island.islandId,
+      name: island.name,
+      left: mapLeft(island.position.x),
+      top: mapTop(island.position.z),
+      width: (Math.max(island.radiusX, island.radiusZ) * 2) / width,
+      height: (Math.max(island.radiusX, island.radiusZ) * 2) / height,
+      rotationDegrees: Math.round((island.rotation * 180) / Math.PI),
+      bearingText: island.bearing !== null && island.distance !== null
+        ? `${cardinalName(island.bearing)}, ${distanceText(island.distance)}`
+        : '',
+      nameLeft: mapLeft(spot.x),
+      nameTop: mapTop(spot.z),
+      hand: placeHand(island.islandId, island.name),
+    };
+  });
   const markers: MapMarkerModel[] = map.markers.map((marker) => ({
     kind: marker.kind, label: marker.label, left: mapLeft(marker.position.x), top: mapTop(marker.position.z),
   }));
@@ -407,23 +502,9 @@ export function buildMapPanel(state: GameState, playerId: PlayerId = 0): PanelBo
     id: 'map',
     fullChart: map.fullChart,
     // The count names nothing: how many places the crew has found, of how many there are. The map table writes a
-    // name on sight, not all at once (Luc's ruling), so it adds only that it is aboard.
+    // name on sight, not all at once (Luc's ruling), so it adds only that it is aboard. No water is named: a water
+    // gets no name until the lore gives it one (Luc's ruling on names, 2026-11-15).
     summary: `${islands.length} of ${ISLANDS.length} places found${map.fullChart ? ', map table aboard' : ''}`,
-    regions: REGIONS.map((region) => {
-      // A region is a lake of the country: its span is its own water's, north to south. Its name is not written:
-      // nothing is hidden on the map any more, and a water gets no name until the lore gives it one (Luc's ruling
-      // on names, 2026-11-15). `seen` is what the panel writes a name by, so it is false for every water.
-      const lake = regionLake(region.id);
-      return {
-        name: region.name,
-        top: mapTop(lake.northZ),
-        height: (lake.southZ - lake.northZ) / height,
-        roughness: region.roughness,
-        labelLeft: mapLeft(lake.labelX),
-        labelTop: mapTop(lake.labelZ),
-        seen: false,
-      };
-    }),
     islands,
     markers,
     marks: mapMarks(state, playerId),

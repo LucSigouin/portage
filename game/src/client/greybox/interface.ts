@@ -176,8 +176,6 @@ function panelBodyHtml(panel: PanelModel): string {
         + `${quest.done ? '' : objectivesHtml(quest.objectives)}</div>${quest.track ? buttonHtml(quest.track) : ''}</li>`).join('')}</ul>`).join('');
     case 'map':
       return `<p>${escapeHtml(panel.summary)}</p><div class="gb-map">`
-        + panel.regions.map((region) => `<div class="gb-region" style="top:${region.top * 100}%;height:${region.height * 100}%">`
-          + `${escapeHtml(region.name)} (roughness ${region.roughness})</div>`).join('')
         + panel.islands.map((island) => `<div class="gb-island" style="left:${island.left * 100}%;top:${island.top * 100}%;`
           + `width:${island.width * 100}%;height:${island.height * 100}%;transform:translate(-50%,-50%) rotate(${island.rotationDegrees}deg)"></div>`
           + `<div class="gb-island-name" style="left:${island.left * 100}%;top:${(island.top + island.height / 2) * 100}%">`

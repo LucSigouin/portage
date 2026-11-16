@@ -1,124 +1,108 @@
 /**
- * The round chart (Luc's bugfix list, line 7): the real shores traced from the rules' own ground, the fog
- * drawn soft over what the crew has not seen, and a minimap that draws only when its player moves a whole pixel
- * or turns a whole degree, with a flag for each quest on that player's card.
+ * The paper map, painted (stage 7a, Luc's pick: `scratch/portage/paper-map/out/ink-wash.png`): the whole country on
+ * one hidden sheet, painted once from the list (`interface/papermap.ts`) in its ink layers (`interface/paperink.ts`),
+ * with paths only. No word is painted, ever: a place's name is written over the map by the panel, in the page, and
+ * only once it is earned. And the minimap: a round window onto the sheet that draws only when its player moves a whole
+ * pixel or turns a whole degree, with a flag for each quest on that player's card.
+ *
+ * Was "the round chart" (the shores traced from the rules' ground, the fog drawn soft): both went with the fog of war.
  */
-import { describe, expect, it } from 'vitest';
-import { ISLANDS } from '../../src/data/index.ts';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { ISLANDS, NPCS } from '../../src/data/index.ts';
 import type { QuestId } from '../../src/data/index.ts';
 import { buildHudModel } from '../../src/client/viewmodels/index.ts';
-import { CHART, contourSegments, lakeSeenShare, seenCells, valleyChart } from '../../src/client/viewmodels/chart.ts';
-import type { MinimapModel } from '../../src/client/contracts.ts';
-import { fogMaskAlpha, minimapKey, minimapPlace, minimapView } from '../../src/interface/chart.ts';
+import type { ChartModel, MinimapModel } from '../../src/client/contracts.ts';
+import { MapChart, MinimapCard, minimapKey, minimapPlace, minimapView, paintSheet, paperSheet } from '../../src/interface/chart.ts';
+import { gamePaperMap } from '../../src/interface/papermap.ts';
+import { paperInk } from '../../src/interface/paperink.ts';
 import { createDefaultSettings } from '../../src/settings/index.ts';
-import { dispatch, selectMap, terrainHeight } from '../../src/sim/index.ts';
-import { placeLanding, shoreGap } from '../../src/sim/country.ts';
+import { dispatch, selectMap } from '../../src/sim/index.ts';
 import { newGame, standOn } from '../support.ts';
 
 const settings = createDefaultSettings();
 
-/** Every point the segments name, as [x, z]. */
-const pointsOf = (segments: Float32Array): [number, number][] => {
-  const points: [number, number][] = [];
-  for (let index = 0; index < segments.length; index += 2) points.push([segments[index]!, segments[index + 1]!]);
-  return points;
-};
+/** Every call made on a stand-in canvas, with every string handed to it, and every path drawn. */
+interface Record { calls: string[]; strings: string[]; paths: string[] }
 
-describe('the chart\'s shores', () => {
-  it('traces a level line where it lies: round a cone, at its radius', () => {
-    const samples = 41;
-    const step = 5;
-    const values = new Float32Array(samples * samples);
-    for (let row = 0; row < samples; row += 1) {
-      for (let column = 0; column < samples; column += 1) values[row * samples + column] = 60 - Math.hypot(column * step - 100, row * step - 100);
-    }
-    const segments = contourSegments(values, samples, 0, 0, step, 0);
-    const points = pointsOf(segments);
-    expect(points.length).toBeGreaterThan(60);
-    for (const [x, z] of points) expect(Math.abs(Math.hypot(x - 100, z - 100) - 60)).toBeLessThan(0.5);
-    // Flat ground, all above or all below the line, has no line.
-    expect(contourSegments(values, samples, 0, 0, step, 100).length).toBe(0);
-    expect(contourSegments(values, samples, 0, 0, step, -200).length).toBe(0);
-  });
+/** A 2D context that does nothing but note what it is asked: any method, any value set. */
+function recorder(record: Record): CanvasRenderingContext2D {
+  const note = (value: unknown): void => {
+    if (typeof value === 'string') record.strings.push(value);
+  };
+  return new Proxy({} as Record & object, {
+    get(_target, name) {
+      if (name === 'createImageData') return (width: number, height: number) => ({ width, height, data: new Uint8ClampedArray(width * height * 4) });
+      if (name === 'createPattern') return () => ({});
+      return (...values: unknown[]) => {
+        record.calls.push(String(name));
+        values.forEach(note);
+      };
+    },
+    set(_target, name, value) {
+      record.calls.push(`set ${String(name)}`);
+      note(value);
+      return true;
+    },
+  }) as unknown as CanvasRenderingContext2D;
+}
 
-  it('draws every shore of the valley where the rules put the water\'s edge, and works it out once', () => {
-    const chart = valleyChart();
-    expect(valleyChart()).toBe(chart);
-    const points = pointsOf(chart.shore);
-    expect(points.length).toBeGreaterThan(1000);
-    // Every point has land and water within a sample of it, on the rules' own ground.
-    //
-    // And most lie on the water line: half of them within 1 m of it on the map, nine in ten within 3 m, measured as
-    // metres to the shore (`shoreGap`). Why metres and not height, as this check asked of the island valley (a
-    // median under 5 cm of height): the valley's ground ran smooth through the waterline, so height off was
-    // distance off times a gentle slope. A lake's bed has a lip by design (`LAKE_LIP_DEPTH`, 0.4 m over 2 m,
-    // `sim/lakes.ts`), so the same point reads 6 cm of height on a chart that has not moved. Why these numbers:
-    // the line is drawn straight between crossings found on the chart's 8 m sample, so its error grows with the
-    // square of the sample. Measured at 8 m: median 0.63 m, nine in ten 2.4 m. With the sample doubled to 16 m
-    // (the fault this is here to catch: a coarser chart, or a chart off the rules' ground) both bounds break:
-    // seen red, median 1.33 m and nine in ten 4.9 m (`scratch/portage/map/s3f/break-chart.txt`).
-    const off: number[] = [];
-    const reach = chart.sampleMetres;
-    for (let index = 0; index < points.length; index += 5) {
-      const [x, z] = points[index]!;
-      const round = [-reach, 0, reach].flatMap((dx) => [-reach, 0, reach].map((dz) => terrainHeight(x + dx, z + dz)));
-      expect(Math.max(...round), `${x}, ${z}`).toBeGreaterThanOrEqual(0);
-      expect(Math.min(...round), `${x}, ${z}`).toBeLessThan(0);
-      off.push(Math.abs(shoreGap(x, z)));
-    }
-    off.sort((first, second) => first - second);
-    expect(off[Math.floor(off.length / 2)]).toBeLessThan(1);
-    expect(off[Math.floor(off.length * 0.9)]).toBeLessThan(3);
-    // Every place has its shore drawn, inside the round chart. A place was an island with a shore all round its
-    // middle; it is ground of the mainland now and its shore is where its landing meets the water (Quarry Face's
-    // middle is 150 m and more from any water), so the line is asked for there: within a sample of the landing.
-    for (const island of ISLANDS) {
-      const landing = placeLanding(island.id).shore;
-      const near = points.some(([x, z]) => Math.hypot(x - landing.x, z - landing.z) <= chart.sampleMetres);
-      expect(near, island.id).toBe(true);
-      expect(Math.hypot(island.center.x - CHART.centerX, island.center.z - CHART.centerZ), island.id).toBeLessThan(CHART.radius);
-    }
+const pages: Record = { calls: [], strings: [], paths: [] };
+
+beforeAll(() => {
+  // The browser's Path2D and canvases, as stand-ins that keep what they are given.
+  vi.stubGlobal('Path2D', class { constructor(d: string) { pages.paths.push(d); pages.strings.push(d); } });
+  vi.stubGlobal('document', {
+    createElement: () => ({
+      width: 0, height: 0, clientWidth: 0, className: '', textContent: '', getContext: () => recorder(pages),
+      setAttribute: () => {}, append: () => {}, remove: () => {},
+    }),
   });
+  vi.stubGlobal('window', { devicePixelRatio: 1 });
+});
+afterAll(() => {
+  vi.unstubAllGlobals();
 });
 
-describe('the fog', () => {
-  const { columns, rows } = valleyChart().fog;
-  const seenBlock = (): Uint8Array => {
-    const cells = new Uint8Array(columns * rows);
-    for (let row = 40; row < 46; row += 1) for (let column = 30; column < 36; column += 1) cells[row * columns + column] = 1;
-    return cells;
-  };
+/** Every place's name and every survivor's: none may ever reach a canvas. */
+const NAMES = [...ISLANDS.map((island) => island.name), ...Object.values(NPCS).map((npc) => npc.name)];
 
-  it('is clear over the middle of what was seen, closed over the rest, and soft only at the edge', () => {
-    const scale = 4;
-    const alpha = fogMaskAlpha(seenBlock(), columns, rows, scale);
-    const width = columns * scale;
-    const pixel = (column: number, row: number): number => alpha[(row * scale + scale / 2) * width + column * scale + scale / 2]!;
-    expect(alpha.length).toBe(columns * rows * scale * scale);
-    expect(pixel(32, 42)).toBe(255);
-    expect(pixel(33, 43)).toBe(255);
-    expect(pixel(10, 10)).toBe(0);
-    expect(pixel(32, 50)).toBe(0);
-    expect(pixel(40, 42)).toBe(0);
-    // Nothing seen, nothing shown.
-    expect(fogMaskAlpha(new Uint8Array(columns * rows), columns, rows, scale).every((value) => value === 0)).toBe(true);
-    // Between the two, only within a cell or so of the block's edge.
-    const halfway = [...alpha].findIndex((value) => value > 0 && value < 255);
-    const y = Math.floor(halfway / width) / scale;
-    const x = (halfway % width) / scale;
-    expect(x).toBeGreaterThan(28);
-    expect(x).toBeLessThan(38);
-    expect(y).toBeGreaterThan(38);
-    expect(y).toBeLessThan(48);
+describe('the paper map, painted', () => {
+  it('is paths only: no word, no letter, nothing measured or written as text', () => {
+    const record: Record = { calls: [], strings: [], paths: [] };
+    vi.stubGlobal('Path2D', class { constructor(d: string) { record.paths.push(d); record.strings.push(d); } });
+    paintSheet(recorder(record), gamePaperMap());
+    for (const banned of ['fillText', 'strokeText', 'measureText']) expect(record.calls, banned).not.toContain(banned);
+    expect(record.calls).not.toContain('set font');
+    // Every path is path data and nothing else: the commands and numbers.
+    expect(record.paths.length).toBe(paperInk(gamePaperMap()).filter((layer) => layer.d).length);
+    for (const d of record.paths) expect(d).toMatch(/^[MLQTAZHVmlqtazhv0-9 .-]*$/);
+    // Each layer is drawn: a fill or a stroke for every path.
+    const drawn = record.calls.filter((call) => call === 'fill' || call === 'stroke').length;
+    expect(drawn).toBeGreaterThanOrEqual(record.paths.length);
+    vi.stubGlobal('Path2D', class { constructor(d: string) { pages.paths.push(d); pages.strings.push(d); } });
   });
 
-  it('hides nothing: the mask handed to the old painter shows every cell, and is always the same array', () => {
-    // Was: unpacked from `state.seen`, 0% of the lake at the start. The fog of war is gone (save version 6).
-    const cells = seenCells();
-    expect(seenCells()).toBe(cells);
-    expect(cells.length).toBe(columns * rows);
-    expect(cells.every((value) => value === 1)).toBe(true);
-    expect(lakeSeenShare(cells)).toBe(1);
+  it('never hands a canvas a place\'s name, whatever the crew has found, on the map or the minimap', () => {
+    pages.calls.length = 0;
+    pages.strings.length = 0;
+    const sheet = paperSheet();
+    expect(paperSheet()).toBe(sheet);
+    const everything: ChartModel = { pings: [], named: ISLANDS.map((island) => island.id) };
+    // The minimap, with every place found.
+    const parent = { appendChild: () => {} } as unknown as HTMLElement;
+    const card = new MinimapCard(parent);
+    const canvas = (card as unknown as { canvas: { clientWidth: number; getContext: () => CanvasRenderingContext2D } }).canvas;
+    canvas.clientWidth = 192;
+    (card as unknown as { measure: () => void }).measure();
+    card.update({ x: 0, z: 0, headingDegrees: 0, radiusMetres: 360, marks: [] }, everything);
+    // The map, open, with every place found.
+    const map = new MapChart();
+    const mapCanvas = { clientWidth: 380, clientHeight: 518, width: 0, height: 0, parentElement: null, getContext: () => recorder(pages) };
+    map.follow({ querySelector: () => mapCanvas, querySelectorAll: () => [] } as unknown as HTMLElement, everything);
+    (map as unknown as { measure: () => void }).measure();
+    expect(pages.calls).toContain('drawImage');
+    for (const name of NAMES) for (const value of pages.strings) expect(value.includes(name), name).toBe(false);
+    for (const banned of ['fillText', 'strokeText']) expect(pages.calls, banned).not.toContain(banned);
   });
 });
 

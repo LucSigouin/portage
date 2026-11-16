@@ -1,0 +1,83 @@
+/* The paper map's names (views.ts, placeNameView): a place the crew has found has its name scribbled on the
+   sheet at the place, in the hand font, leaning a little and wobbling letter by letter (the lean and the wobble are
+   the place's own, from the model), with a short pen stroke under it. The first time the map opens after a name
+   was earned, it is written on letter by letter, then underlined (chart.ts marks it data-fresh). Nothing else
+   here moves. */
+
+/* On a narrow screen the legend goes under the sheet, and the sheet is never wider than the screen. */
+.iw-chart {
+  max-width: calc(100vw - 5rem);
+  max-height: calc((100vw - 5rem) * 3000 / 2200);
+}
+@media (max-width: 700px) {
+  .iw-map-body {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    gap: 0.8rem;
+  }
+}
+
+.iw-place-name {
+  position: absolute;
+  z-index: 1;
+  transform: translate(-50%, -50%) rotate(var(--tilt, 0deg));
+  font-family: var(--iw-hand);
+  font-size: 0.8rem;
+  line-height: 1;
+  white-space: nowrap;
+  text-align: center;
+  color: #2b2620;
+  pointer-events: none;
+  /* A little paper round the ink, so a name reads over the trees. */
+  text-shadow: 0 0 0.12rem rgba(236, 226, 198, 0.95), 0 0 0.3rem rgba(236, 226, 198, 0.8);
+}
+.iw-name-ink {
+  display: inline-block;
+}
+.iw-name-ink i {
+  display: inline-block;
+  font-style: normal;
+  transform: translateY(var(--rise, 0)) rotate(var(--turn, 0deg));
+  white-space: pre;
+}
+.iw-name-stroke {
+  display: block;
+  width: calc(var(--stroke, 0.7) * 100%);
+  height: 0.28em;
+  margin: -0.05em auto 0;
+  border-bottom: 0.09rem solid currentColor;
+  border-radius: 0 0 60% 45% / 0 0 100% 70%;
+  transform: rotate(var(--stroke-tilt, 0deg));
+  transform-origin: left center;
+  opacity: 0.85;
+}
+.iw-place-name small {
+  display: block;
+  margin-top: 0.05rem;
+  font-size: 0.68rem;
+  color: #4a4136;
+}
+
+/* The write-on: each letter in turn, then the stroke under them. */
+.iw-place-name[data-fresh] .iw-name-ink i {
+  animation: iw-write-letter 0.16s ease-out both;
+  animation-delay: calc(0.25s + var(--n) * 0.06s);
+}
+.iw-place-name[data-fresh] .iw-name-stroke {
+  animation: iw-write-stroke 0.3s ease-out both;
+  animation-delay: calc(0.3s + var(--letters) * 0.06s);
+}
+@keyframes iw-write-letter {
+  from { opacity: 0; clip-path: inset(0 100% 0 0); }
+  to { opacity: 1; clip-path: inset(0 0 0 0); }
+}
+@keyframes iw-write-stroke {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0 0 0 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .iw-place-name[data-fresh] .iw-name-ink i,
+  .iw-place-name[data-fresh] .iw-name-stroke {
+    animation: none;
+  }
+}

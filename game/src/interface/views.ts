@@ -8,7 +8,7 @@
  */
 import type {
   BuildRowModel, BuiltModel, ButtonModel, ConfirmModel, CostRowModel, CrewRowModel, DebugModel, HotbarSlotModel, HudModel, InterfaceIntent,
-  LobbyModel, MapMarkerModel, NeedChipModel, ObjectiveRowModel, PanelModel, PromptModel, QuestRowModel, QuestTrackerModel,
+  LobbyModel, MapIslandModel, MapMarkerModel, NeedChipModel, ObjectiveRowModel, PanelModel, PromptModel, QuestRowModel, QuestTrackerModel,
   RecipeRowModel,
   SaveSlotModel, SettingRowModel, TextFieldModel, ToastModel,
 } from '../client/contracts.ts';
@@ -468,28 +468,36 @@ const MARKER_ICON: Record<MapMarkerModel['kind'], string> = {
 const markerIcon = (marker: MapMarkerModel): ViewNode =>
   icon(marker.kind === 'crew' && marker.color ? toqueIcon(marker.color) : MARKER_ICON[marker.kind]);
 
-/** The four points of the compass round the chart's rim. */
-const RIM_LETTERS = [['n', 'N'], ['e', 'E'], ['s', 'S'], ['w', 'W']] as const;
+/**
+ * A place's name, scribbled on the paper map in the crew's hand (Luc's ruling: "kinda like you scribble it in real
+ * life when you find it"): the hand font, a lean and a wobble fixed for the place, each letter its own, and a short
+ * pen stroke under it. The interface writes a name on, letter by letter, the first time the map opens after it
+ * was earned (`MapChart` marks it `data-fresh`). Its bearing, with the map table, is pencilled under it.
+ */
+function placeNameView(island: MapIslandModel): ViewNode {
+  const { hand } = island;
+  return h('span.iw-place-name', {
+    key: `${island.islandId}-name`, 'data-place': island.islandId, role: 'img', 'aria-label': island.bearingText ? `${island.name}, ${island.bearingText}` : island.name,
+    style: `left:${percent(island.nameLeft)};top:${percent(island.nameTop)};--tilt:${hand.tilt}deg;--letters:${hand.letters.length};`
+      + `--stroke-tilt:${hand.strokeTilt}deg;--stroke:${hand.strokeLength}`,
+  },
+  // Letter by letter for the eye; the whole name, once, for a screen reader (the label above).
+  h('span.iw-name-ink', { 'aria-hidden': 'true' }, hand.letters.map((letter, index) => h('i', {
+    key: index, style: `--n:${index};--rise:${letter.rise}em;--turn:${letter.turn}deg`,
+  }, letter.letter))),
+  h('b.iw-name-stroke', { 'aria-hidden': 'true' }),
+  island.bearingText ? h('small', null, island.bearingText) : null);
+}
 
 /**
- * The map: the valley's round chart, north up (painted on the canvas by `MapChart`, with the crew's fog over it),
- * and on it in ink the names of the waters the crew has been on and of the islands it has found, and the marks.
+ * The map: the paper map of the whole country, portrait, north up (painted on the canvas by `MapChart`: the lakes,
+ * the forest, the hills, the trails and camps, no word on it), and over it the names of the places the crew has
+ * found, scribbled on, and the marks.
  */
 function mapView(panel: Extract<PanelModel, { id: 'map' }>): ViewNode[] {
   const chart = h('div.iw-chart', { class: panel.fullChart ? 'iw-full-chart' : '' },
     h('canvas.iw-chart-canvas', { key: 'canvas', 'aria-hidden': 'true' }),
-    RIM_LETTERS.map(([side, letter]) => h('b.iw-rim-letter', { key: `rim-${side}`, class: `iw-rim-${side}`, 'aria-hidden': 'true' }, letter)),
-    panel.regions.filter((region) => region.seen).map((region) => h('span.iw-water-name', {
-      key: region.name, style: `left:${percent(region.labelLeft)};top:${percent(region.labelTop)}`,
-    }, region.name, h('small', null, `rough ${region.roughness}`))),
-    panel.islands.map((island) => [
-      // A name near the edge of the chart is nudged inward, so it is never cut off.
-      h('span.iw-island-name', {
-        key: `${island.islandId}-name`,
-        style: `left:clamp(4.2rem, ${percent(island.left)}, calc(100% - 4.2rem));top:${percent(island.top + island.height / 2)}`,
-      },
-        island.name, island.bearingText ? h('small', null, island.bearingText) : null),
-    ]),
+    panel.islands.map(placeNameView),
     panel.markers.map((marker, index) => h('span.iw-marker', {
       key: `marker-${index}`, class: `iw-marker-${marker.kind}`, title: marker.label,
       // Crewmates who share a spot fan out sideways by their place in the crew, so none hides another.
