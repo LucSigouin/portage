@@ -23,6 +23,7 @@
  * - `landingPath(definition, share)`: the way up from the landing toward the middle of a place.
  * - `COUNTRY_BOX`: the edges of the whole country.
  * - `walkable(x, z)` and `bushEdge(x, z)`: where a walker may go, and how deep in the thick bush a point lies.
+ * - `bushWayOut(x, z)`: the nearest ground outside the bush, for someone put in it.
  *
  * The old names (`islandAt`, `nearestIsland`, `islandLanding` in `sim/world.ts`) are thin wrappers over this file.
  */
@@ -455,41 +456,174 @@ export function shoreGap(x: number, z: number): number {
 // --- The thick bush -------------------------------------------------------------
 
 /**
- * Luc's ruling: the bush is thick, you walk shores, camps and trails. Dry ground is walkable within `BUSH_BAND` metres
- * of a shore, on a place's own ground plan, or within `TRAIL_HALF_WIDTH` of a trail. Everything else is bush: a wall
- * to a walker (`sim/foot.ts`), forest to the look.
+ * Luc's ruling: the bush is thick, you walk shores, camps and trails. Dry ground is walkable within a band of a shore,
+ * on a place's own ground plan, or within `TRAIL_HALF_WIDTH` of a trail. Everything else is bush: a wall to a walker
+ * (`sim/foot.ts`), forest to the look.
+ *
+ * A shoreline is one unbroken strip round the whole chain of lakes (down each bank of each narrows), so a band of any
+ * width joins every lake and every place on foot (measured: 12 m still reaches 5 places and all 5 main lakes from the
+ * first camp). So the band has breaks, where the bush comes down to the water and `BUSH_REACH_OUT` metres out over it
+ * (past where a walker can wade):
+ *
+ * - at a lake divide: where the nearest lake changes (the middle of a narrows, the neck of land between two lakes);
+ * - at a place divide: where the nearest place changes (between two camps on one shore).
+ *
+ * The band is `BUSH_BAND` wide where the nearest lake and the nearest place are nearer than the next by
+ * `2 * DIVIDE_HALF` metres or more, and thins evenly to nothing, then to bush over the shallows, at the divide.
+ * `DIVIDE_HALF` is more than `BUSH_BAND + BUSH_REACH_OUT`, so the band thins gently toward a divide.
+ * A trail crosses a divide (that is what a portage is); a place's own plan is walkable whatever is near it.
  */
 export const BUSH_BAND = 40;
 export const TRAIL_HALF_WIDTH = 5;
+export const BUSH_REACH_OUT = 12;
+export const DIVIDE_HALF = 60;
+
+/** Within this many metres of a place's rim, only its own lake's shore can be walked. */
+const PLACE_OWN_SHORE = 60;
+
+const bushDistances: number[] = COUNTRY.waters.map(() => 0);
+
+let placeWaterIndexes: number[] | null = null;
+/** For each place, in the order of `ISLANDS`: the index in `COUNTRY.waters` of the lake its landing is on. */
+function placeWaters(): number[] {
+  if (placeWaterIndexes !== null) return placeWaterIndexes;
+  const scratch: number[] = COUNTRY.waters.map(() => 0);
+  placeWaterIndexes = ISLANDS.map((definition) => {
+    waterDistances(COUNTRY, definition.approach.x, definition.approach.z, scratch);
+    let own = 0;
+    for (let water = 1; water < scratch.length; water += 1) if (scratch[water] < scratch[own]) own = water;
+    return own;
+  });
+  return placeWaterIndexes;
+}
 
 /**
  * Metres into the bush at a point, worked out at the point itself (the lattice bakes this): the least of its metres
- * past the shore band, past the rim of the nearest place's ground plan, and past a trail's edge. Below 0 on walkable
- * ground, and on the water (the water is no bush).
+ * past the shore band (as wide as the divides leave it there), past the rim of the nearest place's ground plan, and
+ * past a trail's edge. Below 0 on walkable ground, and on open water (the water is no bush).
  */
 function bushAt(x: number, z: number, shore: number): number {
-  let into = shore - BUSH_BAND;
-  if (into <= 0) return into;
+  // Open water, past any divide's reach.
+  if (shore <= -BUSH_REACH_OUT) return shore - BUSH_BAND;
+  // Half the metres by which the nearest lake is nearer than the next one: 0 on a lake divide.
+  waterDistances(COUNTRY, x, z, bushDistances);
+  let first = Infinity;
+  let second = Infinity;
+  for (const distance of bushDistances) {
+    if (distance < first) { second = first; first = distance; } else if (distance < second) second = distance;
+  }
+  let margin = (second - first) / 2;
+  // The same between the nearest place and the next, by the metres to each one's rim; and the nearest rim itself.
+  let best = -Infinity;
+  let next = -Infinity;
+  let nearest = 0;
+  for (let index = 0; index < ISLANDS.length; index += 1) {
+    const gap = placeShoreGap(ISLANDS[index].id, x, z);
+    if (gap > best) { next = best; best = gap; nearest = index; } else if (gap > next) next = gap;
+  }
+  if ((best - next) / 2 < margin) margin = (best - next) / 2;
+  // A place belongs to one lake, the one its landing is on. Round a place that stands on the neck between two lakes
+  // (Steeple Rock, Fire Tower Ridge) the other lake's shore is bush to the water: its own ground is no way across.
+  // Past `PLACE_OWN_SHORE` metres from its rim that lets go, a metre for each two.
+  const own = bushDistances[placeWaters()[nearest]];
+  if (own > first) {
+    const other = (first - own) / 2 + Math.max(0, -best - PLACE_OWN_SHORE) / 2;
+    if (other < margin) margin = other < 0 ? 0 : other;
+  }
+  const share = margin >= DIVIDE_HALF ? 1 : margin / DIVIDE_HALF;
+  let into = shore - (-BUSH_REACH_OUT + (BUSH_BAND + BUSH_REACH_OUT) * share);
+  if (-best < into) into = -best;
   const trail = trailDistance(COUNTRY, x, z) - TRAIL_HALF_WIDTH;
   if (trail < into) into = trail;
-  for (const definition of ISLANDS) {
-    const ground = GROUNDS[definition.id];
-    // A cheap way out first: a place farther off than the best so far cannot be the nearest.
-    const far = ground.reach + into;
-    if (Math.abs(x - ground.x) > far || Math.abs(z - ground.z) > far) continue;
-    const outside = -placeShoreGap(definition.id, x, z);
-    if (outside < into) into = outside;
+  // The straight way up from each place's landing water to its middle is a trail too: a place set back from the
+  // water (the quarry's plan begins 58 m inland) is joined to its own beach.
+  if (into > 0) {
+    for (const definition of ISLANDS) {
+      const spanX = definition.center.x - definition.approach.x;
+      const spanZ = definition.center.z - definition.approach.z;
+      const length = spanX * spanX + spanZ * spanZ;
+      let along = length === 0 ? 0 : ((x - definition.approach.x) * spanX + (z - definition.approach.z) * spanZ) / length;
+      if (along < 0) along = 0; else if (along > 1) along = 1;
+      const offX = x - (definition.approach.x + spanX * along);
+      const offZ = z - (definition.approach.z + spanZ * along);
+      const way = Math.sqrt(offX * offX + offZ * offZ) - TRAIL_HALF_WIDTH;
+      if (way < into) into = way;
+    }
   }
   return into;
 }
 
 /**
  * Metres into the thick bush at a point: above 0 in the bush, 0 on its edge, below 0 on ground a walker may stand on
- * (and on the water). Read from the lattice by blend, so it is cheap enough to ask at every lattice node. In the bush
- * it falls toward the nearest walkable ground, so walking down it is the way out.
+ * (and on the water). Read from the lattice by blend, so it is cheap enough to ask at every lattice node. It is the
+ * shore's own measure (`shoreGap` less the band), wobble and all: right at the edge, close inland, with hollows far
+ * inland. For the nearest way out of the bush ask `bushWayOut`.
  */
 export function bushEdge(x: number, z: number): number {
   return blended(BUSH, x, z);
+}
+
+/** A walker wades no deeper than this (`TUNING.foot.wadeDepth`): ground lower than its negative is no way out of the bush. */
+const WAY_OUT_DEEPEST = -TUNING.foot.wadeDepth;
+/** A way out lies this many metres inside walkable ground: the ground round it is walkable too, read by blend, so a walker can arrive. */
+const WAY_OUT_INSIDE = 2;
+/** The search for a way out gives up this many nodes off: 1.2 km, more than the deepest bush inside the country. */
+const WAY_OUT_REACH = 300;
+const WAYS_OUT_OF_BUSH = new Map<number, { x: number; z: number }>();
+
+function nodeOf(layer: (Float32Array | undefined)[], nodeX: number, nodeZ: number): number {
+  const slot = (nodeZ >> BLOCK_SHIFT) * BLOCKS_X + (nodeX >> BLOCK_SHIFT);
+  let block = layer[slot];
+  if (block === undefined) {
+    bakeBlock(nodeX >> BLOCK_SHIFT, nodeZ >> BLOCK_SHIFT);
+    block = layer[slot] as Float32Array;
+  }
+  return block[(nodeZ & BLOCK_MASK) * BLOCK_NODES + (nodeX & BLOCK_MASK)];
+}
+
+/**
+ * The nearest ground outside the bush that a walker can stand on, from a point in the bush: the nearest lattice node
+ * that is walkable (`WAY_OUT_INSIDE` metres inside the edge) and no deeper than a wade. `bushEdge` is the shore's own measure, wobble and all, and has hollows
+ * far inland, so walking down it is no sure way out; walking toward this point is (`bushStops` in `sim/foot.ts`).
+ * Searched ring by ring over the lattice and kept by the lattice cell asked from: the same for the same cell on
+ * every machine. Asked only for someone standing in the bush, which no walker reaches on foot.
+ */
+export function bushWayOut(x: number, z: number): { x: number; z: number } {
+  let gridX = Math.round((x - WEST_X) / CELL);
+  let gridZ = Math.round((z - NORTH_Z) / CELL);
+  const lastX = BLOCKS_X * BLOCK_CELLS - 1;
+  const lastZ = BLOCKS_Z * BLOCK_CELLS - 1;
+  if (gridX < 0) gridX = 0; else if (gridX > lastX) gridX = lastX;
+  if (gridZ < 0) gridZ = 0; else if (gridZ > lastZ) gridZ = lastZ;
+  const key = gridZ * (lastX + 1) + gridX;
+  const known = WAYS_OUT_OF_BUSH.get(key);
+  if (known) return known;
+  let best = Infinity;
+  let bestX = gridX;
+  let bestZ = gridZ;
+  const tryNode = (nodeX: number, nodeZ: number): void => {
+    if (nodeX < 0 || nodeZ < 0 || nodeX > lastX || nodeZ > lastZ) return;
+    const distance = (nodeX - gridX) * (nodeX - gridX) + (nodeZ - gridZ) * (nodeZ - gridZ);
+    if (distance >= best || nodeOf(BUSH, nodeX, nodeZ) > -WAY_OUT_INSIDE || nodeOf(HEIGHTS, nodeX, nodeZ) < WAY_OUT_DEEPEST) return;
+    best = distance;
+    bestX = nodeX;
+    bestZ = nodeZ;
+  };
+  // Rings of nodes, each a square one node further off; done when the ring is farther than the best found.
+  for (let ring = 0; ring <= WAY_OUT_REACH && ring * ring <= best; ring += 1) {
+    for (let along = -ring; along <= ring; along += 1) {
+      tryNode(gridX + along, gridZ - ring);
+      tryNode(gridX + along, gridZ + ring);
+      if (along > -ring && along < ring) {
+        tryNode(gridX - ring, gridZ + along);
+        tryNode(gridX + ring, gridZ + along);
+      }
+    }
+  }
+  const out = { x: WEST_X + bestX * CELL, z: NORTH_Z + bestZ * CELL };
+  if (WAYS_OUT_OF_BUSH.size >= 4096) WAYS_OUT_OF_BUSH.clear();
+  WAYS_OUT_OF_BUSH.set(key, out);
+  return out;
 }
 
 /** True where a walker may stand as far as the bush goes: a shore's band, a place's ground, a trail. The water is not bush either. */

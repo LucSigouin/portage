@@ -1,6 +1,6 @@
 import { TUNING } from '../data/tuning.ts';
 import type { GameState, Leap, PlayerState, StepInput } from './types.ts';
-import { COUNTRY_BOX, bushEdge } from './country.ts';
+import { COUNTRY_BOX, bushEdge, bushWayOut } from './country.ts';
 import { bodyBlocked } from './solids.ts';
 import { bearingDifference, groundHeight } from './world.ts';
 
@@ -23,13 +23,17 @@ export function pastWalkEdge(x: number, z: number): number {
 }
 
 /**
- * True when the thick bush stops a step: it ends in the bush (`bushEdge` above 0) and no nearer its edge than it
- * began. So the bush is a wall from outside, and anyone put inside it (a fail, an old save, a thing washed ashore)
- * can always walk out: every step toward the edge is allowed, and `bushEdge` falls all the way to walkable ground.
+ * True when the thick bush stops a step. From walkable ground the bush is a wall: no step ends in it. Anyone put
+ * inside it (a fail, an old save, a thing washed ashore) can always walk out: every step that brings them nearer
+ * the nearest ground outside it (`bushWayOut`) is allowed, and no other, so the bush is never a way through.
  */
 export function bushStops(fromX: number, fromZ: number, toX: number, toZ: number): boolean {
-  const into = bushEdge(toX, toZ);
-  return into > 0 && into >= bushEdge(fromX, fromZ);
+  if (bushEdge(toX, toZ) <= 0) return false;
+  if (bushEdge(fromX, fromZ) <= 0) return true;
+  const out = bushWayOut(fromX, fromZ);
+  const before = (fromX - out.x) * (fromX - out.x) + (fromZ - out.z) * (fromZ - out.z);
+  const after = (toX - out.x) * (toX - out.x) + (toZ - out.z) * (toZ - out.z);
+  return after >= before;
 }
 
 /**
