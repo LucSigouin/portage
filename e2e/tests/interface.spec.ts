@@ -1451,7 +1451,11 @@ test('crewmates on the compass and the map: a toque in their colour at their pla
   await page.evaluate(() => (window as any).portage.session.handleIntent({ type: 'open_panel', panel: 'map' }));
   await frames(page, 3);
   const chart = await page.evaluate(() => {
-    const box = document.querySelector('.iw-chart')!.getBoundingClientRect();
+    // The sheet as drawn: the canvas, inside the chart's 0.1rem border. The marks' left and top shares are of that box
+    // too (an absolute child is placed in its parent's padding box), and the sheet is painted edge to edge on it
+    // (chart.ts mapChartView). The chart's own box takes the border in, which put this measure off by
+    // border x (1 - 2 x share): 1.09 px at Cabin Roofs on the paper map, though the toque sat on its spot.
+    const box = document.querySelector('.iw-chart-canvas')!.getBoundingClientRect();
     const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
     return {
       box: { left: box.left, top: box.top, width: box.width, height: box.height },
@@ -1475,6 +1479,7 @@ test('crewmates on the compass and the map: a toque in their colour at their pla
     const place = places[index]!;
     const x = chart.box.left + ((place.x - bounds.minimumX!) / (bounds.maximumX! - bounds.minimumX!)) * chart.box.width;
     const y = chart.box.top + ((place.z - bounds.minimumZ!) / (bounds.maximumZ! - bounds.minimumZ!)) * chart.box.height;
+    console.log(`${marker.title}: toque ${(marker.middle - x).toFixed(2)} px across from its spot`);
     expect(Math.abs(marker.middle - x), `${marker.title}: across the chart`).toBeLessThan(1);
     // The toque sits on its player's spot: the spot is inside the drawing.
     expect(y, `${marker.title}: down the chart`).toBeGreaterThan(marker.top);
