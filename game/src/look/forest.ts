@@ -39,6 +39,12 @@ const SHORE_FOREST_SPACING = 11;
 const SHORE_FOREST_CHUNK = 320;
 /** The thick bush, as a canopy: one tree in each cell of this many metres, at this scale. */
 export const CANOPY = { spacing: 9, scale: { least: 1.3, most: 2.1 } } as const;
+/**
+ * The bush's waterline: where the thick bush meets the water (a divide, a shore with no band), the first metres are a
+ * fringe of young spruce, closer and smaller than the canopy, so the water's edge reads as no landing, not open beach.
+ * `reach` metres from the water (`shoreGap`), one tree a cell of `spacing` metres, at this scale.
+ */
+export const BUSH_FRINGE = { reach: 8, spacing: 4.5, scale: { least: 0.6, most: 1.1 } } as const;
 /** The stand-in for builder 4a's thick bush band: ground farther than this from the water is bush. */
 export const BUSH_BAND_STAND_IN = 40;
 /** Triangles of one tree, near and far: `forestGeometry` builds them, the forest test holds them. */
@@ -109,6 +115,22 @@ export function forestTrees(bush: BushAt = bushEdge): ForestTree[][] {
           if (bush(x, z) <= 0 || placeAt(x, z) !== null) continue;
           const height = terrainHeight(x, z);
           // Low ground too, to the waterline (the bush comes to the water at a divide): no tree in the water.
+          if (height > CANOPY_LOWEST) tiles[row * TILE_COLUMNS + column].push({ x, y: height - 0.3, z, yaw, scale, canopy: true });
+        }
+      }
+      // The fringe at the bush's waterline: its own draws, so the canopy's trees stand where they did.
+      const fringe = seededRandom(190_000 + row * TILE_COLUMNS + column);
+      const step = BUSH_FRINGE.spacing;
+      const fringeAcross = Math.ceil(TILE_SIZE / step);
+      for (let cellZ = 0; cellZ < fringeAcross; cellZ += 1) {
+        for (let cellX = 0; cellX < fringeAcross; cellX += 1) {
+          const x = westX + (cellX + fringe()) * step;
+          const z = northZ + (cellZ + fringe()) * step;
+          const yaw = fringe() * 6.28;
+          const scale = BUSH_FRINGE.scale.least + fringe() * (BUSH_FRINGE.scale.most - BUSH_FRINGE.scale.least);
+          if (x >= westX + TILE_SIZE || z >= northZ + TILE_SIZE || shoreGap(x, z) > BUSH_FRINGE.reach) continue;
+          if (bush(x, z) <= 0 || placeAt(x, z) !== null) continue;
+          const height = terrainHeight(x, z);
           if (height > CANOPY_LOWEST) tiles[row * TILE_COLUMNS + column].push({ x, y: height - 0.3, z, yaw, scale, canopy: true });
         }
       }

@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { COUNTRY_BOX, bushEdge, placeAt, shoreGap, walkable } from '../../src/sim/country.ts';
 import { terrainHeight } from '../../src/sim/index.ts';
-import { CANOPY, CANOPY_LOWEST, FOREST_NEAR, SHORE_FOREST_BAND, TREE_TRIANGLES, buildForest, bushStandIn, forestGeometry, forestTrees, tileIndexAt } from '../../src/look/forest.ts';
+import { BUSH_FRINGE, CANOPY, CANOPY_LOWEST, FOREST_NEAR, SHORE_FOREST_BAND, TREE_TRIANGLES, buildForest, bushStandIn, forestGeometry, forestTrees, tileIndexAt } from '../../src/look/forest.ts';
 import { TILE_SIZE } from '../../src/look/ground.ts';
 
 const tiles = forestTrees();
@@ -116,6 +116,39 @@ describe('the forest', () => {
     tiles.forEach((trees, index) => {
       for (const tree of trees) expect(tileIndexAt(tree.x, tree.z)).toBe(index);
     });
+  });
+
+  it('rims the bush\'s waterline with young spruce: a tree within 5 m all along it, no gap of open shore to read as a landing (map-divide)', () => {
+    // Dry bush ground within the fringe's reach of the water, every 4 m, outside the places: the nearest tree of all.
+    const cell = 8;
+    const grid = new Map<string, typeof all>();
+    for (const tree of all) {
+      const key = `${Math.floor(tree.x / cell)},${Math.floor(tree.z / cell)}`;
+      (grid.get(key) ?? grid.set(key, []).get(key)!).push(tree);
+    }
+    const nearest = (x: number, z: number): number => {
+      let best = Infinity;
+      for (let a = -1; a <= 1; a += 1) for (let b = -1; b <= 1; b += 1) {
+        for (const tree of grid.get(`${Math.floor(x / cell) + a},${Math.floor(z / cell) + b}`) ?? []) best = Math.min(best, Math.hypot(tree.x - x, tree.z - z));
+      }
+      return best;
+    };
+    const gaps: number[] = [];
+    for (let x = COUNTRY_BOX.westX; x < COUNTRY_BOX.eastX; x += 4) {
+      for (let z = COUNTRY_BOX.northZ; z < COUNTRY_BOX.southZ; z += 4) {
+        const gap = shoreGap(x, z);
+        if (gap < 0 || gap > BUSH_FRINGE.reach || terrainHeight(x, z) <= CANOPY_LOWEST || bushEdge(x, z) <= 0 || placeAt(x, z) !== null) continue;
+        gaps.push(nearest(x, z));
+      }
+    }
+    gaps.sort((a, b) => a - b);
+    const within = gaps.filter((gap) => gap <= 5).length / gaps.length;
+    console.log(`the bush's waterline: ${gaps.length} spots, nearest tree median ${gaps[gaps.length >> 1].toFixed(1)} m, 90th ${gaps[Math.floor(gaps.length * 0.9)].toFixed(1)} m, within 5 m ${(100 * within).toFixed(1)} %`);
+    // Measured 98.5 % (median 1.9 m, 90th 3.5 m); the canopy alone, down to the waterline, 62.2 % (median 4.3, 90th 7.6).
+    expect(gaps.length).toBeGreaterThan(3000);
+    expect(within).toBeGreaterThanOrEqual(0.95);
+    // Young spruce: smaller than the canopy behind them, so the edge steps up into the bush.
+    expect(BUSH_FRINGE.scale.most).toBeLessThan(CANOPY.scale.least);
   });
 
   it('comes down to the water where the bush does: a tree within 12 m of every low bush spot (map-divide)', () => {
