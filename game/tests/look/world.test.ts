@@ -4,7 +4,8 @@
  * - every landmark kind and every node type has a real drawing, not a stand-in;
  * - every node type has parts that go when it is used up, and node meshes wear the material that hides them;
  * - one-of-a-kind landmarks are fitted to the rules' own ground (the dock down to the water);
- * - the dressing follows the island table: a wreck by every wreck buoy, herons by the reeds, fog round the Fog;
+ * - the dressing follows the island table: a wreck by every wreck buoy, herons by the reeds, fog round the Fog,
+ *   but none over a place;
  * - all 15 islands have their own outline from the water;
  * - far islands are cheap: trees, landmarks and ground each drop to a coarser drawing with distance, and come back;
  * - a cottage's roof stands on its walls, high enough to carry the outline, the attic's cupola clears its ridge,
@@ -252,7 +253,8 @@ describe('dressing', () => {
     expect(counts.home_knoll.signal_pine).toBe(1);
     expect(counts.heron_marsh.heron).toBeGreaterThanOrEqual(3);
     expect(counts.heron_marsh.snag).toBeGreaterThan(6);
-    expect(counts.the_beacon.fog_heap).toBeGreaterThan(30);
+    // 34 banks until the shore banks were kept off Whistle Rock, the islet (it sat inside three): 26 measured.
+    expect(counts.the_beacon.fog_heap).toBeGreaterThan(LEAST_BANKS);
     for (const island of ISLANDS) {
       const buoys = (NODES_BY_ISLAND[island.id] ?? []).filter((node) => node.typeId === 'wreck_buoy').length;
       expect(counts[island.id].wreck ?? 0, island.id).toBe(buoys);
@@ -415,7 +417,7 @@ describe('the fog wall', () => {
   it('is laid by one rule from the lake map: a wall across the narrows into the fogged lake, bigger banks along its shores', () => {
     const ruled = fogBanks('fog', seededRandom(hashText('fog')));
     expect(banks.length).toBe(ruled.length);
-    expect(banks.length).toBeGreaterThan(30);
+    expect(banks.length).toBeGreaterThan(LEAST_BANKS);
     expect(wall.length).toBeGreaterThanOrEqual(3);
     // Every bank lies on the fogged lake's own water, or within its jitter of it: none ashore, none on another lake.
     for (const bank of banks) {
@@ -427,6 +429,14 @@ describe('the fog wall', () => {
     // Banks stand on more than one side of the Beacon: the fog closes in round the lake, it is not one row.
     const sides = new Set(banks.map((bank) => `${Math.sign(Math.round((bank.x - tower.x) / 150))},${Math.sign(Math.round((bank.z - tower.z) / 150))}`));
     expect(sides.size).toBeGreaterThanOrEqual(3);
+  });
+
+  it('lies over no islet place of its region: Whistle Rock, Tom\'s rock in the middle of the lake, is seen', () => {
+    for (const island of [ISLANDS_BY_ID.whistle_rock]) {
+      for (const bank of banks) {
+        expect(Math.hypot(bank.x - island.center.x, bank.z - island.center.z), island.id).toBeGreaterThan(FOG_HEAPS[0].reach[0] * bank.scale + Math.max(island.radiusX, island.radiusZ));
+      }
+    }
   });
 
   it('is a wall to a paddler coming in: it hides the Beacon\'s shore from the water short of it', () => {
@@ -462,6 +472,8 @@ describe('the places', () => {
 });
 /** The least two islands' skylines may differ, metres, averaged across their width. */
 const OUTLINE_GAP = 2;
+/** The fewest banks the Fog may have: 34 until they kept off Whistle Rock, 26 since (measured); a wall that lost its shore banks is red. */
+const LEAST_BANKS = 22;
 
 describe('detail by distance', () => {
   it('draws the same trees with about half the triangles past the middle distance, and brings them back', () => {

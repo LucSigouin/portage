@@ -9,7 +9,7 @@
  * whenever the island is, `close` only from near by.
  */
 import * as THREE from 'three';
-import { NODES_BY_ISLAND, REGIONS_BY_ID, START, spotPosition } from '../../data/index.ts';
+import { ISLANDS, NODES_BY_ISLAND, REGIONS_BY_ID, START, spotPosition } from '../../data/index.ts';
 import type { IslandDefinition, LandmarkDefinition, RegionId } from '../../data/index.ts';
 import { COUNTRY_BOX, countryRegion, shoreGap } from '../../sim/country.ts';
 import { terrainHeight } from '../../sim/index.ts';
@@ -147,8 +147,10 @@ export const FOG_STEP = 48;
  * Where the banks of a fogged region lie, and how big each is, read from the lake country's own map. The wall:
  * small low banks on the fogged lake's water wherever water of another region lies within three squares, so a row
  * or two across every narrows into it. Then it closes in behind: big banks along that lake's shores, 10 to 60 m
- * out from the waterline, on every second square. Open water in the middle stays clear, so a paddler through the
- * wall sees the lake. Never turned: a turned heap would turn its normal out of the plain tone.
+ * out from the waterline, on every second square. No bank of either kind whose heap would lie over an islet place
+ * (Whistle Rock, in the middle of Hush Lake, sat inside three banks and showed nothing but grey, Tom and his canoe
+ * included; the islet's own shore drew them to it). The places on the lake's shores stay under the lid. Open water in the middle stays clear, so a
+ * paddler through the wall sees the lake. Never turned: a turned heap would turn its normal out of the plain tone.
  */
 export function fogBanks(regionId: RegionId, random: () => number): InstanceTransform[] {
   const transforms: InstanceTransform[] = [];
@@ -157,6 +159,11 @@ export function fogBanks(regionId: RegionId, random: () => number): InstanceTran
   };
   const fogged = (x: number, z: number): boolean => shoreGap(x, z) < 0 && countryRegion(x, z) === regionId;
   const otherWater = (x: number, z: number): boolean => shoreGap(x, z) < 0 && countryRegion(x, z) !== regionId;
+  // An islet place: water all round its plan, 15 m out on eight bearings.
+  const islets = ISLANDS.filter((island) => island.regionId === regionId && Array.from({ length: 8 }, (_, index) => (index / 8) * Math.PI * 2)
+    .every((bearing) => shoreGap(island.center.x + Math.cos(bearing) * (Math.max(island.radiusX, island.radiusZ) + 15), island.center.z + Math.sin(bearing) * (Math.max(island.radiusX, island.radiusZ) + 15)) < 0));
+  /** True when a heap of this size here would reach over an islet's plan: its widest reach plus the plan's. */
+  const overPlace = (x: number, z: number, size: number): boolean => islets.some((island) => Math.hypot(x - island.center.x, z - island.center.z) < FOG_HEAPS[0].reach[0] * size + Math.max(island.radiusX, island.radiusZ));
   let row = 0;
   for (let z = COUNTRY_BOX.northZ + FOG_STEP / 2; z < COUNTRY_BOX.southZ; z += FOG_STEP, row += 1) {
     let column = 0;
@@ -168,8 +175,14 @@ export function fogBanks(regionId: RegionId, random: () => number): InstanceTran
         atEdge = otherWater(x + reach, z) || otherWater(x - reach, z) || otherWater(x, z + reach) || otherWater(x, z - reach);
       }
       const gap = shoreGap(x, z);
-      if (atEdge) heap(x + (random() - 0.5) * 18, z + (random() - 0.5) * 14, 34, -1.5);
-      else if (gap > -60 && gap < -10 && (row + column) % 2 === 0) heap(x + (random() - 0.5) * 20, z + (random() - 0.5) * 20, 60, -1);
+      if (atEdge) {
+        const [bankX, bankZ] = [x + (random() - 0.5) * 18, z + (random() - 0.5) * 14];
+        if (!overPlace(bankX, bankZ, 34 * 1.15)) heap(bankX, bankZ, 34, -1.5);
+      }
+      else if (gap > -60 && gap < -10 && (row + column) % 2 === 0) {
+        const [bankX, bankZ] = [x + (random() - 0.5) * 20, z + (random() - 0.5) * 20];
+        if (!overPlace(bankX, bankZ, 60 * 1.15)) heap(bankX, bankZ, 60, -1);
+      }
     }
   }
   return transforms;
