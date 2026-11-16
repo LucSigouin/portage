@@ -122,7 +122,8 @@ export function buildNotebookPanel(
       title: isJar(pageId) ? 'A jar from Tom' : 'Tom\'s trip plan',
       // The trip plan is no jar: its foot says where it goes when it is put away.
       page, countText: isJar(pageId) ? jarCountText(state) : 'Page one of your notebook', index: [], earlier: null, later: null,
-      notebook: turnTo(pageId, 'Notebook'), keyHint,
+      // The key is taught here, on the card the game opens by itself: the trip plan at the start, then every jar.
+      notebook: { ...turnTo(pageId, 'Notebook'), note: key ? keyLabel(key) : null }, keyHint,
     };
   }
   const found = foundNotes(state);

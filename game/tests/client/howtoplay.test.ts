@@ -25,7 +25,7 @@ const everyWord = JSON.stringify(panel);
 describe('How to Play says what round 3 added', () => {
   it('beside the panel each belongs to, with no new section: the page keeps its five headings', () => {
     expect(panel.sections.map((entry) => entry.heading)).toEqual(['The loop', 'In the canoe', 'On foot', 'Panels and camera', 'Staying alive']);
-    expect(section('Panels and camera').controls.map((control) => control.keys)).toEqual(['Tab', 'Click', 'Shift+click', 'Q', 'Z', 'C', 'B', 'J', 'M', 'K', 'Esc']);
+    expect(section('Panels and camera').controls.map((control) => control.keys)).toEqual(['Tab', 'Click', 'Shift+click', 'Q', 'Z', 'C', 'B', 'J', 'M', 'Esc']);
   });
 
   it('Shift+click, Q on a stack, and Z to take a drop back, with the keys the inventory really answers', () => {

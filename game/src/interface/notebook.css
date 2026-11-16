@@ -40,8 +40,19 @@
   line-height: 1.1;
   color: var(--iw-ink);
 }
-h3.iw-nb-heading {
+/* The book's page heading is an h3 under the sheet's title: it keeps the card's look, not a section label's. */
+.iw-body h3.iw-nb-heading {
+  display: block;
+  margin: 0.1rem 0 0;
+  padding: 0;
+  border: 0;
   font-size: max(1.85rem, 22px);
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--iw-ink);
+}
+.iw-body h3.iw-nb-heading::after {
+  content: none;
 }
 .iw-nb-stroke {
   display: block;
@@ -101,12 +112,21 @@ h3.iw-nb-heading {
   gap: 0.5rem;
 }
 
-/* The book: the page and, beside it, the index. */
+/* The book: the page and, beside it, the index. The sheet keeps one height, and the page and the index each scroll
+   on their own, so 27 lines of index never push the page down. */
 .iw-nb-spread {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(13rem, 17rem);
   gap: 1.6rem;
-  align-items: start;
+  height: min(44rem, calc(90vh - 9rem));
+  overflow: hidden;
+}
+.iw-nb-page,
+.iw-nb-index {
+  min-height: 0;
+  overflow: hidden auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--iw-ink-soft) transparent;
 }
 .iw-nb-index {
   border-left: 1.5px solid var(--iw-ink-faint);
@@ -124,8 +144,8 @@ h3.iw-nb-heading {
   align-items: baseline;
   gap: 0.5rem;
   width: 100%;
-  min-height: 1.45rem;
-  padding: 0.08rem 0.3rem;
+  min-height: 1.3rem;
+  padding: 0.04rem 0.3rem;
   border: 0;
   border-radius: 0.25rem;
   background: none;
@@ -181,9 +201,26 @@ button.iw-nb-line:focus-visible,
 
 /* A narrow window (a phone): the index folds under the page into a strip of numbers, every one a tap. */
 @media (max-width: 700px) {
+  /* One column: the body scrolls as one again, the page then the strip of numbers. */
   .iw-nb-spread {
     grid-template-columns: minmax(0, 1fr);
     gap: 1rem;
+    height: auto;
+    overflow: visible;
+  }
+  .iw-nb-page,
+  .iw-nb-index {
+    overflow: visible;
+  }
+  /* A finger's worth of button, and words a phone can read. */
+  .iw-panel-notebook footer .iw-btn {
+    min-height: 40px;
+    min-width: 64px;
+    font-size: 15px;
+  }
+  .iw-panel-notebook header .iw-sub,
+  .iw-nb-count {
+    font-size: 13px;
   }
   .iw-nb-index {
     border-left: 0;
@@ -240,4 +277,20 @@ button.iw-nb-line:focus-visible,
 .iw.iw-holding .iw-nb-layer,
 .iw.iw-sheet-open .iw-nb-layer {
   visibility: hidden;
+}
+
+/* The notebook's key on the card's Notebook button: a small inked keycap beside the word, as the key is taught here. */
+.iw-panel-notebook .iw-btn .iw-note {
+  display: inline-block;
+  margin-left: 0.45rem;
+  padding: 0 0.3rem;
+  min-width: 1.1rem;
+  border: 1.5px solid var(--iw-ink-soft);
+  border-radius: 0.2rem;
+  font-family: var(--iw-hand);
+  font-size: max(0.8rem, 12px);
+  line-height: 1.35;
+  text-align: center;
+  vertical-align: 0.1em;
+  color: var(--iw-ink-soft);
 }

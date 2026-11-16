@@ -99,7 +99,7 @@ describe('the card and the book', () => {
       id: 'bottle_04', kicker: 'Jar 4 of 27 · Pointer Landing', heading: 'The depot', paragraphs: BOTTLES.bottle_04.text.split('\n\n'),
     });
     expect(card.page.paragraphs.join(' ')).toContain('Dad\'s blaze is still on the cedar.');
-    expect(card.notebook).toMatchObject({ label: 'Notebook', intent: { type: 'notebook_page', page: 'bottle_04' } });
+    expect(card.notebook).toMatchObject({ label: 'Notebook', note: 'K', intent: { type: 'notebook_page', page: 'bottle_04' } });
     expect(card.keyHint).toBe('K: notebook');
   });
 
