@@ -18,7 +18,7 @@ import { ISLANDS, ISLANDS_BY_ID, NODES_BY_ISLAND, NODE_TYPES, spotPosition } fro
 import type { IslandDefinition, LandmarkDefinition, LandmarkKind, NodeTypeId } from '../../src/data/index.ts';
 import { countryRegion, shoreGap } from '../../src/sim/country.ts';
 import { terrainHeight } from '../../src/sim/index.ts';
-import { PAL, inkMaterial } from '../../src/look/b2/palette.js';
+import { inkMaterial } from '../../src/look/b2/palette.js';
 import { FITTED_KINDS, LANDMARK_HEIGHT, LANDMARK_KINDS, NEW_KINDS, landmarkFarGeometry, landmarkGeometry, landmarkGeometryAt } from '../../src/look/landmarks.ts';
 import { ATTIC_HEIGHT, NODE_TYPE_IDS, nodeGeometry } from '../../src/look/nodes.ts';
 import { floraFor } from '../../src/look/presets.ts';
