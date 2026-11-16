@@ -1,5 +1,5 @@
 /**
- * The crew's marks, for the paper map and the minimap.
+ * The crew's marks, for the paper map.
  *
  * The map itself is no longer worked out here: the interface paints the whole country once, from the lake data
  * (`interface/papermap.ts`, `interface/paperink.ts`). The round chart (`CHART`, 1650 m round the valley), its sampled
@@ -11,7 +11,7 @@ import type { GameState, PlayerId } from '../../sim/index.ts';
 
 // --- Pings ---------------------------------------------------------------------------------
 
-/** A spot a crewmate marked for the crew: a mark on the map and the minimap, in that player's colour. */
+/** A spot a crewmate marked for the crew: a mark on the map, in that player's colour. */
 export interface ChartPingModel {
   playerId: PlayerId;
   /** Where, in world metres. */

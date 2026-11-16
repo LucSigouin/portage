@@ -4,8 +4,8 @@
  * Each player has one. A new one takes the place of their old one. It stands
  * until it is replaced, until anyone in the crew clears it, or until a
  * crewmate gets there (`PING.reachMetres`). The world shows it as a column
- * of light in the pinger's colour (`src/look/pings.ts`), the map and the
- * minimap as a mark (`src/interface/chart.ts`).
+ * of light in the pinger's colour (`src/look/pings.ts`), the paper map as
+ * a mark (`src/interface/chart.ts`).
  *
  * The pings are the crew's: the host keeps them in `GameState.pings`, guests
  * get them with the rest of the state, and a guest who joins late sees the
@@ -51,8 +51,8 @@ export interface Ping {
 }
 
 /**
- * The colour of a player's pings, `#rrggbb`: their toque's, the colour the crew list, the compass and the minimap
- * already know them by. The beam in the world and the marks on the maps both ask here.
+ * The colour of a player's pings, `#rrggbb`: their toque's, the colour the crew list and the compass already know
+ * them by. The beam in the world and the marks on the map both ask here.
  */
 export function pingColour(playerId: PlayerId): string {
   return (CREW_MARKS[playerId] ?? CREW_MARKS[0]!).toque;

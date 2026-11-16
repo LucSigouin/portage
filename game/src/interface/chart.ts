@@ -1,18 +1,17 @@
 /**
- * The paper map, painted: the map panel's (M) and the minimap's (top right).
+ * The paper map, painted: the map panel's (M).
  *
  * The whole country is painted once, on a hidden canvas the size of the sheet (`SHEET_PIXELS_PER_METRE`), from the
  * paper map's list (`papermap.ts`) in its ink and wash layers (`paperink.ts`), then aged: the paper's grain and the
- * wash's blotches. The map panel shows the whole sheet, portrait; the minimap is a round window onto it round its
- * player. No word is ever painted: a place's name is written over the map by the panel, in the page.
+ * wash's blotches. The map panel shows the whole sheet, portrait. No word is ever painted: a place's name is written
+ * over the map by the panel, in the page.
  *
  * Nothing here runs on a clock. The sheet is painted when the game has a quiet moment after it starts
- * (`preparePaperSheet`), or at once when a map needs it first. The minimap paints when its player moves a whole
- * pixel or turns a whole degree, or a mark on it moves; its window slides in whole pixels, so its lines never shimmer.
+ * (`preparePaperSheet`, asked for by the interface as the HUD is built), or at once when the map needs it first.
  */
 import './pings.css';
 import './papermap.css';
-import type { ChartModel, ChartPingModel, InterfaceIntent, MinimapMarkModel, MinimapModel } from '../client/contracts.ts';
+import type { ChartModel, ChartPingModel, InterfaceIntent } from '../client/contracts.ts';
 import { gamePaperMap } from './papermap.ts';
 import type { PaperMap } from './papermap.ts';
 import { PAPER_COLOUR, SHEET_PIXELS_PER_METRE, paperInk } from './paperink.ts';
@@ -21,7 +20,6 @@ import type { InkLayer } from './paperink.ts';
 // The theme's tokens (theme.css), for a canvas that cannot read them by name.
 const INK = '#2a2b33';
 const PAPER = '#f3ebd9';
-const RUST = '#b5553a';
 
 // --- The sheet -------------------------------------------------------------------------------
 
@@ -231,60 +229,6 @@ function paintWindow(context: CanvasRenderingContext2D, width: number, height: n
   context.drawImage(sheetNear(painted, wide), left, top, wide, (box.southZ - box.northZ) * view.pixelsPerMetre);
 }
 
-// --- The minimap ----------------------------------------------------------------------------
-
-/** Pixels between the rim and a mark pinned to it. */
-const RIM_INSET = 9;
-
-/**
- * Where a mark goes on the minimap, in canvas pixels. A mark past the rim is pinned to it, at its bearing from
- * the middle, so it still says which way.
- */
-export function minimapPlace(view: ChartView, size: number, x: number, z: number): { x: number; y: number; pinned: boolean } {
-  const [px, py] = toCanvas(view, size, x, z);
-  const middle = size / 2;
-  const reach = middle - RIM_INSET * view.pixelRatio;
-  const distance = Math.hypot(px - middle, py - middle);
-  if (distance <= reach) return { x: Math.round(px), y: Math.round(py), pinned: false };
-  return {
-    x: Math.round(middle + ((px - middle) / distance) * reach),
-    y: Math.round(middle + ((py - middle) / distance) * reach),
-    pinned: true,
-  };
-}
-
-/**
- * The minimap's view of the world: its player at the middle, snapped to a whole pixel so the chart under them
- * slides in whole pixels.
- */
-export function minimapView(model: MinimapModel, size: number, pixelRatio: number): ChartView {
-  const pixelsPerMetre = size / 2 / model.radiusMetres;
-  return {
-    middleX: Math.round(model.x * pixelsPerMetre) / pixelsPerMetre,
-    middleZ: Math.round(model.z * pixelsPerMetre) / pixelsPerMetre,
-    pixelsPerMetre,
-    pixelRatio,
-  };
-}
-
-/**
- * Everything the minimap's picture depends on, as one string: when it is the same, the picture is the same, and
- * nothing is drawn. Whole pixels and whole degrees only, so standing still, or drifting under a pixel, draws nothing.
- */
-export function minimapKey(model: MinimapModel, size: number, pixelRatio: number, pings: readonly ChartPingModel[] = []): string {
-  const view = minimapView(model, size, pixelRatio);
-  let key = `${size}|${pixelRatio}|${Math.round(view.middleX * view.pixelsPerMetre)}|${Math.round(view.middleZ * view.pixelsPerMetre)}|${model.headingDegrees}`;
-  for (const mark of model.marks) {
-    const place = minimapPlace(view, size, mark.x, mark.z);
-    key += `|${mark.kind}${mark.color}@${place.x},${place.y}`;
-  }
-  for (const ping of pings) {
-    const place = minimapPlace(view, size, ping.x, ping.z);
-    key += `|ping${ping.color}@${place.x},${place.y}`;
-  }
-  return key;
-}
-
 // --- Pings ------------------------------------------------------------------------------------
 
 /**
@@ -327,142 +271,6 @@ export function paintPingMarks(context: CanvasRenderingContext2D, places: readon
     context.arc(place.x, place.y, 1.1 * unit, 0, Math.PI * 2);
     context.fillStyle = INK;
     context.fill();
-  }
-}
-
-function markPath(context: CanvasRenderingContext2D, mark: MinimapMarkModel, x: number, y: number, unit: number): void {
-  context.beginPath();
-  if (mark.kind === 'crew') {
-    context.arc(x, y, 3.6 * unit, 0, Math.PI * 2);
-  } else if (mark.kind === 'canoe') {
-    // A hull seen from above, bow north.
-    context.moveTo(x, y - 6 * unit);
-    context.quadraticCurveTo(x + 3 * unit, y, x, y + 6 * unit);
-    context.quadraticCurveTo(x - 3 * unit, y, x, y - 6 * unit);
-  } else {
-    // A flag on its pole, the pole's foot on the place.
-    context.moveTo(x, y);
-    context.lineTo(x, y - 11 * unit);
-    context.lineTo(x + 7 * unit, y - 8.5 * unit);
-    context.lineTo(x, y - 6 * unit);
-  }
-}
-
-/** Paint the whole minimap: its round window onto the sheet, the marks, and the player's arrow at the middle. */
-export function paintMinimap(context: CanvasRenderingContext2D, size: number, chart: ChartModel, model: MinimapModel, pixelRatio: number, then: () => void = () => {}): void {
-  const view = minimapView(model, size, pixelRatio);
-  context.setTransform(1, 0, 0, 1, 0, 0);
-  context.clearRect(0, 0, size, size);
-  context.save();
-  context.beginPath();
-  context.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2);
-  context.clip();
-  paintWindow(context, size, size, view, then);
-  context.restore();
-  const unit = pixelRatio;
-  context.lineJoin = 'round';
-  context.lineCap = 'round';
-  // The canoe first, then the quests, then the crew on top: a crewmate is never hidden.
-  for (const kind of ['canoe', 'quest', 'crew'] as const) {
-    for (const mark of model.marks) {
-      if (mark.kind !== kind) continue;
-      const place = minimapPlace(view, size, mark.x, mark.z);
-      markPath(context, mark, place.x, place.y, unit);
-      context.fillStyle = mark.kind === 'crew' ? mark.color || PAPER : RUST;
-      context.fill();
-      context.strokeStyle = INK;
-      context.lineWidth = 1.2 * unit;
-      context.stroke();
-    }
-  }
-  // The crew's pings, each where it is, or on the rim at its bearing when it is past it.
-  paintPingMarks(context, chart.pings.map((ping) => ({ ...minimapPlace(view, size, ping.x, ping.z), color: ping.color })), unit);
-  // The player: an arrow at the middle, pointing the way they face. North is always up.
-  const middle = size / 2;
-  context.save();
-  context.translate(middle, middle);
-  context.rotate((model.headingDegrees * Math.PI) / 180);
-  context.beginPath();
-  context.moveTo(0, -7.5 * unit);
-  context.lineTo(5 * unit, 5.5 * unit);
-  context.lineTo(0, 3 * unit);
-  context.lineTo(-5 * unit, 5.5 * unit);
-  context.closePath();
-  context.fillStyle = RUST;
-  context.fill();
-  context.strokeStyle = INK;
-  context.lineWidth = 1.3 * unit;
-  context.stroke();
-  context.restore();
-}
-
-/**
- * The minimap card: a round paper card in the top-right corner holding the canvas, with N written at the top.
- * `update` paints only when the picture would change (`minimapKey`), or the sheet has just been painted.
- */
-export class MinimapCard {
-  readonly element: HTMLElement;
-  private readonly canvas: HTMLCanvasElement;
-  private readonly observer: ResizeObserver | null = null;
-  private size = 0;
-  private pixelRatio = 1;
-  private key = '';
-  private model: MinimapModel | null = null;
-  private chart: ChartModel | null = null;
-  /** When the sheet is painted, paint again. */
-  private readonly repaint = (): void => {
-    this.key = '';
-    if (this.model && this.chart) this.update(this.model, this.chart);
-  };
-
-  // (A click on the minimap does nothing: it is too small to aim a ping with. The map panel takes the clicks.)
-  constructor(parent: HTMLElement) {
-    this.element = document.createElement('div');
-    this.element.className = 'iw-minimap iw-paper';
-    this.element.setAttribute('role', 'img');
-    this.element.setAttribute('aria-label', 'Minimap, north up');
-    this.canvas = document.createElement('canvas');
-    this.canvas.className = 'iw-minimap-chart';
-    const north = document.createElement('b');
-    north.className = 'iw-minimap-north';
-    north.textContent = 'N';
-    this.element.append(this.canvas, north);
-    parent.appendChild(this.element);
-    if (typeof ResizeObserver !== 'undefined') {
-      this.observer = new ResizeObserver(() => this.measure());
-      this.observer.observe(this.canvas);
-    }
-    preparePaperSheet();
-  }
-
-  /** Read the canvas's size from the page, after it changed: never on a frame of its own. */
-  private measure(): void {
-    const pixelRatio = window.devicePixelRatio || 1;
-    const size = Math.round(this.canvas.clientWidth * pixelRatio);
-    if (size === this.size && pixelRatio === this.pixelRatio) return;
-    this.size = size;
-    this.pixelRatio = pixelRatio;
-    this.canvas.width = size;
-    this.canvas.height = size;
-    this.key = '';
-    if (this.model && this.chart) this.update(this.model, this.chart);
-  }
-
-  update(model: MinimapModel, chart: ChartModel): void {
-    this.model = model;
-    this.chart = chart;
-    if (this.size === 0) return;
-    const key = minimapKey(model, this.size, this.pixelRatio, chart.pings);
-    if (key === this.key) return;
-    // A picture drawn before the sheet was ready is drawn again when it is (`repaint`).
-    this.key = sheet ? key : '';
-    const context = this.canvas.getContext('2d');
-    if (context) paintMinimap(context, this.size, chart, model, this.pixelRatio, this.repaint);
-  }
-
-  dispose(): void {
-    this.observer?.disconnect();
-    this.element.remove();
   }
 }
 

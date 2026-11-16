@@ -1,11 +1,11 @@
-/* The crew's vote on a canoe build (vote.ts): one slip on the right edge, under the minimap and over the notes.
+/* The crew's vote on a canoe build (vote.ts): one slip in the top right corner, over the notes.
 
    It stands over an open panel's wash, like a note that offers something, so it can be read and answered with a
    panel open. Written once and whole: there is no transition and no animation here, and there must never be.
    Only its numbers change. */
 .iw-vote {
   position: absolute;
-  top: 16.4rem;
+  top: 1.6rem;
   right: 1.6rem;
   width: 15rem;
   z-index: 4;

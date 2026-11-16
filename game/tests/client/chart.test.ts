@@ -2,22 +2,21 @@
  * The paper map, painted (stage 7a, Luc's pick: `scratch/portage/paper-map/out/ink-wash.png`): the whole country on
  * one hidden sheet, painted once from the list (`interface/papermap.ts`) in its ink layers (`interface/paperink.ts`),
  * with paths only. No word is painted, ever: a place's name is written over the map by the panel, in the page, and
- * only once it is earned. And the minimap: a round window onto the sheet that draws only when its player moves a whole
- * pixel or turns a whole degree, with a flag for each quest on that player's card.
+ * only once it is earned. There is no minimap (Luc, 2026-11-16: "you can remove the minimap feature"): the sheet on M
+ * is the only map, and it is still painted in the game's first quiet moment.
  *
  * Was "the round chart" (the shores traced from the rules' ground, the fog drawn soft): both went with the fog of war.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ISLANDS, NPCS } from '../../src/data/index.ts';
-import type { QuestId } from '../../src/data/index.ts';
 import { buildHudModel } from '../../src/client/viewmodels/index.ts';
-import type { ChartModel, MinimapModel } from '../../src/client/contracts.ts';
-import { MapChart, MinimapCard, minimapKey, minimapPlace, minimapView, paintSheet, paperSheet } from '../../src/interface/chart.ts';
+import type { ChartModel } from '../../src/client/contracts.ts';
+import * as chartModule from '../../src/interface/chart.ts';
+import { MapChart, paintSheet, paperSheet } from '../../src/interface/chart.ts';
 import { gamePaperMap } from '../../src/interface/papermap.ts';
 import { paperInk } from '../../src/interface/paperink.ts';
 import { createDefaultSettings } from '../../src/settings/index.ts';
-import { dispatch, selectMap } from '../../src/sim/index.ts';
-import { newGame, standOn } from '../support.ts';
+import { newGame } from '../support.ts';
 
 const settings = createDefaultSettings();
 
@@ -82,19 +81,12 @@ describe('the paper map, painted', () => {
     vi.stubGlobal('Path2D', class { constructor(d: string) { pages.paths.push(d); pages.strings.push(d); } });
   });
 
-  it('never hands a canvas a place\'s name, whatever the crew has found, on the map or the minimap', () => {
+  it('never hands a canvas a place\'s name, whatever the crew has found, on the map', () => {
     pages.calls.length = 0;
     pages.strings.length = 0;
     const sheet = paperSheet();
     expect(paperSheet()).toBe(sheet);
     const everything: ChartModel = { pings: [], named: ISLANDS.map((island) => island.id) };
-    // The minimap, with every place found.
-    const parent = { appendChild: () => {} } as unknown as HTMLElement;
-    const card = new MinimapCard(parent);
-    const canvas = (card as unknown as { canvas: { clientWidth: number; getContext: () => CanvasRenderingContext2D } }).canvas;
-    canvas.clientWidth = 192;
-    (card as unknown as { measure: () => void }).measure();
-    card.update({ x: 0, z: 0, headingDegrees: 0, radiusMetres: 360, marks: [] }, everything);
     // The map, open, with every place found.
     const map = new MapChart();
     const mapCanvas = { clientWidth: 380, clientHeight: 518, width: 0, height: 0, parentElement: null, getContext: () => recorder(pages) };
@@ -106,65 +98,58 @@ describe('the paper map, painted', () => {
   });
 });
 
-describe('the minimap', () => {
-  const model = (x: number, z: number, headingDegrees = 90): MinimapModel => ({
-    x, z, headingDegrees, radiusMetres: 360,
-    marks: [{ kind: 'canoe', label: 'Canoe', x: x + 50, z: z - 20, color: '' }],
-  });
-  const size = 192;
+describe('the open map, with the crew\'s pings (the only map: the minimap that repainted on them is gone)', () => {
+  const ping = (playerId: number, x: number, z: number) => ({ playerId, x, z, color: '#aa3322' });
 
-  it('draws nothing new while its player stands still or drifts under a pixel, and draws again after a pixel or a degree', () => {
-    const metresPerPixel = 360 / (size / 2);
-    const still = minimapKey(model(100, 200), size, 2);
-    expect(minimapKey(model(100, 200), size, 2)).toBe(still);
-    expect(minimapKey(model(100 + metresPerPixel * 0.3, 200 - metresPerPixel * 0.3), size, 2)).toBe(still);
-    expect(minimapKey(model(100 + metresPerPixel * 1.2, 200), size, 2)).not.toBe(still);
-    expect(minimapKey(model(100, 200, 91), size, 2)).not.toBe(still);
-    // Its view sits on a whole pixel, so the chart slides in whole pixels.
-    const view = minimapView(model(100.3, 200.7), size, 2);
-    expect(Number.isInteger(Math.round(view.middleX * view.pixelsPerMetre * 1e6) / 1e6)).toBe(true);
-    expect(Number.isInteger(Math.round(view.middleZ * view.pixelsPerMetre * 1e6) / 1e6)).toBe(true);
+  it('paints again when a ping comes, moves or goes, and not while the pings stay the same', () => {
+    paperSheet();
+    const record: Record = { calls: [], strings: [], paths: [] };
+    const map = new MapChart();
+    const canvas = { clientWidth: 380, clientHeight: 518, width: 0, height: 0, parentElement: null, getContext: () => recorder(record) };
+    const holder = { querySelector: () => canvas, querySelectorAll: () => [] } as unknown as HTMLElement;
+    const paints = (): number => record.calls.filter((call) => call === 'drawImage').length;
+    const none: ChartModel = { pings: [], named: [] };
+    map.follow(holder, none);
+    (map as unknown as { measure: () => void }).measure();
+    expect(paints()).toBe(1);
+    map.follow(holder, none);
+    map.follow(holder, none);
+    expect(paints()).toBe(1);
+    const one: ChartModel = { pings: [ping(1, 100, 900)], named: [] };
+    map.follow(holder, one);
+    expect(paints()).toBe(2);
+    map.follow(holder, one);
+    expect(paints()).toBe(2);
+    map.follow(holder, { pings: [ping(1, 140, 900)], named: [] });
+    expect(paints()).toBe(3);
+    map.follow(holder, none);
+    expect(paints()).toBe(4);
+    map.dispose();
+  });
+});
+
+describe('no minimap', () => {
+  const fileSystemModule = 'node:fs';
+  const source = async (path: string): Promise<string> => {
+    const { readFileSync } = await import(/* @vite-ignore */ fileSystemModule) as { readFileSync(path: URL, encoding: 'utf8'): string };
+    return readFileSync(new URL(`../../src/${path}`, import.meta.url), 'utf8');
+  };
+
+  it('the HUD model carries no minimap, alone or in a crew', () => {
+    for (const crew of [1, 2]) {
+      const hud = buildHudModel(newGame(7, { crew }), settings, 0, 0) as unknown as { [key: string]: unknown };
+      expect(Object.keys(hud).filter((key) => /mini/i.test(key)), `crew of ${crew}`).toEqual([]);
+    }
   });
 
-  it('puts a near mark where it is, and pins a far one to the rim at its bearing', () => {
-    const view = minimapView(model(0, 0), size, 1);
-    const near = minimapPlace(view, size, 90, 0);
-    expect(near).toEqual({ x: size / 2 + 24, y: size / 2, pinned: false });
-    const east = minimapPlace(view, size, 2000, 0);
-    expect(east.pinned).toBe(true);
-    expect(east.y).toBe(size / 2);
-    expect(east.x).toBeLessThan(size);
-    expect(east.x).toBeGreaterThan(size - 16);
-    const northWest = minimapPlace(view, size, -1000, -1000);
-    expect(northWest.pinned).toBe(true);
-    expect(northWest.x).toBe(northWest.y);
-    expect(northWest.x).toBeLessThan(size / 2);
+  it('the chart paints no minimap: nothing of it is exported, and the interface mounts none', async () => {
+    expect(Object.keys(chartModule).filter((name) => /mini/i.test(name))).toEqual([]);
+    for (const path of ['interface/interface.ts', 'interface/chart.ts', 'interface/theme.css', 'client/viewmodels/types.ts', 'client/viewmodels/hud.ts']) {
+      expect(await source(path), path).not.toMatch(/minimap/i);
+    }
   });
 
-  it('flags only the quests on its player\'s own card, and shows the crewmates and the canoe', () => {
-    const state = newGame(7, { crew: 2 });
-    state.discoveredIslands = ISLANDS.map((island) => island.id);
-    // Ready to hand in: each points at the survivor who gave it.
-    for (const questId of ['odile_windfall', 'tink_hot_work', 'wren_bell_rope'] as const) state.quests[questId].status = 'ready';
-    // Player 0 ashore on the Knoll, the canoe on its beach; player 1 paddled off to the east.
-    standOn(state, 'home_knoll');
-    state.players[1]!.position = { x: state.players[0]!.position.x + 200, y: 0, z: state.players[0]!.position.z };
-    const flagged = (playerId: number): string[] =>
-      buildHudModel(state, settings, 0, playerId).minimap.marks.filter((mark) => mark.kind === 'quest').map((mark) => mark.label);
-    const questMarks = selectMap(state, 0).markers.filter((marker) => marker.kind === 'quest');
-    const flaggable = questMarks.filter((marker) => marker.questId !== 'bail_out' && marker.questId !== null);
-    expect(flaggable.length).toBeGreaterThan(0);
-    const extra = flaggable[0]!;
-    expect(flagged(0)).not.toContain(extra.label);
-    expect(dispatch(state, { type: 'track_quest', questId: extra.questId as QuestId }, 0).ok).toBe(true);
-    expect(flagged(0)).toContain(extra.label);
-    // Player 1 did not pick it: no flag on their minimap.
-    expect(flagged(1)).not.toContain(extra.label);
-    expect(dispatch(state, { type: 'track_quest', questId: extra.questId as QuestId, tracked: false }, 0).ok).toBe(true);
-    expect(flagged(0)).not.toContain(extra.label);
-    const marks = buildHudModel(state, settings, 0, 0).minimap.marks;
-    expect(marks.filter((mark) => mark.kind === 'crew')).toHaveLength(1);
-    expect(marks.filter((mark) => mark.kind === 'canoe')).toHaveLength(1);
-    expect(buildHudModel(state, settings, 0, 0).minimap.radiusMetres).toBe(360);
+  it('the paper sheet is still asked for as the HUD is built, so the map (M) never waits on it', async () => {
+    expect(await source('interface/interface.ts')).toMatch(/this\.compass = new CompassStrip\(this\.hud\);[\s\S]{0,200}preparePaperSheet\(\);/);
   });
 });

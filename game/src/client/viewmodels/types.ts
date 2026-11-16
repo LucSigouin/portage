@@ -84,35 +84,8 @@ export interface QuestTrackerModel {
   objectives: ObjectiveRowModel[];
 }
 
-/** A mark on the minimap: a crewmate, the canoe, or a quest this player follows. */
-export interface MinimapMarkModel {
-  kind: 'crew' | 'canoe' | 'quest';
-  /** Who or what it is: a crewmate's name, "Canoe", a quest's name. */
-  label: string;
-  /** Where, in world metres. */
-  x: number;
-  z: number;
-  /** Crew marks: the toque colour, `#rrggbb`. Empty for the rest. */
-  color: string;
-}
-
 /**
- * The minimap, top right: a small round chart, north up, round this player. It moves only when they do: its
- * middle is their place and its arrow their heading. Nothing on it moves by itself.
- */
-export interface MinimapModel {
-  /** The middle: this player's place, world metres. */
-  x: number;
-  z: number;
-  /** The way they face, whole degrees clockwise from north. */
-  headingDegrees: number;
-  /** Metres from the middle to the rim. */
-  radiusMetres: number;
-  marks: MinimapMarkModel[];
-}
-
-/**
- * What the paper map and the minimap need beyond the map itself, which the interface paints once from the lake data
+ * What the paper map needs beyond the map itself, which the interface paints once from the lake data
  * (`interface/papermap.ts`): the crew's marks, and which places have their names written (so a name new since the
  * map was last open can be written on as it opens).
  */
@@ -191,7 +164,6 @@ export interface HudModel {
   /** The pin cards under the quests: the crew's pinned canoe pieces, then this player's pinned recipes (`pins.ts`). */
   pins: PinCardModel[];
   compass: CompassModel;
-  minimap: MinimapModel;
   prompt: PromptModel | null;
   /** "Day 2, 14:05". */
   clockText: string;
@@ -643,7 +615,7 @@ export interface InterfaceModel {
   confirm: ConfirmModel | null;
   /** Set while the built view holds the screen. */
   built: BuiltModel | null;
-  /** The chart under the map and the minimap. Null in the lobby. */
+  /** The chart under the map. Null in the lobby. */
   chart: ChartModel | null;
   /** The arrival card, while one is on the screen (`arrival.ts`). Null or absent: none. */
   arrival?: ArrivalModel | null;

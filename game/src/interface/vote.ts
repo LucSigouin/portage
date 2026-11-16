@@ -1,6 +1,6 @@
 /**
- * The crew's vote on a canoe build, drawn: one slip of the notebook's paper on the right edge, under the minimap
- * and over the notes, where a note's own button already stands clear of an open panel (`takeback.ts`).
+ * The crew's vote on a canoe build, drawn: one slip of the notebook's paper in the top right corner, over the notes,
+ * where a note's own button already stands clear of an open panel (`takeback.ts`).
  *
  * Pure, like `views.ts`: the words, the keys and the commands all come from the model (`client/viewmodels/vote.ts`).
  * The only thing that changes while it stands is its numbers: the counts and the whole seconds left.

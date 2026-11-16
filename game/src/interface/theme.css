@@ -216,8 +216,9 @@ html.iw-document {
 
 /* ---------- HUD ----------
    Where the cards stand (Luc's bugfix list, line 13): the field notes with the quest top left, the meters bottom
-   left with the crew card over them, the notes of what happened bottom right. The top right is left clear for a
-   map. The compass stays at the top in the middle; the prompt, the tip and the tool belt at the bottom in the middle. */
+   left with the crew card over them, the notes of what happened bottom right. The top right is clear: the crew's
+   vote stands there when there is one (vote.css). The only map is the paper sheet on M (Luc, 2026-11-16).
+   The compass stays at the top in the middle; the prompt, the tip and the tool belt at the bottom in the middle. */
 .iw-vitals {
   --tilt: -0.6deg;
   position: absolute;
@@ -540,39 +541,6 @@ html.iw-document {
   padding: 0.06rem 0;
 }
 
-/* The minimap, top right (Luc's bugfix list, line 13): the valley's chart round the player, north up, under the
-   same fog as the map. A round card that stands still. Its picture changes only when the player moves a pixel or
-   turns a degree: no spin, no pulse, no transition. It keeps inside the 16 rem square the layout leaves it. */
-.iw-minimap {
-  position: absolute;
-  top: 1.6rem;
-  right: 1.6rem;
-  width: 12rem;
-  height: 12rem;
-  padding: 0.32rem;
-  border-radius: 50%;
-}
-.iw-minimap-chart {
-  display: block;
-  width: 100%;
-  height: 100%;
-  border-radius: 50%;
-}
-.iw-minimap-north {
-  position: absolute;
-  top: -0.62rem;
-  left: 50%;
-  transform: translateX(-50%);
-  min-width: 1.3rem;
-  padding: 0.02rem 0.3rem 0;
-  font-family: var(--iw-serif);
-  font-size: 0.95rem;
-  line-height: 1.15;
-  text-align: center;
-  background: var(--iw-paper);
-  border: 0.09rem solid var(--iw-ink);
-  border-radius: 0.4rem 0.3rem 0.45rem 0.3rem;
-}
 .iw-tracker h3 {
   display: flex;
   align-items: baseline;

@@ -25,7 +25,7 @@ import type { ViewNode } from './dom.ts';
 import './edgecards.css';
 import { edgeCardsFor, setEdgeCardsHidden } from './edgecards.ts';
 import type { EdgeCards } from './edgecards.ts';
-import { MapChart, MinimapCard } from './chart.ts';
+import { MapChart, preparePaperSheet } from './chart.ts';
 import { feedbackInputIntent, focusFeedbackNote } from './feedback.ts';
 import { castKeyDown, focusMarkedCard } from './cast.ts';
 import { FILTER_DEFINITIONS, ICON, toqueIcon } from './icons.ts';
@@ -170,8 +170,7 @@ export class InkInterface implements GameInterface {
   private readonly abort = new AbortController();
   private hud: HTMLElement | null = null;
   private compass: CompassStrip | null = null;
-  /** The minimap, top right, and the map panel's chart. Each paints only when its picture would change. */
-  private minimap: MinimapCard | null = null;
+  /** The map panel's chart. It paints only when its picture would change. */
   private readonly mapChart = new MapChart();
   private hovered: Element | null = null;
   private faceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -232,7 +231,8 @@ export class InkInterface implements GameInterface {
     this.hud = element('iw-hud', root);
     part('vitals', 'iw-part', this.hud);
     this.compass = new CompassStrip(this.hud);
-    this.minimap = new MinimapCard(this.hud);
+    // The paper map's sheet is painted in the game's first quiet moment, so the map (M) never waits on it.
+    preparePaperSheet();
     this.mapChart.listen(emit);
     part('notes', 'iw-part', this.hud);
     part('hint', 'iw-part', this.hud);
@@ -603,7 +603,6 @@ export class InkInterface implements GameInterface {
     this.draw('prompt', hud?.prompt ? JSON.stringify(hud.prompt) : '', () => promptView(hud!.prompt!));
     this.draw('hotbar', hud ? JSON.stringify(hud.hotbar) : '', () => hotbarView(hud!.hotbar));
     if (hud) this.compass.update(hud.compass);
-    if (hud && model.chart) this.minimap?.update(hud.minimap, model.chart);
 
     let toastSignature = '';
     for (const toast of model.toasts) toastSignature += `${toast.id}|${toast.tone}|${toast.text}|${toast.action ? `${toast.action.label}|${toast.action.keyLabel}` : ''}\n`;
@@ -623,7 +622,7 @@ export class InkInterface implements GameInterface {
     }
     if (edges !== this.edges) {
       this.edges = edges;
-      setEdgeCardsHidden([part('notes'), part('hint'), part('prompt'), this.minimap?.element], edges !== 'shown');
+      setEdgeCardsHidden([part('notes'), part('hint'), part('prompt')], edges !== 'shown');
       setEdgeCardsHidden([part('vitals')], edges === 'hidden');
       root.classList.toggle('iw-sheet-open', edges !== 'shown');
       root.classList.toggle('iw-vitals-small', edges === 'small');
@@ -717,11 +716,9 @@ export class InkInterface implements GameInterface {
       this.root.textContent = '';
     }
     this.parts.clear();
-    this.minimap?.dispose();
     this.mapChart.dispose();
     this.hud = null;
     this.compass = null;
-    this.minimap = null;
     this.root = null;
   }
 }
