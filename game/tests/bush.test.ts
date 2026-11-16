@@ -165,11 +165,11 @@ describe('the gate', () => {
         const lakes = lakesOn(cells);
         if (lakes.length > 1) joined.add(lakes.join(' '));
         // No clearing in the bush either: walkable ground of any size lies on a lake's shore (a trail shut at both ends aside).
-        if (trails && lakes.length === 0 && cells.length > 3) clearings.push(`${cells.length} cells at ${x}, ${z}`);
+        if (trails && lakes.length === 0 && cells.length > 0) clearings.push(`${cells.length} cells at ${x}, ${z}`);
       }
-      // OPEN (leg 1, 2026-11-15): one clearing is known and pinned here so it cannot grow unseen. 19 cells of
-      // walkable ground at -160, 268 touch no lake. Leg 2 explains it and brings this back to [].
-      expect(clearings).toEqual(trails ? ['19 cells at -160, 268'] : []);
+      // A clearing is walkable ground no walker reaches from a shore, and a trap for one put in the bush beside it:
+      // none of any size (`BUSH_PLUGS` in `data/country.ts` fills the one hollow layout C left).
+      expect(clearings).toEqual([]);
       if (trails) expect([...joined].sort()).toEqual([...portages].sort());
       else expect([...joined]).toEqual([]);
     }

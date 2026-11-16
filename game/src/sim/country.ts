@@ -27,7 +27,7 @@
  *
  * The old names (`islandAt`, `nearestIsland`, `islandLanding` in `sim/world.ts`) are thin wrappers over this file.
  */
-import { COUNTRY, RISES } from '../data/country.ts';
+import { BUSH_PLUGS, COUNTRY, RISES } from '../data/country.ts';
 import { LAKE_BOX } from '../data/lakes.ts';
 import { placeShoreDistance } from '../data/places.ts';
 import { TUNING } from '../data/tuning.ts';
@@ -581,6 +581,11 @@ function bushAt(x: number, z: number, shore: number): number {
   if (-best < into) into = -best;
   const trail = trailDistance(COUNTRY, x, z) - TRAIL_HALF_WIDTH;
   if (trail < into) into = trail;
+  // A hollow of the band that stands off its shore is filled with bush (`BUSH_PLUGS`).
+  for (const plug of BUSH_PLUGS) {
+    const filled = plug.radius - Math.sqrt((x - plug.x) * (x - plug.x) + (z - plug.z) * (z - plug.z));
+    if (filled > into) into = filled;
+  }
   // The straight way up from each place's landing water to its middle is a trail too: a place set back from the
   // water (the quarry's plan begins 58 m inland) is joined to its own beach.
   if (into > 0) {

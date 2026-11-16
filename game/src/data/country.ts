@@ -134,3 +134,16 @@ export function seatRoomAcross(placeId: IslandId): number {
 export const RISES: readonly { x: number; z: number; height: number; radius: number }[] = (Object.keys(SEATS) as IslandId[])
   .filter((placeId) => SEATS[placeId].rise)
   .map((placeId) => ({ ...seatCenter(placeId), ...(SEATS[placeId].rise as SeatRise) }));
+
+/**
+ * Where the thick bush fills a hollow the shore's band left standing alone (`sim/country.ts`, `bushAt`): inside a
+ * plug the ground is bush, `radius - distance` metres in. The band is measured from a wobbled shore, and where it
+ * thins toward a divide a dip in that wobble can leave a patch of band a few metres off the real one: walkable ground
+ * no walker reaches from a shore, and a trap for anyone put in the bush beside it (from walkable ground no step goes
+ * into the bush). `tests/bush.test.ts` finds every such patch over the whole box and asks for none: when the layout
+ * changes and it names one, plug it here.
+ */
+export const BUSH_PLUGS: readonly { x: number; z: number; radius: number }[] = [
+  // 19 lattice nodes at -168 to -148, 268 to 288 (layout C), the band 26 m wide beside it and the patch 4 m off it.
+  { x: -158, z: 278, radius: 16 },
+];
