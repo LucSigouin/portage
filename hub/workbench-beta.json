@@ -7,7 +7,7 @@
   ],
   "title": "Portage beta",
   "subtitle": "The new map: one lake chain, south to north",
-  "updated": "2026-11-15, 19:20",
+  "updated": "2026-11-16, 13:20",
   "ask": "Make the map a paper map. Everything is on it: hills, water, marsh, camps, trails. No names. Like a real canoe trip: you have a map and you do not know where you are. Start at the bottom. The main quest takes you to the top. Side quests take you over portages to the side lakes.",
   "now": [
     {
@@ -17,7 +17,7 @@
     },
     {
       "label": "Today",
-      "value": "The braid is in. Paddle the new lakes"
+      "value": "Thick bush, forest and the paper map are in"
     },
     {
       "label": "Built from",
@@ -29,11 +29,11 @@
     },
     {
       "label": "Calls made",
-      "value": "15"
+      "value": "16"
     },
     {
       "label": "Next",
-      "value": "Forest, animals and the thick bush"
+      "value": "The lore, then plain wilderness"
     }
   ],
   "steps": [
@@ -127,18 +127,32 @@
       "report": ""
     },
     {
-      "when": "Next",
+      "when": "Nov 16",
       "title": "Forest and thick bush",
-      "state": "next",
-      "asked": "",
+      "state": "done",
+      "asked": "The bush is thick. You walk shores, camps and trails",
       "built": [
-        "First make each frame cheaper, to pay for the trees",
-        "Forest over all the land",
-        "You walk shores, camps and trails only"
+        "Each frame made cheaper first, to pay for the trees",
+        "Forest over all the land, down to the water",
+        "You walk shores, camps and trails only",
+        "Weak machines draw a lighter forest"
       ],
-      "proof": [],
-      "snags": [],
-      "pictures": [],
+      "proof": [
+        "3066 of 3066 unit tests pass",
+        "A bot finished all 12 quests, six tries of six",
+        "Browser tests: 185 of 185 pass",
+        "A tree within 12 m at 99.9% of the low bush"
+      ],
+      "snags": [
+        "A thin strip of sand still shows at some divides",
+        "Ground at the water is brighter than deeper bush"
+      ],
+      "pictures": [
+        {
+          "src": "hub/beta-pics/forest-to-water.jpg",
+          "alt": "Forest down to the water at a divide"
+        }
+      ],
       "report": ""
     },
     {
@@ -171,18 +185,28 @@
       "report": ""
     },
     {
-      "when": "Next",
+      "when": "Nov 16",
       "title": "The paper map",
-      "state": "next",
+      "state": "done",
       "asked": "No names until you visit the area. Then the name shows up, like you scribble it in real life.",
       "built": [
         "Drawn from the world itself",
         "The whole country shows from the start",
         "A name is scribbled on when you first visit"
       ],
-      "proof": [],
-      "snags": [],
-      "pictures": [],
+      "proof": [
+        "Names stay off until you visit, held by tests",
+        "The minimap is gone, on your call"
+      ],
+      "snags": [
+        "The picture shows every place found"
+      ],
+      "pictures": [
+        {
+          "src": "hub/beta-pics/paper-map.jpg",
+          "alt": "The paper map, ink and wash"
+        }
+      ],
       "report": ""
     },
     {
@@ -287,11 +311,13 @@
     "Layout first. Then an enormous asset pass, every asset top tier",
     "The bush is thick. You walk shores, camps and trails",
     "A portage is one trip. Gear stays in the canoe",
-    "The layout is the braid"
+    "The layout is the braid",
+    "No minimap. The paper map is the only map"
   ],
   "snags": [
     "The first page had four map pictures. Cut to the one you picked",
-    "Old beta saves do not load on the new map. Start a new game"
+    "Old beta saves do not load on the new map. Start a new game",
+    "Places and quests are still the flood ones. The lore replaces them"
   ],
   "numbers": [
     {
@@ -304,7 +330,7 @@
     },
     {
       "label": "Unit tests",
-      "value": "3011"
+      "value": "3066"
     },
     {
       "label": "Bottom to top",
@@ -312,7 +338,11 @@
     },
     {
       "label": "Bot, all 12 quests",
-      "value": "107 min"
+      "value": "108 min"
+    },
+    {
+      "label": "Trees",
+      "value": "105,975"
     }
   ],
   "left": [
