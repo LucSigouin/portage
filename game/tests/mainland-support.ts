@@ -6,6 +6,7 @@ import { COUNTRY } from '../src/data/country.ts';
 import { ISLANDS, TUNING } from '../src/data/index.ts';
 import type { IslandId } from '../src/data/index.ts';
 import { lakeAt } from '../src/sim/lakes.ts';
+import { shoreSpotBeside } from '../src/sim/interact.ts';
 import { hullGrounding, islandAt, islandLanding, terrainHeight } from '../src/sim/world.ts';
 import { openWater } from './country-support.ts';
 
@@ -24,7 +25,13 @@ export interface BareShore {
 
 let bare: BareShore[] | null = null;
 
-/** Every shore of the Reach with no place near that a hull reaches paddling straight out from the open water, one per compass point of 16. */
+/**
+ * Every shore of the Reach with no place near that a hull reaches paddling straight out from the open water, one per
+ * compass point of 16, and that a walker may step out onto. Since the thick bush (map-s4rules) the bush comes down to
+ * the water at each lake divide and place divide: 3 of the 9 headings found here ground on such a stretch (0, 90 and
+ * 337 degrees, on c-waist), where nobody steps out by design, so those are left out. Shores like that are asked
+ * about in `bushshore.test.ts`.
+ */
 export function bareShores(hullTier = 0): BareShore[] {
   if (bare) return bare;
   const from = openWater('reach');
@@ -40,6 +47,9 @@ export function bareShores(hullTier = 0): BareShore[] {
         return Math.hypot(shore.x - x, shore.z - z) > BARE_METRES && Math.hypot(place.center.x - x, place.center.z - z) > BARE_METRES;
       });
       if (!farFromPlaces || islandAt(x, z) !== null) break;
+      // The bush comes down to the water here: no step ashore (see above). Asked where the hull first grounds and on
+      // to 3 m past it, since a paddled hull slides on a little: at 90 degrees it grounds by the band's last metre.
+      if ([0, 1, 2, 3].some((on) => shoreSpotBeside(x + sin * on, z - cos * on, heading) === null)) break;
       // The wading spot: on in from the hull, the first ground between the two depths.
       let wade: { x: number; z: number } | null = null;
       const depth = TUNING.foot.swimOutDepth + 0.1;

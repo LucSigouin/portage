@@ -64,8 +64,10 @@ describe('beached on the mainland, no place near', () => {
     build(state, 'canopy', 'outrigger_port');
     beachOn(state, bareShores(0)[0]);
     expect(state.canoe.lastBeached.islandId).toBeNull();
-    const beachedAt = { ...state.canoe.lastBeached };
     expect(dispatch(state, { type: 'disembark' })).toMatchObject({ ok: true });
+    // Read after stepping out: the hull may slide a centimetre or two on past where it first grounds while the paddle
+    // still pushes (1.6 cm on the shore at 23 degrees), and stepping out pulls it up where it lies.
+    const beachedAt = { ...state.canoe.lastBeached };
     state.players[0].hunger = 0;
     state.players[0].energy = 1;
     const events = runUntilFail(state, {}, 10);
