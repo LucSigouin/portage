@@ -3,7 +3,7 @@
  * The budget it is held to is `look/budget.ts`.
  */
 import { describe, expect, it } from 'vitest';
-import { placeAt, shoreGap, walkable } from '../../src/sim/country.ts';
+import { COUNTRY_BOX, bushEdge, placeAt, shoreGap, walkable } from '../../src/sim/country.ts';
 import { terrainHeight } from '../../src/sim/index.ts';
 import { FOREST_NEAR, SHORE_FOREST_BAND, TREE_TRIANGLES, buildForest, bushStandIn, forestGeometry, forestTrees } from '../../src/look/forest.ts';
 
@@ -15,11 +15,14 @@ describe('the forest', () => {
     const band = all.filter((tree) => !tree.canopy);
     const canopy = all.filter((tree) => tree.canopy);
     console.log(`forest: ${all.length} trees, ${band.length} in the shore band, ${canopy.length} in the bush canopy, on ${tiles.filter((trees) => trees.length > 0).length} tiles`);
-    // The shore stands had 2 4xx trees in the band before stage 4: the band is theirs, tree for tree.
-    expect(band.length).toBeGreaterThan(2000);
+    // The band is the shore stands' rule on walkable ground only (1 587 trees): past the bush's wall the canopy stands,
+    // so the band lost its trees from the wall to 58 m (2 4xx before, review-wave4 fix 1).
+    expect(band.length).toBeGreaterThan(1500);
+    expect(band.every((tree) => walkable(tree.x, tree.z) || bushEdge(tree.x, tree.z) <= 0)).toBe(true);
     expect(canopy.length).toBeGreaterThan(band.length * 4);
     for (const tree of all) {
-      expect(terrainHeight(tree.x, tree.z)).toBeGreaterThan(1);
+      // Dry land: the band above 1 m as the stands had it, the canopy above 0.4 m (the wall's foot at a divide, fix 1).
+      expect(terrainHeight(tree.x, tree.z)).toBeGreaterThan(tree.canopy ? 0.4 : 1);
       expect(placeAt(tree.x, tree.z)).toBeNull();
       expect(tree.y).toBeCloseTo(terrainHeight(tree.x, tree.z) - 0.3, 5);
     }
@@ -28,7 +31,8 @@ describe('the forest', () => {
       expect(gap).toBeGreaterThanOrEqual(SHORE_FOREST_BAND.from);
       expect(gap).toBeLessThanOrEqual(SHORE_FOREST_BAND.to);
     }
-    for (const tree of canopy) expect(shoreGap(tree.x, tree.z)).toBeGreaterThan(SHORE_FOREST_BAND.to);
+    // The canopy stands in the bush, from its wall on (fix 1): not past a fixed 58 m from the water.
+    for (const tree of canopy) expect(bushEdge(tree.x, tree.z)).toBeGreaterThan(0);
   });
 
   it('draws a tree in 28 triangles near and 3 far', () => {
@@ -65,5 +69,41 @@ describe('the forest', () => {
     expect(onWalkable(all)).toBe(0);
     // The stand-in the forest was built on (a plain 40 m band) plants canopy on walkable ground: this check tells them apart.
     expect(onWalkable(forestTrees(bushStandIn).flat())).toBeGreaterThan(0);
+  });
+
+  it('closes at the bush wall: wherever a walker is stopped by dry bush outside a place, a tree stands within 12 m (review-wave4 fix 1)', () => {
+    const atTheWall = (trees: typeof all): { edge: number; seen: number } => {
+      const cell = 12;
+      const grid = new Map<string, typeof all>();
+      for (const tree of trees) {
+        if (!tree.canopy) continue;
+        const key = `${Math.floor(tree.x / cell)},${Math.floor(tree.z / cell)}`;
+        (grid.get(key) ?? grid.set(key, []).get(key)!).push(tree);
+      }
+      const treeNear = (x: number, z: number): boolean => {
+        for (let a = -1; a <= 1; a += 1) for (let b = -1; b <= 1; b += 1) {
+          for (const tree of grid.get(`${Math.floor(x / cell) + a},${Math.floor(z / cell) + b}`) ?? []) {
+            if ((tree.x - x) ** 2 + (tree.z - z) ** 2 <= cell * cell) return true;
+          }
+        }
+        return false;
+      };
+      let edge = 0;
+      let seen = 0;
+      for (let z = COUNTRY_BOX.northZ; z < COUNTRY_BOX.southZ; z += 8) {
+        for (let x = COUNTRY_BOX.westX; x < COUNTRY_BOX.eastX; x += 8) {
+          if (!walkable(x, z)) continue;
+          const step = [[8, 0], [-8, 0], [0, 8], [0, -8]].find(([a, b]) => bushEdge(x + a, z + b) > 0 && terrainHeight(x + a, z + b) > 0.4 && placeAt(x + a, z + b) === null);
+          if (!step) continue;
+          edge += 1;
+          if (treeNear(x + step[0], z + step[1])) seen += 1;
+        }
+      }
+      return { edge, seen };
+    };
+    const now = atTheWall(all);
+    console.log(`the wall: a tree within 12 m at ${now.seen} of ${now.edge} dry wall spots`);
+    // Measured 1 334 of 1 351 (98.7 %); with the canopy from 58 m (the first form) it was 164 of 1 351 (12.1 %).
+    expect(now.seen / now.edge).toBeGreaterThan(0.95);
   });
 });

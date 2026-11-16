@@ -28,6 +28,8 @@ import { seededRandom } from './scatter.ts';
 /** Tiles nearer than this draw full trees, metres from the eye to the tile's square. */
 export const FOREST_NEAR = 650;
 /** The shore band's trees: as the shore stands had them. */
+/** The canopy stands on ground at least this high: bush ground is dry, and the low ground at a divide is the wall's foot. */
+const CANOPY_LOWEST = 0.4;
 export const SHORE_FOREST_BAND = { from: 6, to: 58 } as const;
 const SHORE_FOREST_SPACING = 11;
 const SHORE_FOREST_CHUNK = 320;
@@ -73,7 +75,8 @@ export function forestTrees(bush: BushAt = bushEdge): ForestTree[][] {
           const yaw = random() * 6.28;
           const scale = 1 + random() * 0.9;
           const gap = shoreGap(x, z);
-          if (gap < SHORE_FOREST_BAND.from || gap > SHORE_FOREST_BAND.to || placeAt(x, z) !== null) continue;
+          // The band stands on walkable ground only: past the bush's wall the canopy takes over, so the wall is where the trees close.
+          if (gap < SHORE_FOREST_BAND.from || gap > SHORE_FOREST_BAND.to || bush(x, z) > 0 || placeAt(x, z) !== null) continue;
           const height = terrainHeight(x, z);
           if (height > 1) plant({ x, y: height - 0.3, z, yaw, scale, canopy: false });
         }
@@ -95,9 +98,11 @@ export function forestTrees(bush: BushAt = bushEdge): ForestTree[][] {
           const z = northZ + (cellZ + draw()) * cell;
           const yaw = draw() * 6.28;
           const scale = CANOPY.scale.least + draw() * (CANOPY.scale.most - CANOPY.scale.least);
-          if (shoreGap(x, z) <= SHORE_FOREST_BAND.to || bush(x, z) <= 0 || placeAt(x, z) !== null) continue;
+          // The canopy starts at the bush's wall itself (and comes to the water at a divide): where you cannot walk, you see trees.
+          if (bush(x, z) <= 0 || placeAt(x, z) !== null) continue;
           const height = terrainHeight(x, z);
-          if (height > 1) tiles[row * TILE_COLUMNS + column].push({ x, y: height - 0.3, z, yaw, scale, canopy: true });
+          // Low ground too (the bush comes to the water at a divide): `bush` above 0 is dry land already.
+          if (height > CANOPY_LOWEST) tiles[row * TILE_COLUMNS + column].push({ x, y: height - 0.3, z, yaw, scale, canopy: true });
         }
       }
     }
