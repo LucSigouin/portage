@@ -1,0 +1,296 @@
+/* Tom's notebook (notebook.ts): a jar's card, and the book of every note found.
+
+   The page is ruled notebook paper: faint water-blue rules a line of Tom's hand apart, a rust margin rule on the left,
+   the note written on the rules in Kalam. The heading is the notebook's serif with a brush stroke under it, as the
+   arrival card's is. Nothing here moves: no transition, no animation.
+
+   The note's words never shrink below 15 px, whatever the window: the interface's rem is about 9 px on a phone,
+   too small for 130 words of handwriting. */
+
+.iw-panel-notebook {
+  --nb-text: max(1.12rem, 15px);
+  --nb-line: calc(var(--nb-text) * 1.62);
+  --nb-rule: rgba(127, 158, 171, 0.42);
+  --nb-margin: rgba(181, 85, 58, 0.38);
+}
+.iw-panel-notebook.iw-nb-card {
+  --tilt: 0.35deg;
+  width: min(44rem, 92vw);
+}
+.iw-panel-notebook.iw-nb-book {
+  --tilt: -0.2deg;
+  width: min(64rem, 94vw);
+}
+
+/* The head: kicker, heading, stroke. */
+.iw-nb-kicker {
+  margin: 0;
+  font-family: var(--iw-hand);
+  font-size: max(0.95rem, 13px);
+  line-height: 1.25;
+  letter-spacing: 0.04em;
+  color: var(--iw-sage-deep);
+}
+.iw-nb-heading {
+  margin: 0.1rem 0 0;
+  font-family: var(--iw-serif);
+  font-weight: 400;
+  font-style: italic;
+  font-size: max(2.1rem, 24px);
+  line-height: 1.1;
+  color: var(--iw-ink);
+}
+/* The book's page heading is an h3 under the sheet's title: it keeps the card's look, not a section label's. */
+.iw-body h3.iw-nb-heading {
+  display: block;
+  margin: 0.1rem 0 0;
+  padding: 0;
+  border: 0;
+  font-size: max(1.85rem, 22px);
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--iw-ink);
+}
+.iw-body h3.iw-nb-heading::after {
+  content: none;
+}
+.iw-nb-stroke {
+  display: block;
+  width: min(15rem, 70%);
+  height: 0.95rem;
+  margin: 0.05rem 0 0 -0.4rem;
+}
+.iw-nb-stroke svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.iw-nb-card .iw-nb-head {
+  display: block;
+}
+
+/* The note: Tom's hand on the rules, with a margin line. */
+.iw-nb-text {
+  position: relative;
+  padding: 0 0.2rem 0 1.6rem;
+  font-family: var(--iw-hand);
+  font-size: var(--nb-text);
+  line-height: var(--nb-line);
+  color: var(--iw-ink);
+  background-image:
+    linear-gradient(90deg, transparent 0.75rem, var(--nb-margin) 0.75rem, var(--nb-margin) calc(0.75rem + 1.5px), transparent calc(0.75rem + 1.5px)),
+    repeating-linear-gradient(180deg, transparent 0, transparent calc(var(--nb-line) - 1px), var(--nb-rule) calc(var(--nb-line) - 1px), var(--nb-rule) var(--nb-line));
+  background-position: 0 0, 0 0.18em;
+}
+/* A blank rule between paragraphs, so every line still sits on a rule. */
+.iw-nb-text p {
+  margin: 0 0 var(--nb-line);
+}
+.iw-nb-text p:last-child {
+  margin-bottom: 0;
+}
+.iw-nb-body {
+  margin-top: 0.7rem;
+}
+
+.iw-nb-foot {
+  align-items: center;
+  gap: 0.8rem;
+}
+.iw-nb-count {
+  font-family: var(--iw-hand);
+  font-size: max(1rem, 13px);
+  color: var(--iw-ink-soft);
+}
+.iw-nb-foot .iw-actions {
+  display: flex;
+  gap: 0.6rem;
+  margin-left: auto;
+}
+.iw-nb-turn {
+  display: flex;
+  gap: 0.5rem;
+}
+
+/* The book: the page and, beside it, the index. The sheet keeps one height, and the page and the index each scroll
+   on their own, so 27 lines of index never push the page down. */
+.iw-nb-spread {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(13rem, 17rem);
+  gap: 1.6rem;
+  height: min(44rem, calc(90vh - 9rem));
+  overflow: hidden;
+}
+.iw-nb-page,
+.iw-nb-index {
+  min-height: 0;
+  overflow: hidden auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--iw-ink-soft) transparent;
+}
+.iw-nb-index {
+  border-left: 1.5px solid var(--iw-ink-faint);
+  padding-left: 1rem;
+}
+.iw-nb-index ol {
+  display: grid;
+  gap: 0.05rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.iw-nb-line {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 1.3rem;
+  padding: 0.04rem 0.3rem;
+  border: 0;
+  border-radius: 0.25rem;
+  background: none;
+  font-family: var(--iw-hand);
+  font-size: max(0.92rem, 13px);
+  line-height: 1.3;
+  color: var(--iw-ink);
+  text-align: left;
+}
+button.iw-nb-line {
+  cursor: pointer;
+}
+button.iw-nb-line:hover,
+button.iw-nb-line:focus-visible,
+.iw.iw-by-keys button.iw-nb-line:focus {
+  background: rgba(213, 165, 66, 0.22);
+  outline: none;
+}
+.iw-nb-num {
+  flex: 0 0 1.5rem;
+  text-align: right;
+  font-family: var(--iw-serif);
+  font-style: italic;
+  color: var(--iw-ink-soft);
+}
+.iw-nb-label {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* Not found: the number, faint, and a blank rule. */
+.iw-nb-missing .iw-nb-num {
+  opacity: 0.5;
+}
+.iw-nb-rule {
+  flex: 1 1 auto;
+  align-self: center;
+  height: 0;
+  border-bottom: 1.5px dashed var(--iw-ink-faint);
+}
+/* The page open: inked, with the rust tick of a place in the book. */
+.iw-nb-current .iw-nb-line {
+  background: rgba(181, 85, 58, 0.12);
+}
+.iw-nb-current .iw-nb-num {
+  color: var(--iw-rust-deep);
+  font-weight: 700;
+}
+.iw-nb-current .iw-nb-label {
+  font-weight: 700;
+}
+
+/* A narrow window (a phone): the index folds under the page into a strip of numbers, every one a tap. */
+@media (max-width: 700px) {
+  /* One column: the body scrolls as one again, the page then the strip of numbers. */
+  .iw-nb-spread {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+    height: auto;
+    overflow: visible;
+  }
+  .iw-nb-page,
+  .iw-nb-index {
+    overflow: visible;
+  }
+  /* A finger's worth of button, and words a phone can read. */
+  .iw-panel-notebook footer .iw-btn {
+    min-height: 40px;
+    min-width: 64px;
+    font-size: 15px;
+  }
+  .iw-panel-notebook header .iw-sub,
+  .iw-nb-count {
+    font-size: 13px;
+  }
+  .iw-nb-index {
+    border-left: 0;
+    border-top: 1.5px solid var(--iw-ink-faint);
+    padding: 0.7rem 0 0;
+  }
+  .iw-nb-index ol {
+    grid-template-columns: repeat(auto-fill, minmax(34px, 1fr));
+    gap: 4px;
+  }
+  .iw-nb-line {
+    justify-content: center;
+    min-height: 34px;
+    padding: 0;
+    font-size: 14px;
+    border: 1.5px solid var(--iw-ink-faint);
+  }
+  .iw-nb-num {
+    flex: none;
+    text-align: center;
+  }
+  .iw-nb-label,
+  .iw-nb-rule {
+    display: none;
+  }
+  .iw-nb-num-blank::before {
+    content: '\2022';
+  }
+  .iw-nb-missing .iw-nb-line {
+    border-style: dashed;
+  }
+  .iw-nb-current .iw-nb-line {
+    border-color: var(--iw-rust);
+  }
+  .iw-nb-foot {
+    flex-wrap: wrap;
+  }
+}
+
+/* The trip plan over the start of a new game: the card alone, high in the window, the play going on round it. */
+.iw-nb-layer {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  justify-items: center;
+  align-items: start;
+  padding-top: 9vh;
+  pointer-events: none;
+}
+.iw-nb-layer .iw-panel {
+  pointer-events: auto;
+  max-height: 80vh;
+}
+.iw.iw-holding .iw-nb-layer,
+.iw.iw-sheet-open .iw-nb-layer {
+  visibility: hidden;
+}
+
+/* The notebook's key on the card's Notebook button: a small inked keycap beside the word, as the key is taught here. */
+.iw-panel-notebook .iw-btn .iw-note {
+  display: inline-block;
+  margin-left: 0.45rem;
+  padding: 0 0.3rem;
+  min-width: 1.1rem;
+  border: 1.5px solid var(--iw-ink-soft);
+  border-radius: 0.2rem;
+  font-family: var(--iw-hand);
+  font-size: max(0.8rem, 12px);
+  line-height: 1.35;
+  text-align: center;
+  vertical-align: 0.1em;
+  color: var(--iw-ink-soft);
+}

@@ -382,7 +382,7 @@ export function completeHarvest(state: GameState, player: PlayerState, definitio
   emit(state, { type: 'node_depleted', nodeId: definition.id }, player);
   if (definition.bottleId && !state.bottlesFound.includes(definition.bottleId)) {
     state.bottlesFound.push(definition.bottleId);
-    emit(state, { type: 'bottle_found', bottleId: definition.bottleId });
+    emit(state, { type: 'bottle_found', bottleId: definition.bottleId }, player);
   }
   if (definition.typeId === 'wreck_buoy') {
     state.statistics.cachesHauled += 1;

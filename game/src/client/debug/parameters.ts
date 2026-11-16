@@ -53,7 +53,7 @@ import type { PenName } from '../../look/b2/pens.js';
 
 export const SHOT_NAMES = [
   'lobby', 'cast', 'settings', 'play', 'island', 'inventory', 'crafting', 'builder', 'quests', 'map', 'dialogue', 'pause',
-  'storm', 'night', 'upgraded', 'beacon', 'place', 'at',
+  'storm', 'night', 'upgraded', 'beacon', 'place', 'at', 'jar', 'notebook',
 ] as const;
 
 export type ShotName = typeof SHOT_NAMES[number];

@@ -5,6 +5,7 @@
  * next state plus effects for the session to carry out.
  */
 import type { AttachmentId, StationId } from '../data/index.ts';
+import type { NoteId } from '../data/bottles.ts';
 
 export type ScreenId = 'lobby' | 'game';
 
@@ -16,7 +17,9 @@ export type PanelId =
   /** A note for Luc from a play tester (`feedback.ts`). In every build: without a relay the panel says feedback is off. */
   | 'feedback'
   /** Who you are, one of four (`viewmodels/cast.ts`). Opened by the session from a new game or a join, never by a menu line. */
-  | 'character_select';
+  | 'character_select'
+  /** Tom's notes (`viewmodels/notebook.ts`): a jar's card the moment it is found, or the notebook of every one found (key K). */
+  | 'notebook';
 
 export type SettingsTabId = 'audio' | 'graphics' | 'controls' | 'gameplay' | 'accessibility';
 
@@ -48,6 +51,11 @@ export interface PanelState {
   craftTab?: StationId;
   /** What the confirm dialog on the stack is asking about. */
   confirm: ConfirmAction | null;
+  /**
+   * The notebook's page, and whether it is a jar's card (just found, or the trip plan at the start) or the book.
+   * Left out: the book, on the newest note found. Reset whenever the notebook opens by its key.
+   */
+  notebook?: { page: NoteId; card: boolean };
 }
 
 /** The bits of the game the machine needs to rule on an action. */
@@ -97,6 +105,7 @@ export const PANEL_RULES: Readonly<Record<PanelId, PanelRule>> = {
   canoe_builder: { group: 'gameplay', parents: GAME_ROOT, pausesSimulation: true, needsBeachedCanoe: false },
   quest_log: { group: 'gameplay', parents: GAME_ROOT, pausesSimulation: true, needsBeachedCanoe: false },
   map: { group: 'gameplay', parents: GAME_ROOT, pausesSimulation: true, needsBeachedCanoe: false },
+  notebook: { group: 'gameplay', parents: GAME_ROOT, pausesSimulation: true, needsBeachedCanoe: false },
   // A conversation holds the player still inside the rules engine; the world keeps moving.
   dialogue: { group: 'dialogue', parents: GAME_ROOT, pausesSimulation: false, needsBeachedCanoe: false },
   confirm: { group: 'confirm', parents: {}, pausesSimulation: true, needsBeachedCanoe: false },
@@ -122,6 +131,10 @@ export type PanelAction =
   | { type: 'select_settings_tab'; tab: SettingsTabId }
   | { type: 'select_boat_tab'; tab: BoatTabId }
   | { type: 'select_craft_tab'; tab: StationId }
+  /** Open the notebook on a note: as its card (a jar just found, the trip plan) or as the book. */
+  | { type: 'show_note'; page: NoteId; card: boolean }
+  /** Turn the open notebook to a page. A card becomes the book. */
+  | { type: 'select_note_page'; page: NoteId }
   | { type: 'ask_confirm'; action: ConfirmAction }
   | { type: 'answer_confirm'; accepted: boolean }
   | { type: 'show_screen'; screen: ScreenId }
@@ -184,7 +197,9 @@ function open(state: PanelState, panel: PanelId, context: PanelContext): PanelRe
   // The boat's panel opens on the menu the context names, and holds it: nothing swaps under the player.
   const boat = panel === 'canoe_builder' ? { ...state, boatTab: context.boatOpensOn ?? 'builder' } : state;
   // The crafting panel opens on the hands, whatever it showed last (Luc, Round 4).
-  const from: PanelState = panel === 'crafting' ? { ...boat, craftTab: 'hands' } : boat;
+  const crafting: PanelState = panel === 'crafting' ? { ...boat, craftTab: 'hands' } : boat;
+  // The notebook by its key opens as the book, on the newest note: whatever page it showed last is gone.
+  const from: PanelState = panel === 'notebook' ? withoutNotebookPage(crafting) : crafting;
   if (rule.group === 'gameplay' && top !== null && PANEL_RULES[top].group === 'gameplay') {
     return {
       state: { ...from, stack: [...state.stack.slice(0, -1), panel] },
@@ -193,6 +208,12 @@ function open(state: PanelState, panel: PanelId, context: PanelContext): PanelRe
   }
   if (!parents.includes(top ?? 'root')) return refuse('menu_open');
   return { state: { ...from, stack: [...state.stack, panel] }, effects: [{ type: 'opened', panel }] };
+}
+
+function withoutNotebookPage(state: PanelState): PanelState {
+  if (state.notebook === undefined) return state;
+  const { notebook: _page, ...rest } = state;
+  return rest;
 }
 
 function close(state: PanelState): PanelResult {
@@ -239,6 +260,18 @@ export function reducePanels(state: PanelState, action: PanelAction, context: Pa
       return state.boatTab === action.tab ? unchanged(state) : { state: { ...state, boatTab: action.tab }, effects: [] };
     case 'select_craft_tab':
       return (state.craftTab ?? 'hands') === action.tab ? unchanged(state) : { state: { ...state, craftTab: action.tab }, effects: [] };
+    case 'show_note': {
+      // A card opens by itself, so a conversation or a menu in the way is no refusal to tell: nothing happens.
+      const opened = open(state, 'notebook', context);
+      if (!isPanelOpen(opened.state, 'notebook')) return unchanged(state);
+      return { state: { ...opened.state, notebook: { page: action.page, card: action.card } }, effects: opened.effects };
+    }
+    case 'select_note_page': {
+      if (topPanel(state) !== 'notebook') return unchanged(state);
+      const now = state.notebook;
+      if (now && now.page === action.page && !now.card) return unchanged(state);
+      return { state: { ...state, notebook: { page: action.page, card: false } }, effects: [] };
+    }
     case 'ask_confirm':
       if (topPanel(state) === 'confirm') return unchanged(state);
       return {

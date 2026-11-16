@@ -16,6 +16,7 @@ import './fonts.css';
 import './theme.css';
 import type { CompassModel, GameInterface, InterfaceIntent, InterfaceModel, PanelModel, SettingId } from '../client/contracts.ts';
 import { arrivalView } from './arrival.ts';
+import { notebookView } from './notebook.ts';
 import { intentOf, reconcile } from './dom.ts';
 import { DROP_KEY_CODE, quickIntent } from './inventoryview.ts';
 import { TileMenu } from './inventorymenu.ts';
@@ -35,7 +36,7 @@ import {
   vitalsView,
 } from './views.ts';
 
-type PartName = 'lobby' | 'vitals' | 'notes' | 'hint' | 'prompt' | 'hotbar' | 'toasts' | 'vote' | 'arrival' | 'panel' | 'confirm' | 'built' | 'debug';
+type PartName = 'lobby' | 'vitals' | 'notes' | 'hint' | 'prompt' | 'hotbar' | 'toasts' | 'vote' | 'arrival' | 'note' | 'panel' | 'confirm' | 'built' | 'debug';
 
 interface Part {
   element: HTMLElement;
@@ -241,6 +242,7 @@ export class InkInterface implements GameInterface {
     part('toasts', 'iw-toasts', root);
     part('vote', 'iw-vote', root);
     part('arrival', 'iw-arrival', root);
+    part('note', 'iw-nb-layer', root);
     part('panel', 'iw-veil', root);
     part('confirm', 'iw-confirm', root);
     part('built', 'iw-shown', root);
@@ -613,6 +615,8 @@ export class InkInterface implements GameInterface {
     this.draw('vote', this.vote ? JSON.stringify(this.vote) : '', () => voteView(this.vote!));
     // The arrival card (arrival.ts): its words are written once, and only its ink's styles change from frame to frame.
     this.draw('arrival', model.arrival ? JSON.stringify(model.arrival) : '', () => arrivalView(model.arrival!));
+    // Tom's trip plan over the start of a new game (notebook.ts): a card, not a panel. The keys stay the game's.
+    this.draw('note', model.note ? JSON.stringify(model.note) : '', () => notebookView(model.note!));
 
     if (!this.drawPanel(panel) && rescaled) this.markCut();
     this.mapChart.follow(panel?.id === 'map' ? part('panel') : null, model.chart);

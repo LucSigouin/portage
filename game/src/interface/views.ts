@@ -15,6 +15,7 @@ import type {
 import { control, h } from './dom.ts';
 import { feedbackView } from './feedback.ts';
 import { castView } from './cast.ts';
+import { notebookView } from './notebook.ts';
 import { graphicsCardNoteView } from './graphics-card.ts';
 import type { ViewChild, ViewNode } from './dom.ts';
 import type { ItemId } from '../data/index.ts';
@@ -605,6 +606,7 @@ export function panelView(panel: PanelModel, shown: InventoryShown = NOTHING_SHO
     case 'crew_join': return crewJoinView(panel);
     case 'feedback': return feedbackView(panel);
     case 'character_select': return castView(panel);
+    case 'notebook': return notebookView(panel);
   }
 }
 

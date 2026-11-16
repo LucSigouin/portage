@@ -17,6 +17,7 @@ import {
 } from '../../sim/index.ts';
 import type { GameState, StepInput } from '../../sim/index.ts';
 import type { OpenablePanelId } from '../intents.ts';
+import type { BottleId } from '../../data/index.ts';
 import { placeAt, placeLanding, placeNear } from '../../sim/country.ts';
 import { parseDebugParameters } from './parameters.ts';
 import { clearOfFog, offLanding, openWater } from './waters.ts';
@@ -29,6 +30,8 @@ export interface StagedShot {
   panel: OpenablePanelId | null;
   /** Where to put the camera. Offsets are added to the "straight behind" pose. */
   camera: { yawOffset?: number; pitch?: number; distance?: number } | null;
+  /** A jar to show on its card, as it is the moment it is found (`viewmodels/notebook.ts`). */
+  note?: BottleId;
 }
 
 /** A real game, played by the bot until a quest is done. Null plays nothing. */
@@ -332,6 +335,20 @@ export function stageShot(name: ShotName, seed: number = BOT_SEED, ask: ShotAsk 
       dispatch(state, { type: 'talk', npcId: 'odile' });
       drainEvents(state);
       return game(state, null, { pitch: 0.3, distance: 5.5 });
+    }
+    // A jar's card the moment it is found: jar 4, the depot (127 words, near the longest), with the first four found.
+    case 'jar': {
+      const state = gameAfterQuest(seed, 'something_to_eat');
+      beachAt(state, 'home_knoll');
+      state.bottlesFound = ['bottle_01', 'bottle_02', 'bottle_03', 'bottle_04'];
+      return { ...game(state), note: 'bottle_04' };
+    }
+    // The notebook: jars 1 to 11 found but the two at places still to come (6, 8), open on jar 11 (129 words, the longest).
+    case 'notebook': {
+      const state = gameAfterQuest(seed, 'something_to_eat');
+      beachAt(state, 'home_knoll');
+      state.bottlesFound = ['bottle_01', 'bottle_02', 'bottle_03', 'bottle_04', 'bottle_05', 'bottle_07', 'bottle_09', 'bottle_10', 'bottle_11'];
+      return game(state, 'notebook');
     }
     case 'pause': {
       const state = gameAfterQuest(seed, 'something_to_eat');
