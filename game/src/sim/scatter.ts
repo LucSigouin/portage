@@ -3,15 +3,20 @@
  * same on every run, from the rules engine's own ground (`terrainHeight`).
  * Nothing is placed by hand, and nothing is placed where the game needs the
  * ground: the landing, the camp, landmarks, scavenge nodes and survivors.
+ * Nothing stands in the thick bush (`walkable` in `sim/country.ts`): what the
+ * rules hold solid and a player can use stands where a player can walk. The
+ * dense forest of the bush is the look's alone.
  *
  * In the rules, not the look, because trees and rocks are solid (Luc's list,
  * line 1): the rules read where they stand (`sim/solids.ts`), and the look
  * draws them from the same placements (`look/scatter.ts` hands these on,
  * `look/props.ts` makes the meshes). No Three.js in here.
  */
-import { CAMP_LANDMARK_KINDS, NODES_BY_ISLAND, NPCS, NPC_IDS, spotPosition } from '../data/index.ts';
+import { CAMP_LANDMARK_KINDS, ISLANDS, NODES_BY_ISLAND, NPCS, NPC_IDS, spotPosition } from '../data/index.ts';
+import { COUNTRY } from '../data/country.ts';
 import type { FloraMix, IslandDefinition, IslandId, LandmarkKind } from '../data/index.ts';
-import { groundOf, landingPath } from './country.ts';
+import { COUNTRY_BOX, groundOf, landingPath, placeShoreGap, shoreGap, walkable } from './country.ts';
+import { isMarsh } from './lakes.ts';
 import { anchorSolids, dressingAnchors, waterlines } from './solids.ts';
 import { terrainHeight } from './world.ts';
 
@@ -254,6 +259,9 @@ export function scatterIsland(island: IslandDefinition, mix: FloraMix): Placemen
       const point = { x: rim.x + outX * (wet + past), z: rim.z + outZ * (wet + past) };
       const height = terrainHeight(point.x, point.z);
       if (height < lowest || height > highest || inside(circles, point.x, point.z, 1)) continue;
+      // Not in the thick bush, where the bush comes down to the water: nobody could reach it. The three numbers it
+      // would have drawn are drawn anyway, so every placement after it stands where it did.
+      if (!walkable(point.x, point.z)) { random(); random(); random(); continue; }
       place(kind, point.x, point.z, 1 - scaleSpread / 2 + random() * scaleSpread);
     }
   };
@@ -299,7 +307,7 @@ export function scatterIsland(island: IslandDefinition, mix: FloraMix): Placemen
       const reach = 0.6 + random() * 0.38;
       point = spotPosition(island, { along: Math.cos(angle) * reach, across: Math.sin(angle) * reach });
     }
-    if (terrainHeight(point.x, point.z) < -0.35) continue;
+    if (terrainHeight(point.x, point.z) < -0.35 || !walkable(point.x, point.z)) continue;
     if (inside(circles, point.x, point.z, 1) || byCrag(point.x, point.z)) continue;
     if (trunks.some((trunk) => Math.hypot(trunk.x - point.x, trunk.z - point.z) < BOULDER_ROOM)) continue;
     if (stones.some((stone) => Math.hypot(stone.x - point.x, stone.z - point.z) < BOULDER_ROOM)) continue;
@@ -307,6 +315,58 @@ export function scatterIsland(island: IslandDefinition, mix: FloraMix): Placemen
     crowded(point.x, point.z, CROWD_HALF);
     stones.push(point);
     place('boulder', point.x, point.z, 0.65 + random() * 0.7);
+  }
+  return placements;
+}
+
+// --- The marsh shores of the mainland -------------------------------------------
+
+/** The marsh scatter's tiles, metres a side: the look asks for the tiles near the eye. */
+export const MARSH_TILE = 64;
+/** Metres between the points tried on a tile, each moved up to half of it at random. */
+const MARSH_STEP = 3;
+/** Reeds stand in the water this far out from a marsh shore, metres. */
+const REED_REACH = 4;
+/** Sedge grows on marsh ground this far up from the water, metres. */
+const SEDGE_REACH = 12;
+/** Round a place its own scatter has the shore (reeds, sedge, boulders): the marsh scatter keeps this far off its plan. */
+const MARSH_PLACE_GAP = 12;
+
+/**
+ * Reeds and sedge on the lake country's marsh shores outside the places (`isMarsh` in `sim/lakes.ts`): reeds in the
+ * shallows off a marsh, sedge on the marsh ground up from them. Neither is solid (`placementSolids`), so this is for
+ * the look to draw, tile by tile, the same on every machine: tile `column`, `row` counts `MARSH_TILE` metres from the
+ * country box's north-west corner. Never in the thick bush, never on or by a place's plan.
+ */
+export function marshScatter(column: number, row: number): Placement[] {
+  const random = seededRandom(hashText(`marsh.${column}.${row}`));
+  const westX = COUNTRY_BOX.westX + column * MARSH_TILE;
+  const northZ = COUNTRY_BOX.northZ + row * MARSH_TILE;
+  const placements: Placement[] = [];
+  for (let offsetZ = 0; offsetZ < MARSH_TILE; offsetZ += MARSH_STEP) {
+    for (let offsetX = 0; offsetX < MARSH_TILE; offsetX += MARSH_STEP) {
+      // Every point draws the same five numbers, used or not: a point's plant never moves because another's did.
+      const x = westX + offsetX + (random() - 0.5) * MARSH_STEP;
+      const z = northZ + offsetZ + (random() - 0.5) * MARSH_STEP;
+      const keep = random();
+      const variant = random();
+      const turn = random();
+      const shore = shoreGap(x, z);
+      if (shore < -REED_REACH || shore > SEDGE_REACH || !walkable(x, z)) continue;
+      if (ISLANDS.some((island) => placeShoreGap(island.id, x, z) > -MARSH_PLACE_GAP)) continue;
+      let kind: 'reed' | 'sedge';
+      if (shore < 0) {
+        // In the shallows: reeds where the shore just up from here is marsh.
+        if (keep > 0.85) continue;
+        const marsh = [[4, 0], [-4, 0], [0, 4], [0, -4]].some(([stepX, stepZ]) => isMarsh(COUNTRY, x + stepX * (1 - shore / 2), z + stepZ * (1 - shore / 2)));
+        if (!marsh) continue;
+        kind = 'reed';
+      } else {
+        if (keep > 0.25 || !isMarsh(COUNTRY, x, z)) continue;
+        kind = 'sedge';
+      }
+      placements.push({ kind, variant: Math.floor(variant * VARIANTS[kind]), x, y: terrainHeight(x, z), z, yaw: turn * Math.PI * 2, scale: 0.8 + ((keep * 9.7) % 1) * 0.4 });
+    }
   }
   return placements;
 }

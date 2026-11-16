@@ -24,7 +24,7 @@ import { TUNING } from '../data/tuning.ts';
 import { ISLANDS, REGIONS_BY_ID, START, spotPosition } from '../data/world.ts';
 import { hashText, keepOutCircles, scatterIsland, seededRandom, shoreLength } from './scatter.ts';
 import type { Placement } from './scatter.ts';
-import { groundOf } from './country.ts';
+import { groundOf, walkable } from './country.ts';
 import { terrainHeight } from './world.ts';
 
 /** A solid circle on the ground, world metres. */
@@ -205,7 +205,8 @@ export function dressingAnchors(island: IslandDefinition): DressingAnchor[] {
     }
   };
   if (region.roughness >= 3 && preset !== 'works') {
-    offshore('skerry', 1, Math.round(shoreLength(island) / 55), 2, 6.5, (x, z, height) => height < 0 && clear(x, z, 7), () => 0.7 + random() * 0.7);
+    // Not where the bush comes down to the water (a divide): nobody could walk or wade there.
+    offshore('skerry', 1, Math.round(shoreLength(island) / 55), 2, 6.5, (x, z, height) => height < 0 && clear(x, z, 7) && walkable(x, z), () => 0.7 + random() * 0.7);
   }
   if (preset === 'marsh' || region.fogWall) {
     for (let variant = 0; variant < 2; variant += 1) {

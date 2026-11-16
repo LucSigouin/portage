@@ -53,6 +53,19 @@ export interface LakePortage {
 
 export type LakeLink = LakeNarrows | LakePortage;
 
+/**
+ * A walked trail on one shore, no portage: from a place's beach up to its camp, where the band of the shore alone
+ * does not take a walker there (a hill). The thick bush is walkable within `TRAIL_HALF_WIDTH` of it, and its line
+ * is cut into the ground at a walkable grade (`sim/country.ts`). The map draws it dashed, as a portage.
+ */
+export interface LakeTrail {
+  id: string;
+  kind: 'trail';
+  /** The game's place it serves (`data/country.ts`, `SEATS`): its first point is on that place's beach, its last at its camp. */
+  placeId: string;
+  path: readonly LakePoint[];
+}
+
 export interface LakeIsland {
   id: string;
   waterId: string;
@@ -89,6 +102,8 @@ export interface LakeLayout {
   seed: number;
   waters: readonly LakeWater[];
   links: readonly LakeLink[];
+  /** Trails from a beach up to a camp (`LakeTrail`). The portages' trails are in `links`. */
+  trails: readonly LakeTrail[];
   islands: readonly LakeIsland[];
   places: readonly LakePlace[];
   /** Ids of the main waters, south to north, as the main quest crosses them. */
@@ -297,6 +312,22 @@ const SHAPE_C: LakeShape = {
   ],
 };
 
+/**
+ * The camp trails of each layout, by hand: they hang on the seats of `data/country.ts` (a hill place stands inland of
+ * its slot), so they move when a seat moves (`tests/bush.test.ts` checks each starts on its place's beach and ends at
+ * its camp). Each is a switchback, three legs, long enough for its rise at a mean grade of 0.32 plus two level landings
+ * of 20 m at its turns (`sim/country.ts`, `TRAIL_LANDING`): made by `s4rules/design-trails.test.ts.txt` in the notes.
+ */
+const CAMP_TRAILS: Record<LakeLayout['id'], readonly LakeTrail[]> = {
+  a: [],
+  b: [],
+  c: [
+    { id: 'c-t-fire-tower', kind: 'trail', placeId: 'fire_tower_ridge', path: [{ x: 548.2, z: -497.1 }, { x: 585.3, z: -496.7 }, { x: 544.2, z: -449.8 }, { x: 572.7, z: -461.8 }] },
+    { id: 'c-t-beacon', kind: 'trail', placeId: 'the_beacon', path: [{ x: -512.5, z: -1192.5 }, { x: -495.8, z: -1227.6 }, { x: -556.8, z: -1185 }, { x: -549.4, z: -1229.4 }] },
+    { id: 'c-t-quarry', kind: 'trail', placeId: 'quarry_face', path: [{ x: -76.2, z: -311.3 }, { x: -96.4, z: -272.3 }, { x: -154.4, z: -304.9 }, { x: -154.9, z: -275 }] },
+  ],
+};
+
 function build(shape: LakeShape): LakeLayout {
   const spots = LAKE_SPOTS[shape.id];
   return {
@@ -305,6 +336,7 @@ function build(shape: LakeShape): LakeLayout {
     seed: shape.seed,
     waters: shape.waters,
     links: [...shape.narrows, ...spots.portages],
+    trails: CAMP_TRAILS[shape.id],
     islands: shape.islands,
     places: spots.places,
     mainLine: shape.mainLine,

@@ -22,16 +22,18 @@
  * - `placeGround(placeId)`: the box a place's content lies in.
  * - `landingPath(definition, share)`: the way up from the landing toward the middle of a place.
  * - `COUNTRY_BOX`: the edges of the whole country.
+ * - `walkable(x, z)` and `bushEdge(x, z)`: where a walker may go, and how deep in the thick bush a point lies.
+ * - `bushDepth(x, z)`: the walk out of the bush, for someone put in it.
  *
  * The old names (`islandAt`, `nearestIsland`, `islandLanding` in `sim/world.ts`) are thin wrappers over this file.
  */
-import { COUNTRY, RISES } from '../data/country.ts';
+import { BUSH_PLUGS, COUNTRY, RISES } from '../data/country.ts';
 import { LAKE_BOX } from '../data/lakes.ts';
 import { placeShoreDistance } from '../data/places.ts';
 import { TUNING } from '../data/tuning.ts';
 import type { IslandDefinition, IslandId, LandmarkKind, RegionId } from '../data/types.ts';
 import { ISLANDS, ISLANDS_BY_ID, QUARRY_BENCHES, REGIONS, spotPosition } from '../data/world.ts';
-import { groundFromShore, shoreDistance, waterDistances } from './lakes.ts';
+import { groundFromShore, shoreDistance, trailDistance, waterDistances } from './lakes.ts';
 import type { Landing } from './world.ts';
 
 /** The edges of the country, world metres: the lake data's box. Everything the rules search (the bot's water grid) lies inside it. */
@@ -69,6 +71,7 @@ const ROUGHNESS: (Float32Array | undefined)[] = new Array(BLOCKS_X * BLOCKS_Z);
 const CURRENTS_X: (Float32Array | undefined)[] = new Array(BLOCKS_X * BLOCKS_Z);
 const CURRENTS_Z: (Float32Array | undefined)[] = new Array(BLOCKS_X * BLOCKS_Z);
 const REGION_INDEXES: (Uint8Array | undefined)[] = new Array(BLOCKS_X * BLOCKS_Z);
+const BUSH: (Float32Array | undefined)[] = new Array(BLOCKS_X * BLOCKS_Z);
 
 /** Each water's region, as an index into `REGIONS`, and the waters a canoe can paddle to from it through a narrows. */
 const WATER_REGION: number[] = COUNTRY.waters.map((water) => Math.max(0, REGIONS.findIndex((region) => region.id === water.regionId)));
@@ -314,26 +317,188 @@ function padded(x: number, z: number, ground: number, shore: number): number {
   return ground + (moved > reach ? reach : moved < -reach ? -reach : moved);
 }
 
+// --- Camp trails: the walk up a hill, cut into the ground --------------------------
+
+/**
+ * A hill place's camp stands on a pad high over its beach, and the dome under it is steeper than a walker climbs
+ * (review fix 11: 18 of 24 spokes round the fire tower had a metre nobody could take). Each of the lake data's camp
+ * trails (`COUNTRY.trails`, a switchback from the beach up to the camp) is cut into the ground:
+ *
+ * - along its line the ground follows a profile that rises no steeper than `TRAIL_GRADE` a metre, pinned to the
+ *   ground at its two ends (the beach, the camp's pad), and kept as near the ground as that allows: halfway between
+ *   the profile cut down into the hill and the one built up from it, so neither cut nor bank is deeper than it must;
+ * - the profile is level for `TRAIL_LANDING` metres each side of a turn (where two legs of a switchback meet, the
+ *   ground between them blends their two heights, and a level landing keeps that blend level too), and for
+ *   `TRAIL_END_LEVEL` metres before its end, so the camp's pad stays level beside it;
+ * - the profile is flat across the trail for `TRAIL_FLAT` metres each side of its line (the ground is read between
+ *   nodes `CELL` apart, so a point on the line is cut only when the four nodes round it are), and blends back to
+ *   the land over `TRAIL_BANK` metres past that;
+ * - no closer to a shore than the pads go (`RISE_SHORE_CLEAR`, `PAD_SHORE_SLOPE`): no waterline moves.
+ */
+const TRAIL_GRADE = 0.4;
+const TRAIL_LANDING = 10;
+const TRAIL_END_LEVEL = 8;
+const TRAIL_FLAT = 6;
+const TRAIL_BANK = 14;
+/** Metres between the profile's samples along a trail. */
+const TRAIL_SAMPLE = 1;
+
+interface CutTrail {
+  points: readonly { x: number; z: number }[];
+  /** Metres along the trail at each point. */
+  along: number[];
+  /** The profile, one height every `TRAIL_SAMPLE` metres from the first point. */
+  heights: Float64Array;
+  westX: number; eastX: number; northZ: number; southZ: number;
+}
+
+let cutTrails: CutTrail[] | null = null;
+
+/** The ground a camp trail is cut into: the lake ground with the rises and the pads, worked out at the point itself. */
+function uncutGround(x: number, z: number): number {
+  const shore = shoreDistance(COUNTRY, x, z);
+  return padded(x, z, groundFromShore(COUNTRY, x, z, shore) + riseAt(x, z, shore), shore);
+}
+
+function trailsOf(): CutTrail[] {
+  if (cutTrails !== null) return cutTrails;
+  cutTrails = COUNTRY.trails.map((trail) => {
+    const points = trail.path;
+    const along = [0];
+    for (let index = 1; index < points.length; index += 1) {
+      along.push(along[index - 1] + Math.hypot(points[index].x - points[index - 1].x, points[index].z - points[index - 1].z));
+    }
+    const length = along[along.length - 1];
+    const count = Math.ceil(length / TRAIL_SAMPLE) + 1;
+    const step = length / (count - 1);
+    const ground = new Float64Array(count);
+    let leg = 1;
+    for (let sample = 0; sample < count; sample += 1) {
+      const at = sample * step;
+      while (leg < points.length - 1 && along[leg] < at) leg += 1;
+      const share = (at - along[leg - 1]) / (along[leg] - along[leg - 1] || 1);
+      ground[sample] = uncutGround(points[leg - 1].x + (points[leg].x - points[leg - 1].x) * share, points[leg - 1].z + (points[leg].z - points[leg - 1].z) * share);
+    }
+    // The rise each sample's step may take: the grade, or nothing on a landing. `budget` is the rise allowed from the
+    // first point to each sample.
+    const budget = new Float64Array(count);
+    for (let sample = 1; sample < count; sample += 1) {
+      const at = (sample - 0.5) * step;
+      const landing = along.slice(1, -1).some((turn) => Math.abs(at - turn) < TRAIL_LANDING) || at > length - TRAIL_END_LEVEL;
+      budget[sample] = budget[sample - 1] + (landing ? 0 : TRAIL_GRADE * step);
+    }
+    const whole = budget[count - 1];
+    // Held between the two cones that budget allows from each end, then cut down wherever the ground is steeper than
+    // it (the least of each sample and its neighbours' heights plus the rise allowed between), and the same built up
+    // (the most of them less it): each is a profile no steeper than the grade anywhere, level on the landings, that
+    // meets the ground at both ends, and so is the mean of the two. (A trail too short for its rise cannot meet both
+    // ends: `tests/bush.test.ts` asks that each one does.)
+    const first = ground[0];
+    const last = ground[count - 1];
+    const heights = new Float64Array(count);
+    for (let sample = 0; sample < count; sample += 1) {
+      const fromStart = budget[sample];
+      const fromEnd = whole - budget[sample];
+      const highest = Math.min(first + fromStart, last + fromEnd);
+      const lowest = Math.max(first - fromStart, last - fromEnd);
+      heights[sample] = Math.min(highest, Math.max(lowest, ground[sample]));
+    }
+    const cut = heights.slice();
+    const built = heights.slice();
+    for (let sample = 1; sample < count; sample += 1) {
+      const allowed = budget[sample] - budget[sample - 1];
+      cut[sample] = Math.min(cut[sample], cut[sample - 1] + allowed);
+      built[sample] = Math.max(built[sample], built[sample - 1] - allowed);
+    }
+    for (let sample = count - 2; sample >= 0; sample -= 1) {
+      const allowed = budget[sample + 1] - budget[sample];
+      cut[sample] = Math.min(cut[sample], cut[sample + 1] + allowed);
+      built[sample] = Math.max(built[sample], built[sample + 1] - allowed);
+    }
+    for (let sample = 0; sample < count; sample += 1) heights[sample] = (cut[sample] + built[sample]) / 2;
+    const reach = TRAIL_FLAT + TRAIL_BANK;
+    return {
+      points, along, heights,
+      westX: Math.min(...points.map((point) => point.x)) - reach, eastX: Math.max(...points.map((point) => point.x)) + reach,
+      northZ: Math.min(...points.map((point) => point.z)) - reach, southZ: Math.max(...points.map((point) => point.z)) + reach,
+    };
+  });
+  return cutTrails;
+}
+
+/** The profile's height `at` metres along a trail, read between its samples. */
+function profileAt(trail: CutTrail, at: number): number {
+  const length = trail.along[trail.along.length - 1];
+  const place = (Math.max(0, Math.min(length, at)) / length) * (trail.heights.length - 1);
+  const below = Math.min(trail.heights.length - 2, Math.floor(place));
+  return trail.heights[below] + (trail.heights[below + 1] - trail.heights[below]) * (place - below);
+}
+
+/** Metres from a point to the nearest camp trail's line (Infinity when none is near). */
+function campTrailDistance(x: number, z: number): number {
+  let nearest = Infinity;
+  for (const trail of trailsOf()) {
+    if (x < trail.westX || x > trail.eastX || z < trail.northZ || z > trail.southZ) continue;
+    for (let index = 1; index < trail.points.length; index += 1) {
+      const a = trail.points[index - 1];
+      const b = trail.points[index];
+      const spanX = b.x - a.x;
+      const spanZ = b.z - a.z;
+      let share = ((x - a.x) * spanX + (z - a.z) * spanZ) / (spanX * spanX + spanZ * spanZ);
+      if (share < 0) share = 0; else if (share > 1) share = 1;
+      const distance = Math.hypot(x - a.x - spanX * share, z - a.z - spanZ * share);
+      if (distance < nearest) nearest = distance;
+    }
+  }
+  return nearest;
+}
+
+/** The ground at a point with the camp trails cut in: `ground` is the padded ground there, `shore` its metres inland. */
+function trailCut(x: number, z: number, ground: number, shore: number): number {
+  if (shore <= RISE_SHORE_CLEAR) return ground;
+  let most = 0;
+  let weights = 0;
+  let levels = 0;
+  for (const trail of trailsOf()) {
+    if (x < trail.westX || x > trail.eastX || z < trail.northZ || z > trail.southZ) continue;
+    // Each leg pulls the ground to the profile at the nearest point of its line, the nearer leg the harder: where
+    // two legs of a switchback meet, the ground blends between their two heights.
+    for (let index = 1; index < trail.points.length; index += 1) {
+      const a = trail.points[index - 1];
+      const b = trail.points[index];
+      const spanX = b.x - a.x;
+      const spanZ = b.z - a.z;
+      const span = trail.along[index] - trail.along[index - 1];
+      let share = ((x - a.x) * spanX + (z - a.z) * spanZ) / (spanX * spanX + spanZ * spanZ);
+      if (share < 0) share = 0; else if (share > 1) share = 1;
+      const distance = Math.hypot(x - a.x - spanX * share, z - a.z - spanZ * share);
+      if (distance >= TRAIL_FLAT + TRAIL_BANK) continue;
+      const pull = 1 - smoothstep((distance - TRAIL_FLAT) / TRAIL_BANK);
+      if (pull > most) most = pull;
+      const weight = pull / (1 - pull + 1e-6);
+      weights += weight;
+      levels += weight * profileAt(trail, trail.along[index - 1] + span * share);
+    }
+  }
+  if (most === 0) return ground;
+  const reach = (shore - RISE_SHORE_CLEAR) * PAD_SHORE_SLOPE;
+  const moved = (levels / weights - ground) * most;
+  return ground + (moved > reach ? reach : moved < -reach ? -reach : moved);
+}
+
 const distances: number[] = COUNTRY.waters.map(() => 0);
+/** Every water node's distance to each lake, for the block being baked: the bush reads between them. */
+const nodeDistances = new Float64Array(WATER_NODES * WATER_NODES * COUNTRY.waters.length);
 
 function bakeBlock(blockX: number, blockZ: number): void {
   const heights = new Float32Array(BLOCK_NODES * BLOCK_NODES);
   const shores = new Float32Array(BLOCK_NODES * BLOCK_NODES);
+  const bush = new Float32Array(BLOCK_NODES * BLOCK_NODES);
   const roughness = new Float32Array(WATER_NODES * WATER_NODES);
   const currentsX = new Float32Array(WATER_NODES * WATER_NODES);
   const currentsZ = new Float32Array(WATER_NODES * WATER_NODES);
   const regions = new Uint8Array(WATER_NODES * WATER_NODES);
   const blend = TUNING.world.regionBlendMetres;
-  for (let row = 0; row < BLOCK_NODES; row += 1) {
-    const z = NORTH_Z + (blockZ * BLOCK_CELLS + row) * CELL;
-    for (let column = 0; column < BLOCK_NODES; column += 1) {
-      const x = WEST_X + (blockX * BLOCK_CELLS + column) * CELL;
-      const index = row * BLOCK_NODES + column;
-      const shore = shoreDistance(COUNTRY, x, z);
-      shores[index] = shore;
-      heights[index] = padded(x, z, groundFromShore(COUNTRY, x, z, shore) + riseAt(x, z, shore), shore);
-    }
-  }
   for (let row = 0; row < WATER_NODES; row += 1) {
     const z = NORTH_Z + (blockZ * BLOCK_CELLS + (row << WATER_SHIFT)) * CELL;
     for (let column = 0; column < WATER_NODES; column += 1) {
@@ -341,6 +506,7 @@ function bakeBlock(blockX: number, blockZ: number): void {
       const index = row * WATER_NODES + column;
       // The lake a point belongs to, afloat or ashore: the nearest drawn water.
       waterDistances(COUNTRY, x, z, distances);
+      for (let water = 0; water < distances.length; water += 1) nodeDistances[index * distances.length + water] = distances[water];
       let own = 0;
       for (let water = 1; water < distances.length; water += 1) if (distances[water] < distances[own]) own = water;
       const region = REGIONS[WATER_REGION[own]];
@@ -382,9 +548,36 @@ function bakeBlock(blockX: number, blockZ: number): void {
       currentsZ[index] = currentZ;
     }
   }
+  const waters = distances.length;
+  for (let row = 0; row < BLOCK_NODES; row += 1) {
+    const z = NORTH_Z + (blockZ * BLOCK_CELLS + row) * CELL;
+    const waterRow = Math.min(row >> WATER_SHIFT, WATER_NODES - 2);
+    const shareZ = row / (1 << WATER_SHIFT) - waterRow;
+    for (let column = 0; column < BLOCK_NODES; column += 1) {
+      const x = WEST_X + (blockX * BLOCK_CELLS + column) * CELL;
+      const index = row * BLOCK_NODES + column;
+      const shore = shoreDistance(COUNTRY, x, z);
+      shores[index] = shore;
+      // The bush asks how near each lake is: read between the water nodes' own numbers, 16 m apart (exact on them).
+      if (shore > -BUSH_REACH_OUT) {
+        const waterColumn = Math.min(column >> WATER_SHIFT, WATER_NODES - 2);
+        const shareX = column / (1 << WATER_SHIFT) - waterColumn;
+        const northWest = (waterRow * WATER_NODES + waterColumn) * waters;
+        const southWest = northWest + WATER_NODES * waters;
+        for (let water = 0; water < waters; water += 1) {
+          const north = nodeDistances[northWest + water] + (nodeDistances[northWest + waters + water] - nodeDistances[northWest + water]) * shareX;
+          const south = nodeDistances[southWest + water] + (nodeDistances[southWest + waters + water] - nodeDistances[southWest + water]) * shareX;
+          bushDistances[water] = north + (south - north) * shareZ;
+        }
+      }
+      bush[index] = bushAt(x, z, shore);
+      heights[index] = trailCut(x, z, padded(x, z, groundFromShore(COUNTRY, x, z, shore) + riseAt(x, z, shore), shore), shore);
+    }
+  }
   const slot = blockZ * BLOCKS_X + blockX;
   HEIGHTS[slot] = heights;
   SHORES[slot] = shores;
+  BUSH[slot] = bush;
   ROUGHNESS[slot] = roughness;
   CURRENTS_X[slot] = currentsX;
   CURRENTS_Z[slot] = currentsZ;
@@ -445,6 +638,267 @@ export function countryHeight(x: number, z: number): number {
 /** Metres from a point to the nearest shore: above 0 ashore, below 0 afloat. True to within the lattice's blend. */
 export function shoreGap(x: number, z: number): number {
   return blended(SHORES, x, z);
+}
+
+// --- The thick bush -------------------------------------------------------------
+
+/**
+ * Luc's ruling: the bush is thick, you walk shores, camps and trails. Dry ground is walkable within a band of a shore,
+ * on a place's own ground plan, or within `TRAIL_HALF_WIDTH` of a trail. Everything else is bush: a wall to a walker
+ * (`sim/foot.ts`), forest to the look.
+ *
+ * A shoreline is one unbroken strip round the whole chain of lakes (down each bank of each narrows), so a band of any
+ * width joins every lake and every place on foot (measured: 12 m still reaches 5 places and all 5 main lakes from the
+ * first camp). So the band has breaks, where the bush comes down to the water and `BUSH_REACH_OUT` metres out over it
+ * (past where a walker can wade):
+ *
+ * - at a lake divide: where the nearest lake changes (the middle of a narrows, the neck of land between two lakes);
+ * - at a place divide: where the nearest place changes (between two camps on one shore).
+ *
+ * The band is `BUSH_BAND` wide where the nearest lake and the nearest place are nearer than the next by
+ * `2 * DIVIDE_HALF` metres or more, and thins evenly to nothing, then to bush over the shallows, at the divide.
+ * `DIVIDE_HALF` is more than `BUSH_BAND + BUSH_REACH_OUT`, so the band thins gently toward a divide.
+ * A trail crosses a divide (that is what a portage is); a place's own plan is walkable whatever is near it.
+ */
+export const BUSH_BAND = 40;
+export const TRAIL_HALF_WIDTH = 5;
+export const BUSH_REACH_OUT = 12;
+export const DIVIDE_HALF = 60;
+
+/** Within this many metres of a place's rim, only its own lake's shore can be walked. */
+const PLACE_OWN_SHORE = 60;
+
+const bushDistances: number[] = COUNTRY.waters.map(() => 0);
+
+let placeWaterIndexes: number[] | null = null;
+/** For each place, in the order of `ISLANDS`: the index in `COUNTRY.waters` of the lake its landing is on. */
+function placeWaters(): number[] {
+  if (placeWaterIndexes !== null) return placeWaterIndexes;
+  const scratch: number[] = COUNTRY.waters.map(() => 0);
+  placeWaterIndexes = ISLANDS.map((definition) => {
+    waterDistances(COUNTRY, definition.approach.x, definition.approach.z, scratch);
+    let own = 0;
+    for (let water = 1; water < scratch.length; water += 1) if (scratch[water] < scratch[own]) own = water;
+    return own;
+  });
+  return placeWaterIndexes;
+}
+
+/** Each place's ground-plan ellipse with its turn worked out once: `bushAt` asks all fifteen at every lattice node. */
+let placeRimCache: Float64Array | null = null;
+const RIM_STRIDE = 6;
+function placeRims(): Float64Array {
+  if (placeRimCache !== null) return placeRimCache;
+  const rims = new Float64Array(ISLANDS.length * RIM_STRIDE);
+  ISLANDS.forEach((definition, index) => {
+    rims.set([definition.center.x, definition.center.z, Math.cos(definition.rotation), Math.sin(definition.rotation), definition.radiusX, definition.radiusZ], index * RIM_STRIDE);
+  });
+  placeRimCache = rims;
+  return rims;
+}
+
+/** `placeShoreGap` for the place at `index` in `ISLANDS`, with the turn read from `rims` (equal to it to the last digit or so). */
+function rimGap(rims: Float64Array, index: number, x: number, z: number): number {
+  const at = index * RIM_STRIDE;
+  const offsetX = x - rims[at];
+  const offsetZ = z - rims[at + 1];
+  const along = (offsetX * rims[at + 2] + offsetZ * rims[at + 3]) / rims[at + 4];
+  const across = (-offsetX * rims[at + 3] + offsetZ * rims[at + 2]) / rims[at + 5];
+  // `Math.sqrt` of the squares, not `Math.hypot` (which costs several times as much): the bush is its own number.
+  const share = Math.sqrt(along * along + across * across);
+  // Inside the rim (rare: a place's own ground) the full sum, over the place's ground plan.
+  if (share <= 1) return placeShoreGap(ISLANDS[index].id, x, z);
+  return -(Math.sqrt(offsetX * offsetX + offsetZ * offsetZ) * (1 - 1 / share));
+}
+
+/**
+ * Metres into the bush at a point, worked out at the point itself (the lattice bakes this): the least of its metres
+ * past the shore band (as wide as the divides leave it there), past the rim of the nearest place's ground plan, and
+ * past a trail's edge. Below 0 on walkable ground, and on open water (the water is no bush).
+ */
+function bushAt(x: number, z: number, shore: number): number {
+  // Open water, past any divide's reach.
+  if (shore <= -BUSH_REACH_OUT) return shore - BUSH_BAND;
+  // Half the metres by which the nearest lake is nearer than the next one: 0 on a lake divide. The bake has put each
+  // lake's distance in `bushDistances`.
+  let first = Infinity;
+  let second = Infinity;
+  for (const distance of bushDistances) {
+    if (distance < first) { second = first; first = distance; } else if (distance < second) second = distance;
+  }
+  let margin = (second - first) / 2;
+  // The same between the nearest place and the next, by the metres to each one's rim; and the nearest rim itself.
+  let best = -Infinity;
+  let next = -Infinity;
+  let nearest = 0;
+  const rims = placeRims();
+  for (let index = 0; index < ISLANDS.length; index += 1) {
+    const gap = rimGap(rims, index, x, z);
+    if (gap > best) { next = best; best = gap; nearest = index; } else if (gap > next) next = gap;
+  }
+  if ((best - next) / 2 < margin) margin = (best - next) / 2;
+  // A place belongs to one lake, the one its landing is on. Round a place that stands on the neck between two lakes
+  // (Steeple Rock, Fire Tower Ridge) the other lake's shore is bush to the water: its own ground is no way across.
+  // Past `PLACE_OWN_SHORE` metres from its rim that lets go, a metre for each two.
+  const own = bushDistances[placeWaters()[nearest]];
+  if (own > first) {
+    const other = (first - own) / 2 + Math.max(0, -best - PLACE_OWN_SHORE) / 2;
+    if (other < margin) margin = other < 0 ? 0 : other;
+  }
+  const share = margin >= DIVIDE_HALF ? 1 : margin / DIVIDE_HALF;
+  let into = shore - (-BUSH_REACH_OUT + (BUSH_BAND + BUSH_REACH_OUT) * share);
+  if (-best < into) into = -best;
+  const trail = Math.min(trailDistance(COUNTRY, x, z), campTrailDistance(x, z)) - TRAIL_HALF_WIDTH;
+  if (trail < into) into = trail;
+  // A hollow of the band that stands off its shore is filled with bush (`BUSH_PLUGS`).
+  for (const plug of BUSH_PLUGS) {
+    const filled = plug.radius - Math.sqrt((x - plug.x) * (x - plug.x) + (z - plug.z) * (z - plug.z));
+    if (filled > into) into = filled;
+  }
+  // The straight way up from each place's landing water to its middle is a trail too: a place set back from the
+  // water (the quarry's plan begins 58 m inland) is joined to its own beach.
+  if (into > 0) {
+    for (const definition of ISLANDS) {
+      const spanX = definition.center.x - definition.approach.x;
+      const spanZ = definition.center.z - definition.approach.z;
+      const length = spanX * spanX + spanZ * spanZ;
+      let along = length === 0 ? 0 : ((x - definition.approach.x) * spanX + (z - definition.approach.z) * spanZ) / length;
+      if (along < 0) along = 0; else if (along > 1) along = 1;
+      const offX = x - (definition.approach.x + spanX * along);
+      const offZ = z - (definition.approach.z + spanZ * along);
+      const way = Math.sqrt(offX * offX + offZ * offZ) - TRAIL_HALF_WIDTH;
+      if (way < into) into = way;
+    }
+  }
+  return into;
+}
+
+/**
+ * Metres into the thick bush at a point: above 0 in the bush, 0 on its edge, below 0 on ground a walker may stand on
+ * (and on the water). Read from the lattice by blend, so it is cheap enough to ask at every lattice node. It is the
+ * shore's own measure (`shoreGap` less the band), wobble and all: right at the edge, close inland, with hollows far
+ * inland. For the walk out of the bush ask `bushDepth`.
+ */
+export function bushEdge(x: number, z: number): number {
+  return blended(BUSH, x, z);
+}
+
+/** A walker wades no deeper than this (`TUNING.foot.wadeDepth`): ground lower than its negative is no way out of the bush. */
+const WAY_OUT_DEEPEST = -TUNING.foot.wadeDepth;
+/** A way out lies this many metres inside walkable ground: the ground round it is walkable too, read by blend, so a walker can arrive. */
+const WAY_OUT_INSIDE = 2;
+function nodeOf(layer: (Float32Array | undefined)[], nodeX: number, nodeZ: number): number {
+  const slot = (nodeZ >> BLOCK_SHIFT) * BLOCKS_X + (nodeX >> BLOCK_SHIFT);
+  let block = layer[slot];
+  if (block === undefined) {
+    bakeBlock(nodeX >> BLOCK_SHIFT, nodeZ >> BLOCK_SHIFT);
+    block = layer[slot] as Float32Array;
+  }
+  return block[(nodeZ & BLOCK_MASK) * BLOCK_NODES + (nodeX & BLOCK_MASK)];
+}
+
+/** The lattice nodes the country's box covers: the walk out of the bush is worked out over these. */
+const DEPTH_WEST = Math.floor((COUNTRY_BOX.westX - WEST_X) / CELL);
+const DEPTH_NORTH = Math.floor((COUNTRY_BOX.northZ - NORTH_Z) / CELL);
+const DEPTH_COLUMNS = Math.ceil((COUNTRY_BOX.eastX - WEST_X) / CELL) - DEPTH_WEST + 1;
+const DEPTH_ROWS = Math.ceil((COUNTRY_BOX.southZ - NORTH_Z) / CELL) - DEPTH_NORTH + 1;
+/** Ground nobody can walk out of (there is none inside the box) reads as this far in, metres. */
+const DEPTH_NO_WAY = 10_000;
+let bushDepths: Float32Array | null = null;
+
+/**
+ * The walk out of the bush from every lattice node of the box, metres: 0 on ground a walker can stand on outside
+ * the bush, and from there outward over ground no deeper than a wade, node to node, eight ways. Worked out once, the
+ * first time someone stands in the bush (it bakes the whole box: about a second), the same on every machine.
+ */
+function bushDepthField(): Float32Array {
+  if (bushDepths !== null) return bushDepths;
+  const depths = new Float32Array(DEPTH_COLUMNS * DEPTH_ROWS).fill(Infinity);
+  const ground = new Uint8Array(DEPTH_COLUMNS * DEPTH_ROWS);
+  for (let row = 0; row < DEPTH_ROWS; row += 1) {
+    for (let column = 0; column < DEPTH_COLUMNS; column += 1) {
+      const index = row * DEPTH_COLUMNS + column;
+      if (nodeOf(HEIGHTS, DEPTH_WEST + column, DEPTH_NORTH + row) < WAY_OUT_DEEPEST) continue;
+      ground[index] = 1;
+      if (nodeOf(BUSH, DEPTH_WEST + column, DEPTH_NORTH + row) <= -WAY_OUT_INSIDE) depths[index] = 0;
+    }
+  }
+  const straight = CELL;
+  const slant = CELL * Math.SQRT2;
+  // Sweeps down and back up the box until nothing changes: each carries the walk a node further round every bay.
+  for (let changed = true; changed;) {
+    changed = false;
+    for (let turn = 0; turn < 2; turn += 1) {
+      const back = turn === 1;
+      for (let step = 0; step < depths.length; step += 1) {
+        const index = back ? depths.length - 1 - step : step;
+        if (ground[index] === 0) continue;
+        const column = index % DEPTH_COLUMNS;
+        const side = back ? 1 : -1;
+        const row = index + side * DEPTH_COLUMNS;
+        let least = depths[index];
+        const beside = column + side;
+        if (beside >= 0 && beside < DEPTH_COLUMNS && depths[index + side] + straight < least) least = depths[index + side] + straight;
+        if (row >= 0 && row < depths.length) {
+          if (depths[row] + straight < least) least = depths[row] + straight;
+          if (column > 0 && depths[row - 1] + slant < least) least = depths[row - 1] + slant;
+          if (column < DEPTH_COLUMNS - 1 && depths[row + 1] + slant < least) least = depths[row + 1] + slant;
+        }
+        // The layer holds single-precision numbers: only a change that survives the rounding is a change.
+        least = Math.fround(least);
+        if (least < depths[index]) {
+          depths[index] = least;
+          changed = true;
+        }
+      }
+    }
+  }
+  // Water too deep to stand in reads a step deeper than the ground beside it, so the blend at a wade line leans ashore.
+  const settled = depths.slice();
+  for (let index = 0; index < depths.length; index += 1) {
+    if (ground[index] === 1) {
+      if (depths[index] === Infinity) settled[index] = DEPTH_NO_WAY;
+      continue;
+    }
+    const column = index % DEPTH_COLUMNS;
+    let least = DEPTH_NO_WAY;
+    for (const off of [-DEPTH_COLUMNS, DEPTH_COLUMNS, -1, 1]) {
+      const beside = index + off;
+      if (beside < 0 || beside >= depths.length || (off === -1 && column === 0) || (off === 1 && column === DEPTH_COLUMNS - 1)) continue;
+      if (ground[beside] === 1 && depths[beside] + slant < least) least = depths[beside] + slant;
+    }
+    settled[index] = least;
+  }
+  bushDepths = settled;
+  return settled;
+}
+
+/**
+ * The walk from a point in the bush to the nearest ground outside it that a walker can stand on, metres, round the
+ * bays and never through water deeper than a wade: 0 on that ground. `bushEdge` is the shore's own measure, wobble
+ * and all, and has hollows far inland, so walking down it is no sure way out; walking down this is (`bushStops` in
+ * `sim/foot.ts`). Asked only for someone standing in the bush, which no walker reaches on foot.
+ */
+export function bushDepth(x: number, z: number): number {
+  const depths = bushDepthField();
+  let gridX = (x - WEST_X) / CELL - DEPTH_WEST;
+  let gridZ = (z - NORTH_Z) / CELL - DEPTH_NORTH;
+  // Past the box the walk is the walk back to its edge and on from there: someone out there is not shut out.
+  let outside = 0;
+  if (gridX < 0) { outside -= gridX; gridX = 0; } else if (gridX > DEPTH_COLUMNS - 1 - 1e-6) { outside += gridX - (DEPTH_COLUMNS - 1); gridX = DEPTH_COLUMNS - 1 - 1e-6; }
+  if (gridZ < 0) { outside -= gridZ; gridZ = 0; } else if (gridZ > DEPTH_ROWS - 1 - 1e-6) { outside += gridZ - (DEPTH_ROWS - 1); gridZ = DEPTH_ROWS - 1 - 1e-6; }
+  const cellX = Math.floor(gridX);
+  const cellZ = Math.floor(gridZ);
+  const index = cellZ * DEPTH_COLUMNS + cellX;
+  const shareX = gridX - cellX;
+  const north = depths[index] + (depths[index + 1] - depths[index]) * shareX;
+  const south = depths[index + DEPTH_COLUMNS] + (depths[index + DEPTH_COLUMNS + 1] - depths[index + DEPTH_COLUMNS]) * shareX;
+  return north + (south - north) * (gridZ - cellZ) + outside * CELL;
+}
+
+/** True where a walker may stand as far as the bush goes: a shore's band, a place's ground, a trail. The water is not bush either. */
+export function walkable(x: number, z: number): boolean {
+  return blended(BUSH, x, z) <= 0;
 }
 
 /** Water roughness at a point without weather: its lake's, ramping in along a narrows from a calmer lake. */
