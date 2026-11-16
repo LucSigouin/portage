@@ -5,9 +5,11 @@
 import { WALK_ON_LANDMARKS } from '../../src/data/footprints.ts';
 import { ISLANDS } from '../../src/data/index.ts';
 import type { LandmarkKind } from '../../src/data/index.ts';
+import { NEW_KINDS } from '../../src/look/landmarks.ts';
 import { measureFootprint } from './footprints.ts';
 
-const kinds = [...new Set(ISLANDS.flatMap((island) => island.landmarks.map((landmark) => landmark.kind)))]
+// The lore build's new kinds too: measured now, so the rules hold them the day their places are seated.
+const kinds = [...new Set([...ISLANDS.flatMap((island) => island.landmarks.map((landmark) => landmark.kind)), ...NEW_KINDS])]
   .filter((kind) => !WALK_ON_LANDMARKS.includes(kind))
   .sort() as LandmarkKind[];
 const lines = ['export const LANDMARK_FOOTPRINTS: Partial<Record<LandmarkKind, Footprint>> = {'];

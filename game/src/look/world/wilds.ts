@@ -261,10 +261,10 @@ export const WILDS: Partial<Record<LandmarkKind, LandmarkBuilder>> = {
     gableEnd(builder, half * 2, eaves, rise, -long, WILD.log, { courses: detail ? 5 : 2, kind: KIND.BARK });
     gable(builder, half * 2 + 0.2, 2.2, eaves, rise, TONE.shingleDark, { centre: [0, -long + 1], overhang: 0.35, ridge: WILD.log });
     log(builder, [0, RIDGE_Y - 0.05, -long - 0.4], [0, RIDGE_Y - 0.05, 2.45], 0.13, WILD.log, detail, id);
-    builder.beam([0.95, -0.3, 2.65], [0.1, RIDGE_Y - 0.12, 2.42], 0.08, PAL.bark, { kind: KIND.BARK }, 6);
+    builder.beam([2.2, -0.3, 2.45], [0.1, RIDGE_Y - 0.12, 2.42], 0.08, PAL.bark, { kind: KIND.BARK }, 6);
     // The south half's rafters, bare, and the fallen slope lying inside along the west wall.
     for (const z of [1.45, 2.35]) for (const side of [-1, 1]) builder.beam([0, RIDGE_Y - 0.1, z], [side * (half + 0.2), eaves - 0.1, z], 0.05, PAL.bark, { kind: KIND.BARK }, 5);
-    builder.box(1.8, 0.1, 2, TONE.shingle, { pos: [-1.75, 0.95, 1.65], rot: [0, 0, 1.0], kind: KIND.SHINGLE });
+    builder.box(1.8, 0.1, 2, TONE.shingle, { pos: [-1.95, 0.95, 1.65], rot: [0, 0, 1.15], kind: KIND.SHINGLE });
     // The chopping block, out by the north-east corner.
     builder.cyl(0.42, 0.5, 0.62, PAL.bark, { pos: [3.9, 0.25, -3.8], kind: KIND.BARK }, 10);
     builder.cyl(0.41, 0.41, 0.03, WILD.logEnd, { pos: [3.9, 0.57, -3.8], kind: KIND.WOOD }, 10);
@@ -276,8 +276,8 @@ export const WILDS: Partial<Record<LandmarkKind, LandmarkBuilder>> = {
     log(builder, [half + 0.2, 0.42, -0.4], [half + 0.9, 0.16, 1.6], 0.14, WILD.log, detail);
     log(builder, [-half - 0.5, 0.14, -0.9], [-half - 1.2, 0.14, 1.2], 0.14, WILD.log, detail);
     log(builder, [-1.8, 0.14, long + 0.6], [1.2, 0.14, long + 1.1], 0.14, WILD.logPale, detail);
-    log(builder, [0.4, 0.4, long + 0.4], [2.6, 0.14, long + 1.5], 0.14, WILD.log, detail);
-    builder.box(0.95, 1.8, 0.07, TONE.door, { pos: [1.0, 0.85, -long - 0.45], rot: [0.12, 0.5, 0.04], kind: KIND.WOOD });
+    log(builder, [1.6, 0.4, long + 0.45], [3.2, 0.14, long + 1.45], 0.14, WILD.log, detail);
+    builder.box(0.95, 1.8, 0.07, TONE.door, { pos: [1.15, 0.88, -long - 0.28], rot: [0.1, 0.06, 0.03], kind: KIND.WOOD });
     moved(builder, turnY(0, -1.6, 1.3, -long - 0.17), () => {
       builder.torus(0.22, 0.025, PAL.woodLight, { pos: [0, 0, 0], scale: [1, 2, 1], kind: KIND.WOOD }, 10);
       for (const y of [-0.15, 0.05, 0.25]) builder.beam([-0.2, y, 0], [0.2, y, 0], 0.008, PAL.cream, PEN, 3);
@@ -653,19 +653,19 @@ export const WILDS: Partial<Record<LandmarkKind, LandmarkBuilder>> = {
 
   /**
    * The Cairn: a pile of stones as tall as a man on the bare rock, thirty summers of one stone a year, and Dad's
-   * stone on the very top, pale beach granite. It stands three metres off its spot: the spot is the signal wood's (the node).
+   * stone on the very top, pale beach granite. It stands four metres behind its spot: the spot is the signal wood's (the node).
    */
   radio_tower: (builder, detail) => {
     const random = seededRandom(1961);
-    const top = stonePile(builder, -3, 0.6, 1.75, 0.95, random, detail);
-    builder.sphere(0.17, WILD.cairnPale, { pos: [-3, top + 0.12, 0.6], scale: [1.3, 0.75, 1.1], kind: KIND.STONE, glow: 0.08 }, detail ? 9 : 6);
+    const top = stonePile(builder, -2.4, 3.2, 2.1, 0.95, random, detail);
+    builder.sphere(0.17, WILD.cairnPale, { pos: [-2.4, top + 0.12, 3.2], scale: [1.3, 0.75, 1.1], kind: KIND.STONE, glow: 0.08 }, detail ? 9 : 6);
     if (!detail) return;
     // A ring of loose stones round its foot, lichen on the old ones, a flat stone where the jars are laid.
     for (let stone = 0; stone < 12; stone += 1) {
       const angle = (stone / 12) * Math.PI * 2;
-      builder.sphere(0.12 + random() * 0.1, stone % 3 ? WILD.cairnDark : PAL.lichen, { pos: [-3 + Math.cos(angle) * 1.25, 0.06, 0.6 + Math.sin(angle) * 1.25], scale: [1.3, 0.6, 1], kind: KIND.STONE }, 5);
+      builder.sphere(0.12 + random() * 0.1, stone % 3 ? WILD.cairnDark : PAL.lichen, { pos: [-2.4 + Math.cos(angle) * 1.25, 0.06, 3.2 + Math.sin(angle) * 1.25], scale: [1.3, 0.6, 1], kind: KIND.STONE }, 5);
     }
-    builder.box(0.7, 0.1, 0.5, PAL.granite, { pos: [-2.1, 0.05, -0.4], rot: [0, 0.3, 0], kind: KIND.STONE });
+    builder.box(0.7, 0.1, 0.5, PAL.granite, { pos: [-1.6, 0.05, 2.2], rot: [0, 0.3, 0], kind: KIND.STONE });
   },
 
   /** A beaver dam: a long low bank of sticks and mud across the pond, bowed upstream, peeled sticks on its crest and water spilling over the low end. */

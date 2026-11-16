@@ -102,8 +102,11 @@ function spotOf(typeId: NodeTypeId): { nodeId: string; circles: SolidCircle[] } 
   return null;
 }
 
-/** Kinds nobody can walk up to: the Beacon's lamp stands between the legs of its tower, and the tower stops a walker first. */
-const BEHIND_A_LANDMARK: readonly NodeTypeId[] = ['beacon_lamp'];
+/**
+ * Kinds nobody can walk up to. None now: the Beacon's lamp stood between the legs of its radio tower, and the tower
+ * stopped a walker first. In the lore the tower is the Cairn, four metres behind the signal wood (look/world/wilds.ts).
+ */
+const BEHIND_A_LANDMARK: readonly NodeTypeId[] = [];
 
 const solidTypes = (Object.keys(NODE_SOLIDS) as NodeTypeId[]).filter((typeId) => NODE_SOLIDS[typeId].length > 0);
 

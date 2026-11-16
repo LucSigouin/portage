@@ -14,7 +14,7 @@ import type { Footprint } from '../../src/data/footprints.ts';
 import { ISLANDS } from '../../src/data/index.ts';
 import type { LandmarkKind } from '../../src/data/index.ts';
 import { landmarkGeometry } from '../../src/look/landmarks.ts';
-import { siteAt } from '../../src/look/world/kit.ts';
+import { LANDMARK_SUNK, siteAt } from '../../src/look/world/kit.ts';
 
 const SAMPLE_SPACING = 0.12;
 
@@ -23,7 +23,9 @@ function firstSite(kind: LandmarkKind): ReturnType<typeof siteAt> {
     const landmark = island.landmarks.find((candidate) => candidate.kind === kind);
     if (landmark) return siteAt(island, landmark);
   }
-  throw new Error(`no ${kind} in the island table`);
+  // A kind drawn before its place is seated (the lore build's new kinds) is measured on level ground. Print again once
+  // it is seated: the rules then hold it to its own ground.
+  return { island: null, water: -3, ground: () => LANDMARK_SUNK };
 }
 
 /** The footprint of a landmark kind, measured from its drawing with every stroke. */

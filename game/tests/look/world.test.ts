@@ -9,7 +9,7 @@
  * - far islands are cheap: trees, landmarks and ground each drop to a coarser drawing with distance, and come back;
  * - a cottage's roof stands on its walls, high enough to carry the outline, the attic's cupola clears its ridge,
  *   and what the rules put under it can be seen from outside;
- * - the scrap stack is cars: each has glass under a roof, wheels with hubs, lamps at both ends;
+ * - plain wilderness: no kept id drawn again wears what the flooded valley was made of; the Cairn is man-high;
  * - each truss span follows its own ground, and the island's watcher gives each its own drawing.
  */
 import * as THREE from 'three';
@@ -19,7 +19,7 @@ import type { IslandDefinition, LandmarkDefinition, LandmarkKind, NodeTypeId } f
 import { countryRegion, shoreGap } from '../../src/sim/country.ts';
 import { terrainHeight } from '../../src/sim/index.ts';
 import { PAL, inkMaterial } from '../../src/look/b2/palette.js';
-import { FITTED_KINDS, LANDMARK_HEIGHT, LANDMARK_KINDS, landmarkFarGeometry, landmarkGeometry, landmarkGeometryAt } from '../../src/look/landmarks.ts';
+import { FITTED_KINDS, LANDMARK_HEIGHT, LANDMARK_KINDS, NEW_KINDS, landmarkFarGeometry, landmarkGeometry, landmarkGeometryAt } from '../../src/look/landmarks.ts';
 import { ATTIC_HEIGHT, NODE_TYPE_IDS, nodeGeometry } from '../../src/look/nodes.ts';
 import { floraFor } from '../../src/look/presets.ts';
 import { buildIslandProps, instancedMesh, treeWatcher } from '../../src/look/props.ts';
@@ -29,7 +29,6 @@ import { CLOSE_DRESSING, FINE_GROUND, FINE_LANDMARKS, FINE_TREES, clearDistance,
 import { FOG_HEAPS, dressIsland, fogBanks, fogNormal } from '../../src/look/world/dressing.ts';
 import { DAY, NIGHT } from '../../src/look/daylight.ts';
 import { LANDMARK_SUNK, TONE, siteOf } from '../../src/look/world/kit.ts';
-import { CAR } from '../../src/look/world/reach.ts';
 import { COTTAGE_RIDGE } from '../../src/look/world/shallows.ts';
 import { nodeMaterial, withSpentSwitch } from '../../src/look/world/spent.ts';
 
@@ -101,7 +100,7 @@ describe('the cottages', () => {
   });
 });
 
-describe('the scrap stack', () => {
+describe('plain wilderness', () => {
   /** How many vertices of a drawing wear a colour (a piece keeps its wash on every vertex). */
   const wearing = (geometry: THREE.BufferGeometry, tone: string): number => {
     const colours = geometry.getAttribute('aColor');
@@ -113,20 +112,33 @@ describe('the scrap stack', () => {
     return count;
   };
 
-  it('is cars, not slabs: glass under a roof, wheels with hubs, lamps at both ends, on each of the five and the pickup', () => {
-    const stack = landmarkGeometry('scrap_stack');
-    // A box is 36 vertices, a hub 96. Glass: one band a car, two on the pickup's cab.
-    expect(wearing(stack, TONE.glassDark)).toBeGreaterThanOrEqual(7 * 36);
-    // Head lamps: two a car and two on the pickup. Tail lamps: two a car.
-    expect(wearing(stack, PAL.cream)).toBeGreaterThanOrEqual(12 * 36);
-    expect(wearing(stack, TONE.towerRed)).toBeGreaterThanOrEqual(10 * 36);
-    // A hub in every wheel: two a car, two on the pickup.
-    expect(wearing(stack, PAL.tin)).toBeGreaterThanOrEqual(12 * 96);
-    // From far off the glass is still there on every car.
-    expect(wearing(landmarkFarGeometry('scrap_stack'), TONE.glassDark)).toBeGreaterThanOrEqual(5 * 36);
-    // And a car is a car's shape: twice as long as it is tall would be a slab.
-    expect(CAR.length / CAR.height).toBeLessThan(5);
-    expect(CAR.height).toBeGreaterThan(0.85);
+  // Luc, 2026-11-15: "plain wilderness drop the flooded world idea". The kept ids are drawn again as what the bush
+  // has (look/world/wilds.ts). None of them may wear what the flooded valley was made of: poured concrete, car glass
+  // and tyres, crane yellow, a radio mast's red, sawn quarry stone, brick.
+  const REDRAWN = ['cabin_roof', 'boathouse', 'dock', 'farmhouse', 'orchard_rows', 'steeple', 'scrap_stack', 'crane_arm', 'quarry_cut', 'radio_tower'] as const;
+  const FLOOD_TONES = { concrete: TONE.concrete, concreteDark: TONE.concreteDark, tyre: TONE.tyre, craneYellow: TONE.craneYellow, towerRed: TONE.towerRed, cutStone: TONE.cutStone, brick: TONE.brick } as const;
+
+  it('draws every kept id as its new thing, with nothing of the flooded valley in it', () => {
+    for (const kind of REDRAWN) {
+      for (const [name, tone] of Object.entries(FLOOD_TONES)) expect(wearing(landmarkGeometry(kind), tone), `${kind} wears ${name}`).toBe(0);
+    }
+  });
+
+  it('keeps the Cairn man-high and the bell post a post: the light of the signal fire hangs over the wood, not up a mast', () => {
+    const cairn = landmarkGeometry('radio_tower');
+    cairn.computeBoundingBox();
+    expect(cairn.boundingBox!.max.y).toBeGreaterThan(1.6);
+    expect(cairn.boundingBox!.max.y).toBeLessThan(2.4);
+    expect(LANDMARK_HEIGHT.radio_tower).toBeLessThan(2.4);
+    // The signal wood is the node on the Cairn's own spot: no stone of the cairn stands within 1.5 m of it.
+    const positions = cairn.getAttribute('position');
+    for (let index = 0; index < positions.count; index += 1) {
+      const point = new THREE.Vector3().fromBufferAttribute(positions, index);
+      if (point.y > 0.3) expect(Math.hypot(point.x, point.z), 'clear of the signal wood').toBeGreaterThan(1.5);
+    }
+    const bell = landmarkGeometry('steeple');
+    bell.computeBoundingBox();
+    expect(bell.boundingBox!.max.y).toBeLessThan(5);
   });
 });
 
@@ -136,7 +148,11 @@ describe('landmarks', () => {
 
   it('draws every landmark kind the island table names, with every stroke and as a far outline', () => {
     const named = new Set<LandmarkKind>(ISLANDS.flatMap((island) => island.landmarks.map((landmark) => landmark.kind)));
-    expect([...named].sort()).toEqual([...LANDMARK_KINDS].sort());
+    for (const kind of named) expect(LANDMARK_KINDS, `${kind} is drawn`).toContain(kind);
+    // The lore build's new kinds are drawn before their places are seated (four wait for stage 6): only those may be
+    // drawn and named by no place. Anything else unnamed is a drawing nobody stands on.
+    const unnamed = LANDMARK_KINDS.filter((kind) => !named.has(kind));
+    for (const kind of unnamed) expect(NEW_KINDS as readonly LandmarkKind[], `${kind} is drawn and on no island`).toContain(kind);
     for (const kind of LANDMARK_KINDS) {
       const full = landmarkGeometry(kind);
       const far = landmarkFarGeometry(kind);
@@ -457,8 +473,10 @@ describe('the fog wall', () => {
     const lamp = eyes.filter((eye) => clear(eye, new THREE.Vector3(tower.x, head + 1.2, tower.z))).length;
     console.log(`fog wall: ${banks.length} banks, ${wall.length} in the wall; of ${eyes.length} paddler's eyes short of it, the landing is hidden from ${hidden}, the lamp stands clear from ${lamp}`);
     expect(hidden / eyes.length).toBeGreaterThan(0.8);
-    // The lamp is the way in: it stands clear of the fog from at least half of those eyes (22 of 34 on b0d1dd8).
-    expect(lamp / eyes.length).toBeGreaterThanOrEqual(0.5);
+    // The lamp was the way in while it hung on the radio mast (22 of 34 eyes on b0d1dd8). In the lore the mast is the
+    // Cairn, man-high, and its light is the signal fire, lit at the very end: the way in is the bearing from the fire
+    // tower and the radio's clicks (LORE.md main 11 and 12). So the fog hides it like the shore, from most eyes.
+    expect(lamp / eyes.length).toBeLessThan(0.5);
   });
 });
 
