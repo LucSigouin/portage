@@ -48,6 +48,8 @@ import { NODE_MARK_HEIGHT, disposeNodes, nodeGeometry } from './nodes.ts';
 import { PingBeams } from './pings.ts';
 import { floraFor } from './presets.ts';
 import { buildIslandProps, buildShoreForest, disposePropLibrary, instancedMesh } from './props.ts';
+import { FOREST_NEAR, buildForest } from './forest.ts';
+import type { Forest } from './forest.ts';
 import type { IslandProps } from './props.ts';
 import { RAIN_SHED_SHARE, Rain } from './rain.ts';
 import {
@@ -248,6 +250,8 @@ export class InkWashWorldView implements WorldView {
   private inkFog = true;
   /** Stands of trees along the lakes' shores, each with the point they are culled from. */
   private readonly forest: { mesh: THREE.InstancedMesh; x: number; z: number; shown: boolean; distance?: number }[] = [];
+  /** The forest (forest.ts): full trees on the near tiles, spires on the rest. Null with ?forest=stands. */
+  private trees: Forest | null = null;
   private cullDue = true;
 
   // Sizing and quality
@@ -344,9 +348,16 @@ export class InkWashWorldView implements WorldView {
     this.ground = buildGround();
     this.scene.add(sky.mesh, water.mesh, this.ground.group, this.heroes, this.effects.group, this.beacon, this.glows.mesh);
     this.scene.add(this.beams.mesh);
-    for (const stand of buildShoreForest()) {
-      this.scene.add(stand.mesh);
-      this.forest.push({ ...stand, shown: true });
+    // The forest over all the dry land, two draw calls a pass (forest.ts). ?forest=stands draws the shore's 49 stands
+    // as before stage 4, and nothing inland: for a before and after.
+    if (switches.get('forest') === 'stands') {
+      for (const stand of buildShoreForest()) {
+        this.scene.add(stand.mesh);
+        this.forest.push({ ...stand, shown: true });
+      }
+    } else {
+      this.trees = buildForest();
+      this.scene.add(this.trees.group);
     }
     for (const definition of ISLANDS) this.islands.push(this.buildIsland(definition));
     this.buildBeacon();
@@ -722,6 +733,7 @@ export class InkWashWorldView implements WorldView {
       stand.shown = stand.distance < ISLAND_DRAWN;
       stand.mesh.visible = stand.shown;
     }
+    this.trees?.update(eye);
   }
 
   render(pose: CameraPose): void {
@@ -891,6 +903,8 @@ export class InkWashWorldView implements WorldView {
       if (Math.hypot(sphere.center.x - eye.x, sphere.center.z - eye.z) - sphere.radius > gone) hide(stand.mesh);
     }
     for (const mesh of this.ground?.beyond(eye, gone) ?? []) hide(mesh);
+    // The forest's spires all stand past FOREST_NEAR: wholly past the pen's last line when that is nearer.
+    if (this.trees && gone < FOREST_NEAR) hide(this.trees.far);
   }
 
   /** The mirror sees bare ground on far islands: their trees and loot would be a few pixels, at a third of the frame's draw calls. */
@@ -912,6 +926,11 @@ export class InkWashWorldView implements WorldView {
       if (!stand.mesh.visible || (stand.distance ?? 0) < REFLECTED_PROPS + 200) continue;
       stand.mesh.visible = false;
       this.mirrorHidden.push(stand.mesh);
+    }
+    // The forest's spires stand past FOREST_NEAR (650 m): past the stands' REFLECTED_PROPS + 200 (580 m), unreflected.
+    if (this.trees?.far.visible) {
+      this.trees.far.visible = false;
+      this.mirrorHidden.push(this.trees.far);
     }
   }
 
@@ -1050,6 +1069,7 @@ export class InkWashWorldView implements WorldView {
   }
 
   dispose(): void {
+    this.trees?.dispose();
     this.canoe.dispose();
     this.effects.dispose();
     this.glows.dispose();
