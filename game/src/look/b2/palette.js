@@ -79,6 +79,10 @@ export const GU = {
   uFogColor: { value: new THREE.Color(PAL.mist) },
   uFogDensity: { value: 0.0025 }, // lighter than B (0.0036): the middle distance keeps its contrast
   uFlip: { value: 1 }, // -1 while the mirrored reflection pass renders
+  // the mirror's reach (post.js sets it each frame): x, the angle two of the mirror sheet's texels span, radians;
+  // y, the most the water's drag of its read can move it, as radians times metres (water.js: amp falls as 1 / d);
+  // z, 1 to leave out what no water can show, 0 to shade every mirrored pixel as before (?mirrorcull=0)
+  uMirror: { value: new THREE.Vector3(0, 0, 0) },
   uPass: { value: 0 }, // 0 colour, 1 ink buffer (normal, id, line wobble), 2 reflection colour (no fine pen work)
   uFine: { value: 1 }, // fine strokes and hatching; the frame-rate ladder turns them off before it touches resolution
   uHero: { value: 0 }, // 1 while the hero pass fills its ink buffer: hero texels are marked, so the pen knows what a hero touches; 2 while it marks the crew's (post.js CREW_LAYER)
@@ -185,6 +189,7 @@ flat in float vSpent;
 layout(location = 0) out vec4 o0;
 uniform vec3 uLightDir, uPaper, uShadowTint, uFogColor, uLight;
 uniform float uFogDensity, uFlip, uTime, uFine, uHatch, uPxK, uSc, uHero, uDark, uWet, uVeil;
+uniform vec3 uMirror;
 uniform vec4 uLamp[4];
 uniform vec4 uLampTint[4];
 uniform int uPass;
@@ -207,6 +212,25 @@ void main(){
   // line: a shader that can discard is shaded before the graphics card knows what hides it, so the colour and
   // ink passes go without it and shade each pixel once.
   if (uFlip < 0. && vWorld.y > 0.) discard;
+  // And what no water can show. A mirrored point is seen through the water where the eye's line to it crosses the
+  // waterline, at C, dC metres off on the flat, at tan b = H / dC under the horizon. The water drags its read of the
+  // mirror (water.js) by at most uMirror.y / d radians at d metres, plus two of the sheet's texels (uMirror.x), and
+  // its surface stands up to a metre off the waterline: so only water within (H + 1 + y s) / (H / dC - x s) of the
+  // eye on that line (s = 1 + tan^2 b) can read it, plus y metres to the side. Farther from any water the shore map
+  // knows (its third channel: shoremap.ts dryField), it is never read, and it is left out before any shading.
+  if (uFlip < 0. && uMirror.z > .5 && cameraPosition.y > .3) {
+    float eyeH = cameraPosition.y;
+    vec2 C = cameraPosition.xz + (vWorld.xz - cameraPosition.xz) * (eyeH / (eyeH - vWorld.y));
+    float dC = max(distance(C, cameraPosition.xz), .5);
+    float tanB = eyeH / dC;
+    float sec2 = 1. + tanB * tanB;
+    float under = tanB - uMirror.x * sec2;
+    if (under > 0.) {
+      vec2 g = clamp((C - uShoreMap.xy) / uShoreMap.z, vec2(0.), uShoreSize.xy);
+      float dry = textureLod(tShore, (g + .5) / uShoreSize.zw, 0.).b;
+      if (dry > (eyeH + 1. + uMirror.y * sec2) / under - dC + uMirror.y + 6.) discard;
+    }
+  }
 #endif
   vec3 P = vec3(vWorld.x, vWorld.y * uFlip, vWorld.z);
   vec3 O = vObj;                       // every texture below rides on the object, not the world or the screen

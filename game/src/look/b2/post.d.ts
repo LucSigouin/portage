@@ -30,6 +30,10 @@ export interface Post {
   bench: { draws: number; pass: string; discard: boolean };
   /** `?hullwater=1`: `keep` leaves the world's water inside the hull, painted over the floor, as it was. Only to prove the floor check can fail. */
   hullWater: { keep: boolean };
+  /** The clearest day's mist density: the pen fades only with mist beyond it (the composite's fogFade). */
+  clearFog: { value: number };
+  /** `?mirrorcull=0`: `cull` false shades every mirrored pixel, as before the mirror's reach (palette.js). For a before and after. */
+  mirrorReach: { cull: boolean };
   /** Draw with one of the pen's samples (`pens.js`, `?pen=`), or with today's pen again. Both pens take it: the world's and the heroes'. */
   setPen(name: PenName): void;
   /**

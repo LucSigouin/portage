@@ -61,7 +61,7 @@ import { bakeShoreMap, shoreMapTexture } from './shoremap.ts';
 import { buildGround } from './ground.ts';
 import type { Ground } from './ground.ts';
 import { buildIslandDressing, disposeTerrainMaterials } from './terrain.ts';
-import { easeWeather, lampShareAt, rainVelocity, starsAt, weatherGoals, wetFor } from './weather.ts';
+import { THINNEST_MIST, easeWeather, lampShareAt, rainVelocity, starsAt, weatherGoals, wetFor } from './weather.ts';
 import type { WeatherLook } from './weather.ts';
 
 /** Draw distances, metres from an island's shoreline. Each pair is (switch on, switch off): the gap stops flicker at the edge. */
@@ -71,6 +71,8 @@ const SMALL_PROPS = [220, 250] as const;
 const NODES_DRAWN = [320, 340] as const;
 /** The mirror only needs what is close: beyond this an island reflects as bare ground. */
 const REFLECTED_PROPS = 380;
+/** Metres past the pen's last line in fog before a thing is left out of the pen's buffer (`hideInFog`). */
+const INK_FOG_MARGIN = 40;
 /** Share of the sheet's width left as bare paper in the lobby (B2's 0.4). */
 const LOBBY_BARE_PAPER = 0.4;
 /** How far the eye picks out loot, metres. */
@@ -241,6 +243,9 @@ export class InkWashWorldView implements WorldView {
   private readonly beacon = new THREE.Group();
   private readonly matrix = new THREE.Matrix4();
   private readonly mirrorHidden: THREE.Object3D[] = [];
+  /** What the pen's buffer leaves out this frame: wholly past the mist's last line (`hideInFog`). Shown again before the next pass. */
+  private readonly inkHidden: THREE.Object3D[] = [];
+  private inkFog = true;
   /** Stands of trees along the lakes' shores, each with the point they are culled from. */
   private readonly forest: { mesh: THREE.InstancedMesh; x: number; z: number; shown: boolean; distance?: number }[] = [];
   private cullDue = true;
@@ -319,6 +324,13 @@ export class InkWashWorldView implements WorldView {
     post.bench.pass = switches.get('benchpass') ?? '';
     // ?hullwater=1 leaves the world's water inside the hull, as it was. It exists so the floor check can be seen to fail.
     post.hullWater.keep = switches.get('hullwater') === '1';
+    // ?mirrorcull=0 shades every mirrored pixel, even where no water can show it: the mirror as it was, for a before and after.
+    post.mirrorReach.cull = switches.get('mirrorcull') !== '0';
+    // The pen fades only with mist beyond the clearest day's, so a clear day's lines are as they were.
+    // ?penfog=0 keeps every line however thick the mist, as it was: so the fog test can be seen to fail.
+    post.clearFog.value = switches.get('penfog') === '0' ? 1 : mistDensity(THINNEST_MIST);
+    // ?inkfog=0 draws everything into the pen's buffer, however deep in the fog: as it was, for a before and after.
+    this.inkFog = switches.get('inkfog') !== '0';
     const sky = createSky();
     this.sky = sky;
     const shore = shoreMapTexture(bakeShoreMap());
@@ -728,6 +740,9 @@ export class InkWashWorldView implements WorldView {
       while (performance.now() < until);
     }
 
+    // What the last frame left out of the pen's buffer comes back before the cull, which may swap a tile's drawing.
+    for (const object of this.inkHidden) object.visible = true;
+    this.inkHidden.length = 0;
     const subject = crewOf(state).local.position;
     if (this.cullDue || this.frameCount % 10 === 1) {
       this.cullDue = false;
@@ -839,7 +854,43 @@ export class InkWashWorldView implements WorldView {
   /** Before each pass of the world (2 mirrored, 0 colour, 1 ink): the mirror sees less, and the ink buffer no washes of light. */
   private beforePass(pass: number): void {
     this.glows.mesh.visible = pass !== 1;
-    if (pass !== 1) this.thinForMirror(pass === 2);
+    if (pass !== 1) {
+      for (const object of this.inkHidden) object.visible = true;
+      this.inkHidden.length = 0;
+      this.thinForMirror(pass === 2);
+    } else if (this.inkFog) {
+      this.hideInFog();
+    }
+  }
+
+  /**
+   * The pen's lines fade with the mist past a clear day's (b2/post.js, fogFade), and past its last 1/512 none can
+   * show. A place, a stand or a ground tile wholly beyond that is left out of the pen's buffer: it is not drawn
+   * at four times the screen's pixels for nothing. Its fill is still drawn, as deep in the mist as before. On a
+   * clear day the mist is the clear day's and nothing is left out.
+   */
+  private hideInFog(): void {
+    const extra = GU.uFogDensity.value - (this.post?.clearFog.value ?? 1);
+    if (!(extra > 1e-6)) return;
+    // ln 512 over the extra mist, and a margin for what stands a little outside its outline (the camera moves too)
+    const gone = Math.log(512) / extra + INK_FOG_MARGIN;
+    if (gone > ISLAND_DRAWN) return;
+    const eye = this.camera.position;
+    const hide = (object: THREE.Object3D): void => {
+      if (!object.visible) return;
+      object.visible = false;
+      this.inkHidden.push(object);
+    };
+    for (const island of this.islands) {
+      const { center, radiusX, radiusZ } = island.definition;
+      if (Math.hypot(center.x - eye.x, center.z - eye.z) - Math.max(radiusX, radiusZ) > gone) hide(island.group);
+    }
+    for (const stand of this.forest) {
+      if (!stand.mesh.boundingSphere) stand.mesh.computeBoundingSphere();
+      const sphere = stand.mesh.boundingSphere!;
+      if (Math.hypot(sphere.center.x - eye.x, sphere.center.z - eye.z) - sphere.radius > gone) hide(stand.mesh);
+    }
+    for (const mesh of this.ground?.beyond(eye, gone) ?? []) hide(mesh);
   }
 
   /** The mirror sees bare ground on far islands: their trees and loot would be a few pixels, at a third of the frame's draw calls. */

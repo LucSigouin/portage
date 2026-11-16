@@ -20,6 +20,8 @@ export const GU: typeof WAVE_UNIFORMS & {
   uFogColor: IUniform<Color>;
   uFogDensity: IUniform<number>;
   uFlip: IUniform<number>;
+  /** The mirror's reach: two texels as an angle, the water's drag of its read, 1 to leave out what no water can show. */
+  uMirror: IUniform<Vector3>;
   uPass: IUniform<number>;
   uFine: IUniform<number>;
   uHatch: IUniform<number>;

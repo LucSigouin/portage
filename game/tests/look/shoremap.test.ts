@@ -109,9 +109,10 @@ describe('the shore map', () => {
     // 32-bit numbers against 64: a hundredth of a millimetre on ground 40 m high.
     expect(worst).toBeLessThan(1e-5);
     const layout = shoreLayout(map);
-    console.log(`shore map on the lake country: ${map.detail.pages.length} pages, texture ${layout.width} x ${layout.height}, ${((layout.width * layout.height * 4) / 1048576).toFixed(1)} MB, worst miss ${worst.toExponential(1)} m`);
-    // Two half-floats a texel: under 32 MB by a wide margin.
-    expect(layout.width * layout.height * 4).toBeLessThan(4 * 1048576);
+    console.log(`shore map on the lake country: ${map.detail.pages.length} pages, texture ${layout.width} x ${layout.height}, ${((layout.width * layout.height * 8) / 1048576).toFixed(1)} MB, worst miss ${worst.toExponential(1)} m`);
+    // Four half-floats a texel since the mirror's reach (its third channel: metres to the water; was two): 4.7 MB.
+    // The bar moved from 4 MB to 8 MB with it, for that reason alone.
+    expect(layout.width * layout.height * 8).toBeLessThan(8 * 1048576);
     expect(layout.width).toBeGreaterThanOrEqual(layout.indexX + map.detail.columns);
   });
 

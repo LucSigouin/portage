@@ -56,8 +56,16 @@ function pens(name: PenName | null, start?: PenName): { world: PenMaterial; hero
 const sampleDefines = (material: PenMaterial): Record<string, string | number> =>
   Object.fromEntries(Object.entries(material.defines ?? {}).filter(([key]) => key.startsWith('PEN_')));
 
+/**
+ * The pen fading with the mist (builder 4c, 2026-11-15: b2/post.js fogFade) is the one change since these texts were
+ * pinned, made on purpose, and every line of it sits in a \`#ifndef PEN_NO_FOG\` block. Taken out, the rest must still
+ * be the pinned text to the letter. The check below that the blocks are there keeps this from hiding their loss.
+ */
+const FOG_BLOCK = /#ifndef PEN_NO_FOG\n[\s\S]*?#endif\n/g;
+const withoutFog = (text: string): string => text.replace(FOG_BLOCK, '');
+
 /** The shader with every block of the samples taken out: what the graphics card compiles with no sample picked. */
-const withoutSamples = (text: string): string => text.replace(/#ifdef PEN_(FULL|FAR)\n[\s\S]*?#endif\n/g, '');
+const withoutSamples = (text: string): string => withoutFog(text).replace(/#ifdef PEN_(FULL|FAR)\n[\s\S]*?#endif\n/g, '');
 
 describe('with no switch the pen is calm-hull, Luc\'s pick (round pen-far)', () => {
   it('the game\'s pen is calm-hull, and both pens start with it: the world\'s and the heroes\'', () => {
@@ -117,7 +125,7 @@ const BOLD_ON_MAIN = {
 const compiled = (material: PenMaterial): string => {
   const head = Object.entries(material.defines ?? {}).map(([key, value]) => `#define ${key} ${value}\n`).join('');
   const text = material.defines?.PEN_FAR === undefined ? material.fragmentShader.replace(/#ifdef PEN_FAR\n[\s\S]*?#endif\n/g, '') : material.fragmentShader;
-  return head + text;
+  return head + withoutFog(text);
 };
 const sha256 = async (text: string): Promise<string> =>
   [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))].map((byte) => byte.toString(16).padStart(2, '0')).join('');
@@ -138,6 +146,20 @@ describe('C, the live pen, is compiled as it is on main, to the letter (review f
     const blocks = text.match(/#ifdef PEN_FAR\n[\s\S]*?#endif\n/g) ?? [];
     expect(blocks.length).toBeGreaterThan(3);
     for (const block of blocks) expect(block.match(/#if|#else/g)).toHaveLength(1);
+  });
+});
+
+describe('the pen goes into the mist with the fills (builder 4c)', () => {
+  it('in four blocks of its own, none inside another, in both pens, compiled with every pen (nothing defines PEN_NO_FOG)', () => {
+    for (const name of [null, 'bold', 'today'] as const) {
+      for (const material of Object.values(pens(name)).filter((value): value is PenMaterial => typeof value === 'object')) {
+        const blocks = material.fragmentShader.match(FOG_BLOCK) ?? [];
+        expect(blocks).toHaveLength(4);
+        for (const block of blocks) expect(block.match(/#if|#else/g)).toHaveLength(1);
+        expect(material.defines?.PEN_NO_FOG).toBeUndefined();
+        expect(blocks.join('')).toContain('fogFade');
+      }
+    }
   });
 });
 
