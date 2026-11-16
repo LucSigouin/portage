@@ -4,9 +4,9 @@ import { FIXED_STEP, bearingDifference, groundHeight, islandLanding, terrainHeig
 import type { GameState, StepInput } from '../src/sim/index.ts';
 import { newGame, run, teleport } from './support.ts';
 
-function onHomeKnoll(x = 0) {
+function onHomeKnoll(x = CLEAR_LANE_X) {
   const state = newGame();
-  teleport(state, 'home_knoll', x, 1150);
+  teleport(state, 'home_knoll', x, LANE_Z);
   return state;
 }
 
@@ -17,8 +17,15 @@ function facingNorth() {
   return state;
 }
 
-/** Where a straight walk north from z 1150 meets no tree, rock or landmark all the way into the lake (Luc's list, line 1). */
-const CLEAR_LANE_X = -2.5;
+/**
+ * Where a walker starts: clear, level, walkable ground on Home Knoll with 30 m clear to the north, 22 m to the east and
+ * a strip south from there (Luc's list, line 1: nothing in the way). Re-pinned for the thick bush (stage 4,
+ * 2026-11-15): the old spot, x -2.5 (and 0), z 1150, was the island world's lawn and lay 300 m from Home Knoll's plan on
+ * the lake country, in what is now bush, so every walk from it was a walk out of the bush. Found by a sweep of Home
+ * Knoll for those strips (`s4rules/NOTES.md`); the numbers each test asks are unchanged.
+ */
+const CLEAR_LANE_X = -282.7;
+const LANE_Z = 1337.2;
 
 /** Metres moved over one step of the rules, and the step's input. */
 function stepOnce(state: GameState, input: Partial<StepInput>): number {
@@ -48,12 +55,12 @@ describe('walking', () => {
   it('moves relative to the camera bearing, and the figure turns to face the way it goes', () => {
     const state = onHomeKnoll();
     run(state, { moveY: 1, cameraYaw: Math.PI / 2 }, 2); // camera looks east: forward is east
-    expect(state.players[0].position.x).toBeGreaterThan(TUNING.foot.walkSpeed * 2 - 0.4);
-    expect(Math.abs(state.players[0].position.z - 1150)).toBeLessThan(0.1);
+    expect(state.players[0].position.x - CLEAR_LANE_X).toBeGreaterThan(TUNING.foot.walkSpeed * 2 - 0.4);
+    expect(Math.abs(state.players[0].position.z - LANE_Z)).toBeLessThan(0.1);
     expect(state.players[0].heading).toBeCloseTo(Math.PI / 2, 9);
     const east = state.players[0].position.x;
     run(state, { moveX: 1, cameraYaw: Math.PI / 2 }, 2); // strafe right of an east view: south
-    expect(state.players[0].position.z).toBeGreaterThan(1150 + TUNING.foot.walkSpeed * 2 - 0.4);
+    expect(state.players[0].position.z).toBeGreaterThan(LANE_Z + TUNING.foot.walkSpeed * 2 - 0.4);
     expect(state.players[0].position.x - east).toBeLessThan(0.3);
     expect(state.players[0].heading).toBeCloseTo(Math.PI, 9);
   });
@@ -70,7 +77,7 @@ describe('walking', () => {
     run(state, { moveX: 1, run: true }, 4);
     expect(state.players[0].energy).toBeCloseTo(60 - TUNING.survival.runEnergyPerSecond * 4, 0);
     state.players[0].energy = 3;
-    teleport(state, 'home_knoll', 0, 1150);
+    teleport(state, 'home_knoll', CLEAR_LANE_X, LANE_Z);
     run(state, { moveX: 1, run: true }, 1);
     expect(state.players[0].running).toBe(false);
     expect(stepOnce(state, { moveX: 1, run: true })).toBeCloseTo(WALK_STEP, 9);
@@ -161,7 +168,7 @@ describe('how walking feels (Luc\'s list, line 11)', () => {
         expect(along).toBeCloseTo(1, 9);
       }
       // Back to the middle of the open ground now and then, so the walk stays on it.
-      if (Math.hypot(state.players[0].position.x - CLEAR_LANE_X, state.players[0].position.z - 1150) > 4) teleport(state, 'home_knoll', CLEAR_LANE_X, 1150);
+      if (Math.hypot(state.players[0].position.x - CLEAR_LANE_X, state.players[0].position.z - LANE_Z) > 4) teleport(state, 'home_knoll', CLEAR_LANE_X, LANE_Z);
     }
   });
 
@@ -185,11 +192,11 @@ describe('how walking feels (Luc\'s list, line 11)', () => {
     const state = onHomeKnoll(CLEAR_LANE_X);
     run(state, { moveY: 1, run: true }, 1);
     expect(state.players[0].gait?.speed).toBeCloseTo(TUNING.foot.runSpeed, 9);
-    teleport(state, 'home_knoll', 0, 1150);
+    teleport(state, 'home_knoll', CLEAR_LANE_X, LANE_Z);
     expect(stepOnce(state, { moveY: 1, run: true })).toBeLessThan(WALK_STEP * 0.2);
     // Put somewhere else while letting go: no slide at all.
     run(state, { moveY: 1 }, 1);
-    teleport(state, 'home_knoll', CLEAR_LANE_X, 1150);
+    teleport(state, 'home_knoll', CLEAR_LANE_X, LANE_Z);
     expect(stepOnce(state, {})).toBe(0);
   });
 
@@ -247,8 +254,10 @@ describe('limits', () => {
     // the west tip and the north side too. A walker held by something solid steps aside for a second, as a player
     // would, and walks on. Measured: the east tip and the north side 0 sidesteps, the west tip 1 (the old check
     // pinned 1 from the east: the machinery that stood on that line stands elsewhere on this plan). Seen red: with
-    // the cut's plane hung 4 m higher the walker from the east tip was held 30.6 m short of the top.
-    for (const [name, along, across, takes] of [['east tip', 0.978, 0, 0], ['west tip', -0.978, 0, 1], ['north side', -0.2, -0.978, 0]] as const) {
+    // the cut's plane hung 4 m higher the walker from the east tip was held 30.6 m short of the top. Re-pinned for
+    // the camp trails (stage 4, 2026-11-15): the quarry's trail from its beach crosses the spine on a built-up bank
+    // (the east tip now starts 18.2 m up, was 15.4), and its bank's edge takes the walker from the east tip 1 sidestep.
+    for (const [name, along, across, takes] of [['east tip', 0.978, 0, 1], ['west tip', -0.978, 0, 1], ['north side', -0.2, -0.978, 0]] as const) {
       const walker = newGame();
       const from = at(along, across);
       teleport(walker, 'quarry_face', from.x, from.z);

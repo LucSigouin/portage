@@ -9,7 +9,7 @@
  * `canWalk` and so by this rule.)
  */
 import { describe, expect, it } from 'vitest';
-import { ISLANDS, TUNING } from '../src/data/index.ts';
+import { ISLANDS, TUNING, spotPosition } from '../src/data/index.ts';
 import type { IslandId } from '../src/data/index.ts';
 import { COUNTRY } from '../src/data/country.ts';
 import { FIXED_STEP, NEUTRAL_INPUT, bodyBlocked, step } from '../src/sim/index.ts';
@@ -172,6 +172,46 @@ describe('the gate', () => {
       expect(clearings).toEqual([]);
       if (trails) expect([...joined].sort()).toEqual([...portages].sort());
       else expect([...joined]).toEqual([]);
+    }
+  });
+});
+
+describe('the camp trails', () => {
+  it('each runs from its place\'s beach to its camp, every step of it walkable and no steeper than 0.7', () => {
+    // 0.7: under the bot's own limit (0.92 of the rule's) and the rule's 0.839. Measured 0.48, 0.62, 0.53 (fire tower,
+    // Beacon, quarry): the steepest metres are by the beach, where the cut may not move the ground (no waterline moves).
+    // Without the cut the same lines measure 1.59, 1.91, 1.02 (the pads' banks under each camp, review fix 11).
+    expect(COUNTRY.trails.map((trail) => trail.placeId).sort()).toEqual(['fire_tower_ridge', 'quarry_face', 'the_beacon']);
+    for (const trail of COUNTRY.trails) {
+      const definition = ISLANDS.find((island) => island.id === trail.placeId)!;
+      const first = trail.path[0];
+      const last = trail.path[trail.path.length - 1];
+      // The first point is on the beach, 8 m inland on the line from the landing water to the camp: within 25 m of the
+      // waterline where a canoe comes in (measured 20.0 at the Beacon, whose camp is off the line up from its landing),
+      // and a walker from the landing reaches it. The last is the camp (the quarry has none: its middle).
+      const landing = placeLanding(definition.id).shore;
+      expect(Math.hypot(first.x - landing.x, first.z - landing.z), trail.id).toBeLessThan(25);
+      const camp = definition.camp ? spotPosition(definition, definition.camp.spot) : definition.center;
+      expect(Math.hypot(last.x - camp.x, last.z - camp.z), trail.id).toBeLessThan(0.5);
+      expect(flood(landing.x, landing.z, open).includes(cellOf(first.x, first.z)), `${trail.id} from its landing`).toBe(true);
+      let steepest = 0;
+      for (let index = 1; index < trail.path.length; index += 1) {
+        const from = trail.path[index - 1];
+        const to = trail.path[index];
+        const length = Math.hypot(to.x - from.x, to.z - from.z);
+        const steps = Math.ceil(length / 0.5);
+        for (let step = 0; step < steps; step += 1) {
+          const ax = from.x + ((to.x - from.x) * step) / steps;
+          const az = from.z + ((to.z - from.z) * step) / steps;
+          const bx = from.x + ((to.x - from.x) * (step + 1)) / steps;
+          const bz = from.z + ((to.z - from.z) * (step + 1)) / steps;
+          expect(walkable(bx, bz), `${trail.id} at ${bx.toFixed(1)}, ${bz.toFixed(1)}`).toBe(true);
+          expect(canWalk(ax, az, bx, bz), `${trail.id} at ${bx.toFixed(1)}, ${bz.toFixed(1)}`).toBe(true);
+          steepest = Math.max(steepest, Math.abs(countryHeight(bx, bz) - countryHeight(ax, az)) / (length / steps));
+        }
+      }
+      console.log(`${trail.id}: steepest ${steepest.toFixed(2)} a metre along its line`);
+      expect(steepest, trail.id).toBeLessThan(0.7);
     }
   });
 });

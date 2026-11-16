@@ -317,6 +317,175 @@ function padded(x: number, z: number, ground: number, shore: number): number {
   return ground + (moved > reach ? reach : moved < -reach ? -reach : moved);
 }
 
+// --- Camp trails: the walk up a hill, cut into the ground --------------------------
+
+/**
+ * A hill place's camp stands on a pad high over its beach, and the dome under it is steeper than a walker climbs
+ * (review fix 11: 18 of 24 spokes round the fire tower had a metre nobody could take). Each of the lake data's camp
+ * trails (`COUNTRY.trails`, a switchback from the beach up to the camp) is cut into the ground:
+ *
+ * - along its line the ground follows a profile that rises no steeper than `TRAIL_GRADE` a metre, pinned to the
+ *   ground at its two ends (the beach, the camp's pad), and kept as near the ground as that allows: halfway between
+ *   the profile cut down into the hill and the one built up from it, so neither cut nor bank is deeper than it must;
+ * - the profile is level for `TRAIL_LANDING` metres each side of a turn (where two legs of a switchback meet, the
+ *   ground between them blends their two heights, and a level landing keeps that blend level too), and for
+ *   `TRAIL_END_LEVEL` metres before its end, so the camp's pad stays level beside it;
+ * - the profile is flat across the trail for `TRAIL_FLAT` metres each side of its line (the ground is read between
+ *   nodes `CELL` apart, so a point on the line is cut only when the four nodes round it are), and blends back to
+ *   the land over `TRAIL_BANK` metres past that;
+ * - no closer to a shore than the pads go (`RISE_SHORE_CLEAR`, `PAD_SHORE_SLOPE`): no waterline moves.
+ */
+const TRAIL_GRADE = 0.4;
+const TRAIL_LANDING = 10;
+const TRAIL_END_LEVEL = 8;
+const TRAIL_FLAT = 6;
+const TRAIL_BANK = 14;
+/** Metres between the profile's samples along a trail. */
+const TRAIL_SAMPLE = 1;
+
+interface CutTrail {
+  points: readonly { x: number; z: number }[];
+  /** Metres along the trail at each point. */
+  along: number[];
+  /** The profile, one height every `TRAIL_SAMPLE` metres from the first point. */
+  heights: Float64Array;
+  westX: number; eastX: number; northZ: number; southZ: number;
+}
+
+let cutTrails: CutTrail[] | null = null;
+
+/** The ground a camp trail is cut into: the lake ground with the rises and the pads, worked out at the point itself. */
+function uncutGround(x: number, z: number): number {
+  const shore = shoreDistance(COUNTRY, x, z);
+  return padded(x, z, groundFromShore(COUNTRY, x, z, shore) + riseAt(x, z, shore), shore);
+}
+
+function trailsOf(): CutTrail[] {
+  if (cutTrails !== null) return cutTrails;
+  cutTrails = COUNTRY.trails.map((trail) => {
+    const points = trail.path;
+    const along = [0];
+    for (let index = 1; index < points.length; index += 1) {
+      along.push(along[index - 1] + Math.hypot(points[index].x - points[index - 1].x, points[index].z - points[index - 1].z));
+    }
+    const length = along[along.length - 1];
+    const count = Math.ceil(length / TRAIL_SAMPLE) + 1;
+    const step = length / (count - 1);
+    const ground = new Float64Array(count);
+    let leg = 1;
+    for (let sample = 0; sample < count; sample += 1) {
+      const at = sample * step;
+      while (leg < points.length - 1 && along[leg] < at) leg += 1;
+      const share = (at - along[leg - 1]) / (along[leg] - along[leg - 1] || 1);
+      ground[sample] = uncutGround(points[leg - 1].x + (points[leg].x - points[leg - 1].x) * share, points[leg - 1].z + (points[leg].z - points[leg - 1].z) * share);
+    }
+    // The rise each sample's step may take: the grade, or nothing on a landing. `budget` is the rise allowed from the
+    // first point to each sample.
+    const budget = new Float64Array(count);
+    for (let sample = 1; sample < count; sample += 1) {
+      const at = (sample - 0.5) * step;
+      const landing = along.slice(1, -1).some((turn) => Math.abs(at - turn) < TRAIL_LANDING) || at > length - TRAIL_END_LEVEL;
+      budget[sample] = budget[sample - 1] + (landing ? 0 : TRAIL_GRADE * step);
+    }
+    const whole = budget[count - 1];
+    // Held between the two cones that budget allows from each end, then cut down wherever the ground is steeper than
+    // it (the least of each sample and its neighbours' heights plus the rise allowed between), and the same built up
+    // (the most of them less it): each is a profile no steeper than the grade anywhere, level on the landings, that
+    // meets the ground at both ends, and so is the mean of the two. (A trail too short for its rise cannot meet both
+    // ends: `tests/bush.test.ts` asks that each one does.)
+    const first = ground[0];
+    const last = ground[count - 1];
+    const heights = new Float64Array(count);
+    for (let sample = 0; sample < count; sample += 1) {
+      const fromStart = budget[sample];
+      const fromEnd = whole - budget[sample];
+      const highest = Math.min(first + fromStart, last + fromEnd);
+      const lowest = Math.max(first - fromStart, last - fromEnd);
+      heights[sample] = Math.min(highest, Math.max(lowest, ground[sample]));
+    }
+    const cut = heights.slice();
+    const built = heights.slice();
+    for (let sample = 1; sample < count; sample += 1) {
+      const allowed = budget[sample] - budget[sample - 1];
+      cut[sample] = Math.min(cut[sample], cut[sample - 1] + allowed);
+      built[sample] = Math.max(built[sample], built[sample - 1] - allowed);
+    }
+    for (let sample = count - 2; sample >= 0; sample -= 1) {
+      const allowed = budget[sample + 1] - budget[sample];
+      cut[sample] = Math.min(cut[sample], cut[sample + 1] + allowed);
+      built[sample] = Math.max(built[sample], built[sample + 1] - allowed);
+    }
+    for (let sample = 0; sample < count; sample += 1) heights[sample] = (cut[sample] + built[sample]) / 2;
+    const reach = TRAIL_FLAT + TRAIL_BANK;
+    return {
+      points, along, heights,
+      westX: Math.min(...points.map((point) => point.x)) - reach, eastX: Math.max(...points.map((point) => point.x)) + reach,
+      northZ: Math.min(...points.map((point) => point.z)) - reach, southZ: Math.max(...points.map((point) => point.z)) + reach,
+    };
+  });
+  return cutTrails;
+}
+
+/** The profile's height `at` metres along a trail, read between its samples. */
+function profileAt(trail: CutTrail, at: number): number {
+  const length = trail.along[trail.along.length - 1];
+  const place = (Math.max(0, Math.min(length, at)) / length) * (trail.heights.length - 1);
+  const below = Math.min(trail.heights.length - 2, Math.floor(place));
+  return trail.heights[below] + (trail.heights[below + 1] - trail.heights[below]) * (place - below);
+}
+
+/** Metres from a point to the nearest camp trail's line (Infinity when none is near). */
+function campTrailDistance(x: number, z: number): number {
+  let nearest = Infinity;
+  for (const trail of trailsOf()) {
+    if (x < trail.westX || x > trail.eastX || z < trail.northZ || z > trail.southZ) continue;
+    for (let index = 1; index < trail.points.length; index += 1) {
+      const a = trail.points[index - 1];
+      const b = trail.points[index];
+      const spanX = b.x - a.x;
+      const spanZ = b.z - a.z;
+      let share = ((x - a.x) * spanX + (z - a.z) * spanZ) / (spanX * spanX + spanZ * spanZ);
+      if (share < 0) share = 0; else if (share > 1) share = 1;
+      const distance = Math.hypot(x - a.x - spanX * share, z - a.z - spanZ * share);
+      if (distance < nearest) nearest = distance;
+    }
+  }
+  return nearest;
+}
+
+/** The ground at a point with the camp trails cut in: `ground` is the padded ground there, `shore` its metres inland. */
+function trailCut(x: number, z: number, ground: number, shore: number): number {
+  if (shore <= RISE_SHORE_CLEAR) return ground;
+  let most = 0;
+  let weights = 0;
+  let levels = 0;
+  for (const trail of trailsOf()) {
+    if (x < trail.westX || x > trail.eastX || z < trail.northZ || z > trail.southZ) continue;
+    // Each leg pulls the ground to the profile at the nearest point of its line, the nearer leg the harder: where
+    // two legs of a switchback meet, the ground blends between their two heights.
+    for (let index = 1; index < trail.points.length; index += 1) {
+      const a = trail.points[index - 1];
+      const b = trail.points[index];
+      const spanX = b.x - a.x;
+      const spanZ = b.z - a.z;
+      const span = trail.along[index] - trail.along[index - 1];
+      let share = ((x - a.x) * spanX + (z - a.z) * spanZ) / (spanX * spanX + spanZ * spanZ);
+      if (share < 0) share = 0; else if (share > 1) share = 1;
+      const distance = Math.hypot(x - a.x - spanX * share, z - a.z - spanZ * share);
+      if (distance >= TRAIL_FLAT + TRAIL_BANK) continue;
+      const pull = 1 - smoothstep((distance - TRAIL_FLAT) / TRAIL_BANK);
+      if (pull > most) most = pull;
+      const weight = pull / (1 - pull + 1e-6);
+      weights += weight;
+      levels += weight * profileAt(trail, trail.along[index - 1] + span * share);
+    }
+  }
+  if (most === 0) return ground;
+  const reach = (shore - RISE_SHORE_CLEAR) * PAD_SHORE_SLOPE;
+  const moved = (levels / weights - ground) * most;
+  return ground + (moved > reach ? reach : moved < -reach ? -reach : moved);
+}
+
 const distances: number[] = COUNTRY.waters.map(() => 0);
 /** Every water node's distance to each lake, for the block being baked: the bush reads between them. */
 const nodeDistances = new Float64Array(WATER_NODES * WATER_NODES * COUNTRY.waters.length);
@@ -402,7 +571,7 @@ function bakeBlock(blockX: number, blockZ: number): void {
         }
       }
       bush[index] = bushAt(x, z, shore);
-      heights[index] = padded(x, z, groundFromShore(COUNTRY, x, z, shore) + riseAt(x, z, shore), shore);
+      heights[index] = trailCut(x, z, padded(x, z, groundFromShore(COUNTRY, x, z, shore) + riseAt(x, z, shore), shore), shore);
     }
   }
   const slot = blockZ * BLOCKS_X + blockX;
@@ -579,7 +748,7 @@ function bushAt(x: number, z: number, shore: number): number {
   const share = margin >= DIVIDE_HALF ? 1 : margin / DIVIDE_HALF;
   let into = shore - (-BUSH_REACH_OUT + (BUSH_BAND + BUSH_REACH_OUT) * share);
   if (-best < into) into = -best;
-  const trail = trailDistance(COUNTRY, x, z) - TRAIL_HALF_WIDTH;
+  const trail = Math.min(trailDistance(COUNTRY, x, z), campTrailDistance(x, z)) - TRAIL_HALF_WIDTH;
   if (trail < into) into = trail;
   // A hollow of the band that stands off its shore is filled with bush (`BUSH_PLUGS`).
   for (const plug of BUSH_PLUGS) {
