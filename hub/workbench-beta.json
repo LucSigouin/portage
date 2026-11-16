@@ -7,7 +7,7 @@
   ],
   "title": "Portage beta",
   "subtitle": "The new map: one lake chain, south to north",
-  "updated": "2026-11-15, 14:10",
+  "updated": "2026-11-15, 19:20",
   "ask": "Make the map a paper map. Everything is on it: hills, water, marsh, camps, trails. No names. Like a real canoe trip: you have a map and you do not know where you are. Start at the bottom. The main quest takes you to the top. Side quests take you over portages to the side lakes.",
   "now": [
     {
@@ -17,7 +17,7 @@
     },
     {
       "label": "Today",
-      "value": "Plays like the live game. The new map is picked, not built"
+      "value": "The braid is in. Paddle the new lakes"
     },
     {
       "label": "Built from",
@@ -33,7 +33,7 @@
     },
     {
       "label": "Next",
-      "value": "Build the world from the braid"
+      "value": "Forest, animals and the thick bush"
     }
   ],
   "steps": [
@@ -98,11 +98,43 @@
     {
       "when": "Nov 15",
       "title": "Land and water",
-      "state": "running",
+      "state": "done",
+      "asked": "Start at the bottom. The main quest takes you to the top.",
+      "built": [
+        "The 15 islands are gone. The world is the braid",
+        "A new game starts afloat by the bottom camp",
+        "All 15 places stand on the new shores",
+        "The 12 main quests can be finished by water",
+        "An old beta save is refused, and says why"
+      ],
+      "proof": [
+        "3011 of 3011 unit tests pass",
+        "A bot finished all 12 quests, six tries of six",
+        "Browser tests: 179 pass, 1 red passed on a second run"
+      ],
+      "snags": [
+        "The land is bare between shore trees. The forest is next",
+        "Places and quests are still the flood ones",
+        "You can still walk anywhere. The thick bush comes later",
+        "The map panel still names every place"
+      ],
+      "pictures": [
+        {
+          "src": "hub/beta-pics/lake-country.jpg",
+          "alt": "Afloat at the start, looking up the first lake"
+        }
+      ],
+      "report": ""
+    },
+    {
+      "when": "Next",
+      "title": "Forest and thick bush",
+      "state": "next",
       "asked": "",
       "built": [
-        "Groundwork first: nothing you can see changes",
-        "Then the switch: the world becomes the braid"
+        "First make each frame cheaper, to pay for the trees",
+        "Forest over all the land",
+        "You walk shores, camps and trails only"
       ],
       "proof": [],
       "snags": [],
@@ -258,7 +290,8 @@
     "The layout is the braid"
   ],
   "snags": [
-    "The first page had four map pictures. Cut to the one you picked"
+    "The first page had four map pictures. Cut to the one you picked",
+    "Old beta saves do not load on the new map. Start a new game"
   ],
   "numbers": [
     {
@@ -268,6 +301,18 @@
     {
       "label": "Cost of the maps",
       "value": "$0.71"
+    },
+    {
+      "label": "Unit tests",
+      "value": "3011"
+    },
+    {
+      "label": "Bottom to top",
+      "value": "3.5 km"
+    },
+    {
+      "label": "Bot, all 12 quests",
+      "value": "107 min"
     }
   ],
   "left": [
