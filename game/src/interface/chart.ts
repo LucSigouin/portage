@@ -80,7 +80,7 @@ function agePaper(context: CanvasRenderingContext2D, width: number, height: numb
     const row = (index - column) / blotch.width;
     // Two octaves, so the blotches have edges of their own.
     const value = 0.65 * grain(column >> 2, row >> 2) + 0.35 * grain(column, row + 7000);
-    const shade = Math.round(238 + value * 17);
+    const shade = Math.round(243 + value * 12);
     coarse.data[index * 4] = shade;
     coarse.data[index * 4 + 1] = Math.round(shade * 0.985);
     coarse.data[index * 4 + 2] = Math.round(shade * 0.95);
@@ -89,7 +89,7 @@ function agePaper(context: CanvasRenderingContext2D, width: number, height: numb
   blotchContext.putImageData(coarse, 0, 0);
   const speckle = fineContext.createImageData(128, 128);
   for (let index = 0; index < 128 * 128; index += 1) {
-    const shade = Math.round(243 + grain(index, 99) * 12);
+    const shade = Math.round(246 + grain(index, 99) * 9);
     speckle.data[index * 4] = shade;
     speckle.data[index * 4 + 1] = shade;
     speckle.data[index * 4 + 2] = Math.round(shade * 0.97);
@@ -142,6 +142,34 @@ export function paperSheet(): HTMLCanvasElement {
   waiting = [];
   for (const tell of told) tell();
   return sheet;
+}
+
+const halves: HTMLCanvasElement[] = [];
+
+/**
+ * The painted sheet at about `pixels` wide or more, halved step by step from the full sheet: one big shrink in one
+ * draw skips pixels and leaves the forest speckled; halving averages every pixel in. Each half is made once.
+ */
+function sheetNear(painted: HTMLCanvasElement, pixels: number): HTMLCanvasElement {
+  let source = painted;
+  let step = 0;
+  while (source.width / 2 >= pixels && source.width >= 4) {
+    let half = halves[step];
+    if (!half) {
+      half = document.createElement('canvas');
+      half.width = Math.round(source.width / 2);
+      half.height = Math.round(source.height / 2);
+      const context = half.getContext('2d');
+      if (!context) return source;
+      context.imageSmoothingEnabled = true;
+      context.imageSmoothingQuality = 'high';
+      context.drawImage(source, 0, 0, half.width, half.height);
+      halves[step] = half;
+    }
+    source = half;
+    step += 1;
+  }
+  return source;
 }
 
 /** The sheet if it is painted, or null; `then` is called once when it is. */
@@ -199,7 +227,8 @@ function paintWindow(context: CanvasRenderingContext2D, width: number, height: n
   const [left, top] = toCanvas(view, width, box.westX, box.northZ, height);
   context.imageSmoothingEnabled = true;
   context.imageSmoothingQuality = 'high';
-  context.drawImage(painted, left, top, (box.eastX - box.westX) * view.pixelsPerMetre, (box.southZ - box.northZ) * view.pixelsPerMetre);
+  const wide = (box.eastX - box.westX) * view.pixelsPerMetre;
+  context.drawImage(sheetNear(painted, wide), left, top, wide, (box.southZ - box.northZ) * view.pixelsPerMetre);
 }
 
 // --- The minimap ----------------------------------------------------------------------------

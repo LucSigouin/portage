@@ -132,3 +132,194 @@ test('a click on the chart puts "Your mark" in the legend, and a click on the ma
   expect(await page.evaluate(() => document.getAnimations().filter((animation) => animation.playState === 'running').length)).toBe(0);
   expect(problems).toEqual([]);
 });
+
+// --- The paper map (stage 7a) ------------------------------------------------------------------
+
+/** The fifteen places, as `game/src/data/world.ts` has them (`ISLANDS`): id and name. */
+const PLACES: readonly { id: string; name: string }[] = [
+  ['home_knoll', 'Home Knoll'], ['cabin_roofs', 'Cabin Roofs'], ['birch_islet', 'Birch Islet'], ['orchard_hill', 'Orchard Hill'],
+  ['the_boathouse', 'The Boathouse'], ['steeple_rock', 'Steeple Rock'], ['silo_twins', 'Silo Twins'], ['pylon_line', 'Pylon Line'],
+  ['scrapyard_bar', 'Scrapyard Bar'], ['heron_marsh', 'Heron Marsh'], ['truss_bridge', 'Truss Bridge'], ['quarry_face', 'Quarry Face'],
+  ['fire_tower_ridge', 'Fire Tower Ridge'], ['dam_crest', 'Dam Crest'], ['the_beacon', 'The Beacon'],
+].map(([id, name]) => ({ id: id!, name: name! }));
+
+/** A game with only `found` on the crew's map (null: every place), the map open, the fonts in, the sheet painted. */
+async function openPaperMap(page: Page, found: 'start' | 'all'): Promise<void> {
+  await page.goto(`${BASE}/?shot=play&live=1`);
+  await page.waitForFunction(() => (window as any).portage?.app?.lastModel?.hud !== null && (window as any).portage?.session?.game);
+  await page.evaluate(() => document.fonts.ready);
+  if (found === 'all') {
+    await page.evaluate((ids) => {
+      (window as any).portage.session.game.discoveredIslands = ids;
+    }, PLACES.map((place) => place.id));
+    await frames(page, 2);
+  }
+  await page.keyboard.press('KeyM');
+  await page.waitForSelector('.iw-panel-map .iw-chart-canvas');
+  // The sheet is painted in a quiet moment, or at once when the map asks for it: wait until the canvas holds a map,
+  // not plain paper (a plain canvas makes a picture of a few hundred bytes, the painted map one of many thousand).
+  await page.waitForFunction(() => {
+    const canvas = document.querySelector<HTMLCanvasElement>('.iw-panel-map .iw-chart-canvas');
+    return !!canvas && canvas.width > 0 && canvas.toDataURL('image/png').length > 100_000;
+  }, null, { timeout: 20_000 });
+  await frames(page, 3);
+}
+
+test.beforeEach(async ({ page }) => {
+  // Every word any canvas is asked to write, so a test can say no place's name was painted.
+  await page.addInitScript(() => {
+    const written: string[] = [];
+    (window as any).__canvasWords = written;
+    for (const name of ['fillText', 'strokeText'] as const) {
+      const original = CanvasRenderingContext2D.prototype[name];
+      CanvasRenderingContext2D.prototype[name] = function (this: CanvasRenderingContext2D, text: string, ...rest: number[]) {
+        written.push(String(text));
+        return (original as (...values: unknown[]) => void).call(this, text, ...rest);
+      } as typeof original;
+    }
+  });
+});
+
+for (const [width, height] of [[1366, 768], [390, 844]] as const) {
+  test(`the whole country fits the map at ${width}x${height}: every name found on the paper, none over another`, async ({ page }) => {
+    const problems = watch(page);
+    await page.setViewportSize({ width, height });
+    await openPaperMap(page, 'all');
+    const seen = await page.evaluate(() => {
+      const panel = document.querySelector<HTMLElement>('.iw-panel-map')!;
+      const sheet = panel.querySelector<HTMLElement>('.iw-chart')!.getBoundingClientRect();
+      const names = [...panel.querySelectorAll<HTMLElement>('.iw-place-name')];
+      const boxes = names.map((name) => ({ label: name.getAttribute('aria-label') ?? '', box: name.querySelector('.iw-name-ink')!.getBoundingClientRect() }));
+      const off = boxes.filter(({ box }) => box.left < sheet.left || box.right > sheet.right || box.top < sheet.top || box.bottom > sheet.bottom)
+        .map(({ label }) => label);
+      const over: string[] = [];
+      for (let first = 0; first < boxes.length; first += 1) {
+        for (let second = first + 1; second < boxes.length; second += 1) {
+          const a = boxes[first]!.box;
+          const b = boxes[second]!.box;
+          if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) over.push(`${boxes[first]!.label} / ${boxes[second]!.label}`);
+        }
+      }
+      const box = panel.getBoundingClientRect();
+      return {
+        names: names.length,
+        off, over,
+        // The sheet portrait, at the sheet's own proportions (2200 by 3000 m), whole on the screen.
+        ratio: Math.round((sheet.width / sheet.height) * 100) / 100,
+        sheetOnScreen: sheet.left >= 0 && sheet.top >= 0 && sheet.right <= innerWidth && sheet.bottom <= innerHeight,
+        panelOnScreen: box.left >= 0 && box.top >= 0 && box.right <= innerWidth + 0.5 && box.bottom <= innerHeight + 0.5,
+        pageScrolls: document.documentElement.scrollWidth > innerWidth,
+        sheet: [Math.round(sheet.width), Math.round(sheet.height)],
+      };
+    });
+    console.log(`${width}x${height}: sheet ${seen.sheet.join(' x ')} px, ${seen.names} names`);
+    expect({ ...seen, sheet: null }).toEqual({ names: 15, off: [], over: [], ratio: 0.73, sheetOnScreen: true, panelOnScreen: true, pageScrolls: false, sheet: null });
+    // The names set after the map first saw the crew's list are new to it: they are written on. Let the ink dry.
+    await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== 'running'));
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/paper-map-all-${width}x${height}.png` });
+    expect(problems).toEqual([]);
+  });
+}
+
+test('no place the crew has not found is named anywhere on the map, in the page or on a canvas', async ({ page }) => {
+  const problems = watch(page);
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await openPaperMap(page, 'start');
+  const all = PLACES;
+  const found = await page.evaluate(() => [...(window as any).portage.session.game.discoveredIslands] as string[]);
+  expect(found).toHaveLength(1);
+  const panel = await page.locator('.iw-panel-map').evaluate((element) => element.outerHTML);
+  const minimap = await page.locator('.iw-minimap').evaluate((element) => element.outerHTML);
+  const written = await page.evaluate(() => (window as any).__canvasWords as string[]);
+  for (const place of all) {
+    if (found.includes(place.id)) {
+      expect(panel, place.name).toContain(place.name);
+      continue;
+    }
+    expect(panel.includes(place.name), `${place.name} in the map panel`).toBe(false);
+    expect(panel.includes(place.id), `${place.id} in the map panel`).toBe(false);
+    expect(minimap.includes(place.name), `${place.name} on the minimap`).toBe(false);
+    expect(written.filter((word) => word.includes(place.name)), `${place.name} painted`).toEqual([]);
+  }
+  expect(await page.locator('.iw-panel-map .iw-place-name').count()).toBe(1);
+  expect(problems).toEqual([]);
+});
+
+test('a click on the paper map puts the mark on the very metre under the pointer', async ({ page }) => {
+  const problems = watch(page);
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await openPaperMap(page, 'start');
+  const sheet = (await page.locator('.iw-panel-map .iw-chart-canvas').boundingBox())!;
+  // The sheet is drawn at one scale both ways, its middle at the canvas's (`mapChartView`).
+  const scale = Math.min(sheet.width / 2200, sheet.height / 3000);
+  const middle = { x: sheet.x + sheet.width / 2, y: sheet.y + sheet.height / 2 };
+  for (const [x, z] of [[-640, 850], [412, -318], [0, 1000]] as const) {
+    // The pointer where that spot is drawn, then the metre that pixel is: the mark must be on it exactly.
+    const pointer = { x: middle.x + x * scale, y: middle.y + z * scale };
+    // The page is handed the pointer in whole pixels: note where the click landed as the page saw it.
+    await page.evaluate(() => {
+      document.addEventListener('click', (event) => { (window as any).__lastClick = { x: event.clientX, y: event.clientY }; }, { capture: true, once: true });
+    });
+    // A player has one mark: each click moves it. Wait for it to stand on a new spot.
+    const before = await page.evaluate(() => JSON.stringify(((window as any).portage.session.game.pings ?? []).find((each: { standing: boolean }) => each.standing) ?? null));
+    await page.mouse.click(pointer.x, pointer.y);
+    await page.waitForFunction((old) => {
+      const now = ((window as any).portage.session.game.pings ?? []).find((each: { standing: boolean }) => each.standing);
+      return !!now && JSON.stringify(now) !== old;
+    }, before, { timeout: 15_000 });
+    const ping = await page.evaluate(() => (window as any).portage.session.game.pings.find((each: { standing: boolean }) => each.standing));
+    const landed = await page.evaluate(() => (window as any).__lastClick as { x: number; y: number });
+    const under = { x: Math.round((landed.x - middle.x) / scale), z: Math.round((landed.y - middle.y) / scale) };
+    expect({ x: ping.x, z: ping.z }, `${x},${z}`).toEqual(under);
+    // And that is the spot meant, to within a pixel of the sheet (about 6 m at this size).
+    expect(Math.hypot(ping.x - x, ping.z - z)).toBeLessThan(1 / scale + 1);
+    // Wait out the rest before the next (`PING.restSteps`, 60 steps). A crew of one is paused while its map is open,
+    // so the rest runs only with the map shut: shut it, let 65 steps pass, open it again.
+    const tick = await page.evaluate(() => (window as any).portage.session.game.tick as number);
+    await page.keyboard.press('KeyM');
+    await page.waitForSelector('.iw-panel-map', { state: 'detached' });
+    await page.waitForFunction((from) => (window as any).portage.session.game.tick > from + 65, tick, { timeout: 30_000 });
+    await page.keyboard.press('KeyM');
+    await page.waitForSelector('.iw-panel-map .iw-chart-canvas');
+    await frames(page, 3);
+  }
+  expect(problems).toEqual([]);
+});
+
+test('a name earned while the map is shut is written on the next time it opens, once, and no other name moves', async ({ page }) => {
+  const problems = watch(page);
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await openPaperMap(page, 'start');
+  // The name the crew had at the start is not written on: it was there.
+  expect(await page.locator('.iw-panel-map .iw-place-name[data-fresh]').count()).toBe(0);
+  await page.keyboard.press('KeyM');
+  await page.waitForSelector('.iw-panel-map', { state: 'detached' });
+  const next = await page.evaluate((all) => {
+    const state = (window as any).portage.session.game;
+    const place = all.find((each) => !state.discoveredIslands.includes(each.id))!;
+    state.discoveredIslands.push(place.id);
+    return place;
+  }, [...PLACES]);
+  await frames(page, 3);
+  await page.keyboard.press('KeyM');
+  await page.waitForSelector(`.iw-panel-map .iw-place-name[data-place="${next.id}"]`);
+  await frames(page, 2);
+  const fresh = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.iw-panel-map .iw-place-name[data-fresh]')].map((name) => name.dataset['place']));
+  expect(fresh).toEqual([next.id]);
+  const writing = await page.evaluate(() => document.getAnimations().filter((animation) => animation.playState === 'running').length);
+  expect(writing).toBeGreaterThan(0);
+  if (SHOTS) {
+    await page.waitForTimeout(450);
+    await page.screenshot({ path: `${SHOTS}/paper-map-writing-on.png` });
+  }
+  // Once written, it stays written: shut and open again, nothing is written on and nothing moves.
+  await page.waitForTimeout(2500);
+  await page.keyboard.press('KeyM');
+  await page.waitForSelector('.iw-panel-map', { state: 'detached' });
+  await page.keyboard.press('KeyM');
+  await page.waitForSelector(`.iw-panel-map .iw-place-name[data-place="${next.id}"]`);
+  await frames(page, 3);
+  expect(await page.locator('.iw-panel-map .iw-place-name[data-fresh]').count()).toBe(0);
+  expect(await page.evaluate(() => document.getAnimations().filter((animation) => animation.playState === 'running').length)).toBe(0);
+  expect(problems).toEqual([]);
+});

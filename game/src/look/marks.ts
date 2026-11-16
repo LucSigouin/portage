@@ -133,7 +133,11 @@ export const LOOT_POOL = 28;
 export class Marks {
   /** Drawn over the finished sheet by post.js. */
   readonly scene = new THREE.Scene();
-  private readonly islands: { mark: Mark; anchor: IslandAnchor }[] = [];
+  /**
+   * A place's name tag is painted the first time its place is on the crew's map, never before (Luc's ruling on names:
+   * no name until you have found the place; not even a texture of it waits in the scene). Null until then.
+   */
+  private readonly islands: { mark: Mark | null; anchor: IslandAnchor }[] = [];
   private readonly survivors: { mark: Mark; anchor: Anchor }[] = [];
   private readonly loot: Mark[] = [];
 
@@ -142,7 +146,7 @@ export class Marks {
       this.scene.add(mark.sprite);
       return mark;
     };
-    for (const island of islands) this.islands.push({ mark: add(nameTag(island.text)), anchor: island });
+    for (const island of islands) this.islands.push({ mark: null, anchor: island });
     for (const survivor of survivors) this.survivors.push({ mark: add(nameTag(survivor.text)), anchor: survivor });
     const tick = lootTick();
     for (let index = 0; index < LOOT_POOL; index += 1) this.loot.push(add(spriteFrom(tick)));
@@ -171,9 +175,15 @@ export class Marks {
     const unit = 2 * Math.tan((camera.fov * Math.PI) / 360);
     const from = camera.position;
     const distanceTo = (anchor: Anchor, origin: Anchor): number => Math.hypot(anchor.x - origin.x, anchor.y - origin.y, anchor.z - origin.z);
-    for (const { mark, anchor } of this.islands) {
+    for (const island of this.islands) {
+      const { anchor } = island;
+      if (!island.mark) {
+        if (!charted(anchor.id)) continue;
+        island.mark = nameTag(anchor.text);
+        this.scene.add(island.mark.sprite);
+      }
       const distance = distanceTo(anchor, from);
-      this.place(mark, anchor, NAME_HEIGHT * (1.1 - 0.35 * clamp01(distance / 1500)), islandNameOpacity(charted(anchor.id), show && names, distance), unit);
+      this.place(island.mark, anchor, NAME_HEIGHT * (1.1 - 0.35 * clamp01(distance / 1500)), islandNameOpacity(charted(anchor.id), show && names, distance), unit);
     }
     for (const { mark, anchor } of this.survivors) {
       this.place(mark, anchor, SURVIVOR_HEIGHT, show ? band(distanceTo(anchor, subject), 0, 40, 6) : 0, unit);
@@ -183,6 +193,16 @@ export class Marks {
       if (!anchor || !show) mark.sprite.visible = false;
       else this.place(mark, anchor, LOOT_HEIGHT, band(distanceTo(anchor, subject), 0, afloat ? 70 : 45, 8), unit);
     });
+  }
+
+  /** The places whose names are drawn right now, in the world table's order. */
+  namesShown(): IslandId[] {
+    return this.islands.filter(({ mark }) => mark?.sprite.visible).map(({ anchor }) => anchor.id);
+  }
+
+  /** The places whose name tags have been painted at all. */
+  namesPainted(): IslandId[] {
+    return this.islands.filter(({ mark }) => mark !== null).map(({ anchor }) => anchor.id);
   }
 
   dispose(): void {
