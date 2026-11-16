@@ -1,7 +1,7 @@
 /**
  * Pings on the maps: a click on the map panel's chart marks that spot (or takes down the mark that was clicked),
- * and each standing ping is a mark in its player's colour on the map and the minimap, on the minimap's rim when
- * it is past its edge.
+ * and each standing ping is a mark in its player's colour on the map. (The minimap, which pinned far pings to its
+ * rim, is gone: Luc, 2026-11-16. The map's repaint on a ping is held in chart.test.ts.)
  */
 import { describe, expect, it } from 'vitest';
 import { CREW_MARKS } from '../../src/data/index.ts';
@@ -9,10 +9,10 @@ import { buildInterfaceModel } from '../../src/client/viewmodels/index.ts';
 import { chartPings } from '../../src/client/viewmodels/chart.ts';
 import { LAKE_BOX } from '../../src/data/lakes.ts';
 import type { ChartPingModel } from '../../src/client/viewmodels/chart.ts';
-import type { InterfaceIntent, MinimapModel } from '../../src/client/contracts.ts';
+import type { InterfaceIntent } from '../../src/client/contracts.ts';
 import { createPanelState } from '../../src/client/panels.ts';
 import {
-  MapChart, PING_GRAB, PING_MARK, chartClick, mapChartView, minimapKey, minimapPlace, minimapView, paintPingMarks, toCanvas,
+  MapChart, PING_GRAB, PING_MARK, chartClick, mapChartView, paintPingMarks, toCanvas,
 } from '../../src/interface/chart.ts';
 import { createDefaultSettings } from '../../src/settings/index.ts';
 import { dispatch } from '../../src/sim/index.ts';
@@ -149,7 +149,7 @@ describe('the pings as the chart draws them', () => {
     expect(chartPings(game)).toEqual([]);
   });
 
-  it('rides in the interface model beside the chart, for the map and the minimap alike', () => {
+  it('rides in the interface model beside the chart, for the map', () => {
     const game = newGame(7, { crew: 2 });
     dispatch(game, { type: 'ping', x: 100, z: 900 }, 1);
     const model = buildInterfaceModel({
@@ -157,33 +157,6 @@ describe('the pings as the chart draws them', () => {
       latestSlot: null, currentSlot: null, now: 0, capture: null, bindingNotice: '', progressText: '', debug: null,
     });
     expect(model.chart!.pings).toEqual([{ playerId: 1, x: 100, z: 900, color: CREW_MARKS[1]!.toque }]);
-  });
-});
-
-describe('a ping on the minimap', () => {
-  const model = (x: number, z: number): MinimapModel => ({ x, z, headingDegrees: 0, radiusMetres: 360, marks: [] });
-  const size = 192;
-
-  it('sits where it is when it is near, and on the rim at its bearing when it is past the edge', () => {
-    const view = minimapView(model(0, 0), size, 1);
-    expect(minimapPlace(view, size, 90, -45)).toMatchObject({ pinned: false });
-    const far = minimapPlace(view, size, -3000, 0);
-    expect(far.pinned).toBe(true);
-    expect(far.y).toBe(size / 2);
-    expect(far.x).toBeLessThan(size / 2 - 70);
-    expect(far.x).toBeGreaterThanOrEqual(0);
-  });
-
-  it('is part of what the minimap is drawn from: it repaints when a ping comes, moves a pixel or goes, and not otherwise', () => {
-    const bare = minimapKey(model(0, 0), size, 1);
-    expect(minimapKey(model(0, 0), size, 1, [])).toBe(bare);
-    const one = minimapKey(model(0, 0), size, 1, [ping(1, 90, -45)]);
-    expect(one).not.toBe(bare);
-    expect(minimapKey(model(0, 0), size, 1, [ping(1, 90, -45)])).toBe(one);
-    expect(minimapKey(model(0, 0), size, 1, [ping(1, 90.4, -45.3)])).toBe(one);
-    expect(minimapKey(model(0, 0), size, 1, [ping(1, 98, -45)])).not.toBe(one);
-    // Another player's ping on the same spot is another colour: another picture.
-    expect(minimapKey(model(0, 0), size, 1, [ping(2, 90, -45)])).not.toBe(one);
   });
 });
 

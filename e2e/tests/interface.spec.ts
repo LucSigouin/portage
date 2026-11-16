@@ -817,7 +817,7 @@ test('with the inventory open, the interface adds under half a millisecond and t
   }
   // The interface's own share, timed directly: `update` with a fresh model object, as every frame gives it.
   // Fresh but for the chart: the game hands the same valley and the same record of the fog every frame until the
-  // crew sees more (`ChartModel` in viewmodels/types.ts), and the minimap tells by that whether to paint.
+  // crew sees more (`ChartModel` in viewmodels/types.ts), and the open map tells by that whether to paint.
   // Batches of 100, because the browser's clock is too coarse to time one call.
   const interfaceOnly = await page.evaluate(() => {
     const { app } = (window as any).portage;
@@ -1346,7 +1346,9 @@ function hudLayoutProblems(): string[] {
   // The quest: top left.
   if (!tracker) problems.push('no quest on the notes card');
   else if (tracker.left > width / 4 || notes.top > 4 * rem) problems.push(`the quest is not top left: ${Math.round(tracker.left)},${Math.round(notes.top)}`);
-  // The top right is the map's: nothing of the HUD in a square 17 rem a side from that corner (16 for the map, 1 of margin).
+  // There is no minimap (Luc, 2026-11-16): nothing of one is in the page.
+  if (document.querySelector('.iw-minimap, [aria-label*="inimap"]')) problems.push('a minimap is in the page');
+  // The top right is the crew's vote slip's (vote.css): nothing of the HUD in a square 17 rem a side from that corner.
   const corner = { left: width - 17 * rem, top: 0, right: width, bottom: 17 * rem };
   const cards = ['.iw-vitals', '.iw-crew', '.iw-notes', '.iw-strip', '.iw-mark-chip', '.iw-hotbar', '.iw-hint', '.iw-prompt', '.iw-toast', '.iw-debug'];
   const placed: { selector: string; box: DOMRect }[] = [];
@@ -1357,7 +1359,7 @@ function hudLayoutProblems(): string[] {
       if (box.width === 0 || box.height === 0) continue;
       placed.push({ selector, box });
       if (box.left < corner.right && box.right > corner.left && box.top < corner.bottom && box.bottom > corner.top) {
-        problems.push(`${selector} stands in the top right corner, the map's place`);
+        problems.push(`${selector} stands in the top right corner, the vote slip's place`);
       }
       if (box.left < 0 || box.top < 0 || box.right > width || box.bottom > height) problems.push(`${selector} runs off the screen`);
     }
@@ -1375,7 +1377,7 @@ function hudLayoutProblems(): string[] {
   return problems;
 }
 
-test('the HUD: meters bottom left, quest top left, the top right clear for a map, and no card on another, at every size', async ({ page }) => {
+test('the HUD: meters bottom left, quest top left, no minimap, the top right clear for the vote, and no card on another, at every size', async ({ page }) => {
   const problems = watch(page);
   const views: View[] = [
     SHOTS.find((shot) => shot.name === 'play')!, SHOTS.find((shot) => shot.name === 'island')!, SHOTS.find((shot) => shot.name === 'storm')!,

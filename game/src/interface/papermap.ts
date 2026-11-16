@@ -4,8 +4,8 @@
  * list holds numbers only, so nothing painted from it can name a place the crew has not visited. A place's name is
  * written on top by the panel, once it is earned.
  *
- * Two painters read the same list: the game (a hidden canvas, painted once, the map panel and the minimap are
- * windows onto it) and `tools/lake-preview.mjs` (an SVG). Everything is in metres of the world, north at -z.
+ * Two painters read the same list: the game (a hidden canvas, painted once, the map panel a window onto it) and
+ * `tools/lake-preview.mjs` (an SVG). Everything is in metres of the world, north at -z.
  *
  * The hand's unevenness (where a tree stands, which ripple is skipped) comes from the layout's seed: the same list
  * on every run.

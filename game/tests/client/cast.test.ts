@@ -644,7 +644,6 @@ describe('what the pick does not touch', () => {
       expect(hud(picked).crew).toEqual(hud(plain).crew);
       expect(hud(picked).crew.map((row) => row.color)).toHaveLength(4);
       expect(hud(picked).compass).toEqual(hud(plain).compass);
-      expect(hud(picked).minimap).toEqual(hud(plain).minimap);
       expect(buildMapPanel(picked, playerId)).toEqual(buildMapPanel(plain, playerId));
     }
     expect(chartPings(picked)).toEqual(chartPings(plain));

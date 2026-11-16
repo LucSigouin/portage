@@ -229,7 +229,8 @@ test('no place the crew has not found is named anywhere on the map, in the page 
   const found = await page.evaluate(() => [...(window as any).portage.session.game.discoveredIslands] as string[]);
   expect(found).toHaveLength(1);
   const panel = await page.locator('.iw-panel-map').evaluate((element) => element.outerHTML);
-  const minimap = await page.locator('.iw-minimap').evaluate((element) => element.outerHTML);
+  // No minimap to name anything on (Luc, 2026-11-16): the map panel is the only map.
+  expect(await page.locator('.iw-minimap').count()).toBe(0);
   const written = await page.evaluate(() => (window as any).__canvasWords as string[]);
   for (const place of all) {
     if (found.includes(place.id)) {
@@ -238,7 +239,6 @@ test('no place the crew has not found is named anywhere on the map, in the page 
     }
     expect(panel.includes(place.name), `${place.name} in the map panel`).toBe(false);
     expect(panel.includes(place.id), `${place.id} in the map panel`).toBe(false);
-    expect(minimap.includes(place.name), `${place.name} on the minimap`).toBe(false);
     expect(written.filter((word) => word.includes(place.name)), `${place.name} painted`).toEqual([]);
   }
   expect(await page.locator('.iw-panel-map .iw-place-name').count()).toBe(1);

@@ -1,6 +1,7 @@
 /**
- * The master review of round 4, finding 3: an open sheet cut the quest card, the crew list, the health bars and the
- * minimap mid-word. They stand aside while a sheet is open, at once, and come back when it closes.
+ * The master review of round 4, finding 3: an open sheet cut the quest card, the crew list and the health bars
+ * mid-word (and the minimap, since removed: Luc, 2026-11-16). They stand aside while a sheet is open, at once, and
+ * come back when it closes.
  */
 import { describe, expect, it } from 'vitest';
 import { edgeCardsFor, setEdgeCardsHidden, sheetHidesEdges } from '../../src/interface/edgecards.ts';
@@ -18,16 +19,16 @@ describe('the edge cards while a sheet is open', () => {
 
   it('are hidden by the hidden attribute, and shown again', () => {
     const cards = [{ hidden: false }, { hidden: false }] as HTMLElement[];
-    setEdgeCardsHidden([...cards, undefined], true);
+    setEdgeCardsHidden(cards, true);
     expect(cards.map((card) => card.hidden)).toEqual([true, true]);
     setEdgeCardsHidden(cards, false);
     expect(cards.map((card) => card.hidden)).toEqual([false, false]);
   });
 
-  it('the interface hides the quest card, the tip and prompt slips under the sheet and the minimap; the vitals too, unless in a crew', () => {
+  it('the interface hides the quest card, the tip and prompt slips under the sheet; the vitals too, unless in a crew', () => {
     const code = source('interface.ts');
     expect(code).toContain("const edges = edgeCardsFor(panel, (hud?.crew.length ?? 0) > 1);");
-    expect(code).toContain("setEdgeCardsHidden([part('notes'), part('hint'), part('prompt'), this.minimap?.element], edges !== 'shown');");
+    expect(code).toContain("setEdgeCardsHidden([part('notes'), part('hint'), part('prompt')], edges !== 'shown');");
     expect(code).toContain("setEdgeCardsHidden([part('vitals')], edges === 'hidden');");
     expect(code).toContain("root.classList.toggle('iw-vitals-small', edges === 'small');");
   });
