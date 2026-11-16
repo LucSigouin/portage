@@ -159,7 +159,7 @@ export const PAD_NONE: readonly LandmarkKind[] = ['dock', 'quarry_cut', 'reed_be
  * the footprints by `tests/look/solids.test.ts`). A kind not listed (a bedroll, a camp's own spot) has 2.
  */
 export const PAD_REACH: Partial<Record<LandmarkKind, number>> = {
-  beaver_lodge: 4.5, birch_grove: 4.9, blaze: 0.7, boathouse: 7, boom_logs: 15.5, burn_snags: 10.4, bush_plane: 6.5,
+  beaver_lodge: 4.5, birch_grove: 4.9, blaze: 0.7, boathouse: 7, boom_logs: 15.5, burn_snags: 10.4, bush_plane: 5.5,
   cabin_roof: 6.4, campfire: 2.2, crane_arm: 10, drying_rack: 3, farmhouse: 6.1, fire_tower: 4.2, forge_hearth: 2.8,
   lean_to: 2.5, leaning_pine: 1.8, orchard_rows: 5.7, radio_tower: 5.4, ranger_hut: 3.4, red_canoe: 3.4, scrap_stack: 10.7,
   steeple: 7.8, struck_pine: 9.8, stump_bench: 2.7,

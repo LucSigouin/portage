@@ -105,7 +105,7 @@ function hullSkin(
     for (let j = 0; j <= aroundSteps; j += 1) {
       const angle = -Math.PI / 2 + (j / aroundSteps) * Math.PI;
       const across = Math.sin(angle) * (1 - flat) + Math.sign(Math.sin(angle)) * Math.min(1, Math.abs(Math.sin(angle)) * 3) * flat;
-      row.push(new THREE.Vector3(halfBeam(along) * Math.max(-1, Math.min(1, across)), top(along) - keel(along) * Math.cos(angle) ** (1 - flat * 0.7), (along - 0.5) * length));
+      row.push(placed(builder, new THREE.Vector3(halfBeam(along) * Math.max(-1, Math.min(1, across)), top(along) - keel(along) * Math.cos(angle) ** (1 - flat * 0.7), (along - 0.5) * length)));
     }
     points.push(row);
   }
@@ -113,6 +113,72 @@ function hullSkin(
   builder.grid(points, (i, j) => colourAt(i / alongSteps, j / aroundSteps), () => id, { kind: options.kind ?? KIND.PAINT });
   return { gunwale: (along, side) => [side * halfBeam(along), top(along), (along - 0.5) * length] };
 }
+
+/**
+ * A grid's point where `moved` puts it. `builder.grid` reads only the builder's root, not the move `moved` sets, so a
+ * surface drawn inside `moved` would stay where it was while its boxes and beams moved.
+ */
+const placed = (builder: Builder, point: THREE.Vector3): THREE.Vector3 => (builder.base ? point.applyMatrix4(builder.base) : point);
+
+/** One cross-section of a loft along z: middle at (`x`, `y`), half `w` across and half `h` high. */
+interface Section { z: number; x?: number; y: number; w: number; h: number }
+
+/**
+ * A closed body lofted along z through rounded-box sections (a superellipse of power `power`): a fuselage, a float.
+ * `colourAt` gets the share along (0 at the first section) and the angle round (0 at +x, up through +y).
+ */
+function loft(
+  builder: Builder, sections: readonly Section[], around: number, colourAt: (along: number, angle: number) => string | null,
+  options: { power?: number; id?: number; kind?: PieceOptions['kind']; keel?: number } = {},
+): number {
+  const power = options.power ?? 2.6;
+  const bend = (value: number): number => Math.sign(value) * Math.abs(value) ** (2 / power);
+  const points = sections.map((section) => Array.from({ length: around + 1 }, (_, j) => {
+    const angle = (j / around) * Math.PI * 2;
+    const below = Math.sin(angle) < 0 ? -Math.sin(angle) : 0;
+    // A V under a float: the bottom drops toward its middle line.
+    const keel = (options.keel ?? 0) * below * (1 - Math.abs(Math.cos(angle)));
+    return placed(builder, new THREE.Vector3((section.x ?? 0) + bend(Math.cos(angle)) * section.w, section.y + bend(Math.sin(angle)) * section.h - keel, section.z));
+  }));
+  const id = options.id ?? nextId();
+  builder.grid(points, (i, j) => colourAt((i + 0.5) / (sections.length - 1), ((j + 0.5) / around) * Math.PI * 2), () => id, { kind: options.kind ?? KIND.PAINT });
+  return id;
+}
+
+/** One station of a flying surface: its leading edge, which way the chord runs, which way is up off it, how long and thick. */
+interface Station { lead: Triple; chord: number; thick: number }
+
+/**
+ * A wing, a tailplane or a fin: a thin cambered aerofoil lofted through `stations`. The chord runs along
+ * `chordAxis` and the thickness along `upAxis` (unit vectors). The lower face is flatter than the upper.
+ */
+function foil(
+  builder: Builder, stations: readonly Station[], chordAxis: Triple, upAxis: Triple, around: number, colourAt: (along: number, upper: boolean) => string | null,
+  options: { id?: number } = {},
+): number {
+  const points = stations.map((station) => Array.from({ length: around + 1 }, (_, j) => {
+    const angle = (j / around) * Math.PI * 2;
+    // 0 at the trailing edge, round over the top to the leading edge, and back under.
+    const u = (1 + Math.cos(angle)) / 2;
+    const side = -Math.sin(angle);
+    const thickness = station.thick * Math.sqrt(Math.max(0, 1 - u)) * (1 - 0.2 * (1 - u)) * 1.6;
+    const off = side > 0 ? side * thickness : side * thickness * 0.35;
+    return placed(builder, new THREE.Vector3(
+      station.lead[0] + chordAxis[0] * station.chord * u + upAxis[0] * off,
+      station.lead[1] + chordAxis[1] * station.chord * u + upAxis[1] * off,
+      station.lead[2] + chordAxis[2] * station.chord * u + upAxis[2] * off,
+    ));
+  }));
+  const id = options.id ?? nextId();
+  builder.grid(points, (i, j) => colourAt((i + 0.5) / (stations.length - 1), Math.sin(((j + 0.5) / around) * Math.PI * 2) < 0), () => id, { kind: KIND.PAINT });
+  return id;
+}
+
+/** A point of the plane's own frame carried through a matrix, as a triple. */
+const through = (matrix: THREE.Matrix4, point: Triple): Triple => {
+  const moved = new THREE.Vector3(...point).applyMatrix4(matrix);
+  return [moved.x, moved.y, moved.z];
+};
 
 /** A pile of rounded stones, course on course, narrowing to a top. */
 function stonePile(builder: Builder, x: number, z: number, height: number, foot: number, random: () => number, detail: boolean): number {
@@ -878,70 +944,135 @@ export const WILDS: Partial<Record<LandmarkKind, LandmarkBuilder>> = {
     for (const x of [-1.4, -0.8, 0.2]) builder.box(0.03, 0.04, 0.06, PAL.wood, { pos: [x, 1.4, 0.4], kind: KIND.WOOD });
   },
 
-  /** Plane Bay: a yellow bush plane on floats, high wing on struts, nose down in the reeds since the winter of 1961: one float sunk, the paint gone chalky, the prop bent. */
+  /**
+   * Plane Bay: a yellow 1950s bush plane on floats, nose down in the reeds since the winter of 1961. A lofted fuselage
+   * with its cabin glass, a strut-braced high wing with rounded tips, a tapered tail, the engine cowl and a bent
+   * two-blade prop, two floats on their struts. The right float has sunk to its deck and rolled out on a snapped
+   * strut; the paint has gone chalky and rust runs from the exhaust.
+   */
   bush_plane: (builder, detail) => {
-    moved(builder, new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(-0.2, 0.15, 0.09, 'YXZ')).setPosition(0, 0.6, 0), () => {
-      // The fuselage: lofted round sections, nose at -z.
-      const sections = detail ? 12 : 6;
-      const around = detail ? 10 : 6;
-      const points: THREE.Vector3[][] = [];
-      for (let i = 0; i <= sections; i += 1) {
-        const share = i / sections;
-        const z = -4.2 + share * 9.2;
-        const width = share < 0.15 ? 0.55 + share * 2.6 : share < 0.5 ? 0.95 : 0.95 * (1 - (share - 0.5) * 1.75);
-        const height = share < 0.15 ? 0.7 + share * 3 : share < 0.5 ? 1.15 : 1.15 * (1 - (share - 0.5) * 1.55);
-        const lift = share > 0.5 ? (share - 0.5) * 1.2 : 0;
-        const row: THREE.Vector3[] = [];
-        for (let j = 0; j <= around; j += 1) {
-          const angle = (j / around) * Math.PI * 2;
-          row.push(new THREE.Vector3(Math.cos(angle) * width * 0.72, 2.0 + lift + Math.sin(angle) * height * 0.66, z));
-        }
-        points.push(row);
-      }
-      const body = nextId();
-      builder.grid(points, (i, j) => (j > around * 0.55 && j < around * 0.95 && i > 1 && i < sections * 0.45 && detail ? null : (i + j) % 7 === 0 ? WILD.planeYellowDark : WILD.planeYellow), () => body, { kind: KIND.PAINT });
-      // The high wing over the cabin, on struts to the floats' frame.
-      builder.box(14.6, 0.16, 1.7, WILD.planeYellow, { pos: [0, 2.78, -1.4], kind: KIND.PAINT });
-      for (const side of [-1, 1]) builder.beam([side * 0.5, 1.6, -1.2], [side * 3.4, 2.7, -1.3], 0.05, WILD.planeYellowDark, { kind: KIND.PAINT }, 5);
-      // The tail: fin, rudder, the stabiliser.
-      builder.box(0.1, 1.5, 1.2, WILD.planeYellow, { pos: [0, 3.2, 4.4], rot: [0.35, 0, 0], kind: KIND.PAINT });
-      builder.box(3.8, 0.1, 0.95, WILD.planeYellow, { pos: [0, 2.65, 4.6], kind: KIND.PAINT });
-      // Two floats on their struts.
+    const yellow = WILD.planeYellow;
+    const chalk = '#e2cd8a';
+    const dark = WILD.planeYellowDark;
+    const trim = '#7f3c30';
+    // The whole aircraft, nose down 0.2 rad with the float bows in the mud, yawed, and rolled toward the sunk float.
+    const pose = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(-0.2, 0.15, -0.07, 'YXZ')).setPosition(0, 0.15, 0);
+    moved(builder, pose, () => {
+      // The fuselage: cowl, cabin, and a long taper to the tail post. Nose toward -z.
+      const body: Section[] = [
+        { z: -4.35, y: 2.05, w: 0.5, h: 0.5 }, { z: -4.1, y: 2.05, w: 0.58, h: 0.58 }, { z: -3.5, y: 2.08, w: 0.62, h: 0.64 },
+        { z: -3.0, y: 2.15, w: 0.64, h: 0.72 }, { z: -2.2, y: 2.2, w: 0.64, h: 0.77 }, { z: -1.0, y: 2.2, w: 0.63, h: 0.77 },
+        { z: 0.0, y: 2.22, w: 0.58, h: 0.7 }, { z: 1.0, y: 2.28, w: 0.48, h: 0.58 }, { z: 2.2, y: 2.38, w: 0.36, h: 0.45 },
+        { z: 3.4, y: 2.48, w: 0.25, h: 0.33 }, { z: 4.5, y: 2.58, w: 0.15, h: 0.24 }, { z: 5.15, y: 2.62, w: 0.07, h: 0.16 }, { z: 5.2, y: 2.62, w: 0.01, h: 0.02 },
+      ];
+      const sections = detail ? body : [body[0], body[2], body[4], body[6], body[8], body[12]];
+      loft(builder, sections, detail ? 18 : 8, (along, angle) => {
+        const z = -4.35 + along * 9.5;
+        const up = Math.sin(angle);
+        const side = Math.abs(Math.cos(angle));
+        // The cabin's side windows (two panes, a frame between) and the windscreen.
+        if (detail && z > -2.85 && z < -0.75 && Math.abs(z + 1.8) > 0.12 && up > 0.12 && up < 0.82 && side > 0.4) return TONE.glassDark;
+        if (detail && z > -3.05 && z < -2.75 && up > 0.6) return TONE.glassDark;
+        if (up > -0.12 && up < 0.05 && z > -3.4) return trim;
+        if (z < -3.5) return up > 0.7 ? dark : yellow;
+        return up < -0.5 ? chalk : yellow;
+      }, { power: 2.8 });
+      // The cowl's lip and spinner, and the prop: one blade bent back where it hit the ice.
+      builder.torus(0.5, 0.06, dark, { pos: [0, 2.05, -4.36], kind: KIND.METAL }, detail ? 14 : 8);
+      builder.cyl(0.47, 0.47, 0.05, '#3b3936', { pos: [0, 2.05, -4.3], rot: [Math.PI / 2, 0, 0], kind: KIND.METAL }, detail ? 14 : 8);
+      builder.cone(0.2, 0.32, PAL.tin, { pos: [0, 2.05, -4.5], rot: [-Math.PI / 2, 0, 0], kind: KIND.METAL }, 8);
+      builder.plank([0, 2.05, -4.5], [0.25, 3.1, -4.5], 0.2, 0.05, PAL.iron, { kind: KIND.METAL, twist: 0.4 });
+      builder.plank([0, 2.05, -4.5], [-0.2, 1.4, -4.45], 0.2, 0.05, PAL.iron, { kind: KIND.METAL, twist: -0.4 });
+      builder.plank([-0.2, 1.4, -4.45], [-0.3, 1.05, -4.1], 0.17, 0.05, PAL.iron, { kind: KIND.METAL, twist: -0.6 });
+      // The high wing: 14.6 m of it, rounded tips, a little dihedral, on top of the cabin.
+      const half = 7.3;
+      const spans = detail ? [-1, -0.97, -0.9, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 0.9, 0.97, 1] : [-1, -0.85, -0.4, 0, 0.4, 0.85, 1];
+      const wing = spans.map((share): Station => {
+        const tip = Math.max(0, (Math.abs(share) - 0.85) / 0.15);
+        const round = 1 - Math.sqrt(Math.max(0, 1 - tip * tip));
+        return { lead: [share * half, 2.98 + Math.abs(share) * half * 0.03 + 0.02, -2.6 + round * 0.55], chord: 2.05 - round * 1.2 - Math.abs(share) * 0.15, thick: 0.13 - Math.abs(share) * 0.04 };
+      });
+      foil(builder, wing, [0, 0, 1], [0, 1, 0], detail ? 12 : 6, (along, upper) => (upper ? (detail && Math.abs(along - 0.5) > 0.42 ? dark : yellow) : chalk));
+      // Struts: one each side from the cabin's floor to the wing, a jury strut off its middle.
       for (const side of [-1, 1]) {
-        moved(builder, new THREE.Matrix4().makeRotationY(Math.PI).setPosition(side * 1.4, side > 0 ? -0.45 : -0.05, -0.6), () => {
-          hullSkin(builder, 6.4, 0.75, 0.55, () => WILD.float, { flat: 0.4, sheer: 0.1, steps: detail ? [12, 6] : [6, 4], kind: KIND.METAL });
+        const foot: Triple = [side * 0.55, 1.62, -1.55];
+        const head: Triple = [side * 3.4, 2.98 + 3.4 * 0.03, -1.65];
+        builder.plank(foot, head, 0.16, 0.05, dark, { kind: KIND.PAINT });
+        if (detail) builder.beam([side * 2, 2.32, -1.6], [side * 2, 2.99, -1.6], 0.025, PAL.iron, { kind: KIND.METAL }, 4);
+        // Navigation lights on the tips, and the hinge lines of flap and aileron.
+        if (!detail) continue;
+        builder.sphere(0.07, side < 0 ? '#a33a2e' : '#4f7f5a', { pos: [side * 7.32, 3.2, -1.7], flat: true, kind: KIND.PLAIN }, 6);
+        builder.beam([side * 0.7, 3.04, -0.95], [side * 6.6, 3.04 + 6.6 * 0.03, -0.98], 0.012, PAL.iron, PEN, 3);
+        builder.beam([side * 4, 3.0 + 4 * 0.03, -1.0], [side * 4, 3.0 + 4 * 0.03, -0.62], 0.012, PAL.iron, PEN, 3);
+      }
+      // The tail: a tapered tailplane, the fin and rudder, a fillet down the spine.
+      const tail = [-1, -0.5, 0, 0.5, 1].map((share): Station => ({ lead: [share * 2.1, 2.6, 4.15 + Math.abs(share) * 0.45], chord: 1.05 - Math.abs(share) * 0.4, thick: 0.05 }));
+      foil(builder, detail ? tail : [tail[0], tail[2], tail[4]], [0, 0, 1], [0, 1, 0], detail ? 8 : 4, (_along, upper) => (upper ? yellow : chalk));
+      const fin = [0, 0.33, 0.66, 1].map((share): Station => ({ lead: [0, 2.68 + share * 1.55, 3.6 + share * 0.95], chord: 1.6 - share * 0.75, thick: 0.05 }));
+      foil(builder, detail ? fin : [fin[0], fin[3]], [0, 0, 1], [1, 0, 0], detail ? 8 : 4, () => yellow);
+      if (detail) {
+        builder.beam([0.06, 2.75, 4.75], [0.06, 4.2, 5.15], 0.012, PAL.iron, PEN, 3);
+        builder.beam([-0.06, 2.75, 4.75], [-0.06, 4.2, 5.15], 0.012, PAL.iron, PEN, 3);
+        builder.beam([-1.9, 2.62, 4.95], [1.9, 2.62, 4.95], 0.012, PAL.iron, PEN, 3);
+        builder.box(0.03, 0.28, 0.5, trim, { pos: [0.065, 3.7, 4.8], rot: [0.55, 0, 0], kind: KIND.PAINT });
+        builder.box(0.03, 0.28, 0.5, trim, { pos: [-0.065, 3.7, 4.8], rot: [0.55, 0, 0], kind: KIND.PAINT });
+        // The cabin door, its handle, the step; letters down both sides.
+        for (const [a, b] of [[[-0.66, 1.65, -2.2], [-0.66, 2.75, -2.2]], [[-0.66, 1.65, -1.15], [-0.66, 2.75, -1.15]], [[-0.66, 1.65, -2.2], [-0.66, 1.65, -1.15]]] as const) builder.beam(a as unknown as Triple, b as unknown as Triple, 0.012, PAL.iron, PEN, 3);
+        builder.box(0.05, 0.04, 0.2, PAL.tin, { pos: [-0.68, 2.15, -1.35], kind: KIND.METAL });
+        builder.stencil('CF-BKJ', [0.6, 2.05, 1.95], [0, 0, -1], [0, 1, 0], 0.32, PAL.ink);
+        builder.stencil('CF-BKJ', [-0.6, 2.05, 0.3], [0, 0, 1], [0, 1, 0], 0.32, PAL.ink);
+        // Cowl louvres, the exhaust stub, and the rust it has run down the side.
+        for (let louvre = 0; louvre < 4; louvre += 1) builder.beam([0.6, 1.85 + louvre * 0.12, -3.95], [0.62, 1.85 + louvre * 0.12, -3.6], 0.012, PAL.iron, PEN, 3);
+        builder.beam([0.55, 1.62, -3.6], [0.75, 1.5, -3.3], 0.05, PAL.rustDark, { kind: KIND.METAL }, 6);
+        builder.box(0.02, 0.12, 1.6, PAL.rust, { pos: [0.6, 1.62, -2.6], flat: true, kind: KIND.PLAIN });
+      }
+      // The floats: each a closed hull with a step under its middle, a V bottom and a flat deck.
+      const floatSections = (x: number): Section[] => [
+        { z: -3.95, x, y: 0.62, w: 0.01, h: 0.01 }, { z: -3.9, x, y: 0.6, w: 0.08, h: 0.05 }, { z: -3.4, x, y: 0.5, w: 0.26, h: 0.22 }, { z: -2.6, x, y: 0.42, w: 0.36, h: 0.34 },
+        { z: -1.5, x, y: 0.4, w: 0.38, h: 0.37 }, { z: 0, x, y: 0.39, w: 0.38, h: 0.38 }, { z: 0.06, x, y: 0.45, w: 0.37, h: 0.32 },
+        { z: 1.5, x, y: 0.53, w: 0.3, h: 0.22 }, { z: 2.6, x, y: 0.61, w: 0.2, h: 0.11 }, { z: 3.2, x, y: 0.65, w: 0.06, h: 0.03 }, { z: 3.24, x, y: 0.66, w: 0.01, h: 0.01 },
+      ];
+      // The right float sunk to its deck, rolled out and its bow under, on a snapped rear strut.
+      const sunk = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(-0.12, 0, -0.3)).setPosition(0.35, -0.55, 0.1);
+      for (const side of [-1, 1]) {
+        const own = side > 0 ? sunk : new THREE.Matrix4();
+        const x = side * 1.35;
+        moved(builder, own, () => {
+          const shape = floatSections(x);
+          loft(builder, detail ? shape : [shape[0], shape[3], shape[5], shape[7], shape[10]], detail ? 12 : 6, (along, angle) => (Math.sin(angle) > 0.7 ? '#828b8b' : along > 0.85 && Math.sin(angle) < 0 ? '#6f7676' : WILD.float), { power: 3.2, kind: KIND.METAL, keel: 0.1 });
+          if (!detail) return;
+          builder.plank([x, 0.64, 3.12], [x, 0.3, 3.32], 0.03, 0.22, PAL.iron, { kind: KIND.METAL });
+          for (const z of [-2.8, 2.2]) builder.box(0.16, 0.05, 0.05, PAL.tin, { pos: [x, 0.8, z], kind: KIND.METAL });
         });
-        for (const z of [-2, 0.6]) builder.beam([side * 1.4, side > 0 ? 0.1 : 0.5, z], [side * 0.45, 1.5, z], 0.045, PAL.iron, { kind: KIND.METAL }, 4);
+        // Struts from each float's deck up to the fuselage's belly, front and back.
+        for (const [index, z] of [-1.8, 0.4].entries()) {
+          const deck = through(own, [x, 0.77, z]);
+          const belly: Triple = [side * 0.42, 1.52, z];
+          if (side > 0 && index === 1) {
+            // Snapped: a stub down from the belly, and the rest still on the float, pointing at nothing.
+            builder.beam(belly, [side * 0.7, 1.15, z + 0.05], 0.045, PAL.iron, { kind: KIND.METAL }, 5);
+            builder.beam(deck, [deck[0] - 0.2, deck[1] + 0.45, deck[2]], 0.045, PAL.iron, { kind: KIND.METAL }, 5);
+          } else builder.beam(belly, deck, 0.045, PAL.iron, { kind: KIND.METAL }, 5);
+        }
       }
-      // The engine cowl and the bent propeller.
-      builder.cyl(0.56, 0.5, 0.7, WILD.planeYellowDark, { pos: [0, 2.0, -4.5], rot: [Math.PI / 2, 0, 0], kind: KIND.PAINT }, 12);
-      builder.box(0.18, 2.1, 0.06, PAL.iron, { pos: [0, 2.0, -4.95], rot: [0, 0, 0.5], kind: KIND.METAL });
-      if (!detail) return;
-      builder.box(0.15, 0.7, 0.06, PAL.iron, { pos: [-0.3, 1.25, -5.05], rot: [0.5, 0, 0.5], kind: KIND.METAL });
-      builder.cone(0.16, 0.25, PAL.tin, { pos: [0, 2.0, -5.0], rot: [-Math.PI / 2, 0, 0], kind: KIND.METAL }, 8);
-      // The windscreen and the cabin windows, dark.
-      for (const side of [-1, 1]) {
-        builder.box(0.05, 0.5, 1.4, TONE.glassDark, { pos: [side * 0.69, 2.25, -1.4], flat: true, kind: KIND.PLAIN });
-        builder.box(0.05, 0.08, 5.0, WILD.planeYellowDark, { pos: [side * 0.69, 1.75, -1.6], kind: KIND.PAINT });
+      if (detail) {
+        // A spreader bar between the floats where it held, and one cross wire.
+        builder.beam(through(new THREE.Matrix4(), [-1.35, 0.95, -1.8]), through(sunk, [1.35, 0.95, -1.8]), 0.03, PAL.iron, { kind: KIND.METAL }, 4);
+        builder.beam([-1.35, 0.85, -1.8], [0.42, 1.52, 0.4], 0.008, PAL.iron, PEN, 3);
       }
-      builder.box(1.0, 0.5, 0.05, TONE.glassDark, { pos: [0, 2.35, -2.3], rot: [-0.5, 0, 0], flat: true, kind: KIND.PLAIN });
-      builder.stencil('CF-BKJ', [0.66, 1.85, 1.9], [0, 0, -1], [0, 1, 0], 0.32, PAL.ink);
-      builder.stencil('CF-BKJ', [-0.66, 1.85, 0.2], [0, 0, 1], [0, 1, 0], 0.32, PAL.ink);
-      for (const side of [-1, 1]) builder.box(1.6, 0.03, 1.5, WILD.planeYellowDark, { pos: [side * 6.3, 2.87, -1.4], kind: KIND.PAINT });
-      builder.beam([0.5, 2.8, -1.6], [0.5, 0.2, -0.6], 0.008, PAL.iron, PEN, 3);
     });
     if (!detail) return;
-    // Reeds round her, through the floats.
+    // Reeds round her and through the floats, thick enough to take a wash.
     const random = seededRandom(1961);
-    for (let clump = 0; clump < 9; clump += 1) {
+    for (let clump = 0; clump < 7; clump += 1) {
       const cx = (random() - 0.5) * 9;
       const cz = -4 + random() * 9;
-      for (let reed = 0; reed < 9; reed += 1) {
-        const x = cx + (random() - 0.5) * 1.2;
-        const z = cz + (random() - 0.5) * 1.2;
-        const top: Triple = [x + (random() - 0.5) * 0.4, 0.9 + random() * 0.9, z + (random() - 0.5) * 0.3];
-        builder.cone(0.05, top[1] + 0.2, random() < 0.5 ? TONE.reed : TONE.reedPale, { pos: [x, (top[1] - 0.2) / 2, z], rot: [(random() - 0.5) * 0.3, 0, (random() - 0.5) * 0.3], kind: KIND.LEAF }, 4);
-        if (reed % 3 === 0) builder.cyl(0.04, 0.04, 0.22, TONE.cattail, { pos: [top[0], top[1] - 0.2, top[2]], kind: KIND.PLAIN }, 5);
+      for (let reed = 0; reed < 5; reed += 1) {
+        const x = cx + (random() - 0.5) * 1.1;
+        const z = cz + (random() - 0.5) * 1.1;
+        const height = 0.8 + random() * 0.7;
+        builder.cone(0.13, height, random() < 0.5 ? TONE.reed : TONE.reedPale, { pos: [x, height / 2 - 0.1, z], rot: [(random() - 0.5) * 0.3, 0, (random() - 0.5) * 0.3], kind: KIND.LEAF }, 5);
+        if (reed % 3 === 0) builder.cyl(0.05, 0.05, 0.22, TONE.cattail, { pos: [x, height - 0.15, z], kind: KIND.PLAIN }, 5);
       }
     }
   },
