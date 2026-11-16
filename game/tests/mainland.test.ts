@@ -10,12 +10,14 @@
  */
 import { describe, expect, it } from 'vitest';
 import { COUNTRY } from '../src/data/country.ts';
-import { TUNING } from '../src/data/index.ts';
+import { ISLANDS, TUNING } from '../src/data/index.ts';
+import type { IslandId } from '../src/data/index.ts';
 import { addPlayer, dispatch, drainEvents, landingBerth, selectInteractable, selectInventory, selectMap, setConnected, SWIM_OUT_PROMPT, terrainHeight } from '../src/sim/index.ts';
 import type { GameState } from '../src/sim/index.ts';
 import { distanceToHull } from '../src/sim/interact.ts';
 import { canoeLandedHere } from '../src/sim/inventory.ts';
-import { islandLanding } from '../src/sim/world.ts';
+import { beachCanoe } from '../src/sim/canoe.ts';
+import { islandAt, islandLanding } from '../src/sim/world.ts';
 import { afloatIn, bareShores, placesOn, twoBareShores, waterAstern } from './mainland-support.ts';
 import type { BareShore } from './mainland-support.ts';
 import { build, floatCanoeAt, give, newGame, run, runUntilFail } from './support.ts';
@@ -72,6 +74,29 @@ describe('beached on the mainland, no place near', () => {
     expect(Math.hypot(state.canoe.position.x - beachedAt.x, state.canoe.position.z - beachedAt.z)).toBeLessThan(0.01);
     expect(state.players[0].mode).toBe('foot');
     expect(distanceToHull(state, state.players[0].position.x, state.players[0].position.z)).toBeLessThan(TUNING.canoe.boardRange);
+  });
+});
+
+describe('beached beside a place, a little way along its shore', () => {
+  it('is still beached at the place: its cargo is in reach from the camp, as on the islands', () => {
+    // A spot in the shallows 25 to 35 m from a place's landing that `islandAt` does not call the place's.
+    let found: { placeId: IslandId; x: number; z: number } | null = null;
+    for (const place of ISLANDS) {
+      const shore = islandLanding(place.id).shore;
+      for (let away = 25; away <= 35 && !found; away += 2.5) {
+        for (let angle = 0; angle < 2 * Math.PI && !found; angle += 0.05) {
+          const [x, z] = [shore.x + Math.sin(angle) * away, shore.z - Math.cos(angle) * away];
+          const height = terrainHeight(x, z);
+          if (height < -0.05 && height > -0.3 && islandAt(x, z) === null) found = { placeId: place.id, x, z };
+        }
+      }
+      if (found) break;
+    }
+    expect(found).not.toBeNull();
+    const state = newGame();
+    floatCanoeAt(state, found!.x, found!.z);
+    beachCanoe(state);
+    expect(state.canoe.lastBeached.islandId).toBe(found!.placeId);
   });
 });
 
