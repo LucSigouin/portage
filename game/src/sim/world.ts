@@ -6,7 +6,7 @@ import type { IslandId, RegionDefinition } from '../data/types.ts';
 import { HULL_TIERS } from '../data/canoe.ts';
 import { TUNING } from '../data/tuning.ts';
 import { ISLANDS, QUARRY_BENCHES, REGIONS_BY_ID, VALLEY_HALF_WIDTH, WAVE_TABLE, spotPosition } from '../data/world.ts';
-import { countryCurrent, countryHeight, countryRegion, countryRoughness, placeAt, placeLanding, placeNear } from './country.ts';
+import { countryCurrent, countryHeight, countryRegion, countryRoughness, placeAt, placeLanding, placeNear, walkable } from './country.ts';
 import type { Vector3 } from './types.ts';
 
 const smoothstep = (value: number): number => {
@@ -245,11 +245,13 @@ export function landingBerth(islandId: IslandId, hullTier: number): { x: number;
 
 /**
  * Nearest spot a person can stand, searching rings around a point. Used to
- * step out of the canoe. Returns null when nothing is in reach.
+ * step out of the canoe and to wake ashore. Returns null when nothing is in
+ * reach. Never in the thick bush (`walkable`): where the bush comes down to the
+ * water (a divide between two lakes or two places) there is nowhere to land.
  */
 export function findStandingSpot(x: number, z: number, reach: number): { x: number; z: number } | null {
   const maximumDepth = -TUNING.foot.disembarkDepth;
-  if (terrainHeight(x, z) >= maximumDepth) return { x, z };
+  if (terrainHeight(x, z) >= maximumDepth && walkable(x, z)) return { x, z };
   for (let radius = 0.5; radius <= reach + 1e-9; radius += 0.5) {
     let best: { x: number; z: number } | null = null;
     let bestHeight = maximumDepth;
@@ -258,7 +260,7 @@ export function findStandingSpot(x: number, z: number, reach: number): { x: numb
       const candidateX = x + Math.sin(angle) * radius;
       const candidateZ = z - Math.cos(angle) * radius;
       const height = terrainHeight(candidateX, candidateZ);
-      if (height >= bestHeight) {
+      if (height >= bestHeight && walkable(candidateX, candidateZ)) {
         bestHeight = height;
         best = { x: candidateX, z: candidateZ };
       }
