@@ -663,15 +663,17 @@ export function bushDepth(x: number, z: number): number {
   const depths = bushDepthField();
   let gridX = (x - WEST_X) / CELL - DEPTH_WEST;
   let gridZ = (z - NORTH_Z) / CELL - DEPTH_NORTH;
-  if (gridX < 0) gridX = 0; else if (gridX > DEPTH_COLUMNS - 1 - 1e-6) gridX = DEPTH_COLUMNS - 1 - 1e-6;
-  if (gridZ < 0) gridZ = 0; else if (gridZ > DEPTH_ROWS - 1 - 1e-6) gridZ = DEPTH_ROWS - 1 - 1e-6;
+  // Past the box the walk is the walk back to its edge and on from there: someone out there is not shut out.
+  let outside = 0;
+  if (gridX < 0) { outside -= gridX; gridX = 0; } else if (gridX > DEPTH_COLUMNS - 1 - 1e-6) { outside += gridX - (DEPTH_COLUMNS - 1); gridX = DEPTH_COLUMNS - 1 - 1e-6; }
+  if (gridZ < 0) { outside -= gridZ; gridZ = 0; } else if (gridZ > DEPTH_ROWS - 1 - 1e-6) { outside += gridZ - (DEPTH_ROWS - 1); gridZ = DEPTH_ROWS - 1 - 1e-6; }
   const cellX = Math.floor(gridX);
   const cellZ = Math.floor(gridZ);
   const index = cellZ * DEPTH_COLUMNS + cellX;
   const shareX = gridX - cellX;
   const north = depths[index] + (depths[index + 1] - depths[index]) * shareX;
   const south = depths[index + DEPTH_COLUMNS] + (depths[index + DEPTH_COLUMNS + 1] - depths[index + DEPTH_COLUMNS]) * shareX;
-  return north + (south - north) * (gridZ - cellZ);
+  return north + (south - north) * (gridZ - cellZ) + outside * CELL;
 }
 
 /** True where a walker may stand as far as the bush goes: a shore's band, a place's ground, a trail. The water is not bush either. */

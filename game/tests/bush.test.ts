@@ -274,6 +274,11 @@ describe('the bush is a wall', () => {
         else for (const turn of turns) expect(walkable(x + Math.sin(turn) * 0.5, z - Math.cos(turn) * 0.5) || !canWalk(x, z, x + Math.sin(turn) * 0.5, z - Math.cos(turn) * 0.5)).toBe(true);
       }
     }
+    // Someone put past the box itself, where the walk out is not worked out: a step back toward the box is allowed.
+    const east = COUNTRY_BOX.eastX + 30;
+    expect(walkable(east, 0)).toBe(false);
+    expect(canWalk(east, 0, east - 0.1, 0)).toBe(true);
+    expect(canWalk(east, 0, east + 0.1, 0)).toBe(false);
     expect(dropped).toBeGreaterThan(1500);
     expect(shut.slice(0, 12), `${shut.length} of ${dropped} shut in`).toEqual([]);
     console.log(`dropped ${dropped}, the longest walk out ${longest} m`);
