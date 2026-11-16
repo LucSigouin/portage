@@ -318,6 +318,8 @@ function padded(x: number, z: number, ground: number, shore: number): number {
 }
 
 const distances: number[] = COUNTRY.waters.map(() => 0);
+/** Every water node's distance to each lake, for the block being baked: the bush reads between them. */
+const nodeDistances = new Float64Array(WATER_NODES * WATER_NODES * COUNTRY.waters.length);
 
 function bakeBlock(blockX: number, blockZ: number): void {
   const heights = new Float32Array(BLOCK_NODES * BLOCK_NODES);
@@ -328,17 +330,6 @@ function bakeBlock(blockX: number, blockZ: number): void {
   const currentsZ = new Float32Array(WATER_NODES * WATER_NODES);
   const regions = new Uint8Array(WATER_NODES * WATER_NODES);
   const blend = TUNING.world.regionBlendMetres;
-  for (let row = 0; row < BLOCK_NODES; row += 1) {
-    const z = NORTH_Z + (blockZ * BLOCK_CELLS + row) * CELL;
-    for (let column = 0; column < BLOCK_NODES; column += 1) {
-      const x = WEST_X + (blockX * BLOCK_CELLS + column) * CELL;
-      const index = row * BLOCK_NODES + column;
-      const shore = shoreDistance(COUNTRY, x, z);
-      shores[index] = shore;
-      bush[index] = bushAt(x, z, shore);
-      heights[index] = padded(x, z, groundFromShore(COUNTRY, x, z, shore) + riseAt(x, z, shore), shore);
-    }
-  }
   for (let row = 0; row < WATER_NODES; row += 1) {
     const z = NORTH_Z + (blockZ * BLOCK_CELLS + (row << WATER_SHIFT)) * CELL;
     for (let column = 0; column < WATER_NODES; column += 1) {
@@ -346,6 +337,7 @@ function bakeBlock(blockX: number, blockZ: number): void {
       const index = row * WATER_NODES + column;
       // The lake a point belongs to, afloat or ashore: the nearest drawn water.
       waterDistances(COUNTRY, x, z, distances);
+      for (let water = 0; water < distances.length; water += 1) nodeDistances[index * distances.length + water] = distances[water];
       let own = 0;
       for (let water = 1; water < distances.length; water += 1) if (distances[water] < distances[own]) own = water;
       const region = REGIONS[WATER_REGION[own]];
@@ -385,6 +377,32 @@ function bakeBlock(blockX: number, blockZ: number): void {
       }
       currentsX[index] = currentX;
       currentsZ[index] = currentZ;
+    }
+  }
+  const waters = distances.length;
+  for (let row = 0; row < BLOCK_NODES; row += 1) {
+    const z = NORTH_Z + (blockZ * BLOCK_CELLS + row) * CELL;
+    const waterRow = Math.min(row >> WATER_SHIFT, WATER_NODES - 2);
+    const shareZ = row / (1 << WATER_SHIFT) - waterRow;
+    for (let column = 0; column < BLOCK_NODES; column += 1) {
+      const x = WEST_X + (blockX * BLOCK_CELLS + column) * CELL;
+      const index = row * BLOCK_NODES + column;
+      const shore = shoreDistance(COUNTRY, x, z);
+      shores[index] = shore;
+      // The bush asks how near each lake is: read between the water nodes' own numbers, 16 m apart (exact on them).
+      if (shore > -BUSH_REACH_OUT) {
+        const waterColumn = Math.min(column >> WATER_SHIFT, WATER_NODES - 2);
+        const shareX = column / (1 << WATER_SHIFT) - waterColumn;
+        const northWest = (waterRow * WATER_NODES + waterColumn) * waters;
+        const southWest = northWest + WATER_NODES * waters;
+        for (let water = 0; water < waters; water += 1) {
+          const north = nodeDistances[northWest + water] + (nodeDistances[northWest + waters + water] - nodeDistances[northWest + water]) * shareX;
+          const south = nodeDistances[southWest + water] + (nodeDistances[southWest + waters + water] - nodeDistances[southWest + water]) * shareX;
+          bushDistances[water] = north + (south - north) * shareZ;
+        }
+      }
+      bush[index] = bushAt(x, z, shore);
+      heights[index] = padded(x, z, groundFromShore(COUNTRY, x, z, shore) + riseAt(x, z, shore), shore);
     }
   }
   const slot = blockZ * BLOCKS_X + blockX;
@@ -497,6 +515,33 @@ function placeWaters(): number[] {
   return placeWaterIndexes;
 }
 
+/** Each place's ground-plan ellipse with its turn worked out once: `bushAt` asks all fifteen at every lattice node. */
+let placeRimCache: Float64Array | null = null;
+const RIM_STRIDE = 6;
+function placeRims(): Float64Array {
+  if (placeRimCache !== null) return placeRimCache;
+  const rims = new Float64Array(ISLANDS.length * RIM_STRIDE);
+  ISLANDS.forEach((definition, index) => {
+    rims.set([definition.center.x, definition.center.z, Math.cos(definition.rotation), Math.sin(definition.rotation), definition.radiusX, definition.radiusZ], index * RIM_STRIDE);
+  });
+  placeRimCache = rims;
+  return rims;
+}
+
+/** `placeShoreGap` for the place at `index` in `ISLANDS`, with the turn read from `rims` (equal to it to the last digit or so). */
+function rimGap(rims: Float64Array, index: number, x: number, z: number): number {
+  const at = index * RIM_STRIDE;
+  const offsetX = x - rims[at];
+  const offsetZ = z - rims[at + 1];
+  const along = (offsetX * rims[at + 2] + offsetZ * rims[at + 3]) / rims[at + 4];
+  const across = (-offsetX * rims[at + 3] + offsetZ * rims[at + 2]) / rims[at + 5];
+  // `Math.sqrt` of the squares, not `Math.hypot` (which costs several times as much): the bush is its own number.
+  const share = Math.sqrt(along * along + across * across);
+  // Inside the rim (rare: a place's own ground) the full sum, over the place's ground plan.
+  if (share <= 1) return placeShoreGap(ISLANDS[index].id, x, z);
+  return -(Math.sqrt(offsetX * offsetX + offsetZ * offsetZ) * (1 - 1 / share));
+}
+
 /**
  * Metres into the bush at a point, worked out at the point itself (the lattice bakes this): the least of its metres
  * past the shore band (as wide as the divides leave it there), past the rim of the nearest place's ground plan, and
@@ -505,8 +550,8 @@ function placeWaters(): number[] {
 function bushAt(x: number, z: number, shore: number): number {
   // Open water, past any divide's reach.
   if (shore <= -BUSH_REACH_OUT) return shore - BUSH_BAND;
-  // Half the metres by which the nearest lake is nearer than the next one: 0 on a lake divide.
-  waterDistances(COUNTRY, x, z, bushDistances);
+  // Half the metres by which the nearest lake is nearer than the next one: 0 on a lake divide. The bake has put each
+  // lake's distance in `bushDistances`.
   let first = Infinity;
   let second = Infinity;
   for (const distance of bushDistances) {
@@ -517,8 +562,9 @@ function bushAt(x: number, z: number, shore: number): number {
   let best = -Infinity;
   let next = -Infinity;
   let nearest = 0;
+  const rims = placeRims();
   for (let index = 0; index < ISLANDS.length; index += 1) {
-    const gap = placeShoreGap(ISLANDS[index].id, x, z);
+    const gap = rimGap(rims, index, x, z);
     if (gap > best) { next = best; best = gap; nearest = index; } else if (gap > next) next = gap;
   }
   if ((best - next) / 2 < margin) margin = (best - next) / 2;
