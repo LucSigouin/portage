@@ -273,7 +273,8 @@ describe('the Feedback panel in words', () => {
     game.playedSeconds = 4330;
     const rows = buildFeedbackContext(game, settings, 1);
     expect(rows.map((row) => row.key)).toEqual(['quest', 'island', 'hull', 'played', 'crew', 'quality']);
-    expect(rows.map((row) => row.label)).toEqual(['Tracked quest', 'Island', 'Hull', 'Time played', 'Crew', 'Quality']);
+    // Stage 5: the row was labelled 'Island'. A place on the mainland is no island, so the label says 'Place' (its key is unchanged).
+    expect(rows.map((row) => row.label)).toEqual(['Tracked quest', 'Place', 'Hull', 'Time played', 'Crew', 'Quality']);
     const value = (key: string): string => rows.find((row) => row.key === key)!.value;
     expect([value('played'), value('crew'), value('quality')]).toEqual(['1 h 12 min', '3 players', 'Ultra']);
     expect(value('quest')).not.toBe('None');
@@ -286,6 +287,10 @@ describe('the Feedback panel in words', () => {
     expect(buildFeedbackContext(game, settings, 1).find((row) => row.key === 'island')!.value).toBe(ISLANDS[0]!.name);
     player.mode = 'canoe';
     expect(buildFeedbackContext(game, settings, 1).find((row) => row.key === 'island')!.value).toMatch(/^On the water, \S/);
+    // Stage 5: on foot between places (a bare shore, a trail) is not the water. It said "On the water" there.
+    player.mode = 'foot';
+    player.islandId = null;
+    expect(buildFeedbackContext(game, settings, 1).find((row) => row.key === 'island')!.value).toMatch(/^On the shore, \S/);
     for (const row of [...rows, ...buildFeedbackContext(game, settings, 1)]) expect(row.value.length).toBeLessThanOrEqual(NOTE_LIMITS.contextValue);
   });
 });
@@ -482,7 +487,7 @@ describe('what the panel says is sent is what is sent, and only that', () => {
     each.send({ type: 'feedback_field', field: 'note', value: 'The paddle sticks after a storm. <b>Really.</b>' });
     each.send({ type: 'feedback_field', field: 'name', value: 'Sam' });
     const before = each.panel('feedback');
-    expect(before.sent.map((line) => line.label)).toEqual(['The note', 'Your name', 'Version', 'Tracked quest', 'Island', 'Hull', 'Time played', 'Crew', 'Quality']);
+    expect(before.sent.map((line) => line.label)).toEqual(['The note', 'Your name', 'Version', 'Tracked quest', 'Place', 'Hull', 'Time played', 'Crew', 'Quality']); // 'Place' was 'Island': stage 5
     each.press(before.send);
     await settle();
     expect(each.panel('feedback').status).toBe('Sent. Thank you.');

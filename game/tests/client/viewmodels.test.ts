@@ -286,6 +286,9 @@ describe('toasts', () => {
     ];
     const toasts = toastsFromEvents(events, state);
     expect(toasts.map((toast) => toast.text)).toEqual(['Capsized.', 'Washed ashore on Home Knoll. Lost: 2 x Plank.']);
+    // Stage 5: washed up where there is no place (a portage's end, a beach between places): the shore, and no name.
+    const nameless: GameEvent[] = [{ type: 'washed_ashore', cause: 'capsized', islandId: null, lost: [] }];
+    expect(toastsFromEvents(nameless, state).map((toast) => toast.text)).toEqual(['Washed up on the shore. Nothing lost.']);
     expect(toasts.every((toast) => toast.tone === 'danger')).toBe(true);
     // Dropping something by hand still says so.
     expect(toastsFromEvents([{ type: 'item_lost', itemId: 'plank', count: 2 }], state)[0].text).toBe('-2 Plank');
