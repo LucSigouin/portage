@@ -137,7 +137,7 @@ test('F lands at the beach, WASD walks, F boards again', async ({ page }) => {
   await tap(page, 'KeyF');
   const ashore = await read(page);
   expect(ashore.mode).toBe('foot');
-  await expect(page.locator('.iw-toasts')).toContainText('Ashore on Home Knoll');
+  await expect(page.locator('.iw-toasts')).toContainText('Ashore on First Fire');
 
   await hold(page, 'KeyW', 800);
   const walked = await read(page);
