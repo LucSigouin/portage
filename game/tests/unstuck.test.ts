@@ -16,6 +16,7 @@ import { canWalk } from '../src/sim/foot.ts';
 import { clearSpot, disembarkSpot } from '../src/sim/interact.ts';
 import { Session } from '../src/client/session.ts';
 import { FakeStorage, build, floatCanoeAt, newGame, runUntilFail, standOn } from './support.ts';
+import { nearestLandingOn } from './mainland-support.ts';
 
 /**
  * True when a walker standing here can get `reach` metres away over ground the rules let them walk: clear of every
@@ -140,18 +141,34 @@ describe('boarding, and landing again', () => {
 describe('waking after a fail', () => {
   const camps = ISLANDS.filter((island) => island.camp);
 
-  it.each(camps.map((island) => island.id))('%s: washed ashore at this camp, the player wakes on clear ground', (islandId) => {
+  it.each(camps.map((island) => island.id))('%s: collapsed aboard, the player wakes at this camp on clear ground', (islandId) => {
     const state = newGame(7);
     state.respawnCampIslandId = islandId;
-    // Swamped where a new game floats, at the launch. The old valley's open water at 200, 1300 is 12 m up a hill in
-    // the lake country, where a canoe full of water sinks nobody (re-pinned 2026-11-15, the check is the same).
+    // Afloat where a new game floats, at the launch. The old valley's open water at 200, 1300 is 12 m up a hill in
+    // the lake country (re-pinned 2026-11-15). Stage 5: this was a swamping, but a capsize now washes up on the lake
+    // it happened on (below), so the wake at the camp slept at is reached by a collapse aboard, alone, afloat: the
+    // rule that still takes the canoe to the camp. The check on the wake is the same.
     expect(terrainHeight(state.canoe.position.x, state.canoe.position.z)).toBeLessThan(-1);
     floatCanoeAt(state, state.canoe.position.x, state.canoe.position.z, 0);
-    state.canoe.waterLevel = 99;
-    runUntilFail(state, {}, 5);
+    state.players[0].hunger = 0;
+    state.players[0].energy = 1;
+    runUntilFail(state, {}, 10);
     expect(state.statistics.fails).toBe(1);
     expect(state.players[0].islandId).toBe(islandId);
     expectFree(state.players[0], islandId);
+  });
+
+  it.each(camps.map((island) => island.id))('%s: capsized at this camp\'s landing, the player wakes on its lake on clear ground', (islandId) => {
+    const state = newGame(7);
+    const berth = landingBerth(islandId, state.canoe.hullTier);
+    const nearest = nearestLandingOn(berth.x, berth.z);
+    floatCanoeAt(state, berth.x, berth.z, berth.heading);
+    // Full to the brim at once: at 99 a hull at Home Knoll's shallow berth runs up its beach before it fills.
+    state.canoe.waterLevel = TUNING.canoe.capsizeLevel;
+    runUntilFail(state, {}, 5);
+    expect(state.statistics.fails).toBe(1);
+    expect(state.players[0].islandId).toBe(nearest);
+    expectFree(state.players[0], `${islandId} capsized, woke at ${nearest}`);
   });
 
   it.each(camps.map((island) => island.id))('%s: one of a crew fails alone and wakes there on clear ground, beside nobody', (islandId) => {
@@ -179,8 +196,11 @@ describe('waking after a fail', () => {
       standOn(state, island.id);
       dispatch(state, { type: 'board' });
       floatCanoeAt(state, 150, -500); // the Narrows on one outrigger
-      state.canoe.waterLevel = 99;
-      runUntilFail(state, {}, 5);
+      // Stage 5: a collapse aboard, alone and afloat, was a swamping. The canopy moves a collapse's wake to the last
+      // beach; a capsize now washes up on its own lake whatever the canopy (mainland.test.ts).
+      state.players[0].hunger = 0;
+      state.players[0].energy = 1;
+      runUntilFail(state, {}, 10);
       expect(state.statistics.fails, island.id).toBe(1);
       expect(state.players[0].islandId, island.id).toBe(island.id);
       expectFree(state.players[0], island.id);

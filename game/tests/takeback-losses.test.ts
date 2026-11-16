@@ -8,6 +8,8 @@
  * Then the neighbours, tried one by one: a night's sleep, a save and a load, and a crewmate who is away. The seat
  * that changes hands and the guest who leaves are tried on the wire, in `net/takeback-seats.test.ts`.
  */
+import { COUNTRY } from '../src/data/country.ts';
+import { afloatIn, waterAstern } from './mainland-support.ts';
 import { describe, expect, it } from 'vitest';
 import { TUNING } from '../src/data/index.ts';
 import { deserialize, serialize } from '../src/save/index.ts';
@@ -19,12 +21,16 @@ type Dropped = 'stone' | 'clay' | 'driftwood' | 'berries';
 const CARGO: Dropped[] = ['stone', 'clay', 'driftwood'];
 const HOUR = TUNING.time.hourSeconds;
 
-/** A crew afloat south of Home Knoll in a tight dry hull, under a sky that holds, the first quest behind. */
+/** A crew afloat at the launch, off Home Knoll, in a tight dry hull, under a sky that holds, the first quest behind. */
 function afloat(crew = 1): GameState {
   const state = newGame(7, { crew });
   state.quests.bail_out.status = 'completed';
   state.canoe.hullTier = 1;
-  floatCanoeAt(state, 200, 1300, 0);
+  // Where a new game floats. The old valley's open water at 200, 1300 is a hillside in the lake country, where the
+  // hull was set down on dry ground (stage 5, 2026-11-15). Every count below is the same from real water.
+  const { x, z } = state.canoe.position;
+  if (terrainHeight(x, z) >= -1) throw new Error(`the launch is not open water: ${terrainHeight(x, z)}`);
+  floatCanoeAt(state, x, z, 0);
   for (const player of state.players) player.position = { ...state.canoe.position };
   state.weather.secondsRemaining = 99999;
   drainEvents(state);
@@ -88,6 +94,25 @@ describe('a capsize ends the take-back of what was dropped from the cargo', () =
       expect(standingDrop(state, 0, dropId), String(dropId)).toBeNull();
       expect(takeBack(state, dropId), String(dropId)).toMatchObject(NOTHING);
     }
+    expect(state.canoe.cargo).toEqual([]);
+  });
+
+  it('capsized on a side lake, no place near: you wake on that lake, and the take-back has ended there too', () => {
+    // Stage 5: the capsize washes up at the side lake's portage landing, a shore with no name. The loss rule is the same.
+    const state = afloat();
+    const side = COUNTRY.waters.find((water) => water.kind === 'side')!;
+    const spot = afloatIn(side.id);
+    state.canoe.position = { x: spot.x, y: 0, z: spot.z };
+    for (const player of state.players) player.position = { ...state.canoe.position };
+    give(state, CARGO[0], 20, 'cargo');
+    expect(drop(state, CARGO[0], 20, 'cargo').ok).toBe(true);
+    capsize(state);
+    expect(state.players[0].mode).toBe('foot');
+    expect(state.canoe.beached).toBe(true);
+    expect(state.canoe.lastBeached.islandId).toBeNull();
+    expect(waterAstern(state.canoe.position.x, state.canoe.position.z, state.canoe.heading)).toBe(side.id);
+    expect(standingDrop(state, 0, 1)).toBeNull();
+    expect(takeBack(state, 1)).toMatchObject(NOTHING);
     expect(state.canoe.cargo).toEqual([]);
   });
 

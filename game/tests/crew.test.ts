@@ -12,6 +12,7 @@ import {
 } from '../src/sim/index.ts';
 import type { GameEvent, GameState, PlayerState, StepInput } from '../src/sim/index.ts';
 import { openWater } from './country-support.ts';
+import { nearestLandingOn } from './mainland-support.ts';
 import { bedSide, countIn, floatCanoeAt, newGame, standOn } from './support.ts';
 
 const DAY = TUNING.time.daySeconds;
@@ -695,6 +696,10 @@ describe('failing in a crew', () => {
     state.weather.secondsRemaining = 99999;
     state.canoe.cargo.push({ itemId: 'plank', count: 20 }, { itemId: 'nails', count: 5 });
     state.canoe.waterLevel = 99.9;
+    // Stage 5: a capsize washes up at the nearest landing on its own lake (it was the respawn point, Home Knoll,
+    // which is a lake away from the Reach by land). Worked out from the lake data, not typed in.
+    const washUp = nearestLandingOn(chop.x, chop.z);
+    expect(washUp).not.toBe('home_knoll');
     const [first, second, ashore] = state.players;
     const landing = islandLanding('birch_islet').shore;
     putAshore(ashore, 'birch_islet', landing.x, landing.z);
@@ -714,15 +719,15 @@ describe('failing in a crew', () => {
 
     expect(events.filter((event) => event.type === 'capsized')).toHaveLength(1);
     for (const victim of [first, second]) {
-      expect(victim).toMatchObject({ mode: 'foot', islandId: 'home_knoll', seat: null, hunger: 50, thirst: 50, energy: 50 });
+      expect(victim).toMatchObject({ mode: 'foot', islandId: washUp, seat: null, hunger: 50, thirst: 50, energy: 50 });
     }
     expect(Math.hypot(first.position.x - second.position.x, first.position.z - second.position.z)).toBeGreaterThan(0.55);
-    // Today's rule: cargo halved, backpacks kept, canoe beached at the respawn point, dry, six hours on.
+    // Today's rule: cargo halved, backpacks kept, canoe beached at its own lake's landing, dry, six hours on.
     expect(countIn(state.canoe.cargo, 'plank')).toBe(10);
     expect(countIn(state.canoe.cargo, 'nails')).toBe(3);
     expect(countIn(first.backpack, 'berries')).toBe(6);
     expect(state.canoe).toMatchObject({ beached: true, waterLevel: 0 });
-    expect(state.canoe.lastBeached.islandId).toBe('home_knoll');
+    expect(state.canoe.lastBeached.islandId).toBe(washUp);
     expect(state.time - timeBefore).toBeGreaterThan(TUNING.time.failSkipHours * HOUR);
     expect(state.time - timeBefore).toBeLessThan(TUNING.time.failSkipHours * HOUR + 5);
     expect(state.statistics.fails).toBe(1);

@@ -134,7 +134,7 @@ export const ISLANDS: IslandDefinition[] = [
     'Three cottage roofs on a drowned rise. The attics stayed dry.',
     { landmarks: [landmark('cabin_roof', -0.3, -0.2, 0.3), landmark('cabin_roof', 0.1, 0.25, 1.2), landmark('cabin_roof', 0.35, -0.3, 2.4)] }),
   island('birch_islet', 'Birch Islet', 'shallows', 300, 1010, 42, 40, 5, spot(-1, 0.1),
-    'A round islet crowded with white birch.',
+    'A low shore crowded with white birch.',
     { landmarks: [landmark('birch_grove', 0, 0)] }),
   island('orchard_hill', 'Orchard Hill', 'shallows', -250, 705, 72, 56, 10, spot(0.75, 0.66),
     'The top rows of an apple orchard, and the farmhouse Odile will not leave.',

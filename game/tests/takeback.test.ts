@@ -7,7 +7,8 @@ import { readCommand } from '../src/net/messages.ts';
 import { deserialize, serialize } from '../src/save/index.ts';
 import { TAKE_BACK, addPlayer, dispatch, drainEvents, standingDrop } from '../src/sim/index.ts';
 import type { GameState } from '../src/sim/index.ts';
-import { countIn, give, newGame, run, standOn, teleport } from './support.ts';
+import { bareShores } from './mainland-support.ts';
+import { countIn, floatCanoeAt, give, newGame, run, standOn, teleport } from './support.ts';
 
 import { LAKE_SAVES, loadLakeSaves } from './saves-support.ts';
 
@@ -126,6 +127,29 @@ describe('a dropped stack may be taken back', () => {
     expect(dispatch(state, { type: 'take_back', drop: 1 })).toMatchObject({ ok: false, reason: 'not_at_canoe' });
     expect(countIn(state.canoe.cargo, 'stone')).toBe(0);
     expect(standingDrop(state, 0, 1)).not.toBeNull();
+  });
+
+  it('on the mainland, no place near: a cargo drop comes back beside the hull, and not from up the shore', () => {
+    // Stage 5: a beach with no name. There is no "anywhere at the place" here, so the hull's own reach is the rule.
+    const state = newGame();
+    state.quests.bail_out.status = 'completed';
+    const shore = bareShores()[0];
+    floatCanoeAt(state, shore.afloat.x, shore.afloat.z, shore.heading);
+    for (let second = 0; second < 20 && !state.canoe.beached; second += 1) run(state, { paddle: 1 }, 1);
+    expect(state.canoe.lastBeached.islandId).toBeNull();
+    expect(dispatch(state, { type: 'disembark' })).toMatchObject({ ok: true });
+    give(state, 'stone', 9, 'cargo');
+    drainEvents(state);
+    expect(drop(state, 'stone', 9, 'cargo')).toMatchObject({ ok: true });
+    const player = state.players[0];
+    const beside = { ...player.position };
+    // Twenty-five metres on up the shore from the hull: out of its reach, and no place to lend its own.
+    player.position = { ...beside, x: state.canoe.position.x + Math.sin(shore.heading) * 25, z: state.canoe.position.z - Math.cos(shore.heading) * 25 };
+    expect(dispatch(state, { type: 'take_back', drop: 1 })).toMatchObject({ ok: false, reason: 'not_at_canoe' });
+    expect(standingDrop(state, 0, 1)).not.toBeNull();
+    player.position = beside;
+    expect(dispatch(state, { type: 'take_back', drop: 1 })).toMatchObject({ ok: true });
+    expect(countIn(state.canoe.cargo, 'stone')).toBe(9);
   });
 
   it('leaves the refusals as they were: a tool, a key item and what a quest needs are not dropped, so there is nothing to take back', () => {

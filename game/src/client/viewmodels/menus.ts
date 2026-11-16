@@ -132,7 +132,7 @@ export function buildHowToPlayPanel(settings: Settings): PanelBody<'how_to_play'
       {
         heading: 'The loop',
         lines: [
-          'Paddle to an island, land, scavenge on foot, haul it back, craft and cook, and bolt what you build onto the canoe.',
+          'Paddle to a shore, land, scavenge on foot, haul it back, craft and cook, and bolt what you build onto the canoe.',
           'Quests steer the order. The main line ends when you light the Beacon.',
         ],
         controls: [],

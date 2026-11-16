@@ -8,7 +8,7 @@ import { SWIM_OUT_PROMPT, addPlayer, dispatch, drainEvents, landingBerth, select
 import { distanceToHull } from '../src/sim/interact.ts';
 import type { GameState, PlayerState } from '../src/sim/index.ts';
 import { floatCanoeAt, newGame, standOn } from './support.ts';
-import { OPEN_WATER, inTheWater } from './swimout-support.ts';
+import { OPEN_WATER, inTheWater, wadeableBeach } from './swimout-support.ts';
 
 const DEEP_ENOUGH = TUNING.foot.swimOutDepth + 0.1;
 
@@ -110,19 +110,28 @@ describe('swim out to the canoe', () => {
     expect(dispatch(game, { type: 'board' }, sam.id)).toMatchObject({ ok: false, reason: 'not_at_canoe' });
   });
 
-  it('the canoe beached on another island: yes. Beached on this island, however far along the shore: no, walk to it', () => {
+  /**
+   * Stage 5: on a mainland the rule asks the ground, not the names (was: "beached on another island than mine", read
+   * from `lastBeached.islandId`, which is null on any shore between places). Each half below gives the beach the
+   * WRONG name on purpose, to show the name is not what decides.
+   */
+  it('the canoe beached across the water: yes. Beached where they can wade to it, however far along the shore: no, walk to it', () => {
     const { game, sam } = crewAshore();
-    put(sam, inTheWater('home_knoll', DEEP_ENOUGH));
-    // Luc landed on Cabin Roofs and stepped out.
+    const spot = inTheWater('home_knoll', DEEP_ENOUGH);
+    put(sam, spot);
+    // Luc landed on Cabin Roofs and stepped out. The beach is named as Sam's own shore: the water between still decides.
     const berth = landingBerth('cabin_roofs', game.canoe.hullTier);
-    Object.assign(game.canoe, { position: { x: berth.x, y: 0, z: berth.z }, heading: berth.heading, beached: true, lastBeached: { ...berth, islandId: 'cabin_roofs' } });
+    Object.assign(game.canoe, { position: { x: berth.x, y: 0, z: berth.z }, heading: berth.heading, beached: true, lastBeached: { ...berth, islandId: 'home_knoll' } });
     expect(distanceToHull(game, sam.position.x, sam.position.z)).toBeGreaterThan(TUNING.canoe.swimOutRange);
     expect(prompt(game, sam)).toBe(SWIM_OUT_PROMPT);
-    // The same hull, the same distance, but beached on Sam's own island.
-    game.canoe.lastBeached = { ...berth, islandId: 'home_knoll' };
+    // A hull on Sam's own shore, further than the swim's range, the straight way to it never deeper than a wade.
+    const along = wadeableBeach(spot);
+    Object.assign(game.canoe, { position: { x: along.x, y: 0, z: along.z }, beached: true, lastBeached: { ...along, heading: 0, islandId: 'cabin_roofs' } });
+    expect(distanceToHull(game, sam.position.x, sam.position.z)).toBeGreaterThan(TUNING.canoe.swimOutRange);
     expect(prompt(game, sam)).toBeNull();
     expect(dispatch(game, { type: 'board' }, sam.id)).toMatchObject({ ok: false, reason: 'not_at_canoe' });
-    game.canoe.lastBeached = { ...berth, islandId: 'cabin_roofs' };
+    // Back across the water, and the swim is on again.
+    Object.assign(game.canoe, { position: { x: berth.x, y: 0, z: berth.z }, heading: berth.heading, lastBeached: { ...berth, islandId: 'home_knoll' } });
     expect(dispatch(game, { type: 'board' }, sam.id)).toMatchObject({ ok: true });
     expect(sam.mode).toBe('canoe');
     expect(sam.position).toEqual(game.canoe.position);

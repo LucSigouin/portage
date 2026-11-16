@@ -10,7 +10,8 @@ import { notifySlept, updateQuests } from './quests.ts';
 import { updateRainFilled } from './rainfill.ts';
 import { endTakeBacksFrom } from './takeback.ts';
 import type { FailCause, GameState, ItemStack, PlayerState } from './types.ts';
-import { groundHeight, islandAt, islandLanding, landingBerth, regionAt, terrainHeight } from './world.ts';
+import { washUpPoint } from './washup.ts';
+import { groundHeight, islandAt, islandLanding, landingBerth, nearestIsland, regionAt, terrainHeight } from './world.ts';
 import { updateWeather } from './weather.ts';
 
 const { daySeconds, hourSeconds } = TUNING.time;
@@ -203,17 +204,30 @@ export function skipNightIfCrewAsleep(state: GameState, actor: PlayerState): num
   return hours;
 }
 
+/** Where a fail or a capsize puts the canoe: the berth, and the place it is at (null on a shore with no place). */
+interface WakePoint { placeId: IslandId | null; x: number; z: number; heading: number }
+
 /**
- * Where a fail puts a player: the last camp slept at (Home Knoll by
- * default), or with the canopy wherever the canoe was last beached.
+ * Where a collapse puts a player: the camp they last slept at (Home Knoll by default), by its own landing, or with
+ * the canopy wherever the canoe was last beached, which may be a shore with no place (`placeId` null).
  */
-export function respawnPoint(state: GameState): { islandId: IslandId; x: number; z: number; heading: number; mobile: boolean } {
+function wakePoint(state: GameState): WakePoint & { mobile: boolean } {
   if (hasAttachment(state, 'canopy')) {
     const { x, z, heading, islandId } = state.canoe.lastBeached;
-    return { islandId, x, z, heading, mobile: true };
+    return { placeId: islandId, x, z, heading, mobile: true };
   }
-  const islandId = state.respawnCampIslandId;
-  return { islandId, ...landingBerth(islandId, state.canoe.hullTier), mobile: false };
+  const placeId = state.respawnCampIslandId;
+  return { placeId, ...landingBerth(placeId, state.canoe.hullTier), mobile: false };
+}
+
+/**
+ * Where a collapse puts a player, for the map and the words on the screen: `wakePoint`, with `islandId` always a
+ * place. Under the canopy on a shore with no place it is the place nearest that shore, for a name to go by.
+ * A capsize does not come here: it washes up on the lake it happened on (`washUpPoint`).
+ */
+export function respawnPoint(state: GameState): { islandId: IslandId; x: number; z: number; heading: number; mobile: boolean } {
+  const { placeId, x, z, heading, mobile } = wakePoint(state);
+  return { islandId: placeId ?? nearestIsland(x, z), x, z, heading, mobile };
 }
 
 /** Take half of every stack. Returns what went, one entry per item. */
@@ -254,14 +268,13 @@ function standAt(player: PlayerState, spot: { x: number; z: number }): void {
 }
 
 /**
- * The canoe is lost and washes ashore with `victims`: they wake at the
- * respawn point with the canoe beached beside them, six hours later, meters
+ * The canoe is lost and washes ashore with `victims`: they wake at `respawn`
+ * with the canoe beached beside them, six hours later, meters
  * at 50, half of every cargo stack gone. Tools, attachments and key items
  * are untouched, and so is anyone not among the victims.
  */
-function washAshore(state: GameState, cause: FailCause, victims: readonly PlayerState[]): void {
+function washAshore(state: GameState, cause: FailCause, victims: readonly PlayerState[], respawn: WakePoint): void {
   const canoe = state.canoe;
-  const respawn = respawnPoint(state);
   const lost = loseHalf(canoe.cargo);
   endTakeBacksFrom(state, canoe.cargo);
 
@@ -298,14 +311,19 @@ function washAshore(state: GameState, cause: FailCause, victims: readonly Player
     victim.regionId = regionAt(victim.position.x, victim.position.z).id;
   }
   state.statistics.fails += 1;
-  for (const victim of victims) emit(state, { type: 'washed_ashore', cause, islandId: respawn.islandId, lost }, victim);
+  for (const victim of victims) emit(state, { type: 'washed_ashore', cause, islandId: respawn.placeId, lost }, victim);
   updateQuests(state);
 }
 
-/** The canoe went under: everyone aboard washes ashore with it. An away player stays in their seat and rides along. */
+/**
+ * The canoe went under: everyone aboard washes ashore with it, at the nearest landing on the lake it went under on
+ * (`washUpPoint`), never across land to another lake. The canopy changes nothing here: that is for a collapse.
+ * An away player stays in their seat and rides along.
+ */
 export function applyCapsize(state: GameState): void {
   emit(state, { type: 'capsized' });
-  washAshore(state, 'capsized', playersAboard(state).filter((player) => player.connected));
+  const { islandId, x, z, heading } = washUpPoint(state);
+  washAshore(state, 'capsized', playersAboard(state).filter((player) => player.connected), { placeId: islandId, x, z, heading });
 }
 
 /**
@@ -324,17 +342,19 @@ export function applyExhaustion(state: GameState, player: PlayerState): void {
   const lastAboardAfloat = player.mode === 'canoe' && !state.canoe.beached
     && present.filter((member) => member.mode === 'canoe').length === 1;
   if (present.length <= 1 || lastAboardAfloat) {
-    washAshore(state, 'exhausted', [player]);
+    washAshore(state, 'exhausted', [player], wakePoint(state));
     return;
   }
-  const respawn = respawnPoint(state);
+  const respawn = wakePoint(state);
   const lost = loseHalf(player.backpack);
   endTakeBacksFrom(state, player.backpack);
   comeRound(player);
-  const spot = shoreSpotBeside(respawn.x, respawn.z, respawn.heading) ?? islandLanding(respawn.islandId).shore;
+  // Beside the berth; failing that the place's landing, or on a shore with no place the berth itself.
+  const spot = shoreSpotBeside(respawn.x, respawn.z, respawn.heading)
+    ?? (respawn.placeId !== null ? islandLanding(respawn.placeId).shore : { x: respawn.x, z: respawn.z });
   standAt(player, clearSpot(state, player, spot));
   player.regionId = regionAt(player.position.x, player.position.z).id;
   state.statistics.fails += 1;
-  emit(state, { type: 'washed_ashore', cause: 'exhausted', islandId: respawn.islandId, lost }, player);
+  emit(state, { type: 'washed_ashore', cause: 'exhausted', islandId: respawn.placeId, lost }, player);
   updateQuests(state, player);
 }

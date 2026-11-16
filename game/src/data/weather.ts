@@ -12,7 +12,7 @@ export const WEATHER: Record<WeatherKind, WeatherDefinition> = {
     rain: false, roughnessBonus: 0, visibility: 2500,
   },
   fog: {
-    id: 'fog', name: 'Fog', description: 'Low mist on still water. Islands come out of it late.', iconId: 'weather_fog',
+    id: 'fog', name: 'Fog', description: 'Low mist on still water. Shores come out of it late.', iconId: 'weather_fog',
     weight: 1.5, minimumSeconds: 240, maximumSeconds: 420, minimumWind: 0.5, maximumWind: 1.5,
     rain: false, roughnessBonus: 0, visibility: 220,
   },

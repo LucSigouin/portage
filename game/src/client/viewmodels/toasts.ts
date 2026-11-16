@@ -120,7 +120,9 @@ export function toastForEvent(event: GameEvent, state: GameState, readerId: Play
       return toast('You collapse, exhausted.', 'danger');
     case 'washed_ashore': {
       const lost = event.lost.map((stack) => countedName(stack.itemId, stack.count)).join(', ');
-      return toast(`Washed ashore on ${ISLANDS_BY_ID[event.islandId].name}.${lost ? ` Lost: ${lost}.` : ' Nothing lost.'}`, 'danger');
+      // A place's landing has its name. A portage's end, or a beach between places, has none: it is the shore.
+      const where = event.islandId !== null ? `Washed ashore on ${ISLANDS_BY_ID[event.islandId].name}.` : 'Washed up on the shore.';
+      return toast(`${where}${lost ? ` Lost: ${lost}.` : ' Nothing lost.'}`, 'danger');
     }
     case 'landed':
       return event.islandId ? toast(`Ashore on ${ISLANDS_BY_ID[event.islandId].name}`) : null;

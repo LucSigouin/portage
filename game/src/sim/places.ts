@@ -34,7 +34,7 @@ export function isAtPlace(place: PlaceDefinition, player: PlayerState): boolean 
  * crewmate is at as the save is opened: you are not told you have arrived where you already are.
  */
 export function placesKnownFromTraces(state: GameState): PlaceId[] {
-  const visited = new Set<IslandId>([state.canoe.lastBeached.islandId, state.respawnCampIslandId]);
+  const visited = new Set<IslandId | null>([state.canoe.lastBeached.islandId, state.respawnCampIslandId]);
   for (const nodeId of Object.keys(state.nodes)) {
     const node = NODES_BY_ID[nodeId];
     if (node) visited.add(node.islandId);

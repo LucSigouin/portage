@@ -87,11 +87,14 @@ export function buildFeedbackContext(game: GameState | null, settings: Settings,
   const player = playerOf(game, playerId);
   // `selectActiveQuests` puts the tracked quest first, as the HUD's tracker does.
   const quest = selectActiveQuests(game)[0];
-  const island = player.mode === 'foot' && player.islandId ? ISLANDS_BY_ID[player.islandId].name : `On the water, ${REGIONS_BY_ID[player.regionId].name}`;
+  // On foot with no place under the feet is a shore between places, not the water.
+  const island = player.mode !== 'foot' ? `On the water, ${REGIONS_BY_ID[player.regionId].name}`
+    : player.islandId ? ISLANDS_BY_ID[player.islandId].name : `On the shore, ${REGIONS_BY_ID[player.regionId].name}`;
   const crew = game.players.length;
   return [
     row('quest', 'Tracked quest', quest ? quest.name : 'None'),
-    row('island', 'Island', island),
+    // The row's key is the wire's and the relay's and stays. Its label says what it holds: a place, or the water.
+    row('island', 'Place', island),
     row('hull', 'Hull', HULL_TIERS[game.canoe.hullTier]?.name ?? `Tier ${game.canoe.hullTier}`),
     row('played', 'Time played', durationText(game.playedSeconds)),
     row('crew', 'Crew', crew === 1 ? 'Alone' : `${crew} players`),

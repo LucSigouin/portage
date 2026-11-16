@@ -1,11 +1,13 @@
 import { ATTACHMENTS, HULL_TIERS } from '../data/canoe.ts';
+import type { IslandId } from '../data/types.ts';
+import { ISLANDS } from '../data/world.ts';
 import { TUNING } from '../data/tuning.ts';
 import { WEATHER } from '../data/weather.ts';
 import { emit, hasAttachment } from './inventory.ts';
-import { countryWayOut } from './country.ts';
+import { countryWayOut, placeShoreGap } from './country.ts';
 import type { GameState, PlayerState, StepInput } from './types.ts';
 import {
-  bearingDifference, currentAt, hullGrounding, nearestIsland, regionAt, terrainHeight, waterRoughnessAt,
+  bearingDifference, currentAt, hullGrounding, islandAt, islandLanding, nearestIsland, regionAt, terrainHeight, waterRoughnessAt,
   waveGradient, waveHeight,
 } from './world.ts';
 
@@ -51,13 +53,43 @@ export function floodRate(state: GameState): number {
   return Math.max(0, roughness - canoeStability(state)) * TUNING.canoe.floodPerSecondPerExcess;
 }
 
-/** Mark the canoe as resting on the ground and remember where. */
+/**
+ * A hull grounded this close to a place's ground, or to its landing, is beached at that place, metres. Under the
+ * narrowest water of the country (47 m), so a hull on one bank is never beached at a place on the other.
+ */
+export const BEACH_AT_PLACE_METRES = 40;
+
+/**
+ * The place a hull grounded at (x, z) is beached at, or null on a shore between places. A place's own ground, its
+ * skirt and the way up from its landing (`islandAt`), and a little way along the shore on either side: a place set
+ * back from the water has its camp further from its beach than the skirt, and a crew that lands 30 m down the
+ * shore has still landed there (its cargo is in reach from the camp, `canoeLandedHere`).
+ */
+export function beachPlace(x: number, z: number): IslandId | null {
+  const at = islandAt(x, z);
+  if (at !== null) return at;
+  const near = nearestIsland(x, z);
+  if (placeShoreGap(near, x, z) >= -BEACH_AT_PLACE_METRES) return near;
+  let best: IslandId | null = null;
+  let bestAway = BEACH_AT_PLACE_METRES;
+  for (const place of ISLANDS) {
+    const shore = islandLanding(place.id).shore;
+    const away = Math.hypot(shore.x - x, shore.z - z);
+    if (away <= bestAway) { bestAway = away; best = place.id; }
+  }
+  return best;
+}
+
+/**
+ * Mark the canoe as resting on the ground and remember where. Any shore will do: the beach carries the name of the
+ * place it is at (`beachPlace`), and no name (null) on a shore between places. It is found again by its x and z.
+ */
 export function beachCanoe(state: GameState): void {
   const canoe = state.canoe;
   const wasBeached = canoe.beached;
   canoe.beached = true;
   canoe.speed = 0;
-  const islandId = nearestIsland(canoe.position.x, canoe.position.z);
+  const islandId = beachPlace(canoe.position.x, canoe.position.z);
   canoe.lastBeached = { x: canoe.position.x, z: canoe.position.z, heading: canoe.heading, islandId };
   if (!wasBeached) emit(state, { type: 'canoe_beached', islandId });
 }
