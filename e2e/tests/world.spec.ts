@@ -47,23 +47,29 @@ test.setTimeout(300_000);
  * 12.1) and 8.4 ms at Truss Bridge (8.1, 8.4, 13.8), against 16.7 ms for 60 frames a second; the launch view
  * (`?shot=play`) read 9.1, 10.8, 11.6. The cost follows pixels before triangles. The numbers before this date were
  * the island valley's, taken from an eye that on the lake country stood inside the ground: no player has that view.
+ *
+ * Set again 2026-11-16 (wave4fix2, scratch/portage/map/wave4fix2/world-797260a.log): `797260a` moved the canopy to the
+ * bush's own wall (review-wave4 fix 1: about 8 900 more canopy trees, 4 900 fewer band trees, 109 201 in all), so every
+ * view draws 2 to 7.3 % more (the Boathouse most). Measured on `797260a` and on `6d5ab4f` (the software switch, which
+ * draws nothing different on a graphics card): the same count to the triangle at all 15. The number before
+ * it stands beside each.
  */
 const TRIANGLES: Record<string, number> = {
-  home_knoll: 2388973, // 471067 before the forest
-  cabin_roofs: 2406715, // 380785 before the forest
-  birch_islet: 2545027, // 516157 before the forest
-  orchard_hill: 2353771, // 644885 before the forest
-  the_boathouse: 2087617, // 602591 before the forest
-  steeple_rock: 2175232, // 576694 before the forest
-  silo_twins: 2419868, // 715042 before the forest
-  pylon_line: 2436753, // 718991 before the forest
-  scrapyard_bar: 2366317, // 423631 before the forest
-  heron_marsh: 2190505, // 566263 before the forest
-  truss_bridge: 2125007, // 662689 before the forest
-  quarry_face: 2157416, // 612386 before the forest
-  fire_tower_ridge: 2279422, // 563844 before the forest
-  dam_crest: 2176021, // 503647 before the forest
-  the_beacon: 2670827, // 469337 before the forest
+  home_knoll: 2452801, // 2388973 before the canopy came to the wall (82e2b0c), 471067 before the forest
+  cabin_roofs: 2468107, // 2406715 before the canopy came to the wall (82e2b0c), 380785 before the forest
+  birch_islet: 2622631, // 2545027 before the canopy came to the wall (82e2b0c), 516157 before the forest
+  orchard_hill: 2464471, // 2353771 before the canopy came to the wall (82e2b0c), 644885 before the forest
+  the_boathouse: 2239813, // 2087617 before the canopy came to the wall (82e2b0c), 602591 before the forest
+  steeple_rock: 2324782, // 2175232 before the canopy came to the wall (82e2b0c), 576694 before the forest
+  silo_twins: 2516168, // 2419868 before the canopy came to the wall (82e2b0c), 715042 before the forest
+  pylon_line: 2574501, // 2436753 before the canopy came to the wall (82e2b0c), 718991 before the forest
+  scrapyard_bar: 2493733, // 2366317 before the canopy came to the wall (82e2b0c), 423631 before the forest
+  heron_marsh: 2335141, // 2190505 before the canopy came to the wall (82e2b0c), 566263 before the forest
+  truss_bridge: 2272079, // 2125007 before the canopy came to the wall (82e2b0c), 662689 before the forest
+  quarry_face: 2292984, // 2157416 before the canopy came to the wall (82e2b0c), 612386 before the forest
+  fire_tower_ridge: 2392582, // 2279422 before the canopy came to the wall (82e2b0c), 563844 before the forest
+  dam_crest: 2317933, // 2176021 before the canopy came to the wall (82e2b0c), 503647 before the forest
+  the_beacon: 2724407, // 2670827 before the canopy came to the wall (82e2b0c), 469337 before the forest
 };
 /** PORTAGE_WORLD_BUDGET_BREAK=<place>: that place's budget is cut by a fifth, to prove the budget can fail. */
 const BUDGET_BREAK = process.env.PORTAGE_WORLD_BUDGET_BREAK ?? '';
