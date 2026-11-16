@@ -8,6 +8,8 @@
  * Then the neighbours, tried one by one: a night's sleep, a save and a load, and a crewmate who is away. The seat
  * that changes hands and the guest who leaves are tried on the wire, in `net/takeback-seats.test.ts`.
  */
+import { COUNTRY } from '../src/data/country.ts';
+import { afloatIn, waterAstern } from './mainland-support.ts';
 import { describe, expect, it } from 'vitest';
 import { TUNING } from '../src/data/index.ts';
 import { deserialize, serialize } from '../src/save/index.ts';
@@ -88,6 +90,25 @@ describe('a capsize ends the take-back of what was dropped from the cargo', () =
       expect(standingDrop(state, 0, dropId), String(dropId)).toBeNull();
       expect(takeBack(state, dropId), String(dropId)).toMatchObject(NOTHING);
     }
+    expect(state.canoe.cargo).toEqual([]);
+  });
+
+  it('capsized on a side lake, no place near: you wake on that lake, and the take-back has ended there too', () => {
+    // Stage 5: the capsize washes up at the side lake's portage landing, a shore with no name. The loss rule is the same.
+    const state = afloat();
+    const side = COUNTRY.waters.find((water) => water.kind === 'side')!;
+    const spot = afloatIn(side.id);
+    state.canoe.position = { x: spot.x, y: 0, z: spot.z };
+    for (const player of state.players) player.position = { ...state.canoe.position };
+    give(state, CARGO[0], 20, 'cargo');
+    expect(drop(state, CARGO[0], 20, 'cargo').ok).toBe(true);
+    capsize(state);
+    expect(state.players[0].mode).toBe('foot');
+    expect(state.canoe.beached).toBe(true);
+    expect(state.canoe.lastBeached.islandId).toBeNull();
+    expect(waterAstern(state.canoe.position.x, state.canoe.position.z, state.canoe.heading)).toBe(side.id);
+    expect(standingDrop(state, 0, 1)).toBeNull();
+    expect(takeBack(state, 1)).toMatchObject(NOTHING);
     expect(state.canoe.cargo).toEqual([]);
   });
 
