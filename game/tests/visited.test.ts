@@ -38,13 +38,14 @@ describe('the fog of war is gone', () => {
     }
   });
 
-  it('is save version 6 and co-op version 11, the beta 1000 over the live number', () => {
+  it('is save version 6 and co-op version 12, the beta 1000 over the live number', () => {
+    // Co-op 12 since the lore's places (`net/messages.ts`); the save's shape did not move with them, its world did.
     expect(STATE_VERSION).toBe(6);
     expect(SAVE_VERSION).toBe(6);
-    expect(channelProtocolVersion(11, 'live')).toBe(11);
-    expect(channelProtocolVersion(11, 'beta')).toBe(1011);
+    expect(channelProtocolVersion(12, 'live')).toBe(12);
+    expect(channelProtocolVersion(12, 'beta')).toBe(1012);
     // The tests run as the live copy.
-    expect(PROTOCOL_VERSION).toBe(11);
+    expect(PROTOCOL_VERSION).toBe(12);
   });
 });
 

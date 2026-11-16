@@ -48,9 +48,12 @@ import { CHANNEL, channelProtocolVersion } from '../channel.ts';
  *     another ground under the host's canoe, so it must reload.
  * 11: the state is save version 6: no fog of war (`GameState.seen` is gone). A tab on 10 would wait for a chart that never
  *     comes and paint its map blank, so it must reload.
+ * 12: the lore's places (`WORLD_ID` lakes-c-2): The Beacon is The Cairn on the top of the lake, five places are new, and
+ *     Camp Nine holds the machines and caches of three old places, under new node ids. A tab on 11 would draw the places
+ *     where they were and name nodes the host has not got, so it must reload.
  */
 /** The beta speaks its own number (`channel.ts`), so a live crew and a beta crew turn each other away. */
-export const PROTOCOL_VERSION = channelProtocolVersion(11, CHANNEL);
+export const PROTOCOL_VERSION = channelProtocolVersion(12, CHANNEL);
 
 export interface JoinMessage {
   v: number; type: 'join'; name: string; key: string;
