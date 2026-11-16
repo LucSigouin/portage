@@ -70,6 +70,12 @@ export interface ShoreMap {
   cell: number;
   /** Fine pages for the blocks where a 4 m cell cannot hold the shore. */
   detail: ShoreDetail;
+  /**
+   * Per sample, row by row: metres from there to the nearest ground the water can touch (`SHORE_BAND.high` or lower),
+   * never more than the truth anywhere between samples, read by bilinear blend (`dryMetres`). 0 at and near the water.
+   * The mirror reads it: a mirrored point whose reflection would fall farther inland than this is never seen.
+   */
+  dry: Float32Array;
 }
 
 /** Where everything lies in the texture, in texels. The shader is written from this. */
@@ -163,7 +169,7 @@ export function bakeShoreMapFrom(heightAt: (x: number, z: number) => number, rou
   const blockRows = Math.ceil((rows - 1) / blockCells);
   const pageOf = new Int32Array(blockColumns * blockRows).fill(-1);
   const pages: Float32Array[] = [];
-  const map: ShoreMap = { data, columns, rows, westX, northZ, cell, detail: { blockCells, columns: blockColumns, rows: blockRows, side, pageOf, pages } };
+  const map: ShoreMap = { data, columns, rows, westX, northZ, cell, detail: { blockCells, columns: blockColumns, rows: blockRows, side, pageOf, pages }, dry: new Float32Array(0) };
   const blockMetres = blockCells * cell;
   const step = blockMetres / (side - 1);
   // The check walks each block at 1 m: every lattice point, every cell's middle, and the quarters between.
@@ -208,7 +214,86 @@ export function bakeShoreMapFrom(heightAt: (x: number, z: number) => number, rou
       pages.push(heights);
     }
   }
+  map.dry = dryField(map);
   return map;
+}
+
+/** One row's squared distance transform (Felzenszwalb and Huttenlocher), in place: `values` in, squared distances out. */
+function distanceRow(values: Float64Array, count: number, stride: number, offset: number, scratch: { f: Float64Array; v: Int32Array; z: Float64Array; d: Float64Array }): void {
+  const { f, v, z, d } = scratch;
+  for (let at = 0; at < count; at += 1) f[at] = values[offset + at * stride];
+  let k = 0;
+  v[0] = 0;
+  z[0] = -Infinity;
+  z[1] = Infinity;
+  for (let q = 1; q < count; q += 1) {
+    if (f[q] === Infinity) continue;
+    if (f[v[k]] === Infinity) { v[k] = q; continue; }
+    let s = (f[q] + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+    while (s <= z[k]) {
+      k -= 1;
+      s = (f[q] + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+    }
+    k += 1;
+    v[k] = q;
+    z[k] = s;
+    z[k + 1] = Infinity;
+  }
+  if (f[v[0]] === Infinity) {
+    for (let at = 0; at < count; at += 1) values[offset + at * stride] = Infinity;
+    return;
+  }
+  k = 0;
+  for (let q = 0; q < count; q += 1) {
+    while (z[k + 1] < q) k += 1;
+    d[q] = (q - v[k]) * (q - v[k]) + f[v[k]];
+  }
+  for (let at = 0; at < count; at += 1) values[offset + at * stride] = d[at];
+}
+
+/**
+ * Metres from each sample to the nearest one the water can touch, less what lies between samples: two cell
+ * diagonals (a point in a cell with a wet corner is within one of that corner, and a blend between samples reads
+ * up to one diagonal high) and a metre for the half float. So the blended read is never more than the truth. A block
+ * with a page counts as wet at all its corners if its page dips to the water anywhere (its ground bends inside a cell).
+ */
+export function dryField(map: Pick<ShoreMap, 'data' | 'columns' | 'rows' | 'cell' | 'detail'>): Float32Array {
+  const { columns, rows, cell, detail } = map;
+  const wet = new Uint8Array(columns * rows);
+  for (let at = 0; at < columns * rows; at += 1) if (map.data[at * 2] <= SHORE_BAND.high) wet[at] = 1;
+  for (let blockRow = 0; blockRow < detail.rows; blockRow += 1) {
+    for (let blockColumn = 0; blockColumn < detail.columns; blockColumn += 1) {
+      const page = detail.pageOf[blockRow * detail.columns + blockColumn];
+      if (page < 0 || !detail.pages[page].some((height) => height <= SHORE_BAND.high)) continue;
+      for (let r = 0; r <= detail.blockCells; r += 1) {
+        for (let c = 0; c <= detail.blockCells; c += 1) wet[Math.min(blockRow * detail.blockCells + r, rows - 1) * columns + Math.min(blockColumn * detail.blockCells + c, columns - 1)] = 1;
+      }
+    }
+  }
+  const squared = new Float64Array(columns * rows);
+  for (let at = 0; at < columns * rows; at += 1) squared[at] = wet[at] ? 0 : Infinity;
+  const longest = Math.max(columns, rows);
+  const scratch = { f: new Float64Array(longest), v: new Int32Array(longest), z: new Float64Array(longest + 1), d: new Float64Array(longest) };
+  for (let row = 0; row < rows; row += 1) distanceRow(squared, columns, 1, row * columns, scratch);
+  for (let column = 0; column < columns; column += 1) distanceRow(squared, rows, columns, column, scratch);
+  const slack = 2 * Math.SQRT2 * cell + 1;
+  const dry = new Float32Array(columns * rows);
+  // No water anywhere: every sample is as far from it as the map can say.
+  for (let at = 0; at < columns * rows; at += 1) dry[at] = Math.max(0, Math.min(60000, Math.sqrt(squared[at]) * cell - slack));
+  return dry;
+}
+
+/** The mirror's read of `dry` at a point, as the shader does it (palette.js): the 4 m lattice by bilinear blend. */
+export function dryMetres(map: ShoreMap, x: number, z: number): number {
+  const column = clamp((x - map.westX) / map.cell, 0, map.columns - 1);
+  const row = clamp((z - map.northZ) / map.cell, 0, map.rows - 1);
+  const west = Math.min(Math.floor(column), map.columns - 2);
+  const north = Math.min(Math.floor(row), map.rows - 2);
+  const alongX = column - west;
+  const alongZ = row - north;
+  const at = (c: number, r: number): number => map.dry[r * map.columns + c];
+  return (at(west, north) * (1 - alongX) + at(west + 1, north) * alongX) * (1 - alongZ)
+    + (at(west, north + 1) * (1 - alongX) + at(west + 1, north + 1) * alongX) * alongZ;
 }
 
 /** The game's shore map: the rules engine's ground and its roughness, baked once at load. */
@@ -236,20 +321,21 @@ export function shoreLayout(map: ShoreMap): ShoreLayout {
 }
 
 /**
- * The map as one texture of two half-float channels. The lattice stands in the top-left corner (height, roughness),
+ * The map as one texture of half floats. The lattice stands in the top-left corner (height, roughness, dry metres),
  * the block index beside it, the pages beside that, two to a slot (one in each channel). `userData.shore` is its `ShoreLayout`: `createWater` reads it.
  */
 export function shoreMapTexture(map: ShoreMap): THREE.DataTexture {
   const layout = shoreLayout(map);
   const { width, height } = layout;
-  const texels = new Uint16Array(width * height * 2);
+  const texels = new Uint16Array(width * height * 4);
   const half = THREE.DataUtils.toHalfFloat;
   for (let row = 0; row < map.rows; row += 1) {
     for (let column = 0; column < map.columns; column += 1) {
       const from = (row * map.columns + column) * 2;
-      const to = (row * width + column) * 2;
+      const to = (row * width + column) * 4;
       texels[to] = half(map.data[from]);
       texels[to + 1] = half(map.data[from + 1]);
+      texels[to + 2] = half(map.dry[row * map.columns + column]);
     }
   }
   const { detail } = map;
@@ -257,7 +343,7 @@ export function shoreMapTexture(map: ShoreMap): THREE.DataTexture {
     for (let blockColumn = 0; blockColumn < detail.columns; blockColumn += 1) {
       const page = detail.pageOf[blockRow * detail.columns + blockColumn];
       if (page < 0) continue;
-      const to = (blockRow * width + layout.indexX + blockColumn) * 2;
+      const to = (blockRow * width + layout.indexX + blockColumn) * 4;
       const slot = page >> 1;
       texels[to] = half((slot % layout.pagesAcross) + 1);
       texels[to + 1] = half(Math.floor(slot / layout.pagesAcross) * 2 + (page & 1));
@@ -268,10 +354,10 @@ export function shoreMapTexture(map: ShoreMap): THREE.DataTexture {
     const left = layout.pagesX + (slot % layout.pagesAcross) * detail.side;
     const top = Math.floor(slot / layout.pagesAcross) * detail.side;
     for (let r = 0; r < detail.side; r += 1) {
-      for (let c = 0; c < detail.side; c += 1) texels[((top + r) * width + left + c) * 2 + (page & 1)] = half(heights[r * detail.side + c]);
+      for (let c = 0; c < detail.side; c += 1) texels[((top + r) * width + left + c) * 4 + (page & 1)] = half(heights[r * detail.side + c]);
     }
   });
-  const texture = new THREE.DataTexture(texels, width, height, THREE.RGFormat, THREE.HalfFloatType);
+  const texture = new THREE.DataTexture(texels, width, height, THREE.RGBAFormat, THREE.HalfFloatType);
   texture.minFilter = THREE.LinearFilter;
   texture.magFilter = THREE.LinearFilter;
   texture.wrapS = THREE.ClampToEdgeWrapping;

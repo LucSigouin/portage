@@ -366,13 +366,10 @@ test('clear, rain, storm and fog are told apart afloat', async ({ page }) => {
 });
 
 test('in fog the far shore goes into the sky whole', async ({ page }) => {
-  // EXPECTED TO FAIL, a fault of the look and not of this check (ruled 2026-11-15). The pen's lines outlast the fog:
-  // 871 m off, at four times fog's sight, a far shore's fills are gone and its ink lines are not, so the shore still
-  // stands 4.0 off the sky against the bound of 2.5 (clear 35.2), and no shore of the lake country can meet it. The
-  // ink pass should fade with the fog as the fills do. The day it does, this test passes, Playwright calls that a
-  // failure, and the mark below must come off. Do not write a bigger number.
-  test.fail(true, 'A fault of the look: the pen\'s lines outlast the fog (a far shore\'s fills are gone at 871 m, its ink lines are not). '
-    + 'Measured 4.0 off the sky against the bound of 2.5. Goes to the look\'s stage 4: the pen fades with the fog. Take this mark off when it does.');
+  // Expected to fail until 2026-11-15 (871 m off, the far shore stood 4.0 off the sky against the bound of 2.5: its
+  // fills went into the fog and its ink lines did not). Builder 4c made the pen fade with the mist past a clear
+  // day's (b2/post.js fogFade) and left out of the pen's buffer what lies past the fade's end (world-view.ts
+  // hideInFog), and the mark came off. `PORTAGE_LOOK_BREAK='&penfog=0'` brings the old lines back: then it fails.
   const { SKY, SHORE } = await standOffTheFarShore(page);
   await stage(page, "W('fog'); H(10);", true, 1200);
   const [sky, shore] = [await measure(page, SKY), await measure(page, SHORE)];

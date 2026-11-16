@@ -70,6 +70,9 @@ uniform float uSpan, uThin;      // 2 tan(half the field of view); 1 thins the p
 #endif
 uniform float uS, uSc, uLineW, uWobble, uBoil, uBoilTime, uNear, uFar, uTime;
 uniform float uGrain, uPaperLeft, uFrame, uWash;
+#ifndef PEN_NO_FOG
+uniform float uFogDensity, uClearFog; // the mist now, and on the clearest day (look/daylight.ts mistDensity)
+#endif
 uniform vec3 uInk, uPaper, uFoam, uMist, uCamPos;
 uniform mat3 uRay;
 uniform vec2 uDrift;
@@ -283,6 +286,14 @@ void main(){
     }
   }
   if (!plain && (abs(w4[0] + w4[2] - 2. * wc) > .012 * wc || abs(w4[1] + w4[3] - 2. * wc) > .012 * wc)) busy = true;
+#ifndef PEN_NO_FOG
+  // The pen fades with the mist past a clear day's (fogFade below). Where even the nearest thing in the pen's reach
+  // is past that fade's last 1/512, no line can show: the pen's work is skipped. On a clear day it never is.
+  // (Each of the fog's lines sits in a PEN_NO_FOG block: tests/look/pens.test.ts pins the rest to the letter.)
+  float rayK = length(uRay * vec3(vUv * 2. - 1., 1.)); // metres along the eye's line per metre of depth
+  float extraMist = max(0., uFogDensity - uClearFog);
+  if (busy && !plain && extraMist > 0. && exp(-rayK * extraMist / max(wNear, 1. / uFar)) < 1. / 512.) busy = false;
+#endif
 
   if (busy) {
     // one object-anchored value, read two ways: where the line sits, and its weight
@@ -390,6 +401,12 @@ void main(){
 #endif
     }
     float distFade = mix(1., .3, smoothstep(45., 420., zmin));
+#ifndef PEN_NO_FOG
+    // Lines go into the mist as the fills do (palette.js: fog = 1 - exp(-d density)), past what a clear day's mist
+    // already takes, which the fade and the mist's tint above stand for. A clear day keeps every line as it was.
+    float fogFade = exp(-rayK * zmin * extraMist);
+    distFade *= fogFade;
+#endif
     float dry = .8 + .4 * weight;                      // a heavier stroke is a wetter one
     float ink = clamp(pen.x * distFade * dry, 0., 1.);
     if (pen.y > 0.) {
@@ -398,6 +415,9 @@ void main(){
       vec2 wp = uCamPos.xz + dir.xz * (-uCamPos.y / min(dir.y, -1e-4)) + uDrift;
       pen.y *= smoothstep(.22, .42, vnoise(wp * 5.5 + vec2(uTime * .3, 0.)) + nk * .25);
     }
+#ifndef PEN_NO_FOG
+    pen.y *= fogFade;
+#endif
     col = mix(col, mix(uInk, uMist * .6, smoothstep(50., 520., zmin) * .85), ink);
     col = mix(col, uFoam, pen.y);
     hit += pen.z;
@@ -565,6 +585,8 @@ export function createPost(renderer, camera, pen = DEFAULT_PEN) {
     uPaper: { value: new THREE.Color(PAL.paper) },
     uFoam: GU.uFoam, // the time-of-day palette
     uMist: GU.uFogColor,
+    uFogDensity: GU.uFogDensity,
+    uClearFog: { value: Math.log(10) / 1300 }, // the clearest day's mist: world-view.ts sets it from weather.ts THINNEST_MIST
   };
   const uniforms = {
     ...shared,
@@ -672,6 +694,7 @@ export function createPost(renderer, camera, pen = DEFAULT_PEN) {
   const bench = { draws: 1, pass: '', discard: false };
   // ?hullwater=1 leaves the world's water inside the hull, as it was. Only to prove the floor check can fail.
   const hullWater = { keep: false };
+  const mirrorReach = { cull: true };
   const clearColour = new THREE.Color();
   // ?bench: a pass drawn again over itself is dropped by the driver unless something reads it first. This reads it.
   const keepTarget = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
@@ -771,6 +794,9 @@ export function createPost(renderer, camera, pen = DEFAULT_PEN) {
     state,
     bench,
     hullWater,
+    clearFog: shared.uClearFog,
+    // cull false shades every mirrored pixel, as before the mirror's reach (?mirrorcull=0): for a before and after
+    mirrorReach,
     // One of the pen's samples (pens.js), or today's pen again. The world's pen and the heroes' are compiled with the
     // same settings: one pen, so a world line does not change where it passes a hero's window. Today's pen is
     // compiled with none, as it always was.
@@ -824,6 +850,10 @@ export function createPost(renderer, camera, pen = DEFAULT_PEN) {
 
       if (reflect) {
         // mirrored world below the waterline (the heroes are in it: they reflect)
+        // How far the water can drag its read of the mirror (palette.js, the mirror's reach): two of the sheet's
+        // texels, and water.js's ripple drag (at most .011 / (.045 d) of the sheet, 2 across and 1.1 down) as an angle.
+        const tanV = Math.tan((cam.fov * Math.PI) / 360);
+        GU.uMirror.value.set((4 * tanV) / refl.height, (0.011 / 0.045) * Math.hypot(4 * tanV * cam.aspect, 2.2 * tanV), mirrorReach.cull ? 1 : 0);
         GU.uFlip.value = -1;
         GU.uPass.value = 2;
         if (onPass) onPass(2);

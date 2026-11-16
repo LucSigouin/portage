@@ -36,6 +36,11 @@ test.setTimeout(300_000);
  * The lake country draws more than the islands did at 9 of 15 places, by design: a mainland with a shore forest where
  * there was open water. Stage 4 (the forest) begins with a cost pass and sets this budget again.
  *
+ * Set again by stage 4 (builder 4c, 2026-11-15, s4look/run-check.log): the forest over all the dry land
+ * (look/forest.ts) draws 2.1 to 2.7 million triangles from each of these views, where the 49 shore stands drew 0.4 to
+ * 0.7 million; each place's number is the forest's, the old one beside it. What it costs in milliseconds, inside one
+ * page with the forest on and off: +1.9 ms off Home Knoll, +2 to +4 elsewhere (look/budget.ts). The calls fell.
+ *
  * What these counts cost, measured the same day on this Mac (Apple M5, ANGLE Metal, rung 0 held, 1920 by 1080, the
  * game's own frame timer, three rounds; scratch/portage/map/s3browser/NOTES.md, leg 2, section A): the whole frame's
  * middle reading from this eye is 8.2 ms at Orchard Hill (rounds 8.1, 8.2, 11.8), 8.0 ms at Home Knoll (7.7, 8.0,
@@ -44,21 +49,21 @@ test.setTimeout(300_000);
  * the island valley's, taken from an eye that on the lake country stood inside the ground: no player has that view.
  */
 const TRIANGLES: Record<string, number> = {
-  home_knoll: 471067,
-  cabin_roofs: 380785,
-  birch_islet: 516157,
-  orchard_hill: 644885,
-  the_boathouse: 602591,
-  steeple_rock: 576694,
-  silo_twins: 715042,
-  pylon_line: 718991,
-  scrapyard_bar: 423631,
-  heron_marsh: 566263,
-  truss_bridge: 662689,
-  quarry_face: 612386,
-  fire_tower_ridge: 563844,
-  dam_crest: 503647,
-  the_beacon: 469337,
+  home_knoll: 2388973, // 471067 before the forest
+  cabin_roofs: 2406715, // 380785 before the forest
+  birch_islet: 2545027, // 516157 before the forest
+  orchard_hill: 2353771, // 644885 before the forest
+  the_boathouse: 2087617, // 602591 before the forest
+  steeple_rock: 2175232, // 576694 before the forest
+  silo_twins: 2419868, // 715042 before the forest
+  pylon_line: 2436753, // 718991 before the forest
+  scrapyard_bar: 2366317, // 423631 before the forest
+  heron_marsh: 2190505, // 566263 before the forest
+  truss_bridge: 2125007, // 662689 before the forest
+  quarry_face: 2157416, // 612386 before the forest
+  fire_tower_ridge: 2279422, // 563844 before the forest
+  dam_crest: 2176021, // 503647 before the forest
+  the_beacon: 2670827, // 469337 before the forest
 };
 /** PORTAGE_WORLD_BUDGET_BREAK=<place>: that place's budget is cut by a fifth, to prove the budget can fail. */
 const BUDGET_BREAK = process.env.PORTAGE_WORLD_BUDGET_BREAK ?? '';

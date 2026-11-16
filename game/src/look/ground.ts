@@ -249,6 +249,8 @@ export interface Ground {
   group: THREE.Group;
   /** Show each tile's near or far drawing for an eye here. Changes nothing while the eye stands still. */
   update(eye: { x: number; z: number }): void;
+  /** The shown meshes of every tile wholly farther than `metres` on the flat from the eye. */
+  beyond(eye: { x: number; z: number }, metres: number): THREE.Mesh[];
   dispose(): void;
   /** For tests and the probe. */
   count(): { tiles: number; near: number; kept: number; triangles: number };
@@ -355,9 +357,18 @@ export function buildGround(cover: GroundCover = groundCover, height: Height = t
     for (const geometry of drawing?.parts.values() ?? []) sum += (geometry.getIndex()?.count ?? 0) / 3;
     return sum;
   };
+  const beyond = (eye: { x: number; z: number }, metres: number): THREE.Mesh[] => {
+    const out: THREE.Mesh[] = [];
+    for (const tile of tiles) {
+      if (!tile || tileDistance(tile.column, tile.row, eye.x, eye.z) <= metres) continue;
+      for (const mesh of tile.meshes.values()) if (mesh.visible) out.push(mesh);
+    }
+    return out;
+  };
   return {
     group,
     update,
+    beyond,
     dispose: () => {
       for (const tile of tiles) {
         disposeDrawing(tile?.far);
