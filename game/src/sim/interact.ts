@@ -157,13 +157,16 @@ export function distanceToHull(state: GameState, x: number, z: number): number {
   return Math.hypot(offsetX - forwardX * alongHull, offsetZ - forwardZ * alongHull);
 }
 
-/** Where someone would step ashore from a hull lying at this point and heading, or null. */
-export function shoreSpotBeside(x: number, z: number, heading: number): { x: number; z: number } | null {
+/**
+ * Where someone would step ashore from a hull lying at this point and heading, or null. `bush` false leaves the
+ * thick bush out of it (`findStandingSpot`), to ask whether there is ground beside the hull at all.
+ */
+export function shoreSpotBeside(x: number, z: number, heading: number, bush = true): { x: number; z: number } | null {
   const forwardX = Math.sin(heading);
   const forwardZ = -Math.cos(heading);
   const reach = TUNING.canoe.disembarkReach;
   for (const alongHull of [2.2, 0, -2.2]) {
-    const spot = findStandingSpot(x + forwardX * alongHull, z + forwardZ * alongHull, reach);
+    const spot = findStandingSpot(x + forwardX * alongHull, z + forwardZ * alongHull, reach, bush);
     if (spot) return spot;
   }
   return null;
@@ -172,6 +175,16 @@ export function shoreSpotBeside(x: number, z: number, heading: number): { x: num
 /** Where a player would step ashore from the canoe, or null. */
 export function disembarkSpot(state: GameState): { x: number; z: number } | null {
   return shoreSpotBeside(state.canoe.position.x, state.canoe.position.z, state.canoe.heading);
+}
+
+/**
+ * True when the canoe lies beached where the thick bush comes down to the water (a lake divide or a place divide):
+ * there is ground beside the hull, and none of it a walker may stand on. Nobody steps out here; the screen says why.
+ */
+export function beachedInTheBush(state: GameState): boolean {
+  const canoe = state.canoe;
+  if (!canoe.beached || disembarkSpot(state)) return false;
+  return shoreSpotBeside(canoe.position.x, canoe.position.z, canoe.heading, false) !== null;
 }
 
 /** Largest distance at which two people on foot count as standing on the same spot, metres. */

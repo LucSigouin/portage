@@ -248,10 +248,12 @@ export function landingBerth(islandId: IslandId, hullTier: number): { x: number;
  * step out of the canoe and to wake ashore. Returns null when nothing is in
  * reach. Never in the thick bush (`walkable`): where the bush comes down to the
  * water (a divide between two lakes or two places) there is nowhere to land.
+ * `bush` false leaves the bush out of it, to ask whether there is ground in reach at all.
  */
-export function findStandingSpot(x: number, z: number, reach: number): { x: number; z: number } | null {
+export function findStandingSpot(x: number, z: number, reach: number, bush = true): { x: number; z: number } | null {
   const maximumDepth = -TUNING.foot.disembarkDepth;
-  if (terrainHeight(x, z) >= maximumDepth && walkable(x, z)) return { x, z };
+  const allowed = (pointX: number, pointZ: number): boolean => !bush || walkable(pointX, pointZ);
+  if (terrainHeight(x, z) >= maximumDepth && allowed(x, z)) return { x, z };
   for (let radius = 0.5; radius <= reach + 1e-9; radius += 0.5) {
     let best: { x: number; z: number } | null = null;
     let bestHeight = maximumDepth;
@@ -260,7 +262,7 @@ export function findStandingSpot(x: number, z: number, reach: number): { x: numb
       const candidateX = x + Math.sin(angle) * radius;
       const candidateZ = z - Math.cos(angle) * radius;
       const height = terrainHeight(candidateX, candidateZ);
-      if (height >= bestHeight && walkable(candidateX, candidateZ)) {
+      if (height >= bestHeight && allowed(candidateX, candidateZ)) {
         bestHeight = height;
         best = { x: candidateX, z: candidateZ };
       }

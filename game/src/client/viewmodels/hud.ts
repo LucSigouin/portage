@@ -3,7 +3,7 @@ import { ISLANDS_BY_ID, ITEMS, QUEST_LIST, REGIONS_BY_ID, WEATHER } from '../../
 import { CREW_MARKS } from '../../data/crew.ts';
 import type { Settings } from '../../settings/index.ts';
 import {
-  MAXIMUM_TRACKED, beltOf, bearingBetween, bearingDifference, playerOf, selectActiveQuests, selectCanoeStats, selectInteractable,
+  MAXIMUM_TRACKED, beachedInTheBush, beltOf, bearingBetween, bearingDifference, playerOf, selectActiveQuests, selectCanoeStats, selectInteractable,
   selectMap, selectMeters, selectTimeOfDay, selectWeather,
 } from '../../sim/index.ts';
 import type { GameState, PlayerId, PlayerState, QuestView, TimeOfDay } from '../../sim/index.ts';
@@ -219,9 +219,16 @@ function buildCompass(state: GameState, cameraYaw: number, trackedQuestId: strin
   return { headingDegrees: heading < 0 ? heading + 360 : heading, cardinal: cardinalName(cameraYaw, 8), marks };
 }
 
+/** The prompt aboard a canoe beached where the thick bush comes down to the water. */
+export const BUSH_TO_THE_WATER_TEXT = 'Thick bush to the water: no way ashore here';
+
 function buildPrompt(state: GameState, settings: Settings, playerId: PlayerId, time: TimeOfDay): PromptModel | null {
   const interactable = selectInteractable(state, playerId);
-  if (!interactable) return null;
+  if (!interactable) {
+    // Beached where the bush comes down to the water: nobody steps out here, so say why, and name no key.
+    if (playerOf(state, playerId).mode === 'canoe' && beachedInTheBush(state)) return { text: BUSH_TO_THE_WATER_TEXT, keyLabel: '', mode: 'blocked' };
+    return null;
+  }
   // A bed by day, to someone who is not worn out: it says when it will have them, and names no key.
   // The key would only be refused.
   if (interactable.kind === 'bed' && interactable.command.type === 'sleep' && time.sleepBlocked === 'not_tired') {
