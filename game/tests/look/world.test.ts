@@ -4,7 +4,7 @@
  * - every landmark kind and every node type has a real drawing, not a stand-in;
  * - every node type has parts that go when it is used up, and node meshes wear the material that hides them;
  * - one-of-a-kind landmarks are fitted to the rules' own ground (the dock down to the water);
- * - the dressing follows the island table: a wreck by every wreck buoy, herons by the reeds, fog round the Fog,
+ * - the dressing follows the island table: nothing beside a wreck buoy (its load is sunk), herons by the reeds, fog round the Fog,
  *   but none over a place;
  * - all 15 islands have their own outline from the water;
  * - far islands are cheap: trees, landmarks and ground each drop to a coarser drawing with distance, and come back;
@@ -18,7 +18,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { ISLANDS, ISLANDS_BY_ID, NODES_BY_ISLAND, NODE_TYPES, spotPosition } from '../../src/data/index.ts';
 import type { IslandDefinition, LandmarkDefinition, LandmarkKind, NodeTypeId } from '../../src/data/index.ts';
-import { countryRegion, shoreGap } from '../../src/sim/country.ts';
+import { countryRegion, placeLanding, shoreGap } from '../../src/sim/country.ts';
 import { terrainHeight } from '../../src/sim/index.ts';
 import { inkMaterial } from '../../src/look/b2/palette.js';
 import { FITTED_KINDS, LANDMARK_HEIGHT, LANDMARK_KINDS, NEW_KINDS, landmarkFarGeometry, landmarkGeometry, landmarkGeometryAt } from '../../src/look/landmarks.ts';
@@ -253,11 +253,13 @@ describe('dressing', () => {
     expect(counts.home_knoll.signal_pine).toBe(1);
     expect(counts.heron_marsh.heron).toBeGreaterThanOrEqual(3);
     expect(counts.heron_marsh.snag).toBeGreaterThan(6);
-    // 34 banks until the shore banks were kept off Whistle Rock, the islet (it sat inside three): 26 measured.
+    // 34 banks until the shore banks were kept off Whistle Rock, the islet (it sat inside three): 26 measured, and 26
+    // since lore fix 1 kept them off every place of the Fog, its landing and its camera.
     expect(counts.the_beacon.fog_heap).toBeGreaterThan(LEAST_BANKS);
     for (const island of ISLANDS) {
-      const buoys = (NODES_BY_ISLAND[island.id] ?? []).filter((node) => node.typeId === 'wreck_buoy').length;
-      expect(counts[island.id].wreck ?? 0, island.id).toBe(buoys);
+      // A float marks a load sunk out of sight (BUILD.md 2b, lore fix 1): no tug, launch or houseboat breaks the water
+      // beside it any more. This held one wreck to each buoy until then.
+      expect(counts[island.id].wreck ?? 0, island.id).toBe(0);
       expect(counts[island.id].crag ?? 0, island.id).toBe(island.peakHeight >= 20 ? counts[island.id].crag : 0);
       // "Over 8" was an island's count: a crag ring's size goes by the length of the plan's rim (one crag to 75 m, three
       // rings), and the tall places' plans are 0.5 to 0.95 ha where their islands were up to 5.2 ha. Measured: the
@@ -402,8 +404,9 @@ describe('the fog wall', () => {
     }
     return true;
   };
-  // The wall is the small banks; the big ones close in along the fogged lake's shores.
-  const wall = banks.filter((bank) => bank.scale < 45);
+  // The wall is the banks that lie lowest (1.5 m down); the shore banks lie 1 m down. Told apart by depth since lore
+  // fix 1, when a shore bank by a place came to be drawn smaller (it was by size: under 45 was the wall).
+  const wall = banks.filter((bank) => bank.y < -1.25);
   const middle = { x: wall.reduce((sum, bank) => sum + bank.x, 0) / wall.length, z: wall.reduce((sum, bank) => sum + bank.z, 0) / wall.length };
   // Where a paddler's eye is on the way in: on water of another region, 150 to 400 m short of the wall, 1.2 m up.
   const eyes: THREE.Vector3[] = [];
@@ -425,18 +428,61 @@ describe('the fog wall', () => {
       expect(countryRegion(bank.x, bank.z)).toBe('fog');
     }
     // The wall stands where the other region's water is near; the shore banks stand 10 to 60 m out, give or take the jitter.
-    for (const bank of banks.filter((entry) => entry.scale >= 45)) expect(shoreGap(bank.x, bank.z)).toBeGreaterThan(-75);
+    for (const bank of banks.filter((entry) => entry.y >= -1.25)) expect(shoreGap(bank.x, bank.z)).toBeGreaterThan(-75);
     // Banks stand on more than one side of the Beacon: the fog closes in round the lake, it is not one row.
     const sides = new Set(banks.map((bank) => `${Math.sign(Math.round((bank.x - tower.x) / 150))},${Math.sign(Math.round((bank.z - tower.z) / 150))}`));
     expect(sides.size).toBeGreaterThanOrEqual(3);
   });
 
-  it('lies over no islet place of its region: Whistle Rock, Tom\'s rock in the middle of the lake, is seen', () => {
-    for (const island of [ISLANDS_BY_ID.whistle_rock]) {
-      for (const bank of banks) {
-        expect(Math.hypot(bank.x - island.center.x, bank.z - island.center.z), island.id).toBeGreaterThan(FOG_HEAPS[0].reach[0] * bank.scale + Math.max(island.radiusX, island.radiusZ));
+  it('lies over no place of the Fog, its landing, or the play camera there, in any place\'s drawing of it', () => {
+    // Every fogged place draws the region's banks: read each one's back (each once drew its own jitter of them). A heap is an
+    // ellipsoid, three to a bank (FOG_HEAPS); the side heaps reach 2.5 times the bank's scale from its middle.
+    const places = ISLANDS.filter((island) => island.regionId === 'fog');
+    expect(places.map((island) => island.id).sort()).toEqual(['dads_lean_to', 'fogbound', 'the_beacon', 'whistle_rock', 'wolf_sand']);
+    const drawnBanks = places.flatMap((island) => {
+      const dressed = dressIsland(island);
+      const mesh = dressed.always.children.find((child) => (child as THREE.InstancedMesh).isInstancedMesh && (child as THREE.InstancedMesh).count === dressed.counts.fog_heap) as THREE.InstancedMesh;
+      return Array.from({ length: mesh.count }, (_, index) => {
+        const matrix = new THREE.Matrix4();
+        mesh.getMatrixAt(index, matrix);
+        const [place, turn, size] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3()];
+        matrix.decompose(place, turn, size);
+        return { from: island.id, x: place.x, y: place.y, z: place.z, scale: size.x };
+      });
+    });
+    const fogAt = (x: number, y: number, z: number): string | null => {
+      for (const bank of drawnBanks) {
+        for (const heap of FOG_HEAPS) {
+          const reachX = heap.reach[0] * bank.scale;
+          const reachY = heap.reach[1] * bank.scale;
+          const reachZ = heap.reach[2] * bank.scale;
+          const sum = ((x - bank.x - heap.at[0] * bank.scale) / reachX) ** 2 + ((y - bank.y - heap.at[1] * bank.scale) / reachY) ** 2
+            + ((z - bank.z - heap.at[2] * bank.scale) / reachZ) ** 2;
+          if (sum < 1) return `${bank.from}'s bank at ${bank.x.toFixed(0)}, ${bank.z.toFixed(0)}`;
+        }
+      }
+      return null;
+    };
+    // The plan's middle and rim, 20 m round it, and 20 m round the landing's shore, every 20 degrees; from the ground
+    // (or the water) to 12 m over it, the play camera's room. Whistle Rock and Fogbound were grey from banks 140 m off.
+    let looked = 0;
+    for (const island of places) {
+      const shore = placeLanding(island.id).shore;
+      const plan = Math.max(island.radiusX, island.radiusZ);
+      const spots = [{ x: island.center.x, z: island.center.z, what: 'middle' }, { x: shore.x, z: shore.z, what: 'landing' }];
+      for (let index = 0; index < 18; index += 1) {
+        const [cosine, sine] = [Math.cos((index / 18) * Math.PI * 2), Math.sin((index / 18) * Math.PI * 2)];
+        for (const out of [plan, plan + 20]) spots.push({ x: island.center.x + cosine * out, z: island.center.z + sine * out, what: `${out.toFixed(0)} m from the middle` });
+        spots.push({ x: shore.x + cosine * 20, z: shore.z + sine * 20, what: '20 m from the landing' });
+      }
+      for (const spot of spots) {
+        for (const up of [0.5, 3, 7, 12]) {
+          looked += 1;
+          expect(fogAt(spot.x, Math.max(0, terrainHeight(spot.x, spot.z)) + up, spot.z), `${island.id}, ${spot.what}, ${up} m up`).toBeNull();
+        }
       }
     }
+    expect(looked).toBeGreaterThan(1000);
   });
 
   it('is a wall to a paddler coming in: it hides the Beacon\'s shore from the water short of it', () => {
@@ -472,7 +518,11 @@ describe('the places', () => {
 });
 /** The least two islands' skylines may differ, metres, averaged across their width. */
 const OUTLINE_GAP = 2;
-/** The fewest banks the Fog may have: 34 until they kept off Whistle Rock, 26 since (measured); a wall that lost its shore banks is red. */
+/**
+ * The fewest banks the Fog may have: 34 until they kept off Whistle Rock, 26 since (measured, and 26 again after lore
+ * fix 1 kept every heap off every place of the Fog, a bank by a place drawn smaller); a wall that lost its shore banks
+ * is red.
+ */
 const LEAST_BANKS = 22;
 
 describe('detail by distance', () => {

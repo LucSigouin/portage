@@ -1,6 +1,6 @@
 /**
- * What makes each island its own place, beyond its landmarks: the wrecks under
- * the buoys, crags on the steep ground and skerries off it, dead snags, the
+ * What makes each island its own place, beyond its landmarks: crags on the
+ * steep ground and skerries off it, dead snags, the
  * marsh's herons, the lone pine over the camp, and the fog wall.
  *
  * Every rule reads the island's data (its landmarks, height, region and
@@ -9,9 +9,9 @@
  * whenever the island is, `close` only from near by.
  */
 import * as THREE from 'three';
-import { ISLANDS, NODES_BY_ISLAND, REGIONS_BY_ID, START, spotPosition } from '../../data/index.ts';
+import { ISLANDS, REGIONS_BY_ID, START, spotPosition } from '../../data/index.ts';
 import type { IslandDefinition, LandmarkDefinition, RegionId } from '../../data/index.ts';
-import { COUNTRY_BOX, countryRegion, shoreGap } from '../../sim/country.ts';
+import { COUNTRY_BOX, countryRegion, placeLanding, shoreGap } from '../../sim/country.ts';
 import { terrainHeight } from '../../sim/index.ts';
 import { dressingAnchors } from '../../sim/solids.ts';
 import type { DressingAnchor } from '../../sim/solids.ts';
@@ -80,31 +80,6 @@ function heron(builder: Builder): void {
   builder.beam([0, 1.36, -0.27], [0, 1.3, -0.08], 0.012, PAL.ink, PEN, 4);
 }
 
-/** The top of a sunken wreck, breaking the surface. Three kinds: a tug, a launch, a houseboat. */
-function wreck(builder: Builder, kind: number): void {
-  if (kind === 0) {
-    builder.cyl(0.55, 0.62, 2.8, TONE.tyre, { pos: [0, 0.9, 0], rot: [0.12, 0, 0.22], kind: KIND.METAL }, 10);
-    builder.cyl(0.57, 0.6, 0.45, PAL.rust, { pos: [-0.2, 1.75, 0.1], rot: [0.12, 0, 0.22], kind: KIND.PAINT }, 10);
-    builder.box(2.6, 0.7, 2.2, '#b9b3a2', { pos: [-2.1, -0.05, 0.3], rot: [0.1, 0, 0.2], kind: KIND.PAINT });
-    builder.box(2.9, 0.14, 2.5, PAL.rustDark, { pos: [-2.17, 0.33, 0.34], rot: [0.1, 0, 0.2], kind: KIND.PAINT });
-    builder.box(2.62, 0.3, 1.6, TONE.glassDark, { pos: [-2.12, 0.07, 0.3], rot: [0.1, 0, 0.2], flat: true, kind: KIND.PLAIN });
-    builder.beam([1.9, -1, 0], [2.7, 4.4, 0.4], 0.06, PAL.woodDark, PEN, 5);
-    builder.beam([1.7, 3.2, 0.3], [3.2, 3.5, 0.3], 0.03, PAL.woodDark, PEN, 4);
-  } else if (kind === 1) {
-    builder.sphere(1, PAL.cream, { pos: [0, -0.1, 0], scale: [0.95, 0.75, 3], rot: [-0.55, 0.2, 0.15], kind: KIND.PAINT }, 10);
-    builder.box(0.1, 0.16, 3.4, PAL.rustDark, { pos: [0.1, 0.7, -0.7], rot: [-0.55, 0.2, 0.15], kind: KIND.PAINT });
-    builder.box(1.5, 0.5, 0.08, TONE.glassDark, { pos: [0.1, 0.3, 1.2], rot: [-0.9, 0.2, 0.15], flat: true, kind: KIND.PLAIN });
-    for (const x of [-0.7, 0.7]) builder.beam([x, 0.2, -1.6], [x * 0.5, 1.5, -2.5], 0.02, PAL.iron, PEN, 4);
-  } else {
-    builder.box(3.4, 1.1, 5.2, TONE.boatBlue, { pos: [0, -0.2, 0], rot: [0.06, 0, 0.16], kind: KIND.SIDING });
-    builder.box(3.9, 0.14, 5.7, PAL.tin, { pos: [-0.08, 0.42, 0], rot: [0.06, 0, 0.16], kind: KIND.METAL });
-    builder.cyl(0.11, 0.11, 1.2, PAL.rust, { pos: [0.8, 1, -1.4], rot: [0.06, 0, 0.16], kind: KIND.METAL }, 7);
-    for (const z of [-1.5, 0.3, 2]) builder.box(0.08, 0.5, 0.9, TONE.glassDark, { pos: [1.68, 0.12, z], rot: [0.06, 0, 0.16], flat: true, kind: KIND.PLAIN });
-    for (const z of [-2.7, 2.7]) builder.beam([-1.8, 0.2, z], [-1.95, 1.2, z], 0.025, PAL.iron, PEN, 4);
-    builder.beam([-1.95, 1.2, -2.7], [-1.95, 1.2, 2.7], 0.02, PAL.iron, PEN, 4);
-  }
-}
-
 /**
  * The one normal every fog heap wears. The wash has three tones, picked by the light on the normal, and a
  * face seen from behind is shaded by the normal turned round. A paddler crosses the wall, so a heap is seen
@@ -143,14 +118,62 @@ function fogHeap(builder: Builder): void {
 /** How far apart the fog's lattice stands, metres: one bank at most to a square of it. */
 export const FOG_STEP = 48;
 
+/** How far a bank's heaps reach from its middle across the water, in units of its scale: the side heaps' (2.5). */
+export const FOG_BANK_REACH = Math.max(...FOG_HEAPS.map((heap) => Math.hypot(heap.at[0], heap.at[2]) + Math.max(heap.reach[0], heap.reach[2])));
+
+/** Metres round a place's plan and round its landing's shore that no fog may cover: the play camera's room. */
+export const FOG_CLEAR_METRES = 25;
+/** Metres over the ground (or the water) that no fog may cover there: above the play camera's highest. */
+export const FOG_CLEAR_HEIGHT = 14;
+
+/** True when a point lies inside one of a bank's three heaps (each an ellipsoid). */
+export function insideFog(bank: { x: number; y: number; z: number; scale: number }, point: { x: number; y: number; z: number }): boolean {
+  return FOG_HEAPS.some((heap) => {
+    const dx = (point.x - bank.x - heap.at[0] * bank.scale) / (heap.reach[0] * bank.scale);
+    const dy = (point.y - bank.y - heap.at[1] * bank.scale) / (heap.reach[1] * bank.scale);
+    const dz = (point.z - bank.z - heap.at[2] * bank.scale) / (heap.reach[2] * bank.scale);
+    return dx * dx + dy * dy + dz * dz < 1;
+  });
+}
+
+/**
+ * The points of a fogged region that fog must leave clear: for each of its places, the plan's middle, its rim, and
+ * rings `FOG_CLEAR_METRES` past the rim and round the landing's shore, every 30 degrees, each at the ground (or the
+ * water) and 5 and `FOG_CLEAR_HEIGHT` m over it.
+ */
+export function fogClearPoints(regionId: RegionId): { x: number; y: number; z: number }[] {
+  const points: { x: number; y: number; z: number }[] = [];
+  const at = (x: number, z: number): void => {
+    const ground = Math.max(0, terrainHeight(x, z));
+    for (const up of [0, 5, FOG_CLEAR_HEIGHT]) points.push({ x, y: ground + up, z });
+  };
+  const ring = (x: number, z: number, radius: number): void => {
+    for (let index = 0; index < 12; index += 1) at(x + Math.cos((index / 12) * Math.PI * 2) * radius, z + Math.sin((index / 12) * Math.PI * 2) * radius);
+  };
+  for (const island of ISLANDS.filter((candidate) => candidate.regionId === regionId)) {
+    const plan = Math.max(island.radiusX, island.radiusZ);
+    at(island.center.x, island.center.z);
+    ring(island.center.x, island.center.z, plan);
+    ring(island.center.x, island.center.z, plan + FOG_CLEAR_METRES);
+    const shore = placeLanding(island.id).shore;
+    at(shore.x, shore.z);
+    ring(shore.x, shore.z, FOG_CLEAR_METRES);
+    at(island.approach.x, island.approach.z);
+  }
+  return points;
+}
+
 /**
  * Where the banks of a fogged region lie, and how big each is, read from the lake country's own map. The wall:
  * small low banks on the fogged lake's water wherever water of another region lies within three squares, so a row
  * or two across every narrows into it. Then it closes in behind: big banks along that lake's shores, 10 to 60 m
- * out from the waterline, on every second square. No bank of either kind whose heap would lie over an islet place
- * (Whistle Rock, in the middle of Hush Lake, sat inside three banks and showed nothing but grey, Tom and his canoe
- * included; the islet's own shore drew them to it). The places on the lake's shores stay under the lid. Open water in the middle stays clear, so a
- * paddler through the wall sees the lake. Never turned: a turned heap would turn its normal out of the plain tone.
+ * out from the waterline, on every second square. No bank of either kind with any of its three heaps over a place of
+ * the region, its landing, or the play camera there (`FOG_CLEAR_METRES` round them, up to `FOG_CLEAR_HEIGHT`): a
+ * camera inside a heap sees nothing but grey, the figure included. Whistle Rock and Fogbound showed only that, from
+ * banks 140 m off: this rule once measured a bank by its middle heap alone (1.7 times its size), and its side heaps
+ * reach 2.5, and it cleared islets only (lore fix 1). The lid lies on the water between the places. Open water in
+ * the middle stays clear, so a paddler through the wall sees the lake. Never turned: a turned heap would turn its
+ * normal out of the plain tone.
  */
 export function fogBanks(regionId: RegionId, random: () => number): InstanceTransform[] {
   const transforms: InstanceTransform[] = [];
@@ -159,11 +182,17 @@ export function fogBanks(regionId: RegionId, random: () => number): InstanceTran
   };
   const fogged = (x: number, z: number): boolean => shoreGap(x, z) < 0 && countryRegion(x, z) === regionId;
   const otherWater = (x: number, z: number): boolean => shoreGap(x, z) < 0 && countryRegion(x, z) !== regionId;
-  // An islet place: water all round its plan, 15 m out on eight bearings.
-  const islets = ISLANDS.filter((island) => island.regionId === regionId && Array.from({ length: 8 }, (_, index) => (index / 8) * Math.PI * 2)
-    .every((bearing) => shoreGap(island.center.x + Math.cos(bearing) * (Math.max(island.radiusX, island.radiusZ) + 15), island.center.z + Math.sin(bearing) * (Math.max(island.radiusX, island.radiusZ) + 15)) < 0));
-  /** True when a heap of this size here would reach over an islet's plan: its widest reach plus the plan's. */
-  const overPlace = (x: number, z: number, size: number): boolean => islets.some((island) => Math.hypot(x - island.center.x, z - island.center.z) < FOG_HEAPS[0].reach[0] * size + Math.max(island.radiusX, island.radiusZ));
+  // Where nobody may stand or look from inside the fog: every place of the region, its landing, and the play camera
+  // there. Points on the plan's middle and rim and on rings round the plan and the landing's shore, from the ground
+  // (or the water) up to the camera's height.
+  const keep = fogClearPoints(regionId);
+  /** True when a heap of this bank, at its biggest jitter, would hold one of those points. */
+  const overPlace = (x: number, z: number, size: number, lift: number): boolean => {
+    // The biggest the jitter makes it (`heap`): a smaller heap inside a bigger one holds fewer points.
+    const bank = { x, y: lift, z, scale: size * 1.15 };
+    const reach = FOG_BANK_REACH * bank.scale;
+    return keep.some((point) => Math.abs(point.x - x) < reach && Math.abs(point.z - z) < reach && insideFog(bank, point));
+  };
   let row = 0;
   for (let z = COUNTRY_BOX.northZ + FOG_STEP / 2; z < COUNTRY_BOX.southZ; z += FOG_STEP, row += 1) {
     let column = 0;
@@ -177,11 +206,15 @@ export function fogBanks(regionId: RegionId, random: () => number): InstanceTran
       const gap = shoreGap(x, z);
       if (atEdge) {
         const [bankX, bankZ] = [x + (random() - 0.5) * 18, z + (random() - 0.5) * 14];
-        if (!overPlace(bankX, bankZ, 34 * 1.15)) heap(bankX, bankZ, 34, -1.5);
+        // Near a place a smaller bank, where the full one would cover it: the wall stays a wall.
+        const size = [34, 24, 16].find((candidate) => !overPlace(bankX, bankZ, candidate, -1.5));
+        if (size !== undefined) heap(bankX, bankZ, size, -1.5);
       }
       else if (gap > -60 && gap < -10 && (row + column) % 2 === 0) {
         const [bankX, bankZ] = [x + (random() - 0.5) * 20, z + (random() - 0.5) * 20];
-        if (!overPlace(bankX, bankZ, 60 * 1.15)) heap(bankX, bankZ, 60, -1);
+        // The lid closes in round every place: a smaller bank where the full one would lie over it.
+        const size = [60, 45, 32, 22].find((candidate) => !overPlace(bankX, bankZ, candidate, -1));
+        if (size !== undefined) heap(bankX, bankZ, size, -1);
       }
     }
   }
@@ -200,7 +233,6 @@ export function dressIsland(island: IslandDefinition): Dressing {
   const always = group();
   const close = group();
   const counts: Record<string, number> = {};
-  const random = seededRandom(hashText(`${island.id}.dressing`));
   const seed = hashText(island.id);
   const has = (kind: LandmarkDefinition['kind']): boolean => island.landmarks.some((landmark) => landmark.kind === kind);
   const region = REGIONS_BY_ID[island.regionId];
@@ -248,17 +280,13 @@ export function dressIsland(island: IslandDefinition): Dressing {
     add(always, 'signal_pine', shape('signal_pine', 2450, (builder) => whitePine(builder, 0, 0, 0, 15, seededRandom(5))),
       [{ x: top.x, y: terrainHeight(top.x, top.z), z: top.z, yaw: 0.4, scale: 1.7 }], 51);
   }
-  // A wreck shows beside every buoy that marks one.
-  const buoys = (NODES_BY_ISLAND[island.id] ?? []).filter((node) => node.typeId === 'wreck_buoy');
-  buoys.forEach((buoy, index) => {
-    const away = Math.atan2(buoy.position.z - island.center.z, buoy.position.x - island.center.x) + 0.6;
-    const kind = hashText(buoy.id) % 3;
-    add(always, 'wreck', shape(`wreck.${kind}`, 2460 + kind, (builder) => wreck(builder, kind)),
-      [{ x: buoy.position.x + Math.cos(away) * 6.5, y: -0.25, z: buoy.position.z + Math.sin(away) * 6.5, yaw: (hashText(buoy.id) % 628) / 100, scale: 1 }], 61 + index);
-  });
+  // Nothing breaks the water beside a float: it marks a load sunk out of sight (a chest, an outboard, a crate, Tom's
+  // pack: `BUILD.md`, section 2b). The tug, the launch and the houseboat that showed here were the flooded valley's.
   // The fog wall along the edge of a fogged region, and the banks that close in behind it.
+  // Every place of the region draws the same banks, seeded by the region: each once drew its own jitter of them, five
+  // sets over one lake, and the rule that keeps fog off a place only ever saw one (lore fix 1).
   if (region.fogWall) {
-    add(always, 'fog_heap', shape('fog_heap', 2470, fogHeap, (geometry) => flatten(geometry, fogNormal())), fogBanks(region.id, random), 71);
+    add(always, 'fog_heap', shape('fog_heap', 2470, fogHeap, (geometry) => flatten(geometry, fogNormal())), fogBanks(region.id, seededRandom(hashText(region.id))), 71);
   }
   return { always, close, counts };
 }

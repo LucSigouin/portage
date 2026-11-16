@@ -12,7 +12,7 @@ import { finePropLibrary } from '../../src/look/props.ts';
 import { canonicalBuild } from '../../src/viewer/canonical.ts';
 import { NODE_TYPE_IDS } from '../../src/look/nodes.ts';
 import { VARIANTS } from '../../src/look/scatter.ts';
-import { GROUPS, catalogue, cleanOptions, defaultsOf, entryById, resetCatalogue } from '../../src/viewer/catalogue.ts';
+import { GROUPS, LANDMARK_NAMES, catalogue, cleanOptions, defaultsOf, entryById, resetCatalogue } from '../../src/viewer/catalogue.ts';
 import type { Entry, GroupId, Options } from '../../src/viewer/types.ts';
 
 const countOf = (group: GroupId): number => catalogue().filter((entry) => entry.group === group).length;
@@ -43,6 +43,18 @@ describe('the list matches the game', () => {
     expect(countOf('prop')).toBe(propsExpected);
     expect(countOf('icon')).toBe(ITEM_IDS.length);
     expect(ITEM_IDS.length).toBe(54);
+  });
+
+  it('names each landmark by what it is drawn as, never by a kept id (lore fix 1, the review\'s fix 6)', () => {
+    const names = catalogue().filter((entry) => entry.group === 'landmark').map((entry) => entry.name);
+    for (const [id, name] of [['radio_tower', 'Cairn'], ['steeple', 'Bell post'], ['scrap_stack', 'Cook shack and bunkhouse'],
+      ['crane_arm', 'Jammer winch'], ['farmhouse', 'Log cabin'], ['cabin_roof', 'Hunt shack'], ['quarry_cut', 'Prospector\u2019s pit'],
+      ['boathouse', 'Tool shed']] as const) {
+      expect(entryById(`landmark/${id}`)?.name, id).toBe(name);
+    }
+    // The old valley's words are gone from the list, and no two kinds share a name.
+    for (const old of ['Radio tower', 'Steeple', 'Scrap stack', 'Crane arm', 'Farmhouse', 'Cabin roof', 'Quarry cut', 'Boathouse']) expect(names).not.toContain(old);
+    expect(new Set(Object.values(LANDMARK_NAMES)).size).toBe(Object.keys(LANDMARK_NAMES).length);
   });
 
   it('adds up, with unique addresses, every one in a named group', () => {

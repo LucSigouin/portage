@@ -239,12 +239,12 @@ const FLOATS = {
   tomsPack: { out: 10, across: -30 },
 } as const;
 
-const bottle = (islandId: IslandId, along: number, across: number, bottleId: BottleId): void =>
-  place(islandId, 'message_bottle', along, across, { id: 'bottle', bottleId });
+/** Tom's jar at a place: its node is `<place>.bottle`, or `<place>.<jar>` where a place holds more than one. */
+const bottle = (islandId: IslandId, along: number, across: number, bottleId: BottleId, id = 'bottle'): void =>
+  place(islandId, 'message_bottle', along, across, { id, bottleId });
 
 // --- Calm water: Kettle Lake and Wishbone Lake --------------------------------------
-// Each place as `scratch/portage/map/lore/BUILD.md`, section 2, has it. Every place gets its jar with the notes'
-// part (section 7): the ten `bottle()` lines below stand where the ten bottles stood.
+// Each place as `scratch/portage/map/lore/BUILD.md`, section 2, has it. The jars are after the places.
 
 // First Fire
 place('home_knoll', 'driftwood_pile', -0.5, -0.55);
@@ -264,7 +264,6 @@ place('home_knoll', 'mushroom_log', 0.0, 0.62);
 place('home_knoll', 'clay_bank', 0.75, -0.25);
 place('home_knoll', 'rain_barrel', -0.18, -0.3);
 place('home_knoll', 'fishing_spot', 0.32, -0.84);
-bottle('home_knoll', -0.38, -0.8, 'bottle_01');
 
 
 // Chopping Block: the hunt shack. Its attics are the shack's loft.
@@ -280,7 +279,6 @@ place('cabin_roofs', 'crate', -0.1, -0.6);
 place('cabin_roofs', 'cattail_stand', -0.7, -0.25);
 place('cabin_roofs', 'garden_bed', 0.05, -0.15);
 place('cabin_roofs', 'rain_barrel', 0.45, 0.05);
-bottle('cabin_roofs', 0.2, 0.82, 'bottle_02');
 
 
 // Birch Point
@@ -295,7 +293,6 @@ place('birch_islet', 'berry_bush', 0.15, -0.65);
 place('birch_islet', 'mushroom_log', 0.1, 0.6);
 place('birch_islet', 'stone_outcrop', 0.65, 0.05);
 place('birch_islet', 'cattail_stand', -0.55, -0.5);
-bottle('birch_islet', 0.6, 0.62, 'bottle_03');
 
 
 // Odile's Clearing
@@ -314,7 +311,6 @@ place('orchard_hill', 'clay_bank', 0.2, 0.7);
 place('orchard_hill', 'cattail_stand', 0.6, 0.5);
 place('orchard_hill', 'shed', 0.02, 0.12);
 place('orchard_hill', 'driftwood_pile', 0.72, 0.3);
-bottle('orchard_hill', -0.2, 0.85, 'bottle_04');
 
 
 // Pointer Landing: the log drive's old depot.
@@ -363,13 +359,11 @@ place('heron_marsh', 'driftwood_pile', 0.0, -0.3);
 place('heron_marsh', 'boat_wreck', 0.6, -0.4);
 place('heron_marsh', 'spruce', 0.05, -0.05);
 place('heron_marsh', 'spruce', -0.35, 0.3);
-bottle('heron_marsh', 0.45, 0.72, 'bottle_08');
 
 // Gull Rock: a bare islet. Its machines and the case went to Camp Nine.
 place('silo_twins', 'driftwood_pile', 0.55, 0.3);
 place('silo_twins', 'stone_outcrop', -0.2, -0.35);
 place('silo_twins', 'fishing_spot', 0.75, -0.3);
-bottle('silo_twins', -0.75, -0.4, 'bottle_06');
 
 // --- Open water: Whitecap Lake ------------------------------------------------------
 
@@ -386,7 +380,6 @@ place('steeple_rock', 'driftwood_pile', -0.3, 0.7);
 place('steeple_rock', 'crate', 0.45, 0.55);
 place('steeple_rock', 'rain_barrel', -0.15, 0.25);
 place('steeple_rock', 'cattail_stand', -0.65, 0.4);
-bottle('steeple_rock', -0.7, -0.5, 'bottle_05');
 
 placeAfloat('steeple_rock', 'wreck_buoy', FLOATS.outboard.out, FLOATS.outboard.across, {
   name: 'Outboard float', lootTableId: 'wreck_engine_bay',
@@ -404,7 +397,6 @@ place('pylon_line', 'stone_outcrop', -0.3, -0.1);
 place('pylon_line', 'driftwood_pile', -0.75, -0.2);
 place('pylon_line', 'driftwood_pile', -0.2, 0.5);
 place('pylon_line', 'fishing_spot', 0.82, -0.3);
-bottle('pylon_line', 0.8, 0.35, 'bottle_07');
 
 // Camp Nine: a logging camp, forty years quiet. It gains Gull Rock's machines and case, Windbound Rock's transformer
 // and Last Calm's signal hut, each as a thing a logging camp leaves behind.
@@ -467,7 +459,6 @@ place('dam_crest', 'driftwood_pile', -0.6, 0.2);
 place('dam_crest', 'stone_outcrop', -0.2, -0.1);
 place('dam_crest', 'berry_bush', 0.2, 0.15);
 place('dam_crest', 'spruce', 0.45, -0.1);
-bottle('dam_crest', 0.75, -0.1, 'bottle_10');
 
 // Otter Rock: a tiny islet, deep water all round. Two fishing spots.
 place('otter_rock', 'fishing_spot', 0.7, 0.45);
@@ -492,7 +483,6 @@ place('quarry_face', 'spruce', -0.35, -0.1);
 place('quarry_face', 'spruce', -0.65, 0.1);
 place('quarry_face', 'spruce', 0.0, 0.15);
 place('quarry_face', 'fishing_spot', 0.8, -0.2);
-bottle('quarry_face', 0.85, 0.05, 'bottle_09');
 
 
 // Tower Landing: a fire tower on the ridge, and a ranger's hut.
@@ -544,6 +534,37 @@ place('dads_lean_to', 'driftwood_pile', 0.3, 0.7);
 place('the_beacon', 'beacon_lamp', 0.0, 0.15, { id: 'lamp' });
 
 // Whistle Rock: nothing to gather. The fishing line is Tom's.
+
+// --- Tom's jars (`BUILD.md`, section 7) ------------------------------------------------
+// 22 of the 27, one at each place seated today and three on Whistle Rock: by the fire ring at a camp (6.5 m out, so
+// standing anywhere 3 m round the fire still offers "Cook at the fire", and 5.5 m clear of the camp's bench and beds),
+// else 7 m above the landing on the walk up from the canoe, and at The Cairn by the cairn ("Jar is on the cairn", jar
+// 23). Each probed on this tree: dry ground, 3.5 m from any other spot, a 1 m body clear of every solid and footprint,
+// off the docks, the pit, the dam and the beds, walkable from the landing. The five whose places
+// wait for the carries (stage 6) come with their places: 6 Supper Rock, 8 The Blue Burn, 13 Boom Bay, 18 Plane Bay,
+// 21 Leaning Pine. `tests/data.test.ts` holds each jar to its note's place.
+bottle('home_knoll', 0.05, -0.64, 'bottle_01'); // First Fire, by the fire
+bottle('cabin_roofs', 1.08, 0.16, 'bottle_02'); // Chopping Block, above the landing
+bottle('birch_islet', -1.05, 0.1, 'bottle_03'); // Birch Point, above the landing
+bottle('the_boathouse', -1.08, 0, 'bottle_04'); // Pointer Landing, above the landing
+bottle('heron_marsh', -1.2, 0, 'bottle_05'); // Trout Dam, above the landing
+bottle('silo_twins', 1.02, 0, 'bottle_07'); // Gull Rock, above the landing
+bottle('orchard_hill', 0.38, 0.36, 'bottle_09'); // Odile's Clearing, by the fire
+bottle('steeple_rock', 0.08, 0.59, 'bottle_10'); // Bell Dock, by the fire
+bottle('pylon_line', -0.98, 0, 'bottle_11'); // Windbound Rock, above the landing
+bottle('scrapyard_bar', 0.43, 0.04, 'bottle_12'); // Camp Nine, by the forge's fire
+bottle('truss_bridge', 0, 1.06, 'bottle_14'); // Last Calm, above the landing
+bottle('dam_crest', -1.08, 0, 'bottle_15'); // Drying Rocks, above the landing
+bottle('otter_rock', 0, 1.1, 'bottle_16'); // Otter Rock, above the landing
+bottle('quarry_face', 1.91, 0, 'bottle_17'); // The Diggings, above the landing
+bottle('fire_tower_ridge', -0.66, -0.01, 'bottle_19'); // Tower Landing, by the fire
+bottle('fogbound', 0, 1, 'bottle_20'); // Fogbound, above the landing
+bottle('wolf_sand', 0, 1.21, 'bottle_22'); // Wolf Sand, above the landing
+bottle('dads_lean_to', 0.01, 0.67, 'bottle_23'); // Dad's Lean-To, by the fire
+bottle('the_beacon', 0.15, -0.04, 'bottle_24'); // The Cairn, at the cairn's foot
+bottle('whistle_rock', 0, 1.07, 'bottle_25'); // Whistle Rock, above the landing, three in a row
+bottle('whistle_rock', -0.29, 1.07, 'bottle_26', 'bottle_26');
+bottle('whistle_rock', 0.29, 1.07, 'bottle_27', 'bottle_27');
 
 /** Every placed scavenge node in the valley. */
 export const NODES: NodeDefinition[] = placed;

@@ -7,7 +7,7 @@ import type { IslandId } from '../data/types.ts';
 import { TUNING } from '../data/tuning.ts';
 import { ISLANDS, REGIONS, START } from '../data/world.ts';
 import { approachTo, bodyBlocked, freeSpotNear, groundHeight, regionAt, terrainHeight } from '../sim/index.ts';
-import { COUNTRY_BOX, placeGround, placeLanding } from '../sim/country.ts';
+import { COUNTRY_BOX, bushEdge, placeGround, placeLanding } from '../sim/country.ts';
 import { bushStops } from '../sim/foot.ts';
 
 export interface Point {
@@ -368,6 +368,31 @@ function wadingOut(fromHeight: number, toHeight: number): boolean {
   return toHeight >= -TUNING.foot.wadeDepth && toHeight >= fromHeight - 1e-9;
 }
 
+/** Ground this far out of the thick bush, metres (`bushEdge` below it), cannot reach the bush within half a step of 0.5 m. */
+const BUSH_NEAR = -0.5;
+/** Steps a half-metre step is cut into where the bush's edge is near: finer than a walker's step in one tick. */
+const BUSH_FINE_STEPS = 25;
+
+/**
+ * True when the bush stops a walker somewhere on a step of up to half a metre. Far from the bush's edge the two ends
+ * say it all; near it the step is walked at 2 cm, as a walker walks it. Sampled at the half metre alone, a line along
+ * a trail's edge could clip a sliver of bush 10 cm wide that the walker then wedged on (the careless bot, seed 2, at
+ * The Diggings: lore fix 1, scratch/portage/map/lore-build/fix1/NOTES.md).
+ */
+function bushCrossed(fromX: number, fromZ: number, toX: number, toZ: number): boolean {
+  if (bushEdge(fromX, fromZ) < BUSH_NEAR && bushEdge(toX, toZ) < BUSH_NEAR) return false;
+  let previousX = fromX;
+  let previousZ = fromZ;
+  for (let step = 1; step <= BUSH_FINE_STEPS; step += 1) {
+    const x = fromX + ((toX - fromX) * step) / BUSH_FINE_STEPS;
+    const z = fromZ + ((toZ - fromZ) * step) / BUSH_FINE_STEPS;
+    if (bushStops(previousX, previousZ, x, z)) return true;
+    previousX = x;
+    previousZ = z;
+  }
+  return false;
+}
+
 /** True when a walker can go straight from one point to another: ground to stand on, no climb too steep, nothing solid. */
 export function clearGround(from: Point, to: Point, clearance: number = SOLID_CLEARANCE): boolean {
   const distance = Math.hypot(to.x - from.x, to.z - from.z);
@@ -383,7 +408,7 @@ export function clearGround(from: Point, to: Point, clearance: number = SOLID_CL
     if (height < LAND_STANDING_DEPTH && !wadingOut(previousHeight, height)) return false;
     if (stepLength > 1e-6 && (height - previousHeight) / stepLength > slopeLimit) return false;
     // The thick bush, as the walking rule has it (`bushStops`): no step into it, and out of it only the way out.
-    if (bushStops(previousX, previousZ, x, z)) return false;
+    if (bushCrossed(previousX, previousZ, x, z)) return false;
     previousHeight = height;
     previousX = x;
     previousZ = z;

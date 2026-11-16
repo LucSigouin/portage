@@ -110,7 +110,8 @@ export function floraFor(island: IslandDefinition): FloraMix {
   // A prospector's pit is bare rock; a lookout stands among pine.
   if (has(island, 'quarry_cut')) mix.treesPerHectare *= 0.55;
   if (has(island, 'fire_tower')) Object.assign(mix, { spruce: 0.45, pine: 0.55 });
-  // The Cairn stands on bare rock at the top of the lake, and Whistle Rock is a bare islet with no trees (LORE.md).
-  if (has(island, 'radio_tower', 'red_canoe')) mix.treesPerHectare = 0;
+  // The Cairn stands on bare rock at the top of the lake, Whistle Rock is a bare islet with no trees (LORE.md), and
+  // Drying Rocks is "Bare granite and a drying rack" (BUILD.md, section 1).
+  if (has(island, 'radio_tower', 'red_canoe', 'drying_rack')) mix.treesPerHectare = 0;
   return mix;
 }

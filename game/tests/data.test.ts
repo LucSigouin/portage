@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ATTACHMENTS, ATTACHMENT_IDS, BOTTLES, BOTTLE_IDS, HULL_TIERS, ISLANDS, ITEMS, ITEM_IDS, LOOT_TABLES,
+  ATTACHMENTS, ATTACHMENT_IDS, BOTTLES, BOTTLE_IDS, HULL_TIERS, ISLANDS, ISLANDS_BY_ID, ITEMS, ITEM_IDS, LOOT_TABLES,
   MAIN_QUESTS, NODES, NODE_TYPES, NPCS, NPC_IDS, QUESTS, QUEST_LIST, RECIPES, RECIPE_IDS, REGIONS,
   SIDE_QUESTS, STATIONS, STOCK_FOOD_IDS, TOOL_IDS, WEATHER, WEATHER_KINDS, attachmentTransformForHull,
 } from '../src/data/index.ts';
-import type { ItemId, StationId } from '../src/data/index.ts';
+import type { BottleId, IslandId, ItemId, StationId } from '../src/data/index.ts';
 
 const described = (entry: { id: string; name: string; description: string; iconId: string }): void => {
   expect(entry.id, 'id').toMatch(/^[a-z0-9_.]+$/);
@@ -187,9 +187,30 @@ describe('quests, survivors and bottles', () => {
     const placed = NODES.flatMap((node) => (node.bottleId !== null ? [node.bottleId] : []));
     expect(new Set(placed).size).toBe(placed.length);
     for (const bottleId of placed) expect(BOTTLE_IDS).toContain(bottleId);
-    // Until the places part seats all 27 (lore build, leg 1), the ten bottle nodes of today hold jars 1 to 10.
-    expect(placed.length).toBeGreaterThanOrEqual(10);
     for (const bottleId of BOTTLE_IDS) expect(BOTTLES[bottleId].text.length).toBeGreaterThan(60);
+  });
+
+  it('leaves each jar at the place its note names (BUILD.md, section 7), 22 of them until stage 6 seats the rest', () => {
+    // Section 7's table: the jar and the place Tom left it at. The five whose places wait for the carries (stage 6:
+    // 6 Supper Rock, 8 The Blue Burn, 13 Boom Bay, 18 Plane Bay, 21 Leaning Pine) are not in the world yet.
+    const SECTION_7: Partial<Record<BottleId, IslandId>> = {
+      bottle_01: 'home_knoll', bottle_02: 'cabin_roofs', bottle_03: 'birch_islet', bottle_04: 'the_boathouse',
+      bottle_05: 'heron_marsh', bottle_07: 'silo_twins', bottle_09: 'orchard_hill', bottle_10: 'steeple_rock',
+      bottle_11: 'pylon_line', bottle_12: 'scrapyard_bar', bottle_14: 'truss_bridge', bottle_15: 'dam_crest',
+      bottle_16: 'otter_rock', bottle_17: 'quarry_face', bottle_19: 'fire_tower_ridge', bottle_20: 'fogbound',
+      bottle_22: 'wolf_sand', bottle_23: 'dads_lean_to', bottle_24: 'the_beacon',
+      bottle_25: 'whistle_rock', bottle_26: 'whistle_rock', bottle_27: 'whistle_rock',
+    };
+    const jars = NODES.filter((node) => node.bottleId !== null);
+    expect(jars.map((node) => node.bottleId).sort()).toEqual(Object.keys(SECTION_7).sort());
+    expect(jars).toHaveLength(22);
+    // The card's kicker is the note's `place` (`client/viewmodels/notebook.ts`): it names the place it was found at,
+    // as the arrival card names it (one apostrophe is typeset there, typed here).
+    const plain = (words: string): string => words.replace(/\u2019/g, '\'');
+    for (const jar of jars) {
+      expect(jar.islandId, jar.bottleId!).toBe(SECTION_7[jar.bottleId!]);
+      expect(plain(BOTTLES[jar.bottleId!].place), jar.bottleId!).toBe(plain(ISLANDS_BY_ID[jar.islandId].name));
+    }
   });
 
   it('has three survivors whose dialogue graphs are sound', () => {

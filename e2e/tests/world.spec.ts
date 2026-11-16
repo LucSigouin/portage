@@ -64,28 +64,33 @@ test.setTimeout(300_000);
  * The lore's five new places (2026-11-16, lore-places, scratch/portage/map/lore-build/places/NOTES.md) are their
  * first measured counts. Wolf Sand (2 875 255) and Whistle Rock (2 853 589) look over the most forest of any view,
  * 9 % over the old highest (Pylon Line). The fifteen kept their numbers: each measured within 2.4 % of it.
+ *
+ * Set again 2026-11-16 (lore fix 1, scratch/portage/map/lore-build/fix1/browser-4specs-1.log): every view changed a
+ * little. Tom's 22 jars stand at their places (12 more than the 10 before), no tug, launch or houseboat breaks the water
+ * beside the four floats, Drying Rocks grows no trees, and the Fog's banks keep off every place and its landing
+ * (every place draws the region's one set of banks). Each measured within 2.4 % of the number before, which stands first.
  */
 const TRIANGLES: Record<string, number> = {
-  home_knoll: 2396317, // 2452801 before map-divide (-2.3 %), 2388973 before the canopy came to the wall (82e2b0c), 471067 before the forest
-  cabin_roofs: 2402047, // 2468107 before map-divide (-2.7 %), 2406715 before the canopy came to the wall (82e2b0c), 380785 before the forest
-  birch_islet: 2577571, // 2622631 before map-divide (-1.7 %), 2545027 before the canopy came to the wall (82e2b0c), 516157 before the forest
-  orchard_hill: 2465107, // 2464471 before map-divide (+0.0 %), 2353771 before the canopy came to the wall (82e2b0c), 644885 before the forest
-  the_boathouse: 2313025, // 2239813 before map-divide (+3.3 %), 2087617 before the canopy came to the wall (82e2b0c), 602591 before the forest
-  heron_marsh: 2388529, // 2335141 before map-divide (+2.3 %), 2190505 before the canopy came to the wall (82e2b0c), 566263 before the forest
-  silo_twins: 2498996, // 2516168 before map-divide (-0.7 %), 2419868 before the canopy came to the wall (82e2b0c), 715042 before the forest
-  steeple_rock: 2417146, // 2324782 before map-divide (+4.0 %), 2175232 before the canopy came to the wall (82e2b0c), 576694 before the forest
-  pylon_line: 2630997, // 2574501 before map-divide (+2.2 %), 2436753 before the canopy came to the wall (82e2b0c), 718991 before the forest
-  scrapyard_bar: 2532841, // 2493733 before map-divide (+1.6 %), 2366317 before the canopy came to the wall (82e2b0c), 423631 before the forest
-  truss_bridge: 2345207, // 2272079 before map-divide (+3.2 %), 2125007 before the canopy came to the wall (82e2b0c), 662689 before the forest
-  dam_crest: 2336965, // 2317933 before map-divide (+0.8 %), 2176021 before the canopy came to the wall (82e2b0c), 503647 before the forest
-  otter_rock: 2503881, // the lore's place, first measured on lore-places
-  quarry_face: 2316216, // 2292984 before map-divide (+1.0 %), 2157416 before the canopy came to the wall (82e2b0c), 612386 before the forest
-  fire_tower_ridge: 2391874, // 2392582 before map-divide (-0.0 %), 2279422 before the canopy came to the wall (82e2b0c), 563844 before the forest
-  fogbound: 2620642, // the lore's place, first measured on lore-places
-  wolf_sand: 2875255, // the lore's place, first measured on lore-places
-  dads_lean_to: 2724049, // the lore's place, first measured on lore-places
-  the_beacon: 2629367, // 2724407 before map-divide (-3.5 %), 2670827 before the canopy came to the wall (82e2b0c), 469337 before the forest
-  whistle_rock: 2853589, // the lore's place, first measured on lore-places
+  home_knoll: 2397679, // 2396317 before lore fix 1 (+0.1 %); 2452801 before map-divide (-2.3 %), 2388973 before the canopy came to the wall (82e2b0c), 471067 before the forest
+  cabin_roofs: 2406136, // 2402047 before lore fix 1 (+0.2 %); 2468107 before map-divide (-2.7 %), 2406715 before the canopy came to the wall (82e2b0c), 380785 before the forest
+  birch_islet: 2578933, // 2577571 before lore fix 1 (+0.1 %); 2622631 before map-divide (-1.7 %), 2545027 before the canopy came to the wall (82e2b0c), 516157 before the forest
+  orchard_hill: 2462197, // 2465107 before lore fix 1 (-0.1 %); 2464471 before map-divide (+0.0 %), 2353771 before the canopy came to the wall (82e2b0c), 644885 before the forest
+  the_boathouse: 2291229, // 2313025 before lore fix 1 (-0.9 %); 2239813 before map-divide (+3.3 %), 2087617 before the canopy came to the wall (82e2b0c), 602591 before the forest
+  heron_marsh: 2417619, // 2388529 before lore fix 1 (+1.2 %); 2335141 before map-divide (+2.3 %), 2190505 before the canopy came to the wall (82e2b0c), 566263 before the forest
+  silo_twins: 2473966, // 2498996 before lore fix 1 (-1.0 %); 2516168 before map-divide (-0.7 %), 2419868 before the canopy came to the wall (82e2b0c), 715042 before the forest
+  steeple_rock: 2421947, // 2417146 before lore fix 1 (+0.2 %); 2324782 before map-divide (+4.0 %), 2175232 before the canopy came to the wall (82e2b0c), 576694 before the forest
+  pylon_line: 2684233, // 2630997 before lore fix 1 (+2.0 %); 2574501 before map-divide (+2.2 %), 2436753 before the canopy came to the wall (82e2b0c), 718991 before the forest
+  scrapyard_bar: 2539975, // 2532841 before lore fix 1 (+0.3 %); 2493733 before map-divide (+1.6 %), 2366317 before the canopy came to the wall (82e2b0c), 423631 before the forest
+  truss_bridge: 2340737, // 2345207 before lore fix 1 (-0.2 %); 2272079 before map-divide (+3.2 %), 2125007 before the canopy came to the wall (82e2b0c), 662689 before the forest
+  dam_crest: 2297191, // 2336965 before lore fix 1 (-1.7 %); 2317933 before map-divide (+0.8 %), 2176021 before the canopy came to the wall (82e2b0c), 503647 before the forest
+  otter_rock: 2521805, // 2503881 before lore fix 1 (+0.7 %); the lore's place, first measured on lore-places
+  quarry_face: 2270962, // 2316216 before lore fix 1 (-2.0 %); 2292984 before map-divide (+1.0 %), 2157416 before the canopy came to the wall (82e2b0c), 612386 before the forest
+  fire_tower_ridge: 2401584, // 2391874 before lore fix 1 (+0.4 %); 2392582 before map-divide (-0.0 %), 2279422 before the canopy came to the wall (82e2b0c), 563844 before the forest
+  fogbound: 2592226, // 2620642 before lore fix 1 (-1.1 %); the lore's place, first measured on lore-places
+  wolf_sand: 2846839, // 2875255 before lore fix 1 (-1.0 %); the lore's place, first measured on lore-places
+  dads_lean_to: 2695633, // 2724049 before lore fix 1 (-1.0 %); the lore's place, first measured on lore-places
+  the_beacon: 2568361, // 2629367 before lore fix 1 (-2.3 %); 2724407 before map-divide (-3.5 %), 2670827 before the canopy came to the wall (82e2b0c), 469337 before the forest
+  whistle_rock: 2832277, // 2853589 before lore fix 1 (-0.7 %); the lore's place, first measured on lore-places
 };
 /** PORTAGE_WORLD_BUDGET_BREAK=<place>: that place's budget is cut by a fifth, to prove the budget can fail. */
 const BUDGET_BREAK = process.env.PORTAGE_WORLD_BUDGET_BREAK ?? '';

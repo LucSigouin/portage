@@ -207,8 +207,8 @@ describe('the seats of the 20 places', () => {
     expect(afloat).toBe(4);
     // The lore's places (`BUILD.md`, section 2): 177 on the 15, now 181 on the 20. Gull Rock gave 12 for 4, Windbound
     // Rock 8 for 7, Last Calm 6 for 4, Drying Rocks 7 for 5 and the Cairn 6 for 1; Camp Nine took 5 more (17); the five
-    // new places bring 17.
-    expect(onFoot).toBe(181);
+    // new places bring 17. Lore fix 1 seated Tom's jars by section 7: 22 where 10 stood, so 193.
+    expect(onFoot).toBe(193);
   });
 
   it('gives every place a landing a canoe can reach from the start: a berth afloat, within 12 m of dry ground', () => {

@@ -54,6 +54,6 @@ export function floraMixFor(island: IslandDefinition): FloraMix {
   if (has(island, 'boathouse')) Object.assign(mix, { treesPerHectare: mix.treesPerHectare * 0.45, spruce: 0.25, pine: 0.6, birch: 0.15 });
   if (has(island, 'quarry_cut')) mix.treesPerHectare *= 0.55;
   if (has(island, 'fire_tower')) Object.assign(mix, { spruce: 0.45, pine: 0.55 });
-  if (has(island, 'radio_tower', 'red_canoe')) mix.treesPerHectare = 0;
+  if (has(island, 'radio_tower', 'red_canoe', 'drying_rack')) mix.treesPerHectare = 0;
   return mix;
 }

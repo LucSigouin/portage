@@ -104,7 +104,9 @@ describe('every tree and stone counts', () => {
     // The merge seated the lore's new landmarks (struck pine, blaze, drying rack, ranger's hut, red canoe, beaver dam and
     // lodge), which turned one spruce into a birch where the scatter's draws moved round their clearings, and left The
     // Cairn's bare rock and Whistle Rock without trees (LORE.md): 442 trees, six fewer (spruce 213, pine 82, birch 147).
-    expect(counts).toEqual({ spruce: 213, pine: 82, birch: 147, boulder: 326, crag: 26 });
+    // Lore fix 1 left Drying Rocks bare too ("Bare granite and a drying rack", BUILD.md section 1): its 24 trees went,
+    // 418 (spruce 200, pine 79, birch 139). The 22 jars moved none: measured with and without them.
+    expect(counts).toEqual({ spruce: 200, pine: 79, birch: 139, boulder: 326, crag: 26 });
     // 41 placed until the lore's places (`BUILD.md`, section 2) gave theirs.
     expect(NODES.filter((node) => ['spruce', 'birch', 'stone_outcrop'].includes(node.typeId))).toHaveLength(49);
   });

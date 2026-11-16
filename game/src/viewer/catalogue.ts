@@ -185,6 +185,43 @@ function crew(): Entry[] {
   return [...players, ...survivors];
 }
 
+/**
+ * What each landmark kind is called in the viewer: what it is drawn as now. A kept id is a code name nobody reads
+ * (`LORE.md`, section 7): the old valley's radio tower is drawn as the Cairn, its steeple as the bell post, and so on
+ * (`BUILD.md`, section 1). A full record, so a new kind cannot go unnamed.
+ */
+export const LANDMARK_NAMES: Record<LandmarkKind, string> = {
+  lean_to: 'Lean-to',
+  campfire: 'Campfire',
+  stump_bench: 'Stump bench',
+  cabin_roof: 'Hunt shack',
+  birch_grove: 'Birch grove',
+  orchard_rows: 'Apple trees',
+  farmhouse: 'Log cabin',
+  boathouse: 'Tool shed',
+  dock: 'Dock and skids',
+  steeple: 'Bell post',
+  scrap_stack: 'Cook shack and bunkhouse',
+  crane_arm: 'Jammer winch',
+  reed_bed: 'Reed bed',
+  quarry_cut: 'Prospector’s pit',
+  fire_tower: 'Fire tower',
+  radio_tower: 'Cairn',
+  bedroll: 'Bedroll',
+  forge_hearth: 'Smithy hearth',
+  beaver_dam: 'Beaver dam',
+  beaver_lodge: 'Beaver lodge',
+  burn_snags: 'Black snags',
+  struck_pine: 'Struck pine',
+  boom_logs: 'Boom timbers',
+  blaze: 'Blazed pine',
+  drying_rack: 'Drying rack',
+  bush_plane: 'Bush plane',
+  ranger_hut: 'Ranger’s hut',
+  leaning_pine: 'Leaning pine',
+  red_canoe: 'Red canoe',
+};
+
 function landmarks(): Entry[] {
   const controls = [control('detail', 'Drawn', [choice('near', 'Near: every stroke'), choice('far', 'Far off: outline only')])];
   return LANDMARK_KINDS.map((kind) => {
@@ -192,7 +229,7 @@ function landmarks(): Entry[] {
     return {
       id: `landmark/${kind}`,
       group: 'landmark',
-      name: sentence(kind),
+      name: LANDMARK_NAMES[kind],
       description: seenOn.length > 0 ? `Seen on ${seenOn.join(', ')}.` : 'On no island yet.',
       source: [landmarkFile(kind), 'src/look/landmarks.ts (landmarkGeometry)', 'src/look/world/kit.ts'],
       controls,
