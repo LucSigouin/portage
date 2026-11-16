@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  LOAD_FAILURE_WORDS, SAVE_KEY_PREFIX, SAVE_SLOT_COUNT, SAVE_VERSION, createAutosaver, createSaveStore, deserialize,
+  LOAD_FAILURE_WORDS, SAVE_KEY_PREFIX, SAVE_MIGRATIONS, SAVE_SLOT_COUNT, SAVE_VERSION, createAutosaver, createSaveStore, deserialize,
   serialize,
 } from '../src/save/index.ts';
 import type { SaveMigration, SaveStore } from '../src/save/index.ts';
@@ -48,7 +48,7 @@ const MAIN_QUEST_ORDER = MAIN_QUESTS.map((quest) => quest.id);
  * tracked quest. What the migration from 3 must leave exactly as it was saved.
  */
 function asSavedBefore4(state: GameState): Record<string, unknown> {
-  const { seen: _seen, ...rest } = state;
+  const rest = state;
   return {
     ...rest,
     trackedQuestId: state.players[0]!.trackedQuestIds[0] ?? null,
@@ -140,7 +140,8 @@ describe('old saves', () => {
       // Through version 4 as well: its one tracked quest is on the player's card, and its islands are charted.
       expect(migrated.state.players[0].trackedQuestIds).toEqual(old.trackedQuestId ? [old.trackedQuestId] : []);
       expect('trackedQuestId' in migrated.state).toBe(false);
-      expect(typeof migrated.state.seen).toBe('string');
+      // No chart is worked out for it any more: the fog of war went with save version 6.
+      expect('seen' in migrated.state).toBe(false);
       const state = migrated.state;
       expect(state.players).toHaveLength(1);
       const player = state.players[0];
@@ -699,5 +700,43 @@ describe('autosave', () => {
     frame([], 1.1);
     expect(told.slice(9)).toEqual([null, 'landing', null, 'timer']);
     expect(tries()).toBe(9);
+  });
+});
+
+describe('a save of the beta before the fog of war went (version 5)', () => {
+  // Version 6 dropped `GameState.seen`. The beta's saves reset freely (Luc's ruling), so there is no step from 5:
+  // it is refused with the same words an island save gets, and its text is left in its slot.
+  const BETA_V5 = import.meta.glob<string>('./fixtures/beta-v5-*.json', { eager: true, query: '?raw', import: 'default' });
+  const text = BETA_V5['./fixtures/beta-v5-lake-seed7-min012.json']!;
+
+  it('is a real one: version 5, of this world, with the fog record in it', () => {
+    const old = JSON.parse(text);
+    expect(old.version).toBe(5);
+    expect(old.state.worldId).toBe(WORLD_ID);
+    expect(typeof old.state.seen).toBe('string');
+    expect(SAVE_VERSION).toBe(6);
+    expect(SAVE_MIGRATIONS[5]).toBeUndefined();
+  });
+
+  it('is refused with the words an island save gets, from a string and from a slot', () => {
+    const refused = deserialize(text);
+    expect(refused).toEqual({ ok: false, reason: 'no_migration' });
+    if (refused.ok) return;
+    expect(LOAD_FAILURE_WORDS[refused.reason]).toBe('The map is new. Your old journey cannot follow.');
+    expect(LOAD_FAILURE_WORDS[refused.reason]).toBe(LOAD_FAILURE_WORDS[(deserialize(ISLAND_SAVES[ISLAND_SAVE_NAMES[0]!]!) as { reason: 'no_migration' }).reason]);
+    const storage = new FakeStorage();
+    storage.setItem(`${SAVE_KEY_PREFIX}1`, text);
+    const store = createSaveStore(storage, () => 1000);
+    expect(store.load(1)).toEqual({ ok: false, reason: 'no_migration' });
+    expect(store.latestSlot()).toBeNull();
+    expect(storage.getItem(`${SAVE_KEY_PREFIX}1`)).toBe(text);
+  });
+
+  it('the same journey without the fog record, stamped 6, loads: the fixture beside it', () => {
+    const now = JSON.parse(LAKE_SAVES['./fixtures/lake-seed7-min012.json']!);
+    const old = JSON.parse(text);
+    const { seen: _seen, ...rest } = old.state;
+    expect(now.state).toEqual({ ...rest, version: 6 });
+    expect(deserialize(JSON.stringify(now)).ok).toBe(true);
   });
 });

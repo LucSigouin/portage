@@ -46,9 +46,11 @@ import { CHANNEL, channelProtocolVersion } from '../channel.ts';
  *    (`builtBy`): an older guest would see no vote card to answer and no built view, and its crew's builds would wait on it.
  * 10: the world is the lake country (`worldId` on the state, `data/country.ts`): a tab still on the island valley would draw
  *     another ground under the host's canoe, so it must reload.
+ * 11: the state is save version 6: no fog of war (`GameState.seen` is gone). A tab on 10 would wait for a chart that never
+ *     comes and paint its map blank, so it must reload.
  */
 /** The beta speaks its own number (`channel.ts`), so a live crew and a beta crew turn each other away. */
-export const PROTOCOL_VERSION = channelProtocolVersion(10, CHANNEL);
+export const PROTOCOL_VERSION = channelProtocolVersion(11, CHANNEL);
 
 export interface JoinMessage {
   v: number; type: 'join'; name: string; key: string;

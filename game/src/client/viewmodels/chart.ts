@@ -3,14 +3,21 @@
  *
  * The chart is worked out once, from the rules' own ground (`terrainHeight`), so every island's outline and the
  * lake's shores are the real ones: the line where the ground meets the water, traced on a grid of samples
- * (marching squares). It never changes during a game. The fog over it is the crew's chart in the state
- * (`state.seen`), handed to the interface unpacked one byte a cell (`seenCells`).
+ * (marching squares). It never changes during a game. There is no fog over it (save version 6): the whole country
+ * shows from the start. The old painter (`interface/chart.ts`) still asks for a mask one byte a cell until the
+ * paper map replaces it, and `seenCells` hands it one that hides nothing.
  */
 import { REGIONS } from '../../data/index.ts';
-import { FOG, cellSeen, pingColour, standingPings, terrainHeight } from '../../sim/index.ts';
+import { pingColour, standingPings, terrainHeight } from '../../sim/index.ts';
 import { countryRegion, shoreGap } from '../../sim/country.ts';
 import type { RegionId } from '../../data/index.ts';
 import type { GameState, PlayerId } from '../../sim/index.ts';
+
+/**
+ * The painter's coarse lattice (40 m cells): the cells the lakes' names are placed on. It was the fog of war's grid
+ * (`sim/fog.ts`, gone with save version 6), and keeps its numbers so the old painter draws as it did. Not state.
+ */
+const FOG = { minimumX: -1360, minimumZ: -1720, cellMetres: 40, columns: 68, rows: 86 } as const;
 
 /** The round chart: a circle over the valley, north up. It holds the whole lake but the far corners of the Shallows. */
 export const CHART = { centerX: 0, centerZ: -25, radius: 1650 } as const;
@@ -140,22 +147,14 @@ export function valleyChart(): ChartGeometry {
   return chart;
 }
 
-let lastSeen: string | null = null;
-let lastCells = new Uint8Array(FOG.columns * FOG.rows);
+const EVERY_CELL = new Uint8Array(FOG.columns * FOG.rows).fill(1);
 
 /**
- * The crew's chart unpacked, one byte a fog cell, 1 where it has been seen. The same array comes back while the
- * record is the same string, so whoever draws it can tell at a glance that nothing new was seen.
+ * The mask the old painter draws under: every cell shown, always the same array. Nothing is hidden any more: this
+ * goes with the old painter when the paper map lands (stage 7a).
  */
-export function seenCells(seen: string): Uint8Array {
-  if (seen === lastSeen) return lastCells;
-  const cells = new Uint8Array(FOG.columns * FOG.rows);
-  for (let row = 0; row < FOG.rows; row += 1) {
-    for (let column = 0; column < FOG.columns; column += 1) cells[row * FOG.columns + column] = cellSeen(seen, column, row) ? 1 : 0;
-  }
-  lastSeen = seen;
-  lastCells = cells;
-  return cells;
+export function seenCells(): Uint8Array {
+  return EVERY_CELL;
 }
 
 /** The share of the lake the crew has seen, 0 to 1. */

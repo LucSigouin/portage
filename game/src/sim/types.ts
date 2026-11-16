@@ -10,8 +10,11 @@ import type { CharacterId } from '../data/cast.ts';
 /**
  * Bump when the shape of GameState changes; add a migration in `src/save/`.
  * 4: the crew's chart (`seen`), and each player follows their own quests (`trackedQuestIds`).
+ * 5: the lake country (`worldId`).
+ * 6: the fog of war is gone (`seen` is no longer kept): the paper map shows the whole country from the start, and
+ *    what the crew has earned is each place's name, by a first visit (`discoveredIslands`).
  */
-export const STATE_VERSION = 5;
+export const STATE_VERSION = 6;
 
 /** The crew: one to four players share the canoe. */
 export const MAXIMUM_PLAYERS = 4;
@@ -294,11 +297,6 @@ export interface GameState {
   /** Sparse: only nodes that have been touched. */
   nodes: Record<NodeId, NodeState>;
   quests: Record<QuestId, QuestState>;
-  /**
-   * The crew's chart: every cell of the valley anyone in the crew has seen, packed six to a character
-   * (`src/sim/fog.ts`). Once seen, always seen. The map and the minimap leave the rest in the fog.
-   */
-  seen: string;
   /** The spots the crew has marked on the map, one a player (`src/sim/pings.ts`). Absent until the first ping. */
   pings?: Ping[];
   /** The crew's open vote on a canoe build (`src/sim/vote.ts`). Absent unless one is open. Never saved. */

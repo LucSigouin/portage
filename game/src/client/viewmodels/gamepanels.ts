@@ -20,9 +20,8 @@ import { DEFAULT_KEY_BINDINGS } from '../../settings/index.ts';
 import type { KeyBindings } from '../../settings/index.ts';
 import { FLAG_SOURCES, capitalise, cardinalName, distanceText, itemName, needsText, primaryKey, recipeOutputText } from './format.ts';
 import { crewElsewhere, crewName, crewTag, objectiveRows } from './hud.ts';
-import { CHART, lakeSeenShare, regionLake, regionNameSpot, seenCells } from './chart.ts';
+import { CHART, regionLake } from './chart.ts';
 import type { NameBox } from './chart.ts';
-import type { RegionLake } from './chart.ts';
 import type {
   BuildRowModel, ButtonModel, CostRowModel, MapIslandModel, MapMarkerModel, MapMarkModel, NeedChipModel, PanelModel,
   QuestRowModel, RecipeRowModel,
@@ -373,14 +372,6 @@ export function placeNameBox(island: { position: { x: number; z: number }; radiu
   return { x: island.position.x, z: island.position.z + Math.max(island.radiusX, island.radiusZ) + tall / 2, wide: PLACE_NAME.wide, tall };
 }
 
-/** True once anyone in the crew has seen a cell of this lake's water. */
-function waterSeen(cells: Uint8Array, lake: RegionLake): boolean {
-  for (let cell = 0; cell < lake.cells.length; cell += 1) {
-    if (lake.cells[cell] && cells[cell]) return true;
-  }
-  return false;
-}
-
 /**
  * The map of one player: the round chart with the crew's fog over it (drawn by the interface from the
  * `chart` beside the model), the names of the islands found, the waters, and the marks: the player, the canoe,
@@ -390,7 +381,6 @@ export function buildMapPanel(state: GameState, playerId: PlayerId = 0): PanelBo
   const map = selectMap(state, playerId);
   const width = MAP_BOUNDS.maximumX - MAP_BOUNDS.minimumX;
   const height = MAP_BOUNDS.maximumZ - MAP_BOUNDS.minimumZ;
-  const cells = seenCells(map.seen);
   const islands: MapIslandModel[] = map.islands.filter((island) => island.discovered).map((island) => ({
     islandId: island.islandId,
     name: island.name,
@@ -413,31 +403,26 @@ export function buildMapPanel(state: GameState, playerId: PlayerId = 0): PanelBo
       ...crewTag(player), crewIndex: state.players.indexOf(player),
     });
   }
-  // The names already on the chart, as boxes: each found place's, under its drawing.
-  const names: NameBox[] = map.islands.filter((island) => island.discovered).map((island) => placeNameBox(island, island.bearing !== null && island.distance !== null));
   return {
     id: 'map',
     fullChart: map.fullChart,
     summary: map.fullChart
       ? 'Full chart from the map table, with bearings'
-      : `${islands.length} of ${ISLANDS.length} places charted, ${Math.floor(lakeSeenShare(cells) * 100)}% of the lake seen`,
+      // The count names nothing: how many places the crew has found, of how many there are.
+      : `${islands.length} of ${ISLANDS.length} places found`,
     regions: REGIONS.map((region) => {
-      // A region is a lake of the country: its span is its own water's, north to south (two lakes side by side
-      // share rows of the chart), and it is seen once any of its water is. Its name is written, centred, on the
-      // widest of its water the crew has seen, clear of the places' names and of the regions' names before it:
-      // never on blank paper. One not seen yet is not written at all; its spot is its widest water.
+      // A region is a lake of the country: its span is its own water's, north to south. Its name is not written:
+      // nothing is hidden on the map any more, and a water gets no name until the lore gives it one (Luc's ruling
+      // on names, 2026-11-15). `seen` is what the panel writes a name by, so it is false for every water.
       const lake = regionLake(region.id);
-      const seen = map.fullChart || waterSeen(cells, lake);
-      const spot = seen ? regionNameSpot(lake, map.fullChart ? null : cells, WATER_NAME, names) : null;
-      if (spot) names.push({ x: spot.x, z: spot.z, ...WATER_NAME });
       return {
         name: region.name,
         top: mapTop(lake.northZ),
         height: (lake.southZ - lake.northZ) / height,
         roughness: region.roughness,
-        labelLeft: mapLeft(spot ? spot.x : lake.labelX),
-        labelTop: mapTop(spot ? spot.z : lake.labelZ),
-        seen,
+        labelLeft: mapLeft(lake.labelX),
+        labelTop: mapTop(lake.labelZ),
+        seen: false,
       };
     }),
     islands,

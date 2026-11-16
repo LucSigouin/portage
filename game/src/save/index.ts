@@ -8,8 +8,7 @@ import { isCharacterId } from '../data/cast.ts';
 import { WORLD_ID } from '../data/country.ts';
 import { MAIN_QUESTS } from '../data/quests.ts';
 import { TUNING } from '../data/tuning.ts';
-import { STATE_VERSION, chartKnownWaters } from '../sim/index.ts';
-import type { IslandId } from '../data/types.ts';
+import { STATE_VERSION } from '../sim/index.ts';
 import type { GameEvent, GameState } from '../sim/index.ts';
 import { STORAGE_KEYS } from '../channel.ts';
 
@@ -78,28 +77,15 @@ function migrateCrewToComeAndGo(envelope: { version: number; savedAt: number; st
   return { version: 3, savedAt: envelope.savedAt, state };
 }
 
-/** A place `{ x, z }` read from an old save, or null when it is not one. */
-function placeOf(value: unknown): { x: number; z: number } | null {
-  if (typeof value !== 'object' || value === null) return null;
-  const { x, z } = value as Record<string, unknown>;
-  return typeof x === 'number' && typeof z === 'number' && Number.isFinite(x) && Number.isFinite(z) ? { x, z } : null;
-}
-
 /**
- * Version 4 keeps the crew's chart (`seen`, the fog of war) and gives each player their own quest card
- * (`trackedQuestIds`). An older save has no chart: it starts with the islands it knew and the waters round them
- * and between them, in the order they were found (`chartKnownWaters`), and the sight from where everyone and the
- * canoe stand. Never a blank map. The one quest it tracked goes on every player's card, so nobody's card changes.
+ * Version 4 gave each player their own quest card (`trackedQuestIds`): the one quest an older save tracked goes on
+ * every player's card, so nobody's card changes. It also kept the crew's chart (`seen`, the fog of war), which
+ * version 6 dropped: no chart is worked out here any more, since every save this step can reach is of the island
+ * valley and is refused two versions on (no step from 4).
  */
 function migrateToChartAndCards(envelope: { version: number; savedAt: number; state: unknown }): { version: number; savedAt: number; state: unknown } {
   const state = { ...(envelope.state as Record<string, unknown>) };
   const players = Array.isArray(state.players) ? state.players as Record<string, unknown>[] : [];
-  const canoe = typeof state.canoe === 'object' && state.canoe !== null ? state.canoe as Record<string, unknown> : {};
-  const discovered = Array.isArray(state.discoveredIslands)
-    ? state.discoveredIslands.filter((islandId): islandId is IslandId => typeof islandId === 'string') : [];
-  const places = [...players.map((player) => placeOf(player.position)), placeOf(canoe.position), placeOf(canoe.lastBeached)]
-    .filter((place) => place !== null);
-  state.seen = chartKnownWaters(discovered, places);
   const tracked = typeof state.trackedQuestId === 'string' ? [state.trackedQuestId] : [];
   state.players = players.map((player) => ({ ...player, trackedQuestIds: [...tracked] }));
   delete state.trackedQuestId;
@@ -111,6 +97,9 @@ function migrateToChartAndCards(envelope: { version: number; savedAt: number; st
  * (`worldId`). There is no step from 4 to 5, on purpose: a journey saved in the island valley would wake in a
  * hillside or on a lake that is not there. It answers `no_migration` and the game starts fresh (Luc's ruling for
  * the beta, 2026-11-15; live saves are ruled on again before this goes live).
+ *
+ * Version 6 drops the fog of war (`seen`). There is no step from 5 to 6 either: the beta's saves reset freely (Luc's
+ * ruling), so a version 5 save answers `no_migration`, the same words an island save gets.
  */
 export const SAVE_MIGRATIONS: Record<number, SaveMigration> = {
   1: migrateSoloToCrew, 2: migrateCrewToComeAndGo, 3: migrateToChartAndCards,

@@ -171,7 +171,7 @@ export function buildInterfaceModel(input: InterfaceModelInput): InterfaceModel 
     confirm: top === 'confirm' && panels.confirm ? buildConfirmModel(panels.confirm, isGuestScreen(input)) : null,
     built: input.built ? { ...input.built, hint: 'Any key', dismiss: { type: 'end_built_view' } } : null,
     chart: game ? {
-      geometry: valleyChart(), seen: seenCells(game.seen), fullChart: game.canoe.attachments.includes('map_table'),
+      geometry: valleyChart(), seen: seenCells(), fullChart: game.canoe.attachments.includes('map_table'),
       pings: chartPings(game),
     } : null,
     arrival: input.arrival ?? null,

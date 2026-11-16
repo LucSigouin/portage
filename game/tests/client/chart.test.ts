@@ -11,7 +11,7 @@ import { CHART, contourSegments, lakeSeenShare, seenCells, valleyChart } from '.
 import type { MinimapModel } from '../../src/client/contracts.ts';
 import { fogMaskAlpha, minimapKey, minimapPlace, minimapView } from '../../src/interface/chart.ts';
 import { createDefaultSettings } from '../../src/settings/index.ts';
-import { FOG, cellSeen, dispatch, emptySeen, fullSeen, revealCircle, selectMap, terrainHeight } from '../../src/sim/index.ts';
+import { dispatch, selectMap, terrainHeight } from '../../src/sim/index.ts';
 import { placeLanding, shoreGap } from '../../src/sim/country.ts';
 import { newGame, standOn } from '../support.ts';
 
@@ -82,7 +82,7 @@ describe('the chart\'s shores', () => {
 });
 
 describe('the fog', () => {
-  const { columns, rows } = FOG;
+  const { columns, rows } = valleyChart().fog;
   const seenBlock = (): Uint8Array => {
     const cells = new Uint8Array(columns * rows);
     for (let row = 40; row < 46; row += 1) for (let column = 30; column < 36; column += 1) cells[row * columns + column] = 1;
@@ -112,18 +112,13 @@ describe('the fog', () => {
     expect(y).toBeLessThan(48);
   });
 
-  it('is unpacked once per record of the crew\'s chart: the same array while nothing new is seen', () => {
-    const first = revealCircle(emptySeen(), 0, 0, 300);
-    const cells = seenCells(first);
-    expect(seenCells(first)).toBe(cells);
-    for (let row = 0; row < rows; row += 1) {
-      for (let column = 0; column < columns; column += 1) expect(cells[row * columns + column] === 1).toBe(cellSeen(first, column, row));
-    }
-    const more = revealCircle(first, 400, 0, 300);
-    expect(seenCells(more)).not.toBe(cells);
-    expect(lakeSeenShare(seenCells(emptySeen()))).toBe(0);
-    expect(lakeSeenShare(seenCells(fullSeen()))).toBe(1);
-    expect(lakeSeenShare(seenCells(more))).toBeGreaterThan(0);
+  it('hides nothing: the mask handed to the old painter shows every cell, and is always the same array', () => {
+    // Was: unpacked from `state.seen`, 0% of the lake at the start. The fog of war is gone (save version 6).
+    const cells = seenCells();
+    expect(seenCells()).toBe(cells);
+    expect(cells.length).toBe(columns * rows);
+    expect(cells.every((value) => value === 1)).toBe(true);
+    expect(lakeSeenShare(cells)).toBe(1);
   });
 });
 
