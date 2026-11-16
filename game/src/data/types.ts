@@ -327,14 +327,27 @@ export interface NodeDefinition {
   bottleId: BottleId | null;
 }
 
+/** Tom's 27 jars, one at every place, numbered up the chain (`data/bottles.ts`). */
 export type BottleId =
   | 'bottle_01' | 'bottle_02' | 'bottle_03' | 'bottle_04' | 'bottle_05'
-  | 'bottle_06' | 'bottle_07' | 'bottle_08' | 'bottle_09' | 'bottle_10';
+  | 'bottle_06' | 'bottle_07' | 'bottle_08' | 'bottle_09' | 'bottle_10'
+  | 'bottle_11' | 'bottle_12' | 'bottle_13' | 'bottle_14' | 'bottle_15'
+  | 'bottle_16' | 'bottle_17' | 'bottle_18' | 'bottle_19' | 'bottle_20'
+  | 'bottle_21' | 'bottle_22' | 'bottle_23' | 'bottle_24' | 'bottle_25'
+  | 'bottle_26' | 'bottle_27';
 
-export interface BottleDefinition {
-  id: BottleId;
+/** One note in Tom's hand: a jar, or the trip plan (`TRIP_PLAN`). Dad's line (`DADS_LINE`) has the same shape. */
+export interface NoteDefinition {
+  /** The heading, as Tom would title it. */
   name: string;
+  /** Where it is left, by the place's name as the lore gives it. A place still to come keeps its name. */
+  place: string;
+  /** Paragraphs, joined by a blank line. The note card shows each as its own paragraph. */
   text: string;
+}
+
+export interface BottleDefinition extends NoteDefinition {
+  id: BottleId;
   iconId: string;
 }
 

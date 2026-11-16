@@ -28,7 +28,7 @@ export type InputAction =
   // both
   | 'interact'
   // panels
-  | 'inventory' | 'craft' | 'canoeBuilder' | 'questLog' | 'map' | 'pause'
+  | 'inventory' | 'craft' | 'canoeBuilder' | 'questLog' | 'map' | 'notebook' | 'pause'
   // tool hotbar
   | 'tool1' | 'tool2' | 'tool3' | 'tool4' | 'tool5';
 
@@ -36,7 +36,7 @@ export const INPUT_ACTIONS: InputAction[] = [
   'paddle', 'backPaddle', 'autoPaddle', 'steerPort', 'steerStarboard', 'powerStroke', 'bail', 'lantern', 'sail',
   'moveForward', 'moveBack', 'moveLeft', 'moveRight', 'run', 'jump',
   'interact',
-  'inventory', 'craft', 'canoeBuilder', 'questLog', 'map', 'pause',
+  'inventory', 'craft', 'canoeBuilder', 'questLog', 'map', 'notebook', 'pause',
   'tool1', 'tool2', 'tool3', 'tool4', 'tool5',
 ];
 
@@ -48,7 +48,7 @@ export const ACTION_CONTEXT: Record<InputAction, InputContext> = {
   bail: 'canoe', lantern: 'canoe', sail: 'canoe',
   moveForward: 'foot', moveBack: 'foot', moveLeft: 'foot', moveRight: 'foot', run: 'foot', jump: 'foot',
   interact: 'always',
-  inventory: 'always', craft: 'always', canoeBuilder: 'always', questLog: 'always', map: 'always', pause: 'always',
+  inventory: 'always', craft: 'always', canoeBuilder: 'always', questLog: 'always', map: 'always', notebook: 'always', pause: 'always',
   tool1: 'always', tool2: 'always', tool3: 'always', tool4: 'always', tool5: 'always',
 };
 
@@ -58,7 +58,7 @@ export const ACTION_LABELS: Record<InputAction, string> = {
   moveForward: 'Walk forward', moveBack: 'Walk back', moveLeft: 'Walk left', moveRight: 'Walk right', run: 'Run', jump: 'Jump',
   interact: 'Land / interact / scavenge / board',
   inventory: 'Inventory', craft: 'Crafting', canoeBuilder: 'Canoe: builder and stations', questLog: 'Quest log', map: 'Map',
-  pause: 'Pause',
+  notebook: 'Notebook: Tom\'s jars', pause: 'Pause',
   tool1: 'Tool 1', tool2: 'Tool 2', tool3: 'Tool 3', tool4: 'Tool 4', tool5: 'Tool 5',
 };
 
@@ -89,6 +89,8 @@ export const DEFAULT_KEY_BINDINGS: Readonly<KeyBindings> = Object.freeze({
   canoeBuilder: ['KeyB'],
   questLog: ['KeyJ'],
   map: ['KeyM'],
+  // K, not N: N is the No of a crew's vote while its card stands (`viewmodels/vote.ts`).
+  notebook: ['KeyK'],
   pause: ['Escape'],
   tool1: ['Digit1'],
   tool2: ['Digit2'],

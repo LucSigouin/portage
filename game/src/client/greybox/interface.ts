@@ -174,6 +174,11 @@ function panelBodyHtml(panel: PanelModel): string {
         `<li class="gb-entry ${quest.done ? 'gb-done' : ''}"><div><b>${escapeHtml(quest.name)}</b> <small>${escapeHtml(quest.statusText)}`
         + `${quest.giverText ? `, ${escapeHtml(quest.giverText)}` : ''}</small><p>${escapeHtml(quest.description)}</p>`
         + `${quest.done ? '' : objectivesHtml(quest.objectives)}</div>${quest.track ? buttonHtml(quest.track) : ''}</li>`).join('')}</ul>`).join('');
+    case 'notebook':
+      return `<p><small>${escapeHtml(panel.page.kicker)} · ${escapeHtml(panel.countText)}</small></p><h3>${escapeHtml(panel.page.heading)}</h3>`
+        + panel.page.paragraphs.map((paragraph) => `<p>${escapeHtml(paragraph)}</p>`).join('')
+        + [panel.earlier, panel.later, panel.notebook, ...panel.index.map((row) => row.open)]
+          .filter((button) => button !== null).map((button) => buttonHtml(button!)).join('');
     case 'map':
       return `<p>${escapeHtml(panel.summary)}</p><div class="gb-map">`
         + panel.islands.map((island) => `<div class="gb-island" style="left:${island.left * 100}%;top:${island.top * 100}%;`

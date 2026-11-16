@@ -7,7 +7,7 @@
  * No DOM in here. `main.ts` passes in `localStorage`; tests pass a fake.
  */
 import { MAIN_QUESTS, TUNING, isCharacterId } from '../data/index.ts';
-import type { CharacterId, StationId } from '../data/index.ts';
+import type { BottleId, CharacterId, StationId } from '../data/index.ts';
 import { LOAD_FAILURE_WORDS, SAVE_SLOT_COUNT, createAutosaver, createSaveStore, isOfAnOldMap } from '../save/index.ts';
 import type { AutosaveReason, Autosaver, SaveStore, SlotSummary, StorageLike } from '../save/index.ts';
 import {
@@ -33,6 +33,7 @@ import {
 import type { ConfirmAction, PanelAction, PanelEffect, PanelId, PanelState, ScreenId } from './panels.ts';
 import { failureText, keyLabel, refusalText } from './viewmodels/format.ts';
 import { partMovedText } from './viewmodels/inventory.ts';
+import { jarFoundText } from './viewmodels/notebook.ts';
 import { GuestLink, HostLink } from '../net/index.ts';
 import type { Transport } from '../net/index.ts';
 import type { CrewLobby } from './crewlobby.ts';
@@ -284,6 +285,8 @@ export class Session {
     if (character) setPlayerCharacter(state, playerOf(state, this.localPlayerId).id, character);
     this.enterGame(state, slot);
     this.saveNow();
+    // Tom's trip plan, once, before the paddle: the first page of the notebook (`viewmodels/notebook.ts`).
+    if (!this.driver) this.applyPanels({ type: 'show_note', page: 'trip_plan', card: true }, true);
     return true;
   }
 
@@ -554,10 +557,24 @@ export class Session {
   /** What the panels do by themselves: the conversation follows the local player's talk, the credits follow the Beacon. */
   private followEvents(game: GameState, events: readonly GameEvent[]): void {
     this.applyPanels({ type: 'sync_dialogue', open: playerOf(game, this.localPlayerId).dialogue !== null }, true);
+    this.followJars(game, events);
     if (events.some((event) => event.type === 'game_completed')) {
       this.applyPanels({ type: 'close_all' }, true);
       this.applyPanels({ type: 'open', panel: 'credits' });
     }
+  }
+
+  /**
+   * A jar this screen's player just found opens on its card, whole: a jar is read, never a toast. Not while a driver
+   * plays (nobody would close it), and when a conversation or a menu is in the way, a note says where it is instead.
+   * A crewmate's find is a note (`toasts.ts`).
+   */
+  private followJars(game: GameState, events: readonly GameEvent[]): void {
+    let found: BottleId | null = null;
+    for (const event of events) if (event.type === 'bottle_found' && event.playerId === this.localPlayerId) found = event.bottleId;
+    if (found === null || this.driver) return;
+    this.applyPanels({ type: 'show_note', page: found, card: true }, true);
+    if (!this.isOpen('notebook')) this.notice(jarFoundText(found, game.bottlesFound.length), 'good');
   }
 
   /**
@@ -986,6 +1003,10 @@ export class Session {
         break;
       case 'answer_confirm':
         this.applyPanels({ type: 'answer_confirm', accepted: intent.accepted });
+        break;
+      case 'notebook_page':
+        if (this.panels.notebook?.page !== intent.page || this.panels.notebook.card) this.sound('tab');
+        this.applyPanels({ type: 'select_note_page', page: intent.page });
         break;
       case 'command':
         if (this.dispatch(intent.command).ok) this.sound('click');

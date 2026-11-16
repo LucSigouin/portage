@@ -17,6 +17,7 @@ import { buildCrewHostPanel, buildCrewJoinPanel } from './crew.ts';
 import { buildFeedbackPanel, withFeedbackEntry } from './feedback.ts';
 import { withFullscreenEntry } from './fullscreen.ts';
 import { buildCastPanel } from './cast.ts';
+import { buildNotebookPanel } from './notebook.ts';
 import { buildHudModel } from './hud.ts';
 import {
   buildConfirmModel, buildCreditsPanel, buildHowToPlayPanel, buildLobbyModel, buildPausePanel, buildSaveSlotsPanel,
@@ -45,6 +46,7 @@ export * from './feedback.ts';
 export * from './cast.ts';
 export * from './settings.ts';
 export * from './chart.ts';
+export * from './notebook.ts';
 
 export interface InterfaceModelInput {
   panels: PanelState;
@@ -94,7 +96,7 @@ const PANEL_TITLES: Readonly<Record<PanelId, string>> = {
   settings: 'Settings', how_to_play: 'How to Play', credits: 'Credits', pause: 'Paused', save_slots: 'Save slots',
   inventory: 'Inventory', crafting: 'Crafting', canoe_builder: 'Canoe builder', quest_log: 'Quest log', map: 'Map',
   dialogue: 'Conversation', confirm: 'Confirm', crew_host: 'Host a crew', crew_join: 'Join a crew',
-  feedback: 'Feedback', character_select: 'Pick who you are',
+  feedback: 'Feedback', character_select: 'Pick who you are', notebook: 'Notebook',
 };
 
 /** The model of one open panel, or null when it has nothing to show. */
@@ -136,6 +138,9 @@ export function buildPanelModel(panel: PanelId, input: InterfaceModelInput): Pan
       return game ? { ...frame, ...buildQuestLogPanel(game, playerId) } : null;
     case 'map':
       return game ? { ...frame, ...buildMapPanel(game, playerId) } : null;
+    case 'notebook':
+      // A jar's card says what it is in its own title; the book is the Notebook.
+      return game ? { ...frame, ...buildNotebookPanel(game, input.panels.notebook, input.settings.controls.keyBindings) } : null;
     case 'dialogue': {
       const body = game ? buildDialoguePanel(game, playerId) : null;
       return body ? { ...frame, ...body } : null;

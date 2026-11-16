@@ -57,7 +57,7 @@ export interface CameraInput {
 }
 
 const PANEL_FOR_ACTION: Partial<Record<InputAction, PanelId>> = {
-  inventory: 'inventory', craft: 'crafting', canoeBuilder: 'canoe_builder', questLog: 'quest_log', map: 'map',
+  inventory: 'inventory', craft: 'crafting', canoeBuilder: 'canoe_builder', questLog: 'quest_log', map: 'map', notebook: 'notebook',
 };
 
 const TOOL_SLOT_FOR_ACTION: Partial<Record<InputAction, number>> = {

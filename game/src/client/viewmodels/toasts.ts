@@ -1,11 +1,12 @@
 /** Toasts: what just happened, in a line. Built from the rules engine's events. */
 import {
-  ATTACHMENTS, BOTTLES, HULL_TIERS, ISLANDS_BY_ID, NODES_BY_ID, QUESTS, RECIPES, REGIONS_BY_ID, WEATHER,
+  ATTACHMENTS, HULL_TIERS, ISLANDS_BY_ID, NODES_BY_ID, QUESTS, RECIPES, REGIONS_BY_ID, WEATHER,
 } from '../../data/index.ts';
 import type { ItemId } from '../../data/index.ts';
 import type { GameEvent, GameState, PlayerId } from '../../sim/index.ts';
 import { selectTimeOfDay } from '../../sim/index.ts';
 import { countedName, itemName, needsText } from './format.ts';
+import { jarFoundByOtherText } from './notebook.ts';
 import { crewName } from './hud.ts';
 import { takeBackAction } from './takeback.ts';
 import { voteEndedText } from './vote.ts';
@@ -36,6 +37,8 @@ const naming = (input: ToastInput, ...names: (string | null)[]): ToastInput => {
  * are the crew's the moment one player has them, so the news is everyone's.
  */
 export function isCrewNote(event: GameEvent): boolean {
+  // A jar from Tom is the crew's news too: the finder reads it on its card, the rest of the crew in a note.
+  if (event.type === 'bottle_found') return true;
   return event.type === 'item_gained' && (event.container === 'belt' || event.container === 'key_items');
 }
 
@@ -88,8 +91,12 @@ export function toastForEvent(event: GameEvent, state: GameState, readerId: Play
     }
     case 'harvest_blocked':
       return toast(`${NODES_BY_ID[event.nodeId].name}: ${needsText(event.missing).toLowerCase()}`, 'warning');
-    case 'bottle_found':
-      return toast(`${BOTTLES[event.bottleId].name} (${state.bottlesFound.length} of 10): "${BOTTLES[event.bottleId].text}"`, 'good');
+    case 'bottle_found': {
+      // The finder reads the whole jar on its card (`notebook.ts`, opened by the session): no note for them.
+      const finder = finderName(event, state, readerId);
+      if (finder === null || finder === 'You') return null;
+      return naming(toast(jarFoundByOtherText(finder, event.bottleId, state.bottlesFound.length), 'good'), finder);
+    }
     case 'cache_hauled':
       return toast('Hauled up a sunken cache', 'good');
     case 'quest_started':

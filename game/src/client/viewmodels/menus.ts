@@ -178,6 +178,7 @@ export function buildHowToPlayPanel(settings: Settings): PanelBody<'how_to_play'
           control('The canoe: its builder (beached), its stations (afloat too)', 'canoeBuilder'),
           control(`Quest log: track up to ${NUMBER_WORDS[MAXIMUM_TRACKED] ?? MAXIMUM_TRACKED} quests`, 'questLog'),
           control('Map: a click marks a spot for the crew', 'map'),
+          control('Notebook: every jar from Tom found so far', 'notebook'),
           control('Pause, or close a panel', 'pause'),
         ],
       },

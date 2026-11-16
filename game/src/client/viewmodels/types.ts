@@ -560,6 +560,7 @@ export type PanelModel = { title: string; close: ButtonModel } & (
   }
   | import('./feedback.ts').FeedbackPanelBody
   | import('./cast.ts').CastPanelBody
+  | import('./notebook.ts').NotebookPanelBody
 );
 
 export interface ConfirmModel {
