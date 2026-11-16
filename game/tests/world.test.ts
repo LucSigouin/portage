@@ -7,7 +7,7 @@ import {
   baseRoughnessAt, currentAt, hullGrounding, islandAt, islandLanding, landingBerth, regionAt, terrainHeight,
   waterRoughnessAt, waveGradient, waveHeight, waveNormal,
 } from '../src/sim/index.ts';
-import { COUNTRY_BOX } from '../src/sim/country.ts';
+import { COUNTRY_BOX, bushDepth, walkable } from '../src/sim/country.ts';
 import { WALK_EDGE_MARGIN, canWalk, pastWalkEdge } from '../src/sim/foot.ts';
 import { crossing } from './country-support.ts';
 import { newGame, run, teleport } from './support.ts';
@@ -232,7 +232,7 @@ describe('terrain', () => {
     }
   });
 
-  it('a walker cannot leave the box: on every side they are stopped a margin short of it, slide along it, and walk back in', () => {
+  it('a walker cannot leave the box: the bush stands before the line, nobody gets past either, and anyone past it walks back in', () => {
     const edge = {
       westX: COUNTRY_BOX.westX + WALK_EDGE_MARGIN, eastX: COUNTRY_BOX.eastX - WALK_EDGE_MARGIN,
       northZ: COUNTRY_BOX.northZ + WALK_EDGE_MARGIN, southZ: COUNTRY_BOX.southZ - WALK_EDGE_MARGIN,
@@ -250,32 +250,30 @@ describe('terrain', () => {
       { name: 'west', out: { moveX: -1 }, along: { moveX: -1, moveY: 1 }, at: (share: number) => ({ x: edge.westX + 4, z: edge.northZ + (edge.southZ - edge.northZ) * share }) },
       { name: 'east', out: { moveX: 1 }, along: { moveX: 1, moveY: 1 }, at: (share: number) => ({ x: edge.eastX - 4, z: edge.northZ + (edge.southZ - edge.northZ) * share }) },
     ] as const;
-    const report: string[] = [];
+        // Re-pinned for the thick bush (stage 4, 2026-11-15). Every drop here, 4 m inside the line, is in the bush (asked
+    // below): the shores lie hundreds of metres in. Before the bush, at least 5 of 10 a side reached the line and 3
+    // slid along it. Now nobody walks there from a shore: the line is a backstop behind the bush, and someone put in
+    // the bush may only take steps that shorten their walk out (`bushDepth`), so pushed at the line they creep along
+    // it or stand. The two counts are no longer asked. What is: nobody ends past the line, nobody's walk out of the
+    // bush grows, and the slide along a wall is the bush's own (`tests/bush.test.ts`, "turned along it").
     for (const side of sides) {
-      let reached = 0;
-      let slid = 0;
       for (let share = 0.05; share < 1; share += 0.1) {
         const from = side.at(share);
+        const label = `${side.name} at ${share.toFixed(2)}`;
+        expect(walkable(from.x, from.z), label).toBe(false);
         const walker = newGame();
         teleport(walker, 'home_knoll', from.x, from.z);
         const player = walker.players[0];
-        // Straight out for 12 s, running: 4 m to the line, and 50 m of going if nothing stopped them.
+        const began = bushDepth(player.position.x, player.position.z);
+        // Straight out for 12 s, running, then at a slant into the line for 6 s.
         run(walker, { ...side.out, run: true, cameraYaw: 0 }, 12);
-        expect(pastWalkEdge(player.position.x, player.position.z), `${side.name} at ${share.toFixed(2)}`).toBe(0);
-        const short = Math.min(player.position.x - edge.westX, edge.eastX - player.position.x, player.position.z - edge.northZ, edge.southZ - player.position.z);
-        if (short > 0.1) continue; // a slope held them before the line did: nothing to learn at this point
-        reached += 1;
-        // Pushed at a slant into the line, they go along it and never over it.
-        const before = { ...player.position };
+        expect(pastWalkEdge(player.position.x, player.position.z), label).toBe(0);
+        expect(bushDepth(player.position.x, player.position.z), label).toBeLessThanOrEqual(began + 1e-6);
         run(walker, { ...side.along, cameraYaw: 0 }, 6);
-        expect(pastWalkEdge(player.position.x, player.position.z), `${side.name} at ${share.toFixed(2)}, along`).toBe(0);
-        if (Math.hypot(player.position.x - before.x, player.position.z - before.z) > 3) slid += 1;
+        expect(pastWalkEdge(player.position.x, player.position.z), `${label}, along`).toBe(0);
+        expect(bushDepth(player.position.x, player.position.z), `${label}, along`).toBeLessThanOrEqual(began + 1e-6);
       }
-      report.push(`${side.name} ${reached} of 10 reached the line, ${slid} slid along it`);
-      expect(reached, side.name).toBeGreaterThanOrEqual(5);
-      expect(slid, side.name).toBeGreaterThanOrEqual(3);
     }
-    console.log(`the walker's edge, ${WALK_EDGE_MARGIN} m inside the box: ${report.join('; ')}`);
     // Someone put past the line (no rule does it) is not held there: a step back toward it is allowed, a step on is not.
     expect(canWalk(edge.eastX + 30, 0, edge.eastX + 29.9, 0)).toBe(true);
     expect(canWalk(edge.eastX + 30, 0, edge.eastX + 30.1, 0)).toBe(false);
