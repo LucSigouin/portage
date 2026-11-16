@@ -476,7 +476,9 @@ describe('the panels', () => {
     const state = newGame();
     const map = buildMapPanel(state);
     expect(map.islands.map((island) => island.islandId)).toEqual(['home_knoll']);
-    expect(map.summary).toMatch(new RegExp(`^1 of ${ISLANDS.length} places charted, \\d+% of the lake seen$`));
+    // Was "1 of 15 places charted, N% of the lake seen": with no fog of war there is no share of the lake to see,
+    // and the count names nothing (Luc's ruling on names).
+    expect(map.summary).toBe(`1 of ${ISLANDS.length} places found`);
     const home = map.islands[0];
     // Where the country seats it across the chart's square (the islands' Home Knoll was at x = 0, so 0.5).
     expect(home.left).toBeCloseTo((ISLANDS_BY_ID.home_knoll.center.x - (CHART.centerX - CHART.radius)) / (CHART.radius * 2));
@@ -512,8 +514,9 @@ describe('the panels', () => {
     expect(map.regions.reduce((sum, region) => sum + region.height, 0)).not.toBeCloseTo((1400 + 1450) / 3300, 2);
     // No line of z is ruled across the chart between regions.
     expect(valleyChart().regionEdges).toEqual([]);
-    // Only the Shallows has been seen at the start: the others are not named yet.
-    expect(map.regions.map((region) => region.seen)).toEqual([true, false, false, false]);
+    // No water is named (was: the Shallows alone, the one seen at the start). The fog of war is gone, and a water
+    // gets no name until the lore gives it one (Luc's ruling on names): `tests/client/map-names.test.ts`.
+    expect(map.regions.map((region) => region.seen)).toEqual([false, false, false, false]);
 
     state.canoe.attachments.push('map_table');
     const full = buildMapPanel(state);

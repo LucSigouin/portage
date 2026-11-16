@@ -175,15 +175,17 @@ describe('a guest\'s pins', () => {
 });
 
 describe('pins and saves', () => {
-  it('are kept in a save, and add nothing to its version (5, the lake country)', () => {
-    // The pins were 4: pins never moved the version, and the switch to the lake country took it to 5.
-    expect(STATE_VERSION).toBe(5);
+  it('are kept in a save, and add nothing to its version (6, no fog of war)', () => {
+    // The pins were 4: pins never moved the version, and the switch to the lake country took it to 5. It is 6 since
+    // the fog of war went (`GameState.seen` dropped, the paper map's rules: `sim/types.ts`), not for the pins.
+    expect(STATE_VERSION).toBe(6);
     const state = newGame();
     dispatch(state, { type: 'pin_recipe', recipeId: 'rope', pinned: true });
     dispatch(state, { type: 'pin_build', piece: 'cargo_rack', pinned: true });
     const loaded = deserialize(serialize(state, 0));
     if (!loaded.ok) throw new Error('did not load');
-    expect(loaded.state.version).toBe(5);
+    // Was 5: the save's own version, moved with `STATE_VERSION` above.
+    expect(loaded.state.version).toBe(6);
     expect(loaded.migratedFrom).toBeNull();
     expect(recipes(loaded.state)).toEqual(['rope']);
     expect(pieces(loaded.state)).toEqual(['cargo_rack']);

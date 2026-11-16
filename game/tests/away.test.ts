@@ -65,8 +65,9 @@ describe('a player who is away', () => {
   it('starts connected, with no name, and the state version says so', () => {
     const state = newGame(7, { crew: 3 });
     // Version 3 brought names and who is away; version 4 the crew's chart and each player's quest card; version 5 is
-    // the lake country (the pin was 4: the switch took it to 5 on purpose, `save/index.ts`).
-    expect(STATE_VERSION).toBe(5);
+    // the lake country (the pin was 4: the switch took it to 5 on purpose, `save/index.ts`); version 6 dropped the
+    // crew's chart again (the pin was 5: the fog of war went with the paper map, `sim/types.ts`).
+    expect(STATE_VERSION).toBe(6);
     expect(state.players.map((player) => [player.connected, player.name])).toEqual([[true, ''], [true, ''], [true, '']]);
     expect(connectedPlayers(state)).toHaveLength(3);
   });
