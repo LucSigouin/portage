@@ -12,7 +12,7 @@
  * - The shore band (`SHORE_FOREST_BAND`, 6 to 58 m from the water) keeps the shore stands' trees, drawn by the same
  *   rule and the same random sequence (`props.ts` `buildShoreForest` before stage 4), so the shore looks as it did.
  * - Past the band, the thick bush: a canopy, trees closer and broader (`CANOPY`), crowns meeting.
- * - None in a place (`placeAt`), none on ground lower than a metre.
+ * - None in a place (`placeAt`); the shore band on ground over a metre, the canopy down to the waterline (`CANOPY_LOWEST`).
  * The bush is asked of a function: today `shoreGap - BUSH_BAND`, the stand-in until builder 4a's `bushEdge`
  * (`sim/country.ts` on branch map-s4rules) is merged; then pass `bushEdge` and its trails stay clear by themselves.
  */
@@ -28,8 +28,12 @@ import { seededRandom } from './scatter.ts';
 /** Tiles nearer than this draw full trees, metres from the eye to the tile's square. */
 export const FOREST_NEAR = 650;
 /** The shore band's trees: as the shore stands had them. */
-/** The canopy stands on ground at least this high: bush ground is dry, and the low ground at a divide is the wall's foot. */
-const CANOPY_LOWEST = 0.4;
+/**
+ * The canopy stands on ground at least this high, metres over the water: dry ground, down to the waterline. At a divide
+ * the bush comes to the water, so the trees do too: where a walker is stopped, there is forest to see (map-divide;
+ * it was 0.4 m, and half the low bush shore at the divides showed open beach).
+ */
+export const CANOPY_LOWEST = 0.05;
 export const SHORE_FOREST_BAND = { from: 6, to: 58 } as const;
 const SHORE_FOREST_SPACING = 11;
 const SHORE_FOREST_CHUNK = 320;
@@ -99,9 +103,12 @@ export function forestTrees(bush: BushAt = bushEdge): ForestTree[][] {
           const yaw = draw() * 6.28;
           const scale = CANOPY.scale.least + draw() * (CANOPY.scale.most - CANOPY.scale.least);
           // The canopy starts at the bush's wall itself (and comes to the water at a divide): where you cannot walk, you see trees.
+          // A tile's own ground only: 200 m is not a whole number of cells, so the last cell runs 7 m into the next
+          // tile (and off the ground at the east and south edge). Its draws are taken all the same, so no other tree moves.
+          if (x >= westX + TILE_SIZE || z >= northZ + TILE_SIZE) continue;
           if (bush(x, z) <= 0 || placeAt(x, z) !== null) continue;
           const height = terrainHeight(x, z);
-          // Low ground too (the bush comes to the water at a divide): `bush` above 0 is dry land already.
+          // Low ground too, to the waterline (the bush comes to the water at a divide): no tree in the water.
           if (height > CANOPY_LOWEST) tiles[row * TILE_COLUMNS + column].push({ x, y: height - 0.3, z, yaw, scale, canopy: true });
         }
       }

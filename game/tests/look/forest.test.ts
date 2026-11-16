@@ -5,7 +5,8 @@
 import { describe, expect, it } from 'vitest';
 import { COUNTRY_BOX, bushEdge, placeAt, shoreGap, walkable } from '../../src/sim/country.ts';
 import { terrainHeight } from '../../src/sim/index.ts';
-import { FOREST_NEAR, SHORE_FOREST_BAND, TREE_TRIANGLES, buildForest, bushStandIn, forestGeometry, forestTrees } from '../../src/look/forest.ts';
+import { CANOPY, CANOPY_LOWEST, FOREST_NEAR, SHORE_FOREST_BAND, TREE_TRIANGLES, buildForest, bushStandIn, forestGeometry, forestTrees, tileIndexAt } from '../../src/look/forest.ts';
+import { TILE_SIZE } from '../../src/look/ground.ts';
 
 const tiles = forestTrees();
 const all = tiles.flat();
@@ -21,8 +22,8 @@ describe('the forest', () => {
     expect(band.every((tree) => walkable(tree.x, tree.z) || bushEdge(tree.x, tree.z) <= 0)).toBe(true);
     expect(canopy.length).toBeGreaterThan(band.length * 4);
     for (const tree of all) {
-      // Dry land: the band above 1 m as the stands had it, the canopy above 0.4 m (the wall's foot at a divide, fix 1).
-      expect(terrainHeight(tree.x, tree.z)).toBeGreaterThan(tree.canopy ? 0.4 : 1);
+      // Dry land: the band above 1 m as the stands had it, the canopy above the waterline (map-divide; 0.4 m before).
+      expect(terrainHeight(tree.x, tree.z)).toBeGreaterThan(tree.canopy ? CANOPY_LOWEST : 1);
       expect(placeAt(tree.x, tree.z)).toBeNull();
       expect(tree.y).toBeCloseTo(terrainHeight(tree.x, tree.z) - 0.3, 5);
     }
@@ -33,6 +34,8 @@ describe('the forest', () => {
     }
     // The canopy stands in the bush, from its wall on (fix 1): not past a fixed 58 m from the water.
     for (const tree of canopy) expect(bushEdge(tree.x, tree.z)).toBeGreaterThan(0);
+    expect(CANOPY_LOWEST).toBeGreaterThan(0);
+    expect(CANOPY_LOWEST).toBeLessThanOrEqual(0.1);
   });
 
   it('draws a tree in 28 triangles near and 3 far', () => {
@@ -103,7 +106,49 @@ describe('the forest', () => {
     };
     const now = atTheWall(all);
     console.log(`the wall: a tree within 12 m at ${now.seen} of ${now.edge} dry wall spots`);
-    // Measured 1 334 of 1 351 (98.7 %); with the canopy from 58 m (the first form) it was 164 of 1 351 (12.1 %).
+    // Measured 1 338 of 1 351 (99.0 %; 1 334 before map-divide); with the canopy from 58 m (the first form) it was 164 of 1 351 (12.1 %).
     expect(now.seen / now.edge).toBeGreaterThan(0.95);
+  });
+  it('keeps each tile\'s trees on its own tile: no seam of doubled canopy every 200 m, none off the ground (map-divide)', () => {
+    // 200 m is 22.2 cells of 9 m: the 23rd cell of a tile ran 7 m into the next tile, so every tile line had a strip
+    // of canopy at twice the density (7 216 trees of 109 201), and the east and south edges trees past the ground.
+    expect(TILE_SIZE / CANOPY.spacing % 1).not.toBe(0);
+    tiles.forEach((trees, index) => {
+      for (const tree of trees) expect(tileIndexAt(tree.x, tree.z)).toBe(index);
+    });
+  });
+
+  it('comes down to the water where the bush does: a tree within 12 m of every low bush spot (map-divide)', () => {
+    // The strip the bush rule makes at a divide: dry ground 0 to 0.4 m up that a walker may not stand on. Every 8 m
+    // over the country's box (the method of wave4fix2/tools/divide-strip.mjs), the nearest forest tree must be within
+    // 12 m, or the player sees open beach and walks into "Thick bush to the water".
+    const cell = 12;
+    const grid = new Map<string, typeof all>();
+    for (const tree of all) {
+      const key = `${Math.floor(tree.x / cell)},${Math.floor(tree.z / cell)}`;
+      (grid.get(key) ?? grid.set(key, []).get(key)!).push(tree);
+    }
+    const treeNear = (x: number, z: number): boolean => {
+      for (let a = -1; a <= 1; a += 1) for (let b = -1; b <= 1; b += 1) {
+        for (const tree of grid.get(`${Math.floor(x / cell) + a},${Math.floor(z / cell) + b}`) ?? []) {
+          if ((tree.x - x) ** 2 + (tree.z - z) ** 2 <= cell * cell) return true;
+        }
+      }
+      return false;
+    };
+    let strip = 0;
+    let seen = 0;
+    for (let x = COUNTRY_BOX.westX; x < COUNTRY_BOX.eastX; x += 8) {
+      for (let z = COUNTRY_BOX.northZ; z < COUNTRY_BOX.southZ; z += 8) {
+        const height = terrainHeight(x, z);
+        if (height <= 0 || height > 0.4 || bushEdge(x, z) <= 0) continue;
+        strip += 1;
+        if (treeNear(x, z)) seen += 1;
+      }
+    }
+    console.log(`the low bush strip: a tree within 12 m at ${seen} of ${strip} spots (${(100 * seen / strip).toFixed(1)} %)`);
+    // Measured 1 390 of 1 395 (99.6 %); on d886a5d (canopy only above 0.4 m) 683 of 1 395 (49.0 %).
+    expect(strip).toBeGreaterThan(1000);
+    expect(seen / strip).toBeGreaterThanOrEqual(0.95);
   });
 });
