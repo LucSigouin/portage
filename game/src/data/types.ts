@@ -217,7 +217,10 @@ export type LandmarkKind =
   | 'lean_to' | 'campfire' | 'stump_bench' | 'cabin_roof' | 'birch_grove' | 'orchard_rows'
   | 'farmhouse' | 'boathouse' | 'dock' | 'steeple' | 'silo' | 'pylon' | 'scrap_stack'
   | 'crane_arm' | 'reed_bed' | 'truss_span' | 'quarry_cut' | 'fire_tower' | 'dam_wall'
-  | 'gatehouse' | 'radio_tower' | 'keeper_hut' | 'bedroll' | 'forge_hearth';
+  | 'gatehouse' | 'radio_tower' | 'keeper_hut' | 'bedroll' | 'forge_hearth'
+  // The lore build's wild country (look/world/wilds.ts).
+  | 'beaver_dam' | 'beaver_lodge' | 'burn_snags' | 'struck_pine' | 'boom_logs' | 'blaze' | 'drying_rack'
+  | 'bush_plane' | 'ranger_hut' | 'leaning_pine' | 'red_canoe';
 
 export interface LandmarkDefinition {
   kind: LandmarkKind;

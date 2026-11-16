@@ -1,0 +1,1004 @@
+/**
+ * The wild country's landmarks (the lore build, LORE.md section 3 and BUILD.md section 1): what a lake chain in the
+ * bush really has, and nothing of the flooded valley. The new kinds (beaver dam and lodge, burn snags, the struck
+ * pine, boom logs, a blazed pine, the drying rack, the bush plane, the ranger's hut, the leaning pine, the red canoe),
+ * and the kept ids drawn again as their new things:
+ *
+ * | id | is now |
+ * |---|---|
+ * | `cabin_roof` | the hunt shack at Chopping Block, its roof fallen in, and the block with the hatchet head |
+ * | `boathouse` | the depot's tool shed at Pointer Landing |
+ * | `dock` | the skids with a rotting pointer boat where a shed stands by it; else Bell Dock's plain dock |
+ * | `farmhouse` | Odile's trapline cabin |
+ * | `orchard_rows` | two old apple trees and the ladder: the third is the `apple_tree` node at its spot |
+ * | `steeple` | Bell Dock's outpost cabin and the bell post |
+ * | `scrap_stack` | Camp Nine's cook shack and bunkhouse |
+ * | `crane_arm` | Camp Nine's jammer winch |
+ * | `quarry_cut` | the prospector's pit under the cliff, and the hoist |
+ * | `radio_tower` | the Cairn: a man-high pile of stones, Dad's stone on top. The signal wood is the node at its spot |
+ *
+ * `landmarks.ts` spreads this table last, so each of these wins over the old drawing of its id.
+ * Built like every landmark: ground at y = 0, metres, front toward -z; the outline first, then `if (!detail) return`.
+ */
+import * as THREE from 'three';
+import type { LandmarkKind } from '../../data/index.ts';
+import { KIND } from '../b2/detail.js';
+import { nextId } from '../b2/geo.js';
+import type { Builder, PieceOptions, Triple } from '../b2/geo.js';
+import { PAL } from '../b2/palette.js';
+import { seededRandom } from '../scatter.ts';
+import { COTTAGE_RIDGE } from './shallows.ts';
+import { PEN, TONE, gable, gableEnd, ladder, moved, pane, siteOf, turnY } from './kit.ts';
+import type { LandmarkBuilder } from './kit.ts';
+
+/** Colours the wild country adds, in the same key as `TONE`. */
+export const WILD = {
+  log: '#6e5a4a', logPale: '#806a58', logGrey: '#8f8478', logEnd: '#c8ad86',
+  char: '#2f2c2e', charGrey: '#4a4545', scorch: '#5a514c',
+  mud: '#6f604f', stick: '#8a7458', stickPeeled: '#d8c7a2',
+  boom: '#b9b2a6', boomDark: '#a39b8e',
+  planeYellow: '#d9b347', planeYellowDark: '#b8923a', float: '#9aa3a3',
+  redCanoe: '#b8432f', redCanoeDark: '#8e3426', cedar: '#c99a6a',
+  tarp: '#5f7f8e', shutter: '#5c7a5f', brass: '#c9a54e',
+  blaze: '#e8d3a8', cairn: '#a7a199', cairnDark: '#8f8a84', cairnPale: '#e3ddd0',
+  wool: '#9b4a3a', sock: '#c8c0b0',
+} as const;
+
+const RIDGE_Y = COTTAGE_RIDGE + 0.1;
+
+/** One log of a wall, from `from` to `to`, with pale sawn ends. */
+function log(builder: Builder, from: Triple, to: Triple, radius: number, tone: string, detail: boolean, id?: number): void {
+  builder.beam(from, to, radius, tone, { kind: KIND.BARK, ...(id === undefined ? {} : { id }) }, detail ? 7 : 5);
+  if (!detail) return;
+  const direction = new THREE.Vector3(to[0] - from[0], to[1] - from[1], to[2] - from[2]).normalize();
+  for (const [point, sign] of [[from, -1], [to, 1]] as const) {
+    const disc = new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction));
+    disc.setPosition(point[0] + direction.x * 0.005 * sign, point[1] + direction.y * 0.005 * sign, point[2] + direction.z * 0.005 * sign);
+    builder.cyl(radius * 0.92, radius * 0.92, 0.02, WILD.logEnd, { matrix: disc, flat: true, kind: KIND.PLAIN }, 7);
+  }
+}
+
+/** An old pine: a thick tube of a trunk along `spine`, limbs out of it, flat clumps of needles on their ends. */
+function oldPine(builder: Builder, spine: Triple[], radius: number, random: () => number, detail: boolean, options: { from?: number; limbs?: number; dead?: boolean } = {}): void {
+  builder.tube(spine, radius, PAL.bark, { steps: detail ? spine.length * 5 : spine.length * 2, kind: KIND.BARK, r2: radius * 0.3 } as PieceOptions, detail ? 8 : 6);
+  const curve = new THREE.CatmullRomCurve3(spine.map((point) => new THREE.Vector3(...point)));
+  const limbs = options.limbs ?? (detail ? 9 : 5);
+  const from = options.from ?? 0.45;
+  const tones = [PAL.pineDark, PAL.pine, '#567264', PAL.pineDark];
+  for (let limb = 0; limb < limbs; limb += 1) {
+    const share = from + (limb / limbs) * (0.98 - from);
+    const at = curve.getPoint(share);
+    const angle = limb * 2.4 + random() * 0.6;
+    const reach = (2.6 - share * 1.6) * (0.8 + random() * 0.4);
+    const tip: Triple = [at.x + Math.cos(angle) * reach, at.y + 0.3 + random() * 0.3, at.z + Math.sin(angle) * reach];
+    builder.beam([at.x, at.y, at.z], tip, radius * 0.22, PAL.bark, { r2: 0.03, kind: KIND.BARK }, 5);
+    if (options.dead) continue;
+    builder.sphere(0.9 + reach * 0.35, tones[limb % 4], { pos: [tip[0], tip[1] + 0.1, tip[2]], scale: [1.5, 0.42, 1.2], rot: [0, angle, 0], kind: KIND.NEEDLE }, detail ? 8 : 6);
+    if (detail) builder.sphere(0.6 + reach * 0.2, tones[(limb + 1) % 4], { pos: [(tip[0] + at.x) / 2, tip[1] + 0.05, (tip[2] + at.z) / 2], scale: [1.4, 0.4, 1.1], rot: [0, angle + 0.4, 0], kind: KIND.NEEDLE }, 7);
+  }
+}
+
+/**
+ * A hull lofted as one skin: `length` along z, ends pointed, `beam` across, `depth` from gunwale to keel.
+ * `colourAt(along, around)` picks each cell's wash (null leaves a hole); `around` runs 0 (port gunwale) to 1
+ * (starboard gunwale) through the keel. `flat` widens the bottom (a pointer is flat-bottomed, a canoe round).
+ */
+function hullSkin(
+  builder: Builder, length: number, beam: number, depth: number, colourAt: (along: number, around: number) => string | null,
+  options: { flat?: number; sheer?: number; inset?: number; steps?: [number, number]; id?: number; kind?: PieceOptions['kind'] } = {},
+): { gunwale: (along: number, side: number) => Triple } {
+  const [alongSteps, aroundSteps] = options.steps ?? [16, 8];
+  const flat = options.flat ?? 0;
+  const sheer = options.sheer ?? 0.25;
+  const inset = options.inset ?? 0;
+  const halfBeam = (along: number): number => Math.max(0.015, (beam / 2 - inset) * Math.pow(Math.max(0, 1 - (2 * along - 1) ** 2), 0.62));
+  const top = (along: number): number => depth + sheer * (2 * along - 1) ** 4;
+  const keel = (along: number): number => (depth - inset) * (1 - 0.3 * (2 * along - 1) ** 6);
+  const points: THREE.Vector3[][] = [];
+  for (let i = 0; i <= alongSteps; i += 1) {
+    const along = i / alongSteps;
+    const row: THREE.Vector3[] = [];
+    for (let j = 0; j <= aroundSteps; j += 1) {
+      const angle = -Math.PI / 2 + (j / aroundSteps) * Math.PI;
+      const across = Math.sin(angle) * (1 - flat) + Math.sign(Math.sin(angle)) * Math.min(1, Math.abs(Math.sin(angle)) * 3) * flat;
+      row.push(new THREE.Vector3(halfBeam(along) * Math.max(-1, Math.min(1, across)), top(along) - keel(along) * Math.cos(angle) ** (1 - flat * 0.7), (along - 0.5) * length));
+    }
+    points.push(row);
+  }
+  const id = options.id ?? nextId();
+  builder.grid(points, (i, j) => colourAt(i / alongSteps, j / aroundSteps), () => id, { kind: options.kind ?? KIND.PAINT });
+  return { gunwale: (along, side) => [side * halfBeam(along), top(along), (along - 0.5) * length] };
+}
+
+/** A pile of rounded stones, course on course, narrowing to a top. */
+function stonePile(builder: Builder, x: number, z: number, height: number, foot: number, random: () => number, detail: boolean): number {
+  const tones = [WILD.cairn, WILD.cairnDark, PAL.granite, PAL.graniteDark, '#b9b1a5'];
+  const courses = detail ? 9 : 5;
+  let y = 0;
+  for (let course = 0; course < courses; course += 1) {
+    const share = course / courses;
+    const ring = foot * (1 - share * 0.78);
+    const size = (height / courses) * (detail ? 0.9 : 1.05);
+    const count = Math.max(1, Math.round((ring * 6.3) / (size * 1.5)));
+    for (let stone = 0; stone < count; stone += 1) {
+      const angle = (stone / count) * Math.PI * 2 + course * 0.7 + random() * 0.3;
+      const reach = count === 1 ? 0 : ring * (0.75 + random() * 0.2);
+      builder.sphere(size * (0.62 + random() * 0.18), tones[Math.floor(random() * tones.length)], {
+        pos: [x + Math.cos(angle) * reach, y + size * 0.45, z + Math.sin(angle) * reach], scale: [1.25, 0.72, 1.05], rot: [random(), angle, random() * 0.3], kind: KIND.STONE,
+      }, detail ? 7 : 5);
+    }
+    if (count > 2) builder.sphere(ring * 0.8, tones[course % tones.length], { pos: [x, y + size * 0.4, z], scale: [1, 0.55, 1], kind: KIND.STONE }, 6);
+    y += size * 0.82;
+  }
+  return y;
+}
+
+/** Board-and-batten walls round a rectangle: `width` across x, `depth` along z, `height` to the eaves. */
+function battenWalls(builder: Builder, width: number, depth: number, height: number, tone: string, detail: boolean, centre: [number, number] = [0, 0]): void {
+  const [cx, cz] = centre;
+  builder.box(width, height + 0.5, depth, tone, { pos: [cx, height / 2 - 0.25, cz], kind: KIND.SIDING, seed: 0.3 });
+  if (!detail) return;
+  for (const side of [-1, 1]) {
+    for (let x = -width / 2 + 0.3; x < width / 2; x += 0.55) builder.box(0.06, height, 0.04, TONE.boardDark, { pos: [cx + x, height / 2, cz + side * (depth / 2 + 0.02)], kind: KIND.WOOD });
+    for (let z = -depth / 2 + 0.3; z < depth / 2; z += 0.55) builder.box(0.04, height, 0.06, TONE.boardDark, { pos: [cx + side * (width / 2 + 0.02), height / 2, cz + z], kind: KIND.WOOD });
+  }
+}
+
+/** A stovepipe through a roof, a tin cap on it. */
+function stovepipe(builder: Builder, x: number, y: number, z: number, height: number, lean = 0): void {
+  builder.beam([x, y, z], [x + lean, y + height, z], 0.1, PAL.iron, { kind: KIND.METAL }, 8);
+  builder.cone(0.2, 0.14, PAL.iron, { pos: [x + lean, y + height + 0.12, z], kind: KIND.METAL }, 8);
+}
+
+/** A stack of split firewood against a wall, along x. */
+function woodpile(builder: Builder, x: number, z: number, length: number, rows: number): void {
+  const tones = [PAL.woodLight, PAL.wood, '#c9a877', TONE.board];
+  for (let row = 0; row < rows; row += 1) {
+    for (let piece = 0; piece < Math.round(length / 0.2); piece += 1) {
+      builder.beam([x - length / 2 + piece * 0.2 + (row % 2) * 0.1, 0.1 + row * 0.18, z - 0.25], [x - length / 2 + piece * 0.2 + (row % 2) * 0.1, 0.1 + row * 0.18, z + 0.25], 0.09, tones[(piece + row) % 4], { r2: 0.085, kind: KIND.WOOD }, 5);
+    }
+  }
+}
+
+/** A plain dock: a boardwalk down the bank on the rules' own ground, then a pier out over the water to a T-head. */
+function plainDock(builder: Builder, detail: boolean): void {
+  const site = siteOf('dock');
+  const shore = shoreOf(site);
+  const end = Math.ceil(shore) + 10;
+  const deckAt = (z: number): number => Math.max(site.ground(0, z) + 0.3, site.water + 0.6);
+  const tones = [PAL.driftwood, '#c4bbab', '#d6cebf', '#bdb4a4'];
+  const board = detail ? 0.5 : 2.5;
+  for (let z = -1.5, index = 0; z < end; z += board, index += 1) {
+    builder.plank([0, deckAt(z), z], [0, deckAt(z + board), z + board - (detail ? 0.03 : 0)], 1.9 + (detail ? (index % 3) * 0.05 : 0), 0.07, tones[index % 4], { kind: KIND.DRIFT, axis: 0 });
+  }
+  builder.box(5.6, 0.08, 1.9, tones[0], { pos: [0, deckAt(end), end + 0.9], kind: KIND.DRIFT, axis: 0 });
+  for (let z = 0; z <= end; z += 2.5) {
+    const afloat = z > shore - 1;
+    const foot = afloat ? site.water - 2 : site.ground(0, z) - 0.6;
+    for (const side of [-1, 1]) builder.beam([side * 0.9, foot, z], [side * 0.9, deckAt(z) + (afloat && z % 5 === 0 ? 0.75 : -0.02), z], 0.085, PAL.woodDark, { kind: KIND.BARK }, 6);
+  }
+  for (const x of [-2.6, 2.6]) for (const z of [end + 0.1, end + 1.7]) builder.beam([x, site.water - 2, z], [x, deckAt(end) + 0.9, z], 0.1, PAL.woodDark, { kind: KIND.BARK }, 6);
+  if (!detail) return;
+  for (const side of [-1, 1]) builder.beam([side * 0.92, deckAt(shore) - 0.12, shore - 2], [side * 0.92, deckAt(end) - 0.12, end], 0.05, '#a39a8a', { kind: KIND.DRIFT }, 5);
+  const head = deckAt(end);
+  // A coil of line, a cleat, a minnow pail and a tackle box left for next season, an aluminium boat turned over on the head.
+  builder.torus(0.17, 0.035, '#d9c79b', { pos: [2.2, head + 0.07, end + 1.3], rot: [Math.PI / 2, 0, 0], kind: KIND.ROPE }, 10);
+  builder.box(0.3, 0.06, 0.08, PAL.iron, { pos: [-2.2, head + 0.08, end + 1.6], kind: KIND.METAL });
+  builder.cyl(0.14, 0.12, 0.3, PAL.tin, { pos: [1.4, head + 0.19, end + 0.4], kind: KIND.METAL }, 8);
+  builder.box(0.45, 0.22, 0.25, '#7d8a6a', { pos: [0.9, head + 0.15, end + 1.4], rot: [0, 0.4, 0], kind: KIND.METAL });
+  moved(builder, turnY(0.08, -1.2, head + 0.04, end + 0.9), () => {
+    hullSkin(builder, 3.8, 1.3, 0.45, (_along, around) => (around > 0.2 && around < 0.8 ? PAL.tin : TONE.steelPale), { flat: 0.6, sheer: 0.08, steps: [10, 6], kind: KIND.METAL });
+  });
+}
+
+/** Where the rules' ground under a dock-like thing first goes under the water, metres along its +z. */
+function shoreOf(site: ReturnType<typeof siteOf>): number {
+  for (let z = 0; z < 60; z += 0.5) if (site.ground(0, z) < site.water) return z;
+  return 30;
+}
+
+/** A log-drive pointer: long, narrow, pointed at both ends, flat bottomed, her grey planks sprung and gapped. */
+function pointer(builder: Builder, length: number, detail: boolean, sunk = false): void {
+  const beam = length * 0.22;
+  const depth = length * 0.09;
+  const planks = [WILD.logGrey, '#9c9184', '#867b70', '#a69b8c'];
+  const sprung = (along: number, around: number): boolean => detail && !sunk && ((Math.floor(along * 16) * 7 + Math.floor(around * 8) * 3) % 11 === 0) && along > 0.15 && along < 0.85;
+  const skin = hullSkin(builder, length, beam, depth, (along, around) => (sprung(along, around) ? null : sunk && around > 0.3 && around < 0.7 ? WILD.mud : planks[Math.floor(around * 8) % 4]), { flat: 0.75, sheer: depth * 1.1, steps: detail ? [16, 8] : [8, 4], kind: KIND.WOOD });
+  for (const side of [-1, 1]) {
+    const rail: Triple[] = [];
+    for (let i = 0; i <= 8; i += 1) rail.push(skin.gunwale(i / 8, side));
+    builder.tube(rail, 0.045, PAL.woodDark, { kind: KIND.WOOD, steps: detail ? 24 : 8 }, 5);
+  }
+  if (!detail) return;
+  // Ribs where the planks have sprung, and two thwarts.
+  for (let rib = 2; rib <= 14; rib += 2) {
+    const along = rib / 16;
+    const [px, py, pz] = skin.gunwale(along, -1);
+    const [sx] = skin.gunwale(along, 1);
+    builder.tube([[px * 0.96, py - 0.02, pz], [px * 0.7, 0.04, pz], [sx * 0.7, 0.04, pz], [sx * 0.96, py - 0.02, pz]], 0.025, PAL.woodDark, { kind: KIND.WOOD, steps: 8 }, 4);
+  }
+  for (const along of [0.35, 0.65]) {
+    const [px, py, pz] = skin.gunwale(along, -1);
+    builder.box(Math.abs(px) * 2, 0.05, 0.18, WILD.logGrey, { pos: [0, py - 0.08, pz], kind: KIND.WOOD });
+  }
+}
+
+export const WILDS: Partial<Record<LandmarkKind, LandmarkBuilder>> = {
+  /**
+   * The hunt shack at Chopping Block: four log walls, the north half of its pole-and-shake roof still on, the
+   * south half fallen in. The long walls have lost their middle logs and the south gable has come down, so what
+   * the rules keep under the roof shows from both sides and the south. The ridge pole holds, propped. Outside, the
+   * chopping block with the hatchet head sunk in it, the handle rotted clean away.
+   */
+  cabin_roof: (builder, detail) => {
+    const half = 2.6;
+    const long = 2.75;
+    const tones = [WILD.log, WILD.logPale, '#65544a', WILD.logPale];
+    const course = 0.27;
+    const id = nextId();
+    for (let row = 0; row < 12; row += 1) {
+      const y = -1.15 + row * course;
+      if (!detail && row % 2) continue;
+      const radius = detail ? 0.14 : 0.2;
+      // Long walls (along z): their middle bay has fallen in above the sixth course.
+      for (const side of [-1, 1]) {
+        const x = side * half;
+        if (row <= 5) log(builder, [x, y, -long - 0.25], [x, y, long + 0.25], radius, tones[row % 4], detail, id);
+        else {
+          log(builder, [x, y, -long - 0.25], [x, y, -1.15], radius, tones[row % 4], detail, id);
+          if (row <= 9) log(builder, [x, y, 1.15], [x, y, long + 0.25], radius, tones[(row + 1) % 4], detail, id);
+        }
+      }
+      // The north end, with its door; the south end down to four courses.
+      const ny = y + course / 2;
+      if (row < 5 || row > 10) log(builder, [-half - 0.25, ny, -long], [half + 0.25, ny, -long], radius, tones[(row + 2) % 4], detail, id);
+      else for (const side of [-1, 1]) log(builder, [side * 0.5, ny, -long], [side * (half + 0.25), ny, -long], radius, tones[(row + 2) % 4], detail, id);
+      if (row <= 4) log(builder, [-half - 0.25, ny, long], [half + 0.25, ny, long], radius, tones[(row + 3) % 4], detail, id);
+    }
+    const eaves = -1.15 + 11 * course + 0.14;
+    const rise = RIDGE_Y - 0.05 - eaves;
+    // The north gable's triangle, then the roof that is still on over it.
+    gableEnd(builder, half * 2, eaves, rise, -long, WILD.log, { courses: detail ? 5 : 2, kind: KIND.BARK });
+    gable(builder, half * 2 + 0.2, 2.2, eaves, rise, TONE.shingleDark, { centre: [0, -long + 1], overhang: 0.35, ridge: WILD.log });
+    log(builder, [0, RIDGE_Y - 0.05, -long - 0.4], [0, RIDGE_Y - 0.05, 2.45], 0.13, WILD.log, detail, id);
+    builder.beam([0.95, -0.3, 2.65], [0.1, RIDGE_Y - 0.12, 2.42], 0.08, PAL.bark, { kind: KIND.BARK }, 6);
+    // The south half's rafters, bare, and the fallen slope lying inside along the west wall.
+    for (const z of [1.45, 2.35]) for (const side of [-1, 1]) builder.beam([0, RIDGE_Y - 0.1, z], [side * (half + 0.2), eaves - 0.1, z], 0.05, PAL.bark, { kind: KIND.BARK }, 5);
+    builder.box(1.8, 0.1, 2, TONE.shingle, { pos: [-1.75, 0.95, 1.65], rot: [0, 0, 1.0], kind: KIND.SHINGLE });
+    // The chopping block, out by the north-east corner.
+    builder.cyl(0.42, 0.5, 0.62, PAL.bark, { pos: [3.9, 0.25, -3.8], kind: KIND.BARK }, 10);
+    builder.cyl(0.41, 0.41, 0.03, WILD.logEnd, { pos: [3.9, 0.57, -3.8], kind: KIND.WOOD }, 10);
+    if (!detail) return;
+    builder.box(0.05, 0.16, 0.13, PAL.rustDark, { pos: [3.86, 0.6, -3.8], rot: [0, 0.4, 0.5], kind: KIND.METAL });
+    builder.cyl(0.38, 0.38, 0.005, PAL.wood, { pos: [3.9, 0.59, -3.8], flat: true, kind: KIND.PLAIN }, 10);
+    // Logs fallen out of the walls, the door off its pegs, a snowshoe on its nail, the stovepipe through the roof.
+    log(builder, [half + 0.4, 0.14, -0.7], [half + 1.5, 0.14, 1.4], 0.14, WILD.logPale, detail);
+    log(builder, [half + 0.2, 0.42, -0.4], [half + 0.9, 0.16, 1.6], 0.14, WILD.log, detail);
+    log(builder, [-half - 0.5, 0.14, -0.9], [-half - 1.2, 0.14, 1.2], 0.14, WILD.log, detail);
+    log(builder, [-1.8, 0.14, long + 0.6], [1.2, 0.14, long + 1.1], 0.14, WILD.logPale, detail);
+    log(builder, [0.4, 0.4, long + 0.4], [2.6, 0.14, long + 1.5], 0.14, WILD.log, detail);
+    builder.box(0.95, 1.8, 0.07, TONE.door, { pos: [1.0, 0.85, -long - 0.45], rot: [0.12, 0.5, 0.04], kind: KIND.WOOD });
+    moved(builder, turnY(0, -1.6, 1.3, -long - 0.17), () => {
+      builder.torus(0.22, 0.025, PAL.woodLight, { pos: [0, 0, 0], scale: [1, 2, 1], kind: KIND.WOOD }, 10);
+      for (const y of [-0.15, 0.05, 0.25]) builder.beam([-0.2, y, 0], [0.2, y, 0], 0.008, PAL.cream, PEN, 3);
+    });
+    stovepipe(builder, 1.3, eaves + 0.7, -long + 1.2, 1.2, -0.12);
+    builder.cyl(0.55, 0.6, 0.12, PAL.iron, { pos: [1.4, 0.06, -1.3], kind: KIND.METAL }, 10);
+    builder.box(0.7, 0.55, 0.5, PAL.iron, { pos: [1.4, 0.4, -1.6], kind: KIND.METAL });
+  },
+
+  /** The depot's tool shed: grey board walls, a rusted tin roof, the doors propped open on the dark inside, pike poles and the pry bar on the wall. */
+  boathouse: (builder, detail) => {
+    const cx = -3.6;
+    const cz = 0.2;
+    const width = 3.8;
+    const depth = 4.6;
+    const front = cz - depth / 2;
+    // Walls: the back and sides whole, the front only its corners and lintel, so the doorway stands open.
+    builder.box(width, 2.7, 0.14, '#9a9184', { pos: [cx, 1.1, cz + depth / 2], kind: KIND.SIDING, seed: 0.2 });
+    for (const side of [-1, 1]) builder.box(0.14, 2.7, depth, '#958c7f', { pos: [cx + side * width / 2, 1.1, cz], kind: KIND.SIDING, seed: 0.4 });
+    for (const side of [-1, 1]) builder.box(0.7, 2.7, 0.14, '#9a9184', { pos: [cx + side * (width / 2 - 0.35), 1.1, front], kind: KIND.SIDING });
+    builder.box(width, 0.5, 0.14, '#9a9184', { pos: [cx, 2.2, front], kind: KIND.SIDING });
+    gableEnd(builder, width, 2.45, 1.2, front, '#9a9184', { x: cx, courses: detail ? 4 : 2, kind: KIND.SIDING });
+    gableEnd(builder, width, 2.45, 1.2, cz + depth / 2, '#9a9184', { x: cx, courses: detail ? 4 : 2, kind: KIND.SIDING });
+    gable(builder, width + 0.1, depth, 2.45, 1.2, PAL.rust, { centre: [cx, cz], overhang: 0.35, kind: KIND.METAL, ridge: PAL.rustDark });
+    if (!detail) return;
+    // The dark inside, a shelf across the back wall, the doors: one swung wide, one propped with a stick.
+    builder.box(width - 0.3, 2.3, 0.04, '#3f3a36', { pos: [cx, 1.15, cz + depth / 2 - 0.1], flat: true, kind: KIND.PLAIN });
+    builder.box(width - 0.4, 0.05, 0.4, TONE.board, { pos: [cx, 1.4, cz + depth / 2 - 0.3], kind: KIND.WOOD });
+    for (const [x, tone] of [[-0.9, PAL.tin], [-0.4, PAL.rust], [0.5, '#6f7d6a']] as const) builder.cyl(0.12, 0.12, 0.25, tone, { pos: [cx + x, 1.55, cz + depth / 2 - 0.3], kind: KIND.METAL }, 8);
+    builder.box(1.2, 1.95, 0.06, TONE.boardDark, { pos: [cx - width / 2 - 0.25, 0.97, front - 0.55], rot: [0, 1.15, 0], kind: KIND.WOOD });
+    builder.box(1.2, 1.95, 0.06, TONE.boardDark, { pos: [cx + width / 2 - 0.2, 0.97, front - 0.6], rot: [0, -0.95, 0], kind: KIND.WOOD });
+    builder.beam([cx + width / 2 - 0.55, 0, front - 1.1], [cx + width / 2 - 0.62, 0.9, front - 0.75], 0.025, PAL.woodDark, { kind: KIND.WOOD }, 4);
+    // Pike poles and a peavey leaning on the east wall; the pry bar on its nail.
+    for (const [z, tilt] of [[-0.8, 0.22], [-0.4, 0.18], [0.1, 0.25]] as const) {
+      builder.beam([cx + width / 2 + 0.6, 0, cz + z], [cx + width / 2 + 0.1, 3.2, cz + z + tilt * 0.3], 0.03, PAL.woodLight, { kind: KIND.WOOD }, 5);
+      builder.cone(0.035, 0.22, PAL.iron, { pos: [cx + width / 2 + 0.09, 3.3, cz + z + tilt * 0.3], kind: KIND.METAL }, 5);
+    }
+    builder.beam([cx + width / 2 + 0.55, 0, cz + 0.8], [cx + width / 2 + 0.12, 1.7, cz + 0.9], 0.04, PAL.wood, { kind: KIND.WOOD }, 5);
+    builder.beam([cx + width / 2 + 0.12, 1.6, cz + 0.9], [cx + width / 2 + 0.3, 1.25, cz + 1.15], 0.018, PAL.iron, { kind: KIND.METAL }, 4);
+    builder.beam([cx + width / 2 + 0.1, 1.2, cz + 1.5], [cx + width / 2 + 0.1, 2.0, cz + 1.55], 0.022, PAL.iron, { kind: KIND.METAL }, 5);
+    builder.beam([cx + width / 2 + 0.1, 1.2, cz + 1.5], [cx + width / 2 + 0.12, 1.17, cz + 1.65], 0.02, PAL.iron, { kind: KIND.METAL }, 4);
+    // A cracked window in the west wall, and a grindstone on its frame by the door.
+    pane(builder, [cx - width / 2 - 0.08, 1.5, cz + 0.4], 0.7, 0.55, Math.PI / 2, { glass: TONE.glassDark, frame: '#bdb4a4' });
+    builder.cyl(0.36, 0.36, 0.1, '#b0a99c', { pos: [cx - 1.2, 0.8, front - 1.3], rot: [0, 0, Math.PI / 2], kind: KIND.STONE }, 12);
+    for (const side of [-1, 1]) builder.beam([cx - 1.2 + side * 0.25, 0, front - 1.3], [cx - 1.2 + side * 0.12, 0.8, front - 1.3], 0.03, PAL.woodDark, { kind: KIND.WOOD }, 4);
+  },
+
+  /**
+   * Where a tool shed stands by it, the drive's skids: two grey timbers on sleepers down the bank, then out over the
+   * water on stone-filled cribs, a pointer boat rotting on them, another sunk to her gunwales off the end. Anywhere
+   * else a dock is the plain dock (Bell Dock's). Each dock is drawn on its own ground (`FITTED_KINDS`).
+   */
+  dock: (builder, detail) => {
+    const site = siteOf('dock');
+    if (!site.island?.landmarks.some((landmark) => landmark.kind === 'boathouse')) {
+      plainDock(builder, detail);
+      return;
+    }
+    const shore = shoreOf(site);
+    const end = Math.ceil(shore) + 10;
+    const topAt = (z: number): number => Math.max(site.ground(0, z) + 0.32, site.water + 0.6);
+    const skidTone = [WILD.logGrey, '#9c9184'];
+    const step = detail ? 1 : 3;
+    for (const side of [-1, 1]) {
+      for (let z = -1.5, index = 0; z < end; z += step, index += 1) {
+        builder.plank([side * 0.96, topAt(z) - 0.05, z], [side * 0.96, topAt(z + step) - 0.05, z + step], 0.1, 0.18, skidTone[index % 2], { kind: KIND.DRIFT, axis: 2 });
+      }
+    }
+    for (let z = -1, index = 0; z < end; z += detail ? 1.2 : 3.6, index += 1) {
+      builder.beam([-1.45, topAt(z) - 0.2, z], [1.45, topAt(z) - 0.2, z + 0.05], 0.09, index % 2 ? WILD.log : WILD.logPale, { kind: KIND.BARK }, 5);
+    }
+    // Log cribs filled with stone, under the skids where they leave the bank.
+    for (let z = Math.max(1, shore - 2); z <= end; z += 4) {
+      const top = topAt(z) - 0.27;
+      const foot = site.water - 1.6;
+      for (let course = foot; course < top; course += 0.3) {
+        for (const side of [-1, 1]) builder.beam([side * 1.25, course, z - 0.9], [side * 1.25, course, z + 0.9], 0.13, course % 0.6 < 0.3 ? WILD.log : WILD.logPale, { kind: KIND.BARK }, 5);
+        builder.beam([-1.4, course + 0.15, z + 0.75], [1.4, course + 0.15, z + 0.75], 0.13, WILD.log, { kind: KIND.BARK }, 5);
+        builder.beam([-1.4, course + 0.15, z - 0.75], [1.4, course + 0.15, z - 0.75], 0.13, WILD.logPale, { kind: KIND.BARK }, 5);
+      }
+      if (detail) for (const [x, dz] of [[-0.4, -0.2], [0.35, 0.3], [0, -0.1]]) builder.sphere(0.32, PAL.granite, { pos: [x, top - 0.15, z + dz], scale: [1.2, 0.6, 1], kind: KIND.STONE }, 6);
+    }
+    // The pointer on the skids, bow downhill, high and dry; her sister sunk off the end.
+    const rest = Math.max(1.5, shore - 5.5);
+    const lift = topAt(rest);
+    const fall = Math.atan2(topAt(rest - 3) - topAt(rest + 3), 6);
+    moved(builder, new THREE.Matrix4().makeRotationX(fall).setPosition(0, lift + 0.05, rest), () => pointer(builder, 6.8, detail));
+    moved(builder, new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.05, 0.5, 0.12)).setPosition(3.6, site.water - 0.42, end - 2), () => pointer(builder, 6.4, detail, true));
+    if (!detail) return;
+    // A rusted winch at the head of the skids, its cable down to the pointer's stem.
+    const head = topAt(-1.5);
+    builder.box(0.9, 0.18, 0.9, WILD.log, { pos: [0, head - 0.1, -2.6], kind: KIND.BARK });
+    for (const side of [-1, 1]) builder.box(0.08, 0.8, 0.5, PAL.iron, { pos: [side * 0.38, head + 0.3, -2.6], kind: KIND.METAL });
+    builder.cyl(0.18, 0.18, 0.7, PAL.rust, { pos: [0, head + 0.45, -2.6], rot: [0, 0, Math.PI / 2], kind: KIND.METAL }, 10);
+    builder.beam([0.45, head + 0.45, -2.6], [0.75, head + 0.7, -2.6], 0.02, PAL.iron, { kind: KIND.METAL }, 4);
+    builder.beam([0, head + 0.5, -2.45], [0, lift + 0.6, rest - 3.4], 0.012, PAL.iron, PEN, 4);
+  },
+
+  /** Odile's trapline cabin: squared logs, a low roof of rolled tar paper and shakes, a porch, stretchers and snowshoes on the wall, her woodpile. */
+  farmhouse: (builder, detail) => {
+    const width = 6.4;
+    const depth = 5;
+    const tones = [WILD.log, WILD.logPale, '#65544a', WILD.logPale];
+    builder.box(width + 0.4, 0.6, depth + 0.4, '#a59f9b', { pos: [0, -0.15, 0], kind: KIND.STONE });
+    const id = nextId();
+    const courses = detail ? 9 : 4;
+    const course = 2.3 / courses;
+    for (let row = 0; row < courses; row += 1) {
+      const y = 0.25 + row * course;
+      for (const side of [-1, 1]) {
+        log(builder, [side * width / 2, y, -depth / 2 - 0.25], [side * width / 2, y, depth / 2 + 0.25], detail ? 0.14 : 0.26, tones[row % 4], detail, id);
+        if (row < 2 || row > 6 || !detail) log(builder, [-width / 2 - 0.25, y + course / 2, side * depth / 2], [width / 2 + 0.25, y + course / 2, side * depth / 2], detail ? 0.14 : 0.26, tones[(row + 1) % 4], detail, id);
+        else {
+          log(builder, [-width / 2 - 0.25, y + course / 2, side * depth / 2], [-0.5, y + course / 2, side * depth / 2], 0.14, tones[(row + 1) % 4], detail, id);
+          log(builder, [0.5, y + course / 2, side * depth / 2], [width / 2 + 0.25, y + course / 2, side * depth / 2], 0.14, tones[(row + 1) % 4], detail, id);
+        }
+      }
+    }
+    // The gable ends face the porch (-z) and the back; the roof's ridge runs along z.
+    moved(builder, turnY(Math.PI / 2), () => {
+      gableEnd(builder, depth, 2.55, 1.6, -width / 2, WILD.log, { courses: detail ? 5 : 2, kind: KIND.BARK });
+      gableEnd(builder, depth, 2.55, 1.6, width / 2, WILD.log, { courses: detail ? 5 : 2, kind: KIND.BARK });
+    });
+    moved(builder, turnY(Math.PI / 2), () => gable(builder, depth + 0.2, width + 0.2, 2.55, 1.6, '#5f625f', { overhang: 0.45, ridge: '#4e4f4e', kind: KIND.SHINGLE }));
+    // The porch roof off the front long wall, on two posts.
+    builder.box(width + 0.6, 0.1, 2.2, TONE.shingleDark, { pos: [0, 2.35, -depth / 2 - 1.05], rot: [-0.22, 0, 0], kind: KIND.SHINGLE });
+    for (const x of [-width / 2, width / 2]) builder.beam([x, 0.2, -depth / 2 - 2], [x, 2.15, -depth / 2 - 2], 0.09, PAL.bark, { kind: KIND.BARK }, 6);
+    builder.box(width + 0.2, 0.12, 2.1, TONE.board, { pos: [0, 0.32, -depth / 2 - 1.05], kind: KIND.WOOD });
+    if (!detail) return;
+    // Door and window on the porch side, the stovepipe, her chair (Tom mended it), stretchers and snowshoes.
+    builder.box(0.95, 1.9, 0.08, TONE.door, { pos: [0, 1.3, -depth / 2 - 0.16], kind: KIND.WOOD });
+    pane(builder, [-1.9, 1.5, -depth / 2 - 0.18], 0.85, 0.7, 0, { frame: TONE.trim, glow: 0.2, glass: TONE.glass });
+    pane(builder, [width / 2 + 0.18, 1.5, 0.8], 0.8, 0.65, Math.PI / 2, { frame: TONE.trim });
+    stovepipe(builder, -1.4, 3.2, 1.0, 1.1);
+    moved(builder, turnY(0.3, 1.7, 0.38, -depth / 2 - 1.2), () => {
+      builder.box(0.5, 0.06, 0.5, PAL.wood, { pos: [0, 0.45, 0], kind: KIND.WOOD });
+      builder.box(0.5, 0.6, 0.06, PAL.wood, { pos: [0, 0.78, 0.22], kind: KIND.WOOD });
+      for (const [x, z] of [[-0.22, -0.22], [0.22, -0.22], [-0.22, 0.22], [0.22, 0.22]]) builder.beam([x, 0, z], [x, 0.45, z], 0.025, x > 0 && z < 0 ? PAL.woodLight : PAL.woodDark, { kind: KIND.WOOD }, 4);
+    });
+    for (const [x, tone] of [[-2.9, PAL.woodLight], [-2.45, '#c9a877']] as const) {
+      builder.cone(0.26, 1.1, tone, { pos: [x, 1.6, depth / 2 + 0.18], rot: [Math.PI, 0, 0], scale: [1, 1, 0.12], kind: KIND.WOOD }, 4);
+    }
+    for (const x of [1.6, 2.3]) {
+      moved(builder, turnY(Math.PI, x, 1.55, depth / 2 + 0.2), () => {
+        builder.torus(0.24, 0.025, PAL.woodLight, { pos: [0, 0, 0], scale: [1, 2.2, 1], kind: KIND.WOOD }, 10);
+        for (const y of [-0.2, 0, 0.2]) builder.beam([-0.22, y, 0], [0.22, y, 0], 0.008, PAL.cream, PEN, 3);
+      });
+    }
+    woodpile(builder, -width / 2 - 0.6, 1.2, 2.2, 5);
+    moved(builder, turnY(Math.PI / 2, -width / 2 - 0.6, 0, 1.2), () => woodpile(builder, 0, 0, 2.2, 5));
+    builder.cyl(0.25, 0.22, 0.4, PAL.bark, { pos: [width / 2 + 1.4, 0.2, -1.2], kind: KIND.BARK }, 9);
+  },
+
+  /** Two old apple trees, gnarled and leaning, mossed, with a ladder in one and a basket under it. The third tree is the node at its spot. */
+  orchard_rows: (builder, detail) => {
+    const site = siteOf('orchard_rows');
+    const random = seededRandom(37);
+    for (const [x, z, size, lean] of [[-4.6, -1.8, 1.25, 0.5], [4.2, 2.6, 1.15, -0.45]] as const) {
+      const y = site.ground(x, z);
+      const fork: Triple = [x + lean * 0.7, y + 1.4 * size, z + 0.2];
+      builder.beam([x, y - 0.4, z], fork, 0.26 * size, PAL.bark, { r2: 0.18 * size, kind: KIND.BARK }, 8);
+      const tones = [PAL.sageDeep, TONE.leaf, '#6f8b66'];
+      const limbs = detail ? 5 : 3;
+      for (let limb = 0; limb < limbs; limb += 1) {
+        const angle = (limb / limbs) * Math.PI * 2 + random();
+        const tip: Triple = [fork[0] + Math.cos(angle) * 1.6 * size + lean * 0.6, fork[1] + (0.9 + random() * 0.6) * size, fork[2] + Math.sin(angle) * 1.5 * size];
+        builder.beam(fork, tip, 0.11 * size, PAL.bark, { r2: 0.05, kind: KIND.BARK }, 5);
+        builder.sphere(1.15 * size, tones[limb % 3], { pos: [tip[0], tip[1] + 0.35 * size, tip[2]], scale: [1.3, 0.75, 1.2], rot: [0, angle, 0], kind: KIND.LEAF }, detail ? 9 : 6);
+      }
+      builder.sphere(1.3 * size, tones[0], { pos: [fork[0] + lean * 0.5, fork[1] + 1.6 * size, fork[2]], scale: [1.3, 0.8, 1.2], kind: KIND.LEAF }, detail ? 9 : 6);
+      if (!detail) continue;
+      builder.cyl(0.27 * size, 0.3 * size, 0.5, PAL.mossDeep, { pos: [x + lean * 0.12, y + 0.4, z], kind: KIND.BARK }, 8);
+      for (let apple = 0; apple < 12; apple += 1) {
+        const angle = random() * 6.28;
+        builder.sphere(0.1, TONE.apple, { pos: [fork[0] + Math.cos(angle) * 1.9 * size, fork[1] + (0.8 + random() * 1.4) * size, fork[2] + Math.sin(angle) * 1.8 * size], id: 0.93, flat: true, kind: KIND.PLAIN, glow: 0.4 }, 6);
+      }
+      for (let fallen = 0; fallen < 5; fallen += 1) builder.sphere(0.09, TONE.apple, { pos: [x + (random() - 0.5) * 3, site.ground(x, z) + 0.06, z + (random() - 0.5) * 3], id: 0.93, flat: true, kind: KIND.PLAIN, glow: 0.3 }, 5);
+    }
+    if (!detail) return;
+    const foot = site.ground(-3.2, -0.4);
+    ladder(builder, [-3.2, foot, -0.4], [-3.9, foot + 2.6, -1.3], [0.8, 0, -0.6], 0.42, PAL.woodLight, 0.36, 0.022);
+    builder.cyl(0.26, 0.2, 0.3, PAL.wood, { pos: [-2.6, foot + 0.15, -0.1], kind: KIND.CANE }, 9);
+    for (const [x, z] of [[-2.6, -0.1], [-2.5, -0.05], [-2.68, -0.16]]) builder.sphere(0.09, TONE.apple, { pos: [x, foot + 0.33, z], id: 0.93, flat: true, kind: KIND.PLAIN, glow: 0.4 }, 6);
+  },
+
+  /**
+   * Bell Dock: the fly-in outpost's cabin, white board walls with green trim and its shutters closed for the season, a
+   * tin roof, a fish table and a rain barrel; and in front, toward the water, the stout post with the brass bell.
+   */
+  steeple: (builder, detail) => {
+    const cz = 4.5;
+    battenWalls(builder, 6, 4.6, 2.5, TONE.whitewash, detail, [0, cz]);
+    moved(builder, turnY(Math.PI / 2, 0, 0, cz), () => {
+      gableEnd(builder, 4.6, 2.5, 1.5, -3, TONE.whitewash, { courses: detail ? 4 : 2, kind: KIND.SIDING });
+      gableEnd(builder, 4.6, 2.5, 1.5, 3, TONE.whitewash, { courses: detail ? 4 : 2, kind: KIND.SIDING });
+      gable(builder, 4.8, 6.2, 2.5, 1.5, TONE.steelPale, { overhang: 0.4, kind: KIND.METAL, ridge: TONE.steel });
+    });
+    // The bell post: a squared cedar post, a cross-arm and its brace, the bell, its rope.
+    const post: Triple = [2.4, 0, -3.6];
+    builder.box(0.26, 3.4, 0.26, PAL.woodDark, { pos: [post[0], 1.4, post[2]], kind: KIND.WOOD });
+    builder.box(1.3, 0.18, 0.2, PAL.woodDark, { pos: [post[0] - 0.45, 2.95, post[2]], kind: KIND.WOOD });
+    builder.beam([post[0] - 0.05, 2.3, post[2]], [post[0] - 0.75, 2.88, post[2]], 0.05, PAL.woodDark, { kind: KIND.WOOD }, 5);
+    builder.cone(0.26, 0.42, WILD.brass, { pos: [post[0] - 0.85, 2.58, post[2]], kind: KIND.METAL, glow: 0.12 }, 12);
+    builder.cone(0.29, 0.3, WILD.brass, { pos: [post[0] - 0.85, 2.48, post[2]], rot: [Math.PI, 0, 0], kind: KIND.METAL, glow: 0.12 }, 12);
+    if (!detail) return;
+    builder.torus(0.27, 0.03, '#a58638', { pos: [post[0] - 0.85, 2.36, post[2]], rot: [Math.PI / 2, 0, 0], kind: KIND.METAL }, 12);
+    builder.beam([post[0] - 0.85, 2.88, post[2]], [post[0] - 0.85, 2.74, post[2]], 0.025, PAL.iron, { kind: KIND.METAL }, 4);
+    builder.sphere(0.06, PAL.iron, { pos: [post[0] - 0.85, 2.33, post[2]], kind: KIND.METAL }, 6);
+    builder.beam([post[0] - 0.85, 2.33, post[2]], [post[0] - 0.3, 1.0, post[2] - 0.05], 0.012, '#d9c79b', { kind: KIND.ROPE }, 4);
+    builder.beam([post[0] - 0.3, 1.0, post[2] - 0.05], [post[0] - 0.13, 0.95, post[2]], 0.012, '#d9c79b', { kind: KIND.ROPE }, 4);
+    builder.cone(0.24, 0.3, PAL.cream, { pos: [post[0], 3.25, post[2]], kind: KIND.PAINT }, 4);
+    // Front door, shuttered windows, a step, the porch's fish table and the barrel at the corner.
+    builder.box(0.95, 2, 0.08, '#6e8a6e', { pos: [-1.2, 1.0, cz - 2.34], kind: KIND.PAINT });
+    for (const x of [0.9, 2.2]) {
+      builder.box(1.0, 0.85, 0.07, WILD.shutter, { pos: [x, 1.5, cz - 2.35], kind: KIND.PAINT });
+      builder.beam([x - 0.45, 1.1, cz - 2.4], [x + 0.45, 1.9, cz - 2.4], 0.025, TONE.trim, PEN, 3);
+      builder.box(1.16, 0.08, 0.14, TONE.trim, { pos: [x, 1.05, cz - 2.36], kind: KIND.PAINT });
+    }
+    for (const z of [cz - 1, cz + 1]) builder.box(0.07, 0.85, 1, WILD.shutter, { pos: [-3.04, 1.5, z], kind: KIND.PAINT });
+    builder.box(1.3, 0.16, 0.6, TONE.board, { pos: [-1.2, 0.08, cz - 2.65], kind: KIND.WOOD });
+    builder.box(1.6, 0.08, 0.6, TONE.board, { pos: [-2.2, 0.9, cz - 3.4], kind: KIND.WOOD });
+    for (const x of [-2.9, -1.5]) for (const z of [cz - 3.6, cz - 3.2]) builder.beam([x, 0, z], [x, 0.88, z], 0.03, TONE.boardDark, { kind: KIND.WOOD }, 4);
+    builder.box(0.4, 0.03, 0.1, PAL.tin, { pos: [-2.3, 0.95, cz - 3.4], rot: [0, 0.3, 0], kind: KIND.METAL });
+    builder.cyl(0.32, 0.3, 0.85, PAL.barrelBlue, { pos: [3.3, 0.42, cz - 2.1], kind: KIND.METAL }, 10);
+    stovepipe(builder, 1.6, 3.2, cz + 1, 0.9);
+    builder.stencil('BELL DOCK', [-2.2, 2.25, cz - 2.36], [1, 0, 0], [0, 1, 0], 0.18, PAL.rustDark);
+  },
+
+  /** Camp Nine's bunkhouse (long, low, tar paper over boards) and its cook shack (the stovepipe, the dinner triangle on the porch), round the yard. */
+  scrap_stack: (builder, detail) => {
+    // The bunkhouse behind the yard, along x.
+    battenWalls(builder, 10, 4.4, 2.2, '#857a6c', detail, [0, 6.2]);
+    gableEnd(builder, 10, 2.2, 1.1, 0, '#857a6c', { x: 0, courses: 1 });
+    moved(builder, turnY(Math.PI / 2, 0, 0, 6.2), () => {
+      gableEnd(builder, 4.4, 2.2, 1.1, -5, '#857a6c', { courses: detail ? 3 : 2, kind: KIND.SIDING });
+      gableEnd(builder, 4.4, 2.2, 1.1, 5, '#857a6c', { courses: detail ? 3 : 2, kind: KIND.SIDING });
+      gable(builder, 4.6, 10.2, 2.2, 1.1, '#4b4a4c', { overhang: 0.35, kind: KIND.CLOTH, ridge: '#3d3c3e' });
+    });
+    // The cook shack to the west, gable to the yard, its porch.
+    const cook: [number, number] = [-6.8, -0.5];
+    battenWalls(builder, 4.4, 5.6, 2.4, '#9a8f80', detail, cook);
+    gableEnd(builder, 4.4, 2.4, 1.6, cook[1] - 2.8, '#9a8f80', { x: cook[0], courses: detail ? 4 : 2, kind: KIND.SIDING });
+    gableEnd(builder, 4.4, 2.4, 1.6, cook[1] + 2.8, '#9a8f80', { x: cook[0], courses: detail ? 4 : 2, kind: KIND.SIDING });
+    gable(builder, 4.5, 5.6, 2.4, 1.6, PAL.rust, { centre: cook, overhang: 0.4, kind: KIND.METAL, ridge: PAL.rustDark });
+    stovepipe(builder, cook[0] + 1, 3.5, cook[1] + 1.5, 1.4);
+    if (!detail) return;
+    // Bunkhouse: doors and a row of small windows, the bedroll's door, a bench along the wall.
+    for (const x of [-3.9, -1.3, 1.3, 3.9]) pane(builder, [x, 1.4, 3.96], 0.6, 0.5, 0, { glass: TONE.glassDark, frame: '#a59a88' });
+    builder.box(0.95, 1.9, 0.08, TONE.door, { pos: [0, 0.95, 3.96], kind: KIND.WOOD });
+    builder.box(3, 0.08, 0.36, TONE.board, { pos: [-2.6, 0.45, 3.6], kind: KIND.WOOD });
+    for (const x of [-3.9, -1.3]) builder.box(0.08, 0.45, 0.3, TONE.boardDark, { pos: [x, 0.22, 3.6], kind: KIND.WOOD });
+    stovepipe(builder, 2.8, 3.0, 6.6, 0.9);
+    // Cook shack: door to the yard, the porch roof, the dinner triangle and its striker, a washstand.
+    builder.box(0.95, 1.95, 0.08, TONE.door, { pos: [cook[0] + 0.6, 0.98, cook[1] - 2.84], kind: KIND.WOOD });
+    pane(builder, [cook[0] - 1.1, 1.5, cook[1] - 2.86], 0.7, 0.6, 0, { glass: TONE.glassDark, frame: '#a59a88' });
+    builder.box(4.8, 0.08, 1.6, '#4b4a4c', { pos: [cook[0], 2.3, cook[1] - 3.6], rot: [-0.25, 0, 0], kind: KIND.CLOTH });
+    for (const x of [cook[0] - 2.2, cook[0] + 2.2]) builder.beam([x, 0, cook[1] - 4.3], [x, 2.15, cook[1] - 4.3], 0.07, PAL.bark, { kind: KIND.BARK }, 5);
+    const ring: Triple = [cook[0] + 1.7, 1.75, cook[1] - 4.3];
+    builder.beam([ring[0], 2.12, ring[2]], [ring[0], ring[1] + 0.18, ring[2]], 0.006, PAL.iron, PEN, 3);
+    for (const [from, to] of [[[-0.2, 0, 0], [0.2, 0, 0]], [[-0.2, 0, 0], [0, 0.34, 0]], [[0.2, 0, 0], [0.02, 0.3, 0]]] as const) {
+      builder.beam([ring[0] + from[0], ring[1] - 0.2 + from[1], ring[2]], [ring[0] + to[0], ring[1] - 0.2 + to[1], ring[2]], 0.018, PAL.iron, { kind: KIND.METAL }, 4);
+    }
+    builder.beam([ring[0] + 0.3, 1.2, ring[2]], [ring[0] + 0.34, 1.6, ring[2]], 0.012, PAL.iron, { kind: KIND.METAL }, 4);
+    builder.box(0.6, 0.06, 0.4, TONE.board, { pos: [cook[0] - 1.6, 0.9, cook[1] - 3.4], kind: KIND.WOOD });
+    builder.cyl(0.2, 0.14, 0.12, PAL.tin, { pos: [cook[0] - 1.6, 0.99, cook[1] - 3.4], kind: KIND.METAL }, 10);
+    for (const x of [-1.85, -1.35]) builder.beam([cook[0] + x, 0, cook[1] - 3.4], [cook[0] + x, 0.88, cook[1] - 3.4], 0.025, TONE.boardDark, { kind: KIND.WOOD }, 4);
+    woodpile(builder, cook[0], cook[1] + 3.4, 3, 5);
+  },
+
+  /**
+   * The jammer: the log loader the camp skidded about on its sled. Two hewn runners, a frame of squared timbers, the
+   * winch drum with its rusted cable, and the boom, an A-frame of two spruce poles leaning out over the yard on its guys,
+   * a sheave block and the tongs at its head.
+   */
+  crane_arm: (builder, detail) => {
+    const base: Triple = [4.5, 0, -2];
+    const [bx, , bz] = base;
+    for (const side of [-1, 1]) {
+      builder.box(0.4, 0.4, 5.4, WILD.logGrey, { pos: [bx + side * 1.1, 0.15, bz], kind: KIND.WOOD });
+      builder.box(0.32, 0.3, 0.6, WILD.logGrey, { pos: [bx + side * 1.1, 0.35, bz - 2.8], rot: [0.5, 0, 0], kind: KIND.WOOD });
+    }
+    for (const z of [-2, -0.4, 1.2, 2.4]) builder.box(2.7, 0.24, 0.28, WILD.log, { pos: [bx, 0.47, bz + z], kind: KIND.WOOD });
+    for (const side of [-1, 1]) for (const z of [0.6, 2]) builder.box(0.22, 1.5, 0.22, WILD.log, { pos: [bx + side * 0.9, 1.3, bz + z], kind: KIND.WOOD });
+    builder.cyl(0.35, 0.35, 1.6, PAL.rust, { pos: [bx, 1.55, bz + 1.3], rot: [0, 0, Math.PI / 2], kind: KIND.METAL }, 12);
+    // The boom's two legs, foot at the sled's front, head out over the yard; guys back to the sled's tail.
+    const head: Triple = [bx - 1.2, 8.6, bz - 5.2];
+    for (const side of [-1, 1]) builder.beam([bx + side * 1.0, 0.55, bz - 2.2], head, 0.16, PAL.woodDark, { r2: 0.11, kind: KIND.BARK }, 7);
+    for (const side of [-1, 1]) builder.beam(head, [bx + side * 1.5, 0.5, bz + 2.7], 0.025, PAL.iron, PEN, 4);
+    builder.beam(head, [bx, 1.6, bz + 1.0], 0.02, PAL.iron, PEN, 4);
+    builder.beam(head, [head[0], 3.2, head[2]], 0.02, PAL.iron, PEN, 4);
+    builder.box(0.4, 0.55, 0.25, PAL.iron, { pos: [head[0], head[1] - 0.35, head[2]], kind: KIND.METAL });
+    if (!detail) return;
+    builder.torus(0.17, 0.05, PAL.iron, { pos: [head[0], head[1] - 0.35, head[2] - 0.15], kind: KIND.METAL }, 10);
+    // The tongs hanging from the hook, a log still lying where it was dropped.
+    builder.box(0.25, 0.3, 0.2, PAL.iron, { pos: [head[0], 3.05, head[2]], kind: KIND.METAL });
+    for (const side of [-1, 1]) builder.tube([[head[0], 2.9, head[2]], [head[0] + side * 0.35, 2.4, head[2]], [head[0] + side * 0.2, 2.0, head[2]]], 0.03, PAL.iron, { kind: KIND.METAL, steps: 8 }, 4);
+    log(builder, [head[0] - 3.5, 0.22, head[2] + 0.6], [head[0] + 2.6, 0.22, head[2] - 0.4], 0.28, WILD.logGrey, detail);
+    // Coils of cable on the drum, a brake lever, a rusted gear.
+    for (let turn = 0; turn < 7; turn += 1) builder.torus(0.36, 0.025, PAL.iron, { pos: [bx - 0.6 + turn * 0.2, 1.55, bz + 1.3], rot: [0, Math.PI / 2, 0], kind: KIND.METAL }, 12);
+    builder.beam([bx + 1.0, 1.0, bz + 2], [bx + 1.3, 2.2, bz + 2.4], 0.035, PAL.iron, { kind: KIND.METAL }, 5);
+    builder.cyl(0.55, 0.55, 0.08, PAL.rustDark, { pos: [bx - 0.95, 1.55, bz + 1.3], rot: [0, 0, Math.PI / 2], kind: KIND.METAL }, 14);
+  },
+
+  /**
+   * The Diggings: the prospector's pit cut back into the cliff in rough benches (the same eighteen blocks the rules
+   * stand on), a timber headframe over the shaft at its foot with the rusted hoist drum, a bucket on its cable,
+   * the tailings heap, a barrow and a pick.
+   */
+  quarry_cut: (builder, detail) => {
+    const site = siteOf('quarry_cut');
+    const tones = [PAL.granite, PAL.granitePink, PAL.graniteDark, '#a89d92'];
+    const depth = 6.5;
+    const floor: number[][] = [];
+    for (let bench = 0; bench < 3; bench += 1) {
+      const front = -13 + bench * depth;
+      floor.push([]);
+      for (let column = 0; column < 6; column += 1) {
+        const x = -20 + column * 8;
+        const top = site.ground(x, front + depth) + 0.25;
+        const foot = Math.min(site.ground(x - 4, front), site.ground(x + 4, front)) - 1.5;
+        floor[bench].push(top);
+        builder.box(8.06, top - foot, depth + 0.06, tones[(bench * 2 + column) % 4], { pos: [x, (top + foot) / 2, front + depth / 2], kind: KIND.STONE });
+        if (!detail) continue;
+        // The face is broken rock, not sawn: fallen slabs and seams at all angles.
+        const random = seededRandom(bench * 7 + column);
+        for (let slab = 0; slab < 3; slab += 1) {
+          const sx = x - 3 + random() * 6;
+          builder.box(1 + random() * 1.2, 0.7 + random(), 0.5, tones[(slab + column) % 4], { pos: [sx, foot + 1.6 + random() * Math.max(0, top - foot - 3), front - 0.15], rot: [random() * 0.3, random() * 0.4, random() * 0.6 - 0.3], kind: KIND.STONE });
+        }
+        for (let line = 0; line < 3; line += 1) {
+          const lineX = x - 3 + line * 2.6 + random();
+          builder.beam([lineX, top - 0.3, front - 0.04], [lineX + (random() - 0.5) * 2, Math.max(foot + 1.4, top - 3.5 - random() * 2), front - 0.04], 0.03, '#7d7874', PEN, 4);
+        }
+      }
+    }
+    // The headframe: four legs over the shaft at the pit's foot, a sheave wheel, the drum behind on its sill.
+    const sx = 6;
+    const sz = -17;
+    const ground = site.ground(sx, sz);
+    const top = ground + 5.2;
+    for (const [dx, dz] of [[-1.2, -1.2], [1.2, -1.2], [-1.2, 1.2], [1.2, 1.2]]) builder.beam([sx + dx, ground - 0.3, sz + dz], [sx + dx * 0.45, top, sz + dz * 0.45], 0.12, PAL.woodDark, { kind: KIND.WOOD }, 6);
+    builder.box(1.4, 0.22, 1.4, PAL.woodDark, { pos: [sx, top, sz], kind: KIND.WOOD });
+    builder.torus(0.45, 0.06, PAL.rust, { pos: [sx, top + 0.5, sz], rot: [0, Math.PI / 2, 0], kind: KIND.METAL }, 14);
+    builder.box(1.6, 0.4, 1.6, WILD.log, { pos: [sx, ground + 0.1, sz], kind: KIND.WOOD });
+    builder.cyl(0.55, 0.55, 0.25, '#2b2a2c', { pos: [sx, ground + 0.32, sz], flat: true, kind: KIND.PLAIN }, 10);
+    const drum: Triple = [sx + 4.5, ground + 0.9, sz + 0.5];
+    builder.box(2.2, 0.3, 1.2, WILD.log, { pos: [drum[0], ground + 0.15, drum[2]], kind: KIND.WOOD });
+    for (const side of [-1, 1]) builder.box(0.14, 1.2, 0.9, PAL.iron, { pos: [drum[0] + side * 0.8, ground + 0.75, drum[2]], kind: KIND.METAL });
+    builder.cyl(0.38, 0.38, 1.5, PAL.rust, { pos: drum, rot: [0, 0, Math.PI / 2], kind: KIND.METAL }, 12);
+    builder.beam([drum[0], drum[1] + 0.35, drum[2]], [sx, top + 0.9, sz], 0.02, PAL.iron, PEN, 4);
+    builder.beam([sx - 0.45, top + 0.5, sz], [sx - 0.45, ground + 1.6, sz], 0.02, PAL.iron, PEN, 4);
+    builder.cyl(0.32, 0.26, 0.6, PAL.rust, { pos: [sx - 0.45, ground + 1.3, sz], kind: KIND.METAL }, 9);
+    // The tailings: a fan of broken rock from the shaft toward the water.
+    const random = seededRandom(91);
+    for (let rock = 0; rock < (detail ? 26 : 8); rock += 1) {
+      const rx = sx - 5 + random() * 7;
+      const rz = sz - 2 - random() * 5;
+      builder.sphere(0.35 + random() * 0.45, tones[rock % 4], { pos: [rx, site.ground(rx, rz) + 0.1, rz], scale: [1.3, 0.6, 1], rot: [random(), random() * 3, 0], kind: KIND.STONE }, 5);
+    }
+    if (!detail) return;
+    builder.beam([drum[0] + 0.85, drum[1], drum[2]], [drum[0] + 1.2, drum[1] + 0.5, drum[2] + 0.2], 0.03, PAL.iron, { kind: KIND.METAL }, 4);
+    builder.beam([drum[0] + 1.2, drum[1] + 0.5, drum[2] + 0.2], [drum[0] + 1.2, drum[1] + 0.5, drum[2] + 0.6], 0.03, PAL.wood, { kind: KIND.WOOD }, 4);
+    ladder(builder, [14, floor[0][4] - 0.2, -6.6], [14, floor[1][4] + 0.4, -6.4], [1, 0, 0], 0.5, PAL.woodDark, 0.4, 0.03);
+    // A barrow on its side and a pick against the drum's sill.
+    const bx = sx - 3;
+    const bz = sz + 2.5;
+    const by = site.ground(bx, bz);
+    builder.box(0.7, 0.3, 0.9, PAL.rust, { pos: [bx, by + 0.35, bz], rot: [0, 0.6, 1.2], kind: KIND.METAL });
+    builder.cyl(0.18, 0.18, 0.08, PAL.iron, { pos: [bx - 0.3, by + 0.18, bz - 0.5], rot: [0, 0.6, Math.PI / 2], kind: KIND.METAL }, 10);
+    builder.beam([drum[0] - 1.2, ground, drum[2] - 0.7], [drum[0] - 1.1, ground + 0.85, drum[2] - 0.62], 0.025, PAL.wood, { kind: KIND.WOOD }, 4);
+    builder.beam([drum[0] - 1.35, ground + 0.85, drum[2] - 0.62], [drum[0] - 0.85, ground + 0.9, drum[2] - 0.62], 0.025, PAL.iron, { kind: KIND.METAL }, 4);
+  },
+
+  /**
+   * The Cairn: a pile of stones as tall as a man on the bare rock, thirty summers of one stone a year, and Dad's
+   * stone on the very top, pale beach granite. It stands three metres off its spot: the spot is the signal wood's (the node).
+   */
+  radio_tower: (builder, detail) => {
+    const random = seededRandom(1961);
+    const top = stonePile(builder, -3, 0.6, 1.75, 0.95, random, detail);
+    builder.sphere(0.17, WILD.cairnPale, { pos: [-3, top + 0.12, 0.6], scale: [1.3, 0.75, 1.1], kind: KIND.STONE, glow: 0.08 }, detail ? 9 : 6);
+    if (!detail) return;
+    // A ring of loose stones round its foot, lichen on the old ones, a flat stone where the jars are laid.
+    for (let stone = 0; stone < 12; stone += 1) {
+      const angle = (stone / 12) * Math.PI * 2;
+      builder.sphere(0.12 + random() * 0.1, stone % 3 ? WILD.cairnDark : PAL.lichen, { pos: [-3 + Math.cos(angle) * 1.25, 0.06, 0.6 + Math.sin(angle) * 1.25], scale: [1.3, 0.6, 1], kind: KIND.STONE }, 5);
+    }
+    builder.box(0.7, 0.1, 0.5, PAL.granite, { pos: [-2.1, 0.05, -0.4], rot: [0, 0.3, 0], kind: KIND.STONE });
+  },
+
+  /** A beaver dam: a long low bank of sticks and mud across the pond, bowed upstream, peeled sticks on its crest and water spilling over the low end. */
+  beaver_dam: (builder, detail) => {
+    const random = seededRandom(19);
+    const length = 18;
+    const points = detail ? 18 : 7;
+    const along = (share: number): Triple => [(share - 0.5) * length, 0, -Math.sin(share * Math.PI) * 2.6];
+    for (let index = 0; index < points; index += 1) {
+      const share = index / (points - 1);
+      const [x, , z] = along(share);
+      const height = 1.1 - Math.abs(share - 0.5) * 0.8 - (share > 0.82 && share < 0.9 ? 0.25 : 0);
+      builder.sphere(1.4, index % 2 ? WILD.mud : '#76664f', { pos: [x, height - 0.9, z], scale: [length / points / 1.6 + 0.4, 0.75, 1.15], rot: [0, (share - 0.5) * 0.6, 0], kind: KIND.SOIL }, detail ? 8 : 5);
+    }
+    if (!detail) {
+      for (let stick = 0; stick < 10; stick += 1) {
+        const [x, , z] = along(stick / 9);
+        builder.beam([x - 0.8, 0.5, z - 0.6], [x + 0.6, 0.9, z + 0.7], 0.06, WILD.stick, { kind: KIND.BARK }, 4);
+      }
+      return;
+    }
+    for (let stick = 0; stick < 120; stick += 1) {
+      const share = random();
+      const [x, , z] = along(share);
+      const angle = random() * Math.PI;
+      const reach = 0.7 + random() * 1.1;
+      const lift = 0.35 + random() * 0.6 - Math.abs(share - 0.5) * 0.5;
+      const tone = random() < 0.2 ? WILD.stickPeeled : random() < 0.5 ? WILD.stick : PAL.bark;
+      builder.beam([x - Math.cos(angle) * reach, lift - 0.3, z - Math.sin(angle) * reach * 0.6], [x + Math.cos(angle) * reach, lift + 0.15, z + Math.sin(angle) * reach * 0.6], 0.025 + random() * 0.025, tone, { kind: KIND.BARK }, 4);
+    }
+    // The spill at the low end: a white thread of water down the face.
+    const [sx, , sz] = along(0.86);
+    builder.box(0.9, 0.05, 1.3, PAL.foam, { pos: [sx, 0.12, sz + 0.6], rot: [0.7, 0, 0], flat: true, kind: KIND.PLAIN, glow: 0.3 });
+  },
+
+  /** A beaver lodge: a dome of sticks and mud at the water's edge, a cut pole or two stuck out of it, a feed pile of green branches off its front. */
+  beaver_lodge: (builder, detail) => {
+    const random = seededRandom(23);
+    builder.sphere(2.3, WILD.mud, { pos: [0, -0.4, 0], scale: [1, 0.72, 0.95], kind: KIND.SOIL }, detail ? 12 : 7);
+    builder.sphere(1.5, '#76664f', { pos: [0.6, 0.4, 0.2], scale: [1, 0.6, 1], kind: KIND.SOIL }, detail ? 10 : 6);
+    const sticks = detail ? 110 : 14;
+    for (let stick = 0; stick < sticks; stick += 1) {
+      const angle = random() * Math.PI * 2;
+      const tilt = 0.15 + random() * 1.25;
+      const at = new THREE.Vector3(Math.cos(angle) * Math.sin(tilt) * 2.3, Math.cos(tilt) * 1.65 - 0.4, Math.sin(angle) * Math.sin(tilt) * 2.18);
+      const along = new THREE.Vector3(-Math.sin(angle), (random() - 0.3) * 0.8, Math.cos(angle)).normalize().multiplyScalar(0.6 + random() * 0.9);
+      const tone = random() < 0.25 ? WILD.stickPeeled : random() < 0.6 ? WILD.stick : PAL.bark;
+      builder.beam([at.x - along.x, at.y - along.y, at.z - along.z], [at.x + along.x, at.y + along.y, at.z + along.z], detail ? 0.03 + random() * 0.03 : 0.07, tone, { kind: KIND.BARK }, 4);
+    }
+    for (const [x, z, tip] of [[0.4, -0.6, [1.6, 2.4, -1.4]], [-1.2, 0.3, [-2.4, 1.9, 0.9]]] as const) {
+      builder.beam([x, 0.8, z], tip as unknown as Triple, 0.05, WILD.stickPeeled, { kind: KIND.WOOD }, 5);
+    }
+    if (!detail) return;
+    // The feed pile: leafy poplar and willow sunk off the front, tops showing.
+    for (let branch = 0; branch < 7; branch += 1) {
+      const x = -1.5 + branch * 0.5 + random() * 0.3;
+      const z = -3 - random() * 0.8;
+      builder.beam([x, -0.4, z + 0.5], [x + (random() - 0.5), 0.35, z], 0.03, PAL.bark, { kind: KIND.BARK }, 4);
+      builder.sphere(0.35, branch % 2 ? TONE.leaf : PAL.sage, { pos: [x + (random() - 0.5), 0.4, z], scale: [1.2, 0.6, 1], kind: KIND.LEAF }, 6);
+    }
+    for (let chip = 0; chip < 6; chip += 1) builder.box(0.12, 0.02, 0.05, WILD.stickPeeled, { pos: [1.8 + random(), 0.05, 1.5 + random()], rot: [0, random() * 3, 0], flat: true, kind: KIND.PLAIN });
+  },
+
+  /** The Blue Burn: black snags standing out of the blueberries, broken tops, a few stub limbs, one fallen across. */
+  burn_snags: (builder, detail) => {
+    const random = seededRandom(20);
+    const snags = [[-6, -2, 11], [-2.5, 3, 8], [1.5, -3.5, 12.5], [4.5, 1.5, 7], [7, -1, 9.5], [-4, 6, 6], [2, 6.5, 10]] as const;
+    for (const [x, z, height] of snags) {
+      const lean = (random() - 0.5) * 0.08 * height;
+      const top: Triple = [x + lean, height, z + (random() - 0.5) * 0.4];
+      builder.beam([x, -0.4, z], top, 0.22 + height * 0.012, random() < 0.5 ? WILD.char : WILD.charGrey, { r2: 0.07, kind: KIND.BARK }, detail ? 7 : 5);
+      if (!detail) continue;
+      builder.cone(0.1, 0.6, WILD.char, { pos: [top[0], top[1] + 0.2, top[2]], rot: [random() * 0.6, 0, random() * 0.6], kind: KIND.BARK }, 5);
+      for (let stub = 0; stub < 4; stub += 1) {
+        const y = height * (0.35 + stub * 0.15);
+        const angle = random() * Math.PI * 2;
+        const at: Triple = [x + lean * (y / height), y, z];
+        builder.beam(at, [at[0] + Math.cos(angle) * (0.4 + random() * 0.7), y + 0.3 + random() * 0.4, at[2] + Math.sin(angle) * 0.8], 0.04, WILD.char, { r2: 0.01, kind: KIND.BARK }, 4);
+      }
+      builder.box(0.08, height * 0.3, 0.2, PAL.driftwood, { pos: [x + 0.2, height * 0.2, z - 0.12], rot: [0, random() * 3, 0], kind: KIND.DRIFT });
+    }
+    // One snag down across the others' feet.
+    log(builder, [-7, 0.2, 3.5], [3, 0.35, 4.2], 0.25, WILD.char, detail);
+    // Blueberry bushes waist high between the snags.
+    for (let bush = 0; bush < (detail ? 26 : 9); bush += 1) {
+      const x = -8 + random() * 16;
+      const z = -5 + random() * 12;
+      builder.sphere(0.5 + random() * 0.3, bush % 3 ? PAL.sageDeep : '#6a7d5c', { pos: [x, 0.3, z], scale: [1.4, 0.75, 1.2], kind: KIND.LEAF }, detail ? 7 : 5);
+      if (detail) for (let berry = 0; berry < 4; berry += 1) builder.sphere(0.05, '#4a5a86', { pos: [x + (random() - 0.5) * 0.9, 0.55 + random() * 0.15, z + (random() - 0.5) * 0.8], flat: true, kind: KIND.PLAIN, glow: 0.3 }, 5);
+    }
+  },
+
+  /** Windbound Rock's pine: split by lightning from the crown to the roots, half of it torn away and lying on the rock, the living half still green, a scorched spiral down the bark and the rock black under it. */
+  struck_pine: (builder, detail) => {
+    const random = seededRandom(4);
+    builder.cyl(3.2, 3.4, 0.03, WILD.scorch, { pos: [0, 0.02, 0], flat: true, kind: KIND.PLAIN }, detail ? 16 : 8);
+    // The standing half: a trunk split down its middle, its open face pale, the crown on one side.
+    const spine: Triple[] = [[0, -0.4, 0], [0.15, 3, 0], [0.4, 7, 0.1], [0.8, 11, 0.2], [1.1, 13.5, 0.3]];
+    oldPine(builder, spine, 0.42, random, detail, { from: 0.55, limbs: detail ? 8 : 4 });
+    builder.box(0.05, 7.5, 0.55, WILD.blaze, { pos: [-0.38, 3.6, 0], rot: [0, 0, 0.03], kind: KIND.WOOD });
+    // The torn half, down on the rock, splintered end toward the trunk, its dead crown out over the water.
+    const torn: Triple[] = [[-0.7, 0.5, 0.2], [-3, 0.6, 0.8], [-6.5, 0.7, 1.5], [-9, 0.9, 2.2]];
+    oldPine(builder, torn, 0.32, random, detail, { from: 0.5, limbs: detail ? 6 : 3, dead: true });
+    if (!detail) return;
+    for (let splinter = 0; splinter < 6; splinter += 1) {
+      builder.cone(0.06, 0.9 + random() * 0.8, WILD.blaze, { pos: [-0.3 + random() * 0.4, 7.6 + random() * 0.6, -0.2 + random() * 0.4], rot: [(random() - 0.5) * 0.4, 0, (random() - 0.5) * 0.4], kind: KIND.WOOD }, 4);
+    }
+    // The scorch: a dark spiral down the bark, and the ring of sitting stones round the foot.
+    for (let turn = 0; turn < 14; turn += 1) {
+      const y = 7 - turn * 0.5;
+      const angle = turn * 0.7;
+      builder.box(0.12, 0.55, 0.05, WILD.char, { pos: [Math.cos(angle) * 0.44 + 0.1, y, Math.sin(angle) * 0.44], rot: [0, -angle, 0.4], flat: true, kind: KIND.PLAIN });
+    }
+    for (let stone = 0; stone < 7; stone += 1) {
+      const angle = (stone / 7) * Math.PI * 2 + 0.4;
+      builder.sphere(0.32, stone % 2 ? PAL.granite : PAL.graniteDark, { pos: [Math.cos(angle) * 2.4, 0.18, Math.sin(angle) * 2.4], scale: [1.2, 0.8, 1], kind: KIND.STONE }, 6);
+    }
+  },
+
+  /** Boom Bay: the drive's boom timbers, squared and bleached, chained end to end along the bar, the rusted spool of cable half in the gravel, a coffee can on it. */
+  boom_logs: (builder, detail) => {
+    const random = seededRandom(13);
+    const timbers = detail ? 6 : 4;
+    let at: Triple = [-12, 0.25, 1];
+    for (let timber = 0; timber < timbers; timber += 1) {
+      const angle = -0.25 + timber * 0.12 + (random() - 0.5) * 0.15;
+      const next: Triple = [at[0] + Math.cos(angle) * 4.2, 0.22 + (timber % 2) * 0.06, at[2] - Math.sin(angle) * 4.2];
+      builder.beam(at, next, 0.3, timber % 2 ? WILD.boom : WILD.boomDark, { kind: KIND.DRIFT }, detail ? 6 : 4);
+      if (detail) {
+        builder.torus(0.12, 0.03, PAL.rustDark, { pos: [next[0], 0.5, next[2]], rot: [Math.PI / 2, 0, angle], kind: KIND.METAL }, 8);
+        builder.torus(0.12, 0.03, PAL.rust, { pos: [next[0] + 0.12, 0.52, next[2]], rot: [0, angle, 0], kind: KIND.METAL }, 8);
+      }
+      at = next;
+    }
+    // Two strays thrown up the bar, crossed.
+    builder.beam([-6, 0.3, 4.5], [-1.5, 0.35, 6.2], 0.3, WILD.boom, { kind: KIND.DRIFT }, detail ? 6 : 4);
+    builder.beam([-3, 0.45, 7], [-4.5, 0.3, 3.2], 0.28, WILD.boomDark, { kind: KIND.DRIFT }, detail ? 6 : 4);
+    // The cable spool, on its side and half in the gravel.
+    builder.cyl(0.95, 0.95, 0.12, WILD.log, { pos: [4, 0.5, 4], rot: [Math.PI / 2, 0, 0.3], kind: KIND.WOOD }, 14);
+    builder.cyl(0.95, 0.95, 0.12, WILD.log, { pos: [4, 0.5, 5.2], rot: [Math.PI / 2, 0, 0.3], kind: KIND.WOOD }, 14);
+    builder.cyl(0.62, 0.62, 1.1, PAL.rust, { pos: [4, 0.5, 4.6], rot: [Math.PI / 2, 0, 0.3], kind: KIND.METAL }, 14);
+    if (!detail) return;
+    for (let turn = 0; turn < 6; turn += 1) builder.torus(0.64, 0.035, PAL.rustDark, { pos: [4, 0.5, 4.15 + turn * 0.18], kind: KIND.METAL }, 14);
+    builder.tube([[4.6, 0.3, 4.8], [6, 0.08, 5.5], [7.5, 0.05, 4.4], [8.6, -0.3, 3.2]], 0.03, PAL.rustDark, { kind: KIND.METAL, steps: 16 }, 4);
+    builder.cyl(0.08, 0.08, 0.16, '#8c3a2e', { pos: [4, 1.55, 4.6], kind: KIND.METAL }, 8);
+    builder.torus(0.11, 0.03, PAL.rust, { pos: [4.2, 1.48, 4.2], rot: [Math.PI / 2, 0, 0.4], kind: KIND.METAL }, 8);
+    // A boom chain dragged up the gravel, and the stakes the boom was tied to.
+    const chain: Triple[] = [[-12.3, 0.25, 1], [-13.5, 0.05, 1.8], [-14.4, 0.05, 3.3]];
+    for (let link = 0; link < 9; link += 1) {
+      const share = link / 8;
+      const index = Math.min(1, Math.floor(share * 2));
+      const local = share * 2 - index;
+      const [a, b] = [chain[index], chain[index + 1]];
+      builder.torus(0.09, 0.025, PAL.rustDark, { pos: [a[0] + (b[0] - a[0]) * local, 0.07, a[2] + (b[2] - a[2]) * local], rot: [link % 2 ? Math.PI / 2 : 0, 0.6, 0], kind: KIND.METAL }, 6);
+    }
+    for (const [x, z] of [[-14.6, 3.6], [9, -1.2]]) builder.beam([x, -0.3, z], [x + 0.1, 1.1, z], 0.12, PAL.woodDark, { kind: KIND.WOOD }, 5);
+  },
+
+  /** A white pine on a flat rock with a fresh axe blaze at chest height: the bark cut away to the pale wood, chips on the rock under it. */
+  blaze: (builder, detail) => {
+    const random = seededRandom(5);
+    const spine: Triple[] = [[0, -0.4, 0], [0.1, 4, 0], [0.4, 9, 0.1], [0.7, 13, 0.1], [0.9, 15.5, 0.2]];
+    oldPine(builder, spine, 0.34, random, detail, { from: 0.4 });
+    builder.box(0.3, 0.55, 0.08, WILD.blaze, { pos: [0.02, 1.45, -0.31], rot: [0.02, 0, 0], kind: KIND.WOOD, glow: 0.1 });
+    builder.box(0.22, 0.4, 0.06, WILD.blaze, { pos: [0.04, 0.85, -0.31], kind: KIND.WOOD, glow: 0.1 });
+    if (!detail) return;
+    builder.box(0.36, 0.6, 0.04, PAL.bark, { pos: [0.02, 1.45, -0.27], kind: KIND.BARK });
+    for (let chip = 0; chip < 9; chip += 1) builder.box(0.1, 0.015, 0.05, chip % 3 ? WILD.blaze : PAL.bark, { pos: [(random() - 0.5) * 0.9, 0.02, -0.5 - random() * 0.6], rot: [0, random() * 3, 0], flat: true, kind: KIND.PLAIN });
+    // An old blaze lower down, grown over, Dad's.
+    builder.box(0.24, 0.32, 0.05, '#9a8268', { pos: [0.33, 0.95, -0.12], rot: [0, -1.2, 0], kind: KIND.WOOD });
+  },
+
+  /** Drying Rocks' rack: spruce poles in two tripods and a ridge pole, a line between, a wool shirt, socks and one boot hung to dry, a stone weighing the line. */
+  drying_rack: (builder, detail) => {
+    const half = 2.2;
+    for (const side of [-1, 1]) {
+      const top: Triple = [side * half, 2.05, 0];
+      for (let leg = 0; leg < 3; leg += 1) {
+        const angle = (leg / 3) * Math.PI * 2 + (side > 0 ? 0.3 : 1.2);
+        builder.beam([side * half + Math.cos(angle) * 0.8, -0.1, Math.sin(angle) * 0.8], [top[0] - Math.cos(angle) * 0.12, top[1] + 0.25, -Math.sin(angle) * 0.12], 0.04, PAL.bark, { kind: KIND.BARK }, 5);
+      }
+    }
+    builder.beam([-half - 0.4, 2.02, 0], [half + 0.4, 2.0, 0], 0.045, PAL.woodDark, { kind: KIND.BARK }, 6);
+    builder.beam([-half, 1.4, 0.4], [half, 1.35, 0.4], 0.008, '#d9c79b', PEN, 3);
+    // What hangs: the shirt over the pole, the socks on the line, the boot upside down on a stake.
+    builder.box(0.9, 0.75, 0.05, WILD.wool, { pos: [-0.8, 1.62, 0.04], kind: KIND.CLOTH });
+    builder.box(0.9, 0.06, 0.4, WILD.wool, { pos: [-0.8, 2.05, 0.02], kind: KIND.CLOTH });
+    for (const x of [0.5, 0.85]) builder.box(0.13, 0.4, 0.04, WILD.sock, { pos: [x, 1.18, 0.4], kind: KIND.CLOTH });
+    builder.beam([1.7, -0.1, -0.9], [1.72, 0.85, -0.9], 0.025, PAL.bark, { kind: KIND.BARK }, 4);
+    builder.box(0.13, 0.3, 0.14, PAL.bark, { pos: [1.72, 0.98, -0.9], kind: KIND.CLOTH });
+    builder.box(0.13, 0.12, 0.28, PAL.bark, { pos: [1.72, 1.08, -0.97], kind: KIND.CLOTH });
+    if (!detail) return;
+    builder.box(0.9, 0.7, 0.05, '#7f3c30', { pos: [-0.8, 1.64, -0.02], kind: KIND.CLOTH });
+    for (const side of [-1, 1]) builder.box(0.22, 0.62, 0.05, WILD.wool, { pos: [-0.8 + side * 0.52, 1.75, 0.04], rot: [0, 0, side * 0.25], kind: KIND.CLOTH });
+    builder.beam([-0.45, 1.98, 0.04], [-0.45, 1.3, 0.05], 0.006, '#e8dcc4', PEN, 3);
+    builder.box(0.45, 0.25, 0.2, PAL.ochre, { pos: [0.2, 0.12, -1.2], rot: [0, 0.4, 0.1], kind: KIND.CLOTH });
+    builder.sphere(0.25, PAL.granite, { pos: [-1.6, 0.12, 0.9], scale: [1.3, 0.6, 1], kind: KIND.STONE }, 6);
+    for (const x of [-1.4, -0.8, 0.2]) builder.box(0.03, 0.04, 0.06, PAL.wood, { pos: [x, 1.4, 0.4], kind: KIND.WOOD });
+  },
+
+  /** Plane Bay: a yellow bush plane on floats, high wing on struts, nose down in the reeds since the winter of 1961: one float sunk, the paint gone chalky, the prop bent. */
+  bush_plane: (builder, detail) => {
+    moved(builder, new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(-0.2, 0.15, 0.09, 'YXZ')).setPosition(0, 0.6, 0), () => {
+      // The fuselage: lofted round sections, nose at -z.
+      const sections = detail ? 12 : 6;
+      const around = detail ? 10 : 6;
+      const points: THREE.Vector3[][] = [];
+      for (let i = 0; i <= sections; i += 1) {
+        const share = i / sections;
+        const z = -4.2 + share * 9.2;
+        const width = share < 0.15 ? 0.55 + share * 2.6 : share < 0.5 ? 0.95 : 0.95 * (1 - (share - 0.5) * 1.75);
+        const height = share < 0.15 ? 0.7 + share * 3 : share < 0.5 ? 1.15 : 1.15 * (1 - (share - 0.5) * 1.55);
+        const lift = share > 0.5 ? (share - 0.5) * 1.2 : 0;
+        const row: THREE.Vector3[] = [];
+        for (let j = 0; j <= around; j += 1) {
+          const angle = (j / around) * Math.PI * 2;
+          row.push(new THREE.Vector3(Math.cos(angle) * width * 0.55, 2.0 + lift + Math.sin(angle) * height * 0.55, z));
+        }
+        points.push(row);
+      }
+      const body = nextId();
+      builder.grid(points, (i, j) => (j > around * 0.55 && j < around * 0.95 && i > 1 && i < sections * 0.45 && detail ? null : (i + j) % 7 === 0 ? WILD.planeYellowDark : WILD.planeYellow), () => body, { kind: KIND.PAINT });
+      // The high wing over the cabin, on struts to the floats' frame.
+      builder.box(14.6, 0.16, 1.7, WILD.planeYellow, { pos: [0, 2.78, -1.4], kind: KIND.PAINT });
+      for (const side of [-1, 1]) builder.beam([side * 0.5, 1.6, -1.2], [side * 3.4, 2.7, -1.3], 0.05, WILD.planeYellowDark, { kind: KIND.PAINT }, 5);
+      // The tail: fin, rudder, the stabiliser.
+      builder.box(0.1, 1.5, 1.2, WILD.planeYellow, { pos: [0, 3.2, 4.4], rot: [0.35, 0, 0], kind: KIND.PAINT });
+      builder.box(3.8, 0.1, 0.95, WILD.planeYellow, { pos: [0, 2.65, 4.6], kind: KIND.PAINT });
+      // Two floats on their struts.
+      for (const side of [-1, 1]) {
+        moved(builder, new THREE.Matrix4().makeRotationY(Math.PI).setPosition(side * 1.4, side > 0 ? -0.45 : -0.05, -0.6), () => {
+          hullSkin(builder, 6.4, 0.75, 0.55, () => WILD.float, { flat: 0.4, sheer: 0.1, steps: detail ? [12, 6] : [6, 4], kind: KIND.METAL });
+        });
+        for (const z of [-2, 0.6]) builder.beam([side * 1.4, side > 0 ? 0.1 : 0.5, z], [side * 0.45, 1.5, z], 0.045, PAL.iron, { kind: KIND.METAL }, 4);
+      }
+      // The engine cowl and the bent propeller.
+      builder.cyl(0.56, 0.5, 0.7, WILD.planeYellowDark, { pos: [0, 2.0, -4.5], rot: [Math.PI / 2, 0, 0], kind: KIND.PAINT }, 12);
+      builder.box(0.18, 2.1, 0.06, PAL.iron, { pos: [0, 2.0, -4.95], rot: [0, 0, 0.5], kind: KIND.METAL });
+      if (!detail) return;
+      builder.box(0.15, 0.7, 0.06, PAL.iron, { pos: [-0.3, 1.25, -5.05], rot: [0.5, 0, 0.5], kind: KIND.METAL });
+      builder.cone(0.16, 0.25, PAL.tin, { pos: [0, 2.0, -5.0], rot: [-Math.PI / 2, 0, 0], kind: KIND.METAL }, 8);
+      // The windscreen and the cabin windows, dark.
+      for (const side of [-1, 1]) {
+        builder.box(0.05, 0.5, 1.4, TONE.glassDark, { pos: [side * 0.53, 2.25, -1.4], flat: true, kind: KIND.PLAIN });
+        builder.box(0.05, 0.08, 9.0, WILD.planeYellowDark, { pos: [side * 0.5, 1.75, 0.4], kind: KIND.PAINT });
+      }
+      builder.box(1.0, 0.5, 0.05, TONE.glassDark, { pos: [0, 2.35, -2.3], rot: [-0.5, 0, 0], flat: true, kind: KIND.PLAIN });
+      builder.stencil('CF-BKJ', [0.56, 2.05, 1.4], [0, 0, 1], [0, 1, 0], 0.38, PAL.ink);
+      builder.stencil('CF-BKJ', [-0.56, 2.05, 3.8], [0, 0, -1], [0, 1, 0], 0.38, PAL.ink);
+      for (const side of [-1, 1]) builder.box(1.6, 0.03, 1.5, WILD.planeYellowDark, { pos: [side * 6.3, 2.87, -1.4], kind: KIND.PAINT });
+      builder.beam([0.5, 2.8, -1.6], [0.5, 0.2, -0.6], 0.008, PAL.iron, PEN, 3);
+    });
+    if (!detail) return;
+    // Reeds round her, through the floats.
+    const random = seededRandom(1961);
+    for (let reed = 0; reed < 40; reed += 1) {
+      const x = (random() - 0.5) * 10;
+      const z = (random() - 0.5) * 11;
+      builder.beam([x, -0.3, z], [x + (random() - 0.5) * 0.3, 1.2 + random() * 0.8, z], 0.02, random() < 0.5 ? TONE.reed : TONE.reedPale, { kind: KIND.LEAF }, 3);
+    }
+  },
+
+  /** The ranger's hut under the fire tower: a small board hut with a shed roof, its door shut, a stovepipe, a woodpile and a bench under the window. */
+  ranger_hut: (builder, detail) => {
+    battenWalls(builder, 3.6, 3.2, 2.3, '#7c8a73', detail);
+    builder.box(4.2, 0.14, 3.9, TONE.shingleDark, { pos: [0, 2.75, 0], rot: [0.2, 0, 0], kind: KIND.SHINGLE });
+    builder.box(3.6, 0.6, 0.16, '#7c8a73', { pos: [0, 2.6, 1.6], kind: KIND.SIDING });
+    builder.box(4, 0.5, 3.6, '#a59f9b', { pos: [0, -0.15, 0], kind: KIND.STONE });
+    if (!detail) return;
+    builder.box(0.9, 1.9, 0.08, TONE.door, { pos: [-0.8, 0.95, -1.64], kind: KIND.WOOD });
+    builder.box(0.08, 0.08, 0.08, WILD.brass, { pos: [-0.45, 1.0, -1.7], kind: KIND.METAL });
+    pane(builder, [0.8, 1.5, -1.66], 0.8, 0.65, 0, { frame: PAL.cream });
+    builder.box(1.4, 0.07, 0.36, TONE.board, { pos: [0.8, 0.45, -1.95], kind: KIND.WOOD });
+    for (const x of [0.25, 1.35]) builder.box(0.08, 0.45, 0.3, TONE.boardDark, { pos: [x, 0.22, -1.95], kind: KIND.WOOD });
+    stovepipe(builder, 1.1, 2.9, 0.6, 0.8);
+    moved(builder, turnY(Math.PI / 2, 2.25, 0, 0), () => woodpile(builder, 0, 0, 2.4, 5));
+    builder.box(0.9, 0.45, 0.04, PAL.cream, { pos: [-0.8, 2.3, -1.64], kind: KIND.PAINT });
+    builder.stencil('RANGER', [-1.17, 2.24, -1.67], [1, 0, 0], [0, 1, 0], 0.15, PAL.rustDark);
+  },
+
+  /** The leaning pine at Rabbit Ears: one old white pine leaning far out over the tarn from a bank of bared roots, its crown nearly over the water. */
+  leaning_pine: (builder, detail) => {
+    const random = seededRandom(23);
+    const spine: Triple[] = [[0, -0.3, 0], [0.2, 2.5, -1.2], [0.4, 5.5, -3.6], [0.7, 8.6, -6.8], [1.0, 11.2, -9.6]];
+    oldPine(builder, spine, 0.48, random, detail, { from: 0.5 });
+    for (let root = 0; root < (detail ? 8 : 4); root += 1) {
+      const angle = Math.PI * 0.2 + (root / 8) * Math.PI * 1.6;
+      builder.tube([[0, 0.25, 0], [Math.cos(angle) * 0.9, 0.35, Math.sin(angle) * 0.9 + 0.3], [Math.cos(angle) * 2, -0.1, Math.sin(angle) * 1.8 + 0.6]], 0.11, PAL.bark, { kind: KIND.BARK, steps: 8 }, 5);
+    }
+    if (!detail) return;
+    builder.sphere(1.2, '#7a6650', { pos: [0, -0.5, 0.6], scale: [1.6, 0.55, 1.2], kind: KIND.SOIL }, 8);
+    for (let stone = 0; stone < 4; stone += 1) builder.sphere(0.25, PAL.granite, { pos: [(random() - 0.5) * 2.4, 0.05, -0.6 - random()], scale: [1.2, 0.6, 1], kind: KIND.STONE }, 5);
+  },
+
+  /** Whistle Rock: Tom's red canoe pulled up on the bare rock, a hole in her bow you could put a boot through, and a tarp pitched over a paddle beside her. */
+  red_canoe: (builder, detail) => {
+    const hole = (along: number, around: number): boolean => detail && along < 0.17 && along > 0.08 && around > 0.2 && around < 0.42;
+    moved(builder, turnY(0.25, 0, 0.02, 0), () => {
+      const skin = hullSkin(builder, 4.9, 0.92, 0.36, (along, around) => (hole(along, around) ? null : around > 0.38 && around < 0.62 ? WILD.redCanoeDark : WILD.redCanoe), { sheer: 0.22, steps: detail ? [20, 10] : [10, 5], kind: KIND.PAINT });
+      hullSkin(builder, 4.86, 0.92, 0.36, () => WILD.cedar, { sheer: 0.22, inset: 0.03, steps: detail ? [16, 8] : [8, 4], kind: KIND.WOOD });
+      for (const side of [-1, 1]) {
+        const rail: Triple[] = [];
+        for (let i = 0; i <= 10; i += 1) rail.push(skin.gunwale(i / 10, side));
+        builder.tube(rail, 0.03, PAL.woodDark, { kind: KIND.WOOD, steps: detail ? 30 : 10 }, 5);
+      }
+      if (!detail) return;
+      for (const along of [0.3, 0.5, 0.7]) {
+        const [px, py, pz] = skin.gunwale(along, -1);
+        builder.box(Math.abs(px) * 2, 0.04, along === 0.5 ? 0.09 : 0.3, PAL.wood, { pos: [0, py - (along === 0.5 ? 0.02 : 0.14), pz], kind: KIND.WOOD });
+      }
+      // The splintered edge of the hole.
+      for (let splinter = 0; splinter < 5; splinter += 1) builder.cone(0.02, 0.18, WILD.cedar, { pos: [-0.25 - splinter * 0.02, 0.18 + splinter * 0.03, -2.0 + splinter * 0.09], rot: [0, 0, 1.4], kind: KIND.WOOD }, 4);
+    });
+    // The tarp, ridged over a paddle stood on its blade, staked to stones.
+    const pole: Triple = [-1.9, 0, -0.4];
+    builder.beam([pole[0], 0, pole[2]], [pole[0], 1.25, pole[2]], 0.02, PAL.woodLight, { kind: KIND.WOOD }, 5);
+    builder.box(0.16, 0.5, 0.03, PAL.woodLight, { pos: [pole[0], 0.25, pole[2]], kind: KIND.WOOD });
+    for (const side of [-1, 1]) builder.box(1.45, 0.03, 2.1, WILD.tarp, { pos: [pole[0] + side * 0.6, 0.72, pole[2] + 0.6], rot: [0, 0, side * -0.9], kind: KIND.CLOTH });
+    if (!detail) return;
+    for (const [x, z] of [[-2.9, -0.4], [-0.9, -0.4], [-2.9, 1.6], [-0.9, 1.6]]) builder.sphere(0.16, PAL.granite, { pos: [x, 0.08, z], scale: [1.2, 0.7, 1], kind: KIND.STONE }, 5);
+    builder.beam([pole[0], 1.25, pole[2]], [pole[0], 0.05, pole[2] - 1.2], 0.006, '#d9c79b', PEN, 3);
+    builder.beam([pole[0], 1.25, pole[2] + 1.65], [pole[0], 0.05, pole[2] + 2.6], 0.006, '#d9c79b', PEN, 3);
+    builder.beam([pole[0], 1.24, pole[2]], [pole[0], 1.24, pole[2] + 1.65], 0.02, PAL.woodDark, { kind: KIND.WOOD }, 4);
+    // His little fire's ashes, the small pack, a pot, three jars in a row on the rock.
+    builder.cyl(0.35, 0.4, 0.04, '#5a5452', { pos: [-1.2, 0.02, -1.6], flat: true, kind: KIND.PLAIN }, 10);
+    builder.box(0.4, 0.42, 0.25, PAL.ochre, { pos: [-1.6, 0.21, 0.6], rot: [0, 0.3, 0], kind: KIND.CLOTH });
+    builder.cyl(0.12, 0.1, 0.16, PAL.iron, { pos: [-0.95, 0.08, -1.3], kind: KIND.METAL }, 8);
+    for (const x of [0.9, 1.15, 1.4]) builder.cyl(0.06, 0.06, 0.16, '#b9c6bd', { pos: [x, 0.08, 1.4], kind: KIND.PLAIN, glow: 0.2 }, 8);
+  },
+};
+
+/** The kinds this file adds (not in the island table until their places are seated; four wait for stage 6). */
+export const NEW_KINDS = [
+  'beaver_dam', 'beaver_lodge', 'burn_snags', 'struck_pine', 'boom_logs', 'blaze', 'drying_rack', 'bush_plane', 'ranger_hut', 'leaning_pine', 'red_canoe',
+] as const satisfies readonly LandmarkKind[];
+
