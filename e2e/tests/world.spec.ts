@@ -146,6 +146,9 @@ async function differingPixels(page: Page, first: Buffer, second: Buffer): Promi
 test('a view at each of the 15 islands: clean console, everything at the rules\' place, within its triangle budget', async ({ page }) => {
   const problems = watchConsole(page);
   await open(page, false);
+  // On the graphics card the forest is drawn, not the shore stands: only software drawing and the ladder's floor shed
+  // it (look/quality.ts forestForm), and these budgets are the forest's.
+  expect(await page.evaluate(() => (window as any).portage.worldView.probe().forest), 'the forest on a graphics card').toBe('full');
   const ids = Object.keys(TRIANGLES);
   expect(await page.evaluate(() => (window as any).world.data.ISLANDS.map((island: { id: string }) => island.id))).toEqual(ids);
   const rows: string[] = [];

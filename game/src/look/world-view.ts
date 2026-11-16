@@ -54,9 +54,11 @@ import type { IslandProps } from './props.ts';
 import { RAIN_SHED_SHARE, Rain } from './rain.ts';
 import {
   CHIP_TEST_MILLISECONDS, FIRST_WARM_UP_FRAMES, FrameLadder, HATCH_BY_SHADOWS, WARM_UP_FRAMES, WATER_CELL_BY_DETAIL, climbTo, drawingPixelRatio, fitMilliseconds,
-  fittingRung, frameMilliseconds, qualityAt, qualityCeiling, shedNote, topFitMilliseconds, windowPixelRatio,
+  fittingRung, forestForm, frameMilliseconds, qualityAt, qualityCeiling, shedNote, topFitMilliseconds, windowPixelRatio,
 } from './quality.ts';
-import type { LadderChange, Quality } from './quality.ts';
+import type { ForestForm, LadderChange, Quality } from './quality.ts';
+import { readRendererName } from './graphics-card.ts';
+import type { RendererNameSource } from './graphics-card.ts';
 import { hashText, scatterIsland } from './scatter.ts';
 import { waveUniforms } from './surface.ts';
 import { bakeShoreMap, shoreMapTexture } from './shoremap.ts';
@@ -177,6 +179,8 @@ export interface LookProbe {
   beams: number;
   /** The pen's sample the picture is drawn with: 'calm-hull' (`DEFAULT_PEN`) unless `?pen=` or `setPen` picked another (`b2/pens.js`). */
   penName: PenName;
+  /** The trees drawn: the forest over all the dry land, or the shore's stands (software drawing, the ladder's floor, `?forest=`). */
+  forest: ForestForm;
 }
 
 /** What the chip test at load found. */
@@ -250,8 +254,14 @@ export class InkWashWorldView implements WorldView {
   private inkFog = true;
   /** Stands of trees along the lakes' shores, each with the point they are culled from. */
   private readonly forest: { mesh: THREE.InstancedMesh; x: number; z: number; shown: boolean; distance?: number }[] = [];
-  /** The forest (forest.ts): full trees on the near tiles, spires on the rest. Null with ?forest=stands. */
+  /** The forest (forest.ts): full trees on the near tiles, spires on the rest. Built the first time it is drawn. */
   private trees: Forest | null = null;
+  /** Which of the two is drawn (`forestForm`). The stands are built the first time they are wanted. */
+  private forestShown: ForestForm = 'full';
+  /** Who draws the picture, as the context says: a software renderer never gets the forest. */
+  private rendererName: string | null = null;
+  /** `?forest=stands` or `?forest=full`: the trees by hand, for a before and after. */
+  private forestForced: string | null = null;
   private cullDue = true;
 
   // Sizing and quality
@@ -259,7 +269,7 @@ export class InkWashWorldView implements WorldView {
   private height = 1;
   private pixelRatio = 1;
   private graphics: Settings['graphics'] | null = null;
-  private ceiling: Quality = { weather: 1, reflection: 0.75, fine: 1, ink: 2, resolution: 1 };
+  private ceiling: Quality = { weather: 1, reflection: 0.75, fine: 1, ink: 2, resolution: 1, forest: 1 };
   private quality: Quality = { ...this.ceiling };
   private ladder = new FrameLadder();
   /**
@@ -348,17 +358,11 @@ export class InkWashWorldView implements WorldView {
     this.ground = buildGround();
     this.scene.add(sky.mesh, water.mesh, this.ground.group, this.heroes, this.effects.group, this.beacon, this.glows.mesh);
     this.scene.add(this.beams.mesh);
-    // The forest over all the dry land, two draw calls a pass (forest.ts). ?forest=stands draws the shore's 49 stands
-    // as before stage 4, and nothing inland: for a before and after.
-    if (switches.get('forest') === 'stands') {
-      for (const stand of buildShoreForest()) {
-        this.scene.add(stand.mesh);
-        this.forest.push({ ...stand, shown: true });
-      }
-    } else {
-      this.trees = buildForest();
-      this.scene.add(this.trees.group);
-    }
+    // The forest over all the dry land, two draw calls a pass (forest.ts), or the shore's 49 stands as before stage 4
+    // and nothing inland: in a browser drawing in software, on the ladder's floor, and with ?forest=stands (forestForm).
+    this.rendererName = readRendererName(renderer.getContext() as unknown as RendererNameSource);
+    this.forestForced = switches.get('forest');
+    this.showForest(forestForm(this.rendererName, qualityAt(this.ceiling, this.ladder.rung).forest, this.forestForced));
     for (const definition of ISLANDS) this.islands.push(this.buildIsland(definition));
     this.buildBeacon();
     this.marks = this.buildMarks();
@@ -484,6 +488,7 @@ export class InkWashWorldView implements WorldView {
     const { renderer, post, water } = this;
     if (!renderer || !post || !water) return;
     this.quality = qualityAt(this.ceiling, rung);
+    this.showForest(forestForm(this.rendererName, this.quality.forest, this.forestForced));
     // The canvas is the window's own pixels, always: the heroes are drawn at that size. The world is drawn at
     // whatever the pixel budget, the render scale and the ladder leave it, and stretched to the canvas.
     const windowRatio = windowPixelRatio(this.width, this.height, this.pixelRatio);
@@ -500,6 +505,27 @@ export class InkWashWorldView implements WorldView {
     this.rain.resize(canvas.x, canvas.y);
     this.camera.aspect = this.width / this.height;
     this.camera.updateProjectionMatrix();
+  }
+
+  /** Draw the forest or the stands, building the one wanted the first time. The other is kept, hidden, for a climb back. */
+  private showForest(form: ForestForm): void {
+    if (form === 'full' && !this.trees) {
+      this.trees = buildForest();
+      this.trees.update(this.camera.position);
+      this.scene.add(this.trees.group);
+    }
+    if (form === 'stands' && this.forest.length === 0) {
+      for (const stand of buildShoreForest()) {
+        this.scene.add(stand.mesh);
+        this.forest.push({ ...stand, shown: false });
+      }
+    }
+    this.forestShown = form;
+    if (this.trees) this.trees.group.visible = form === 'full';
+    for (const stand of this.forest) {
+      stand.shown = form === 'stands' && (stand.distance ?? 0) < ISLAND_DRAWN;
+      stand.mesh.visible = stand.shown;
+    }
   }
 
   /** The lobby and the credits get B2's wider margin of bare paper round the painting. */
@@ -730,7 +756,7 @@ export class InkWashWorldView implements WorldView {
     }
     for (const stand of this.forest) {
       stand.distance = Math.hypot(stand.x - eye.x, stand.z - eye.z);
-      stand.shown = stand.distance < ISLAND_DRAWN;
+      stand.shown = this.forestShown === 'stands' && stand.distance < ISLAND_DRAWN;
       stand.mesh.visible = stand.shown;
     }
     this.trees?.update(eye);
@@ -1065,6 +1091,7 @@ export class InkWashWorldView implements WorldView {
       puffs: this.effects.active,
       beams: this.beams.beams.length,
       penName: this.penName,
+      forest: this.forestShown,
     };
   }
 

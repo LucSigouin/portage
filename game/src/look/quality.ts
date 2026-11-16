@@ -3,12 +3,13 @@
  * frame-rate ladder sheds cost below it when frames run long. Cost goes in
  * this order: the weather's fine work, reflection size, fine strokes and
  * hatching, the pen's anti-aliasing, and only last the resolution, down to
- * half size and no further.
+ * half size and no further. The last rung also trades the forest for the shore's stands (`forestForm`).
  *
  * All of that is the world's. The heroes (the crew and the canoe) are drawn
  * apart, at the window's full size with every stroke, on every rung.
  */
 import type { Settings } from '../settings/index.ts';
+import { isSoftwareRenderer } from './graphics-card.ts';
 
 export interface Quality {
   /** The weather's fine work: rain rings on the water, whitecaps, every rain stroke. 1 on, 0 shed (half the strokes stay). */
@@ -21,6 +22,8 @@ export interface Quality {
   ink: number;
   /** Share of the full drawing size, each way. */
   resolution: number;
+  /** The forest over all the dry land (`forest.ts`): 1 drawn, 0 shed for the shore's stands. */
+  forest: number;
 }
 
 /** The drawing never exceeds this many pixels at render scale 1: 3840×2160. */
@@ -48,7 +51,9 @@ export const LADDER: readonly Partial<Quality>[] = [
   { resolution: 0.8 },
   { resolution: 0.72 },
   { resolution: 0.6 },
-  { resolution: WORLD_FLOOR },
+  // The floor sheds the forest too: 2.25 to 2.76 M triangles a frame against the stands' 0.4 to 0.7 M (review-wave4
+  // fix 3). Only a chip that cannot hold half size gets here, and the chip test starts a chip too slow to finish on it.
+  { resolution: WORLD_FLOOR, forest: 0 },
 ];
 
 const REFLECTION_BY_WATER_DETAIL = { low: 0, medium: 0.5, high: 0.75 } as const;
@@ -66,7 +71,23 @@ export function qualityCeiling(graphics: Settings['graphics']): Quality {
     fine: graphics.qualityPreset === 'low' ? 0 : 1,
     ink: INK_BY_PRESET[graphics.qualityPreset],
     resolution: 1,
+    forest: 1,
   };
+}
+
+/** How the trees are drawn: the forest over all the dry land, or the shore's 49 stands as before stage 4. */
+export type ForestForm = 'full' | 'stands';
+
+/**
+ * Which trees to draw. A browser drawing in software (`isSoftwareRenderer`) gets the stands, always: there the forest
+ * made every frame about 3.4 s against 0.5 s, and the menu came in 22 s against 11 (headless SwiftShader, 2026-11-16,
+ * scratch/portage/map/wave4fix2/NOTES.md). So does the ladder's floor (`quality.forest` 0). A real graphics card, or a
+ * browser that does not say who draws, keeps the forest. `?forest=stands` and `?forest=full` decide it by hand.
+ */
+export function forestForm(rendererName: string | null | undefined, forestQuality: number, forced: string | null = null): ForestForm {
+  if (forced === 'stands' || forced === 'full') return forced;
+  if (isSoftwareRenderer(rendererName)) return 'stands';
+  return forestQuality > 0 ? 'full' : 'stands';
 }
 
 /** The ceiling with the first `rung` rungs of the ladder applied. A rung never raises anything. */
@@ -108,6 +129,7 @@ export function shedNote(ceiling: Quality, quality: Quality): string {
   if (quality.fine < ceiling.fine) shed.push('fine strokes off');
   if (quality.ink < ceiling.ink) shed.push(`pen anti-aliasing ${quality.ink}×`);
   if (quality.resolution < 1) shed.push(`resolution ${Math.round(quality.resolution * 100)}%`);
+  if (quality.forest < ceiling.forest) shed.push('forest as shore stands');
   return shed.length > 0 ? `shed: ${shed.join(', ')}` : 'nothing shed';
 }
 

@@ -10,7 +10,7 @@ import { createDefaultSettings } from '../../src/settings/index.ts';
 import { createFrameLoop } from '../../src/client/loop.ts';
 import {
   ASK_AGAIN_SECONDS, CLIMB_AFTER_SECONDS, DOWN_AGAIN_SECONDS, FAILS_ALLOWED, FINDING_SECONDS, FIRST_WARM_UP_FRAMES, FrameLadder, LADDER, LADDER_REST_SECONDS, PIXEL_BUDGET,
-  WARM_UP_FRAMES, WARM_UP_SECONDS, WINDOW_PIXEL_LIMIT, WORLD_FLOOR, climbTo, drawingPixelRatio, fitMilliseconds, fittingRung, frameMilliseconds, qualityAt, qualityCeiling,
+  WARM_UP_FRAMES, WARM_UP_SECONDS, WINDOW_PIXEL_LIMIT, WORLD_FLOOR, climbTo, drawingPixelRatio, fitMilliseconds, fittingRung, forestForm, frameMilliseconds, qualityAt, qualityCeiling,
   shedNote, topFitMilliseconds, windowPixelRatio,
 } from '../../src/look/quality.ts';
 
@@ -140,7 +140,7 @@ describe('quality ladder', () => {
   });
 
   it('starts from B2 at the default settings', () => {
-    expect(qualityCeiling(graphics)).toEqual({ weather: 1, reflection: 0.75, fine: 1, ink: 2, resolution: 1 });
+    expect(qualityCeiling(graphics)).toEqual({ weather: 1, reflection: 0.75, fine: 1, ink: 2, resolution: 1, forest: 1 });
     expect(shedNote(qualityCeiling(graphics), qualityAt(qualityCeiling(graphics), 0))).toBe('nothing shed');
     expect(shedNote(qualityCeiling(graphics), qualityAt(qualityCeiling(graphics), 8))).toContain('resolution 80%');
     expect(shedNote(qualityCeiling(graphics), qualityAt(qualityCeiling(graphics), LAST))).toContain('resolution 50%');
@@ -640,5 +640,41 @@ describe('the chip test: start on the rung that fits', () => {
     expect(ladder.asking).toBe(1);
     expect(ladder.answer(0)).toBe(true);
     expect(ladder.rung).toBe(0);
+  });
+});
+
+describe('the forest or the shore stands (review-wave4 fix 3, wave4fix2)', () => {
+  // Names as the browsers give them: Chrome on this Mac with and without the graphics card, headless Chrome, Windows.
+  const SWIFTSHADER = 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)';
+  const APPLE = 'ANGLE (Apple, ANGLE Metal Renderer: Apple M5, Unspecified Version)';
+  const NVIDIA = 'ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 (0x00002786) Direct3D11 vs_5_0 ps_5_0, D3D11)';
+  const BASIC = 'ANGLE (Microsoft, Microsoft Basic Render Driver Direct3D11 vs_5_0 ps_5_0, D3D11)';
+
+  it('a browser drawing in software gets the stands on every rung, a real graphics card keeps the forest', () => {
+    for (let rung = 0; rung <= LAST; rung += 1) {
+      const forest = qualityAt(qualityCeiling(graphics), rung).forest;
+      expect(forestForm(SWIFTSHADER, forest), `software, rung ${rung}`).toBe('stands');
+      expect(forestForm(BASIC, forest), `Windows with no driver, rung ${rung}`).toBe('stands');
+    }
+    for (const name of [APPLE, NVIDIA]) expect(forestForm(name, qualityAt(qualityCeiling(graphics), 0).forest)).toBe('full');
+    // A browser that hides who draws is not taken for software (as the note's rule: unknown is not software).
+    expect(forestForm(null, 1)).toBe('full');
+    expect(forestForm('', 1)).toBe('full');
+  });
+
+  it('only the ladder\'s floor sheds the forest, and the low preset keeps it', () => {
+    for (let rung = 0; rung < LAST; rung += 1) expect(forestForm(APPLE, qualityAt(qualityCeiling(graphics), rung).forest), `rung ${rung}`).toBe('full');
+    expect(forestForm(APPLE, qualityAt(qualityCeiling(graphics), LAST).forest)).toBe('stands');
+    const low = qualityCeiling({ ...graphics, qualityPreset: 'low', waterDetail: 'low', shadows: 'off' });
+    expect(low.forest).toBe(1);
+    expect(shedNote(qualityCeiling(graphics), qualityAt(qualityCeiling(graphics), LAST))).toContain('forest as shore stands');
+    expect(shedNote(qualityCeiling(graphics), qualityAt(qualityCeiling(graphics), LAST - 1))).not.toContain('forest');
+  });
+
+  it('?forest=stands and ?forest=full decide it by hand, and nothing else does', () => {
+    expect(forestForm(APPLE, 1, 'stands')).toBe('stands');
+    expect(forestForm(SWIFTSHADER, 0, 'full')).toBe('full');
+    expect(forestForm(SWIFTSHADER, 1, 'tall')).toBe('stands');
+    expect(forestForm(APPLE, 1, 'tall')).toBe('full');
   });
 });

@@ -133,6 +133,17 @@ for (const [width, height] of SIZES) {
 test('no switch: a driven browser and a staged shot get no note', async ({ page }) => {
   await arrive(page, '');
   await expect(page.locator(NOTE)).toHaveCount(0);
+  // The note is left off in a driven browser, but the trees follow who really draws: in software the shore stands, not
+  // the forest (look/quality.ts forestForm). With the forest, SwiftShader took about 3.4 s a frame and this spec timed out.
+  const drawn = await page.evaluate(() => {
+    const context = document.querySelector<HTMLCanvasElement>('#world canvas')!.getContext('webgl2')!;
+    const unmasked = context.getExtension('WEBGL_debug_renderer_info');
+    const name = String(unmasked ? context.getParameter(unmasked.UNMASKED_RENDERER_WEBGL) : context.getParameter(context.RENDERER));
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    return { name, forest: (window as any).portage.worldView.probe().forest as string };
+  });
+  const software = /swiftshader|llvmpipe|softpipe|software rasterizer|microsoft basic render driver|apple software renderer/i.test(drawn.name);
+  expect(drawn.forest, `trees for "${drawn.name}"`).toBe(software ? 'stands' : 'full');
   await arrive(page, `?invite=${INVITE}`);
   await expect(page.locator(JOIN_CARD), 'the join card is open, so its note would show').toBeVisible();
   await expect(page.locator(NOTE)).toHaveCount(0);
