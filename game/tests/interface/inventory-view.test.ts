@@ -348,8 +348,8 @@ describe('the top row', () => {
     expect(stow!.attributes).toMatchObject({ 'aria-label': 'Stow all in the canoe', 'data-tip': 'Stow all in the canoe', 'data-note': '', disabled: false });
     expect(stow!.intent).toEqual({ type: 'command', command: { type: 'stow_backpack' } });
     expect(scoop!.attributes).toMatchObject({
-      'aria-label': 'Scoop water. Dirty water. Boil it at a fire before drinking.', 'data-tip': 'Scoop water',
-      'data-note': 'Dirty water. Boil it at a fire before drinking.',
+      'aria-label': 'Scoop water. Lake water. Boil it at a fire before drinking.', 'data-tip': 'Scoop water',
+      'data-note': 'Lake water. Boil it at a fire before drinking.',
     });
     expect(scoop!.intent).toEqual({ type: 'command', command: { type: 'fill_water', count: 1 } });
     // A drawing each and no word on the button: the label hangs under it from the stylesheet.

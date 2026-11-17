@@ -349,7 +349,8 @@ describe('the seats of the 20 places', () => {
         }
       }
     }
-    expect(stops.map((stop) => stop.what)).toEqual(['home_knoll', 'steeple_rock', 'fire_tower_ridge', 'the_beacon']);
+    // The last landing is Whistle Rock, where the clicks come from (wave 6, BUILD.md section 4); the cairn is the node after it.
+    expect(stops.map((stop) => stop.what)).toEqual(['home_knoll', 'steeple_rock', 'fire_tower_ridge', 'whistle_rock']);
     for (let index = 1; index < stops.length; index += 1) expect(stops[index].z, `${stops[index].what} north of ${stops[index - 1].what}`).toBeLessThan(stops[index - 1].z);
     // A lake's region is never calmer than the one south of it on the chain.
     const order = REGIONS.map((region) => region.id);

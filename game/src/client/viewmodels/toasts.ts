@@ -4,7 +4,8 @@ import {
 } from '../../data/index.ts';
 import type { ItemId } from '../../data/index.ts';
 import type { GameEvent, GameState, PlayerId } from '../../sim/index.ts';
-import { selectTimeOfDay } from '../../sim/index.ts';
+import { questWords, selectTimeOfDay } from '../../sim/index.ts';
+import { questCompleteText } from './questwords.ts';
 import { countedName, itemName, needsText } from './format.ts';
 import { jarFoundByOtherText } from './notebook.ts';
 import { crewName } from './hud.ts';
@@ -98,17 +99,17 @@ export function toastForEvent(event: GameEvent, state: GameState, readerId: Play
       return naming(toast(jarFoundByOtherText(finder, event.bottleId, state.bottlesFound.length), 'good'), finder);
     }
     case 'cache_hauled':
-      return toast('Hauled up a sunken cache', 'good');
+      return toast('Hauled up a sunk load', 'good');
     case 'quest_started':
       return toast(`New quest: ${QUESTS[event.questId].name}`, 'good');
     case 'quest_advanced':
       return event.progress >= event.required
-        ? toast(`Done: ${QUESTS[event.questId].objectives[event.objectiveIndex].text}`, 'good')
+        ? toast(`Done: ${questWords(state, event.questId).objectives[event.objectiveIndex] ?? QUESTS[event.questId].objectives[event.objectiveIndex].text}`, 'good')
         : null;
     case 'quest_ready':
       return toast(`Ready to hand in: ${QUESTS[event.questId].name}`, 'good');
     case 'quest_completed':
-      return toast(`Quest complete: ${QUESTS[event.questId].name}`, 'good');
+      return toast(questCompleteText(event.questId), 'good');
     case 'hull_upgraded':
       return toast(`Hull rebuilt: ${HULL_TIERS[event.tier].name}`, 'good');
     case 'attachment_built':
@@ -156,7 +157,7 @@ export function toastForEvent(event: GameEvent, state: GameState, readerId: Play
     case 'rewards_pending':
       return toast('No room for the reward. Claim it from the inventory.', 'warning');
     case 'game_completed':
-      return toast('The Beacon is lit.', 'good');
+      return toast('The signal fire is lit.', 'good');
     case 'spot_marked':
       // Your own mark is on your map already: the note is for the rest of the crew.
       if (event.who === readerId) return null;

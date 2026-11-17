@@ -57,6 +57,7 @@ describe('the pick screen, drawn', () => {
     for (const id of CHARACTER_IDS) {
       expect(text).toContain(CAST[id].name);
       expect(text).toContain(CAST[id].line);
+      expect(text).toContain(CAST[id].friend);
     }
   });
 
@@ -100,9 +101,9 @@ describe('the pick screen, drawn', () => {
       expect(slots[0]!.children).toEqual([]);
       expect(slots[0]!.attributes['aria-hidden']).toBe('true');
       expect(find(frames, (node) => has(node, 'cs-initial'))[0]!.attributes['aria-hidden']).toBe('true');
-      // A card reads as its name, then its line.
+      // A card reads as its name, then its line, then who they are to Tom.
       const words = card.children.filter((child) => !has(child, 'cs-frame') && !has(child, 'cs-tick'));
-      expect(words.map((child) => child.classes)).toEqual(['cs-name', 'cs-line']);
+      expect(words.map((child) => child.classes)).toEqual(['cs-name', 'cs-line', 'cs-friend']);
     }
   });
 

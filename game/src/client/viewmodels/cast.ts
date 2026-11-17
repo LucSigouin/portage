@@ -30,6 +30,8 @@ export interface CastCardModel {
   character: CharacterId;
   name: string;
   line: string;
+  /** Who they are to Tom as a friend: the second line (`CAST[...].friend`). */
+  friend: string;
   /** The big letter that stands in the picture's frame until there is a picture, and for good when there is none. */
   initial: string;
   marked: boolean;
@@ -118,6 +120,7 @@ export function buildCastPanel(cast: CastView, crew: CrewView | null = null): Ca
       character,
       name: CAST[character].name,
       line: CAST[character].line,
+      friend: CAST[character].friend,
       initial: CAST[character].name.replace(/^The\s+/, '').charAt(0),
       marked: character === cast.marked,
       intent: { type: 'cast_mark', character },

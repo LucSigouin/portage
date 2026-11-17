@@ -1173,6 +1173,6 @@ export class Session {
   progressText(): string {
     if (!this.game) return '';
     const quest = MAIN_QUESTS.find((definition) => this.game?.quests[definition.id].status === 'active');
-    return quest ? `Quest ${quest.order} of ${MAIN_QUESTS.length}: ${quest.name}` : 'The Beacon is lit. Free play.';
+    return quest ? `Quest ${quest.order} of ${MAIN_QUESTS.length}: ${quest.name}` : 'The fire is lit. Free play.';
   }
 }

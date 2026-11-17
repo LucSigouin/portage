@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MAIN_QUESTS, NODE_IDS } from '../src/data/index.ts';
+import { JARS_PLACED } from '../src/data/quests.ts';
 import { NPCS } from '../src/data/dialogue.ts';
 import { ISLANDS_BY_ID, spotPosition } from '../src/data/world.ts';
 
@@ -84,6 +85,10 @@ describe('the main line', () => {
     state.quests.the_beacon.status = 'active';
     state.canoe.hullTier = 3;
     build(state, 'outrigger_port', 'outrigger_starboard', 'lantern_mast', 'radio');
+    // The clicks first: the landing step is Whistle Rock, where they come from (the lore's ending A), then the cairn.
+    standOn(state, 'whistle_rock');
+    run(state, {}, 0.5);
+    expect(state.quests.the_beacon.progress[1]).toBe(1);
     standOn(state, 'the_beacon');
     teleportToNode(state, NODE_IDS.beaconLamp);
     run(state, {}, 0.5);
@@ -97,7 +102,7 @@ describe('the main line', () => {
     give(state, 'clean_water', 6, 'cargo');
     run(state, {}, 0.5);
     expect(state.quests.the_beacon.progress).toEqual([12, 1, 0]);
-    expect(selectInteractable(state)).toMatchObject({ available: true, prompt: 'Light: Beacon lamp' });
+    expect(selectInteractable(state)).toMatchObject({ available: true, prompt: 'Light: Signal fire' });
     const events = scavenge(state);
     expect(events.map((event) => event.type)).toContain('game_completed');
     expect(state.flags.beacon_lit).toBe(true);
@@ -151,7 +156,7 @@ describe('side quests', () => {
     expect(events).toContainEqual({ type: 'bottle_found', bottleId: 'bottle_01', playerId: 0 });
     expect(state.bottlesFound).toEqual(['bottle_01']);
     const entry = selectQuestLog(state).find((quest) => quest.questId === 'ten_bottles')!;
-    expect(entry.objectives[0]).toMatchObject({ progress: 1, required: 10, done: false });
+    expect(entry.objectives[0]).toMatchObject({ progress: 1, required: JARS_PLACED, done: false });
   });
 
   it('holds rewards that do not fit until they are claimed', () => {

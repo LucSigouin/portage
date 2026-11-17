@@ -372,7 +372,7 @@ for (const size of [{ width: 1920, height: 1080 }, { width: 1366, height: 768 },
       // Every card's words are drawn inside the card.
       const spills = await page.evaluate((sheet) => [...document.querySelectorAll(`${sheet} .cs-card`)].filter((each) => {
         const edge = each.getBoundingClientRect();
-        return [...each.querySelectorAll('.cs-name, .cs-line')].some((words) => {
+        return [...each.querySelectorAll('.cs-name, .cs-line, .cs-friend')].some((words) => {
           const range = document.createRange();
           range.selectNodeContents(words);
           return [...range.getClientRects()].some((box) => box.left < edge.left - 0.5 || box.right > edge.right + 0.5 || box.bottom > edge.bottom + 0.5);

@@ -41,7 +41,7 @@ const RECIPE_LIST: RecipeDefinition[] = [
     'Driftwood chars thin, but it chars.'),
   recipe('clean_water', 'Boil water', 'fire',
     [amount('dirty_water', 1)], amount('clean_water', 1),
-    'A rolling boil makes flood water safe.'),
+    'A rolling boil makes lake water safe.'),
   recipe('cooked_fish', 'Cooked fish', 'fire',
     [amount('raw_fish', 1)], amount('cooked_fish', 1),
     'Skewer it, turn it once.'),

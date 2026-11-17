@@ -80,7 +80,9 @@
   background-image:
     linear-gradient(90deg, transparent 0.75rem, var(--nb-margin) 0.75rem, var(--nb-margin) calc(0.75rem + 1.5px), transparent calc(0.75rem + 1.5px)),
     repeating-linear-gradient(180deg, transparent 0, transparent calc(var(--nb-line) - 1px), var(--nb-rule) calc(var(--nb-line) - 1px), var(--nb-rule) var(--nb-line));
-  background-position: 0 0, 0 0.18em;
+  /* Each rule sits just under its line's baseline (review-lore1, fix 11): a line box is --nb-line tall and Kalam's
+     baseline falls about 1.25em down it, so the rule tile, which draws at its own foot, is lifted by the rest. */
+  background-position: 0 0, 0 calc(1.25em - var(--nb-line));
 }
 /* A blank rule between paragraphs, so every line still sits on a rule. */
 .iw-nb-text p {

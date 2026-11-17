@@ -524,7 +524,7 @@ describe('the words that send a player to C or to a station stay true', () => {
     give(second, 'driftwood', 1);
     give(second, 'fiber', 2);
     expect(craftMenus(second).map((menu) => menu.name)).toEqual(['C: Hands']);
-    expect(craftingPanel(second).stations[0].recipes.find((row) => row.recipeId === 'stone_knife')!.questText).toBe('For First haul');
+    expect(craftingPanel(second).stations[0].recipes.find((row) => row.recipeId === 'stone_knife')!.questText).toBe('For An edge first');
     expect(make(second, 'stone_knife')).toBe('C: Hands');
     expect(second.tools).toContain('stone_knife');
 

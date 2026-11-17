@@ -18,6 +18,18 @@ export function islandCharted(state: GameState, islandId: IslandId): boolean {
   return state.discoveredIslands.includes(islandId);
 }
 
+/**
+ * Where the three clicks come from: Tom, keying his hand radio on Whistle Rock (the lore's ending A). The radio aboard
+ * hears them and marks that one place, named or not; it marks nothing else (BUILD.md section 10: it used to mark the
+ * Beacon and every quest's place).
+ */
+export const CLICKS_FROM: IslandId = 'whistle_rock';
+
+/** True when the radio aboard marks this place: the one the clicks come from. */
+export function radioMarks(state: GameState, islandId: IslandId): boolean {
+  return islandId === CLICKS_FROM && hasAttachment(state, 'radio');
+}
+
 /** True when a point is within sight of a place: `TUNING.world.discoverRange` metres of its ground. */
 export function placeInSight(islandId: IslandId, x: number, z: number): boolean {
   const ground = placeGround(islandId);

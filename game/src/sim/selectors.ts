@@ -16,7 +16,7 @@ import { TUNING } from '../data/tuning.ts';
 import { WEATHER } from '../data/weather.ts';
 import { ISLANDS, ISLANDS_BY_ID, spotPosition } from '../data/world.ts';
 import { canCrossFog, canoeStability, floodRate, sailFactor } from './canoe.ts';
-import { islandCharted, placeInSight } from './charted.ts';
+import { CLICKS_FROM, islandCharted, placeInSight, radioMarks } from './charted.ts';
 import { visibleDialogueOptions } from './commands.ts';
 import {
   accessibleStations, attachmentMissing, craftableCount, hullUpgradeMissing, recipeMissing,
@@ -26,7 +26,7 @@ import type { Interactable } from './interact.ts';
 import {
   atCanoe, cargoAccessible, cargoSlots, hasAttachment, hasMissing, playerOf,
 } from './inventory.ts';
-import { objectiveRequired } from './quests.ts';
+import { objectiveRequired, questWords } from './quests.ts';
 import { hourOfDay, isNight, isSheltered, isWellFed, respawnPoint, sleepBlocked } from './survival.ts';
 import { waitingForRain } from './rainfill.ts';
 import type { SleepBlock } from './survival.ts';
@@ -187,10 +187,12 @@ const trackedBy = (state: GameState, playerId: PlayerId): readonly QuestId[] =>
 function questView(state: GameState, questId: QuestId, tracked: readonly QuestId[]): QuestView {
   const definition = QUESTS[questId];
   const questState = state.quests[questId];
+  // A place in the words is Tom's description until its name is on the crew's map (call B, `questWords`).
+  const words = questWords(state, questId);
   return {
     questId,
     name: definition.name,
-    description: definition.description,
+    description: words.description,
     kind: definition.kind,
     status: questState.status,
     giver: definition.giver,
@@ -198,7 +200,7 @@ function questView(state: GameState, questId: QuestId, tracked: readonly QuestId
     objectives: definition.objectives.map((objective, index) => {
       const required = objectiveRequired(objective);
       const progress = Math.min(required, questState.progress[index]);
-      return { text: objective.text, progress, required, done: progress >= required };
+      return { text: words.objectives[index] ?? objective.text, progress, required, done: progress >= required };
     }),
   };
 }
@@ -235,6 +237,9 @@ export function selectQuestLog(state: GameState, playerId: PlayerId = 0): QuestV
     .filter((definition) => state.quests[definition.id].status !== 'locked' && shownInLog(state, definition.id))
     .map((definition) => questView(state, definition.id, tracked));
 }
+
+/** The radio's own mark on the map, where the clicks come from. */
+export const RADIO_MARK_LABEL = 'Three clicks';
 
 export interface MapMarker {
   kind: 'player' | 'canoe' | 'respawn' | 'quest' | 'survivor';
@@ -309,7 +314,7 @@ export function selectTrackedQuestTarget(state: GameState, playerId: PlayerId = 
   const place = objectivePlace(state, quest.questId);
   if (!place) return null;
   const player = playerOf(state, playerId);
-  const marked = islandCharted(state, place.islandId) || hasAttachment(state, 'radio')
+  const marked = islandCharted(state, place.islandId) || radioMarks(state, place.islandId)
     || placeInSight(place.islandId, player.position.x, player.position.z);
   if (!marked) return null;
   return {
@@ -319,11 +324,13 @@ export function selectTrackedQuestTarget(state: GameState, playerId: PlayerId = 
   };
 }
 
-/** Discovered islands and markers. The radio shows quest markers on islands not yet seen. */
+/**
+ * Discovered islands and markers. A quest's place is marked once its name is on the map or it is in sight; the radio
+ * marks the place the clicks come from before either, and, until Dad's fire is lit, marks it even with no quest there.
+ */
 export function selectMap(state: GameState, playerId: PlayerId = 0): MapData {
   const player = playerOf(state, playerId);
   const fullChart = hasAttachment(state, 'map_table');
-  const hasRadio = hasAttachment(state, 'radio');
   const { x, z } = player.position;
   const discovered = (islandId: IslandId): boolean => islandCharted(state, islandId);
   const markers: MapMarker[] = [
@@ -347,8 +354,12 @@ export function selectMap(state: GameState, playerId: PlayerId = 0): MapData {
   }
   for (const quest of selectActiveQuests(state, playerId)) {
     const islandId = objectiveIsland(state, quest.questId);
-    if (!islandId || !(discovered(islandId) || hasRadio || placeInSight(islandId, x, z))) continue;
+    if (!islandId || !(discovered(islandId) || radioMarks(state, islandId) || placeInSight(islandId, x, z))) continue;
     markers.push({ kind: 'quest', label: quest.name, position: placeMiddle(islandId), islandId, questId: quest.questId });
+  }
+  if (radioMarks(state, CLICKS_FROM) && !state.flags.beacon_lit
+    && !markers.some((marker) => marker.kind === 'quest' && marker.islandId === CLICKS_FROM)) {
+    markers.push({ kind: 'quest', label: RADIO_MARK_LABEL, position: placeMiddle(CLICKS_FROM), islandId: CLICKS_FROM, questId: null });
   }
   return {
     fullChart,

@@ -355,7 +355,7 @@ describe('the panels', () => {
     // Water is boiled at the fire: the campfire's own menu.
     const recipes = (bindings = settings.controls.keyBindings) => buildCraftingPanel(state, 0, bindings, 'fire').stations.flatMap((station) => station.recipes);
     const boil = (bindings = settings.controls.keyBindings) => recipes(bindings).find((recipe) => recipe.recipeId === 'clean_water')!;
-    expect(boil()).toMatchObject({ name: 'Boil water', missingText: 'Needs 1 more dirty water', sourceText: 'Scoop it at the water, from the inventory (Tab).' });
+    expect(boil()).toMatchObject({ name: 'Boil water', missingText: 'Needs 1 more lake water', sourceText: 'Scoop it at the water, from the inventory (Tab).' });
     // Nothing else is short of dirty water, so nothing else says it.
     expect(recipes().filter((recipe) => recipe.sourceText !== '').map((recipe) => recipe.recipeId)).toEqual(['clean_water']);
     // The key is read from the bindings, not typed in.
@@ -523,7 +523,7 @@ describe('the panels', () => {
     state.players[0].dialogue = { npcId: 'odile', nodeId: 'meet' };
     const panel = buildDialoguePanel(state)!;
     expect(panel.speaker).toBe('Odile');
-    expect(panel.text).toContain('A canoe');
+    expect(panel.text).toContain('Another canoe');
     expect(panel.options).toHaveLength(1);
     expect(panel.options[0].intent).toEqual({ type: 'command', command: { type: 'choose_dialogue_option', optionIndex: 0 } });
   });
@@ -560,7 +560,7 @@ describe('menus', () => {
     expect(none.buttons.map((button) => button.label)).toEqual(['Continue', 'New Game', 'Settings', 'How to Play', 'Credits']);
     expect(none.buttons[0]).toMatchObject({ enabled: false, note: 'No saved game yet' });
     const some = buildLobbyModel([summary({ slot: 0 }), summary({ slot: 1, empty: false, day: 2, mainQuestId: 'first_haul' })], 1);
-    expect(some.buttons[0]).toMatchObject({ enabled: true, note: 'Slot 2: day 2, Quest 2: First haul', intent: { type: 'continue_game' } });
+    expect(some.buttons[0]).toMatchObject({ enabled: true, note: 'Slot 2: day 2, Quest 2: An edge first', intent: { type: 'continue_game' } });
   });
 
   it('writes the how-to-play page with the keys as they are bound right now', () => {

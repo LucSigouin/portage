@@ -12,6 +12,7 @@ import { pingColour, standingPings } from '../../sim/index.ts';
 import type { Command, GameState, InventoryView, ItemStack, Missing, PlayerId, QuestView, RecipeAvailability } from '../../sim/index.ts';
 import type { InterfaceIntent } from '../intents.ts';
 import type { BoatTabId } from '../panels.ts';
+import { questCardText } from './questwords.ts';
 import { boatStationOf, boatStationsHint, buildBoatTabs, stationAbout } from './stations.ts';
 import { buildCraftDoors, buildCraftNotes, craftRestText, craftTabName, craftTabShown, handRecipesShown } from './handcraft.ts';
 import type { CraftTabId } from './handcraft.ts';
@@ -281,7 +282,7 @@ export function buildCanoeBuilderPanel(
       `Cargo ${stats.cargoUsed} / ${stats.cargoSlots} stacks`,
       `Paddle ${stats.paddleSpeed.toFixed(1)} m/s, power stroke ${stats.powerStrokeSpeed.toFixed(1)} m/s${stats.hasSail ? `, sail up to ${stats.sailMaximumSpeed} m/s` : ''}`,
       stats.leakPerSecond > 0 ? 'Leaks while afloat' : 'Hull is tight',
-      stats.canCrossFog ? 'Fitted for the Fog' : 'Cannot cross the Fog yet',
+      stats.canCrossFog ? 'Fitted for the fog' : 'Cannot cross the fog yet',
     ],
     hull: options.hull && nextHull
       ? buildRow('hull', `Hull: ${nextHull.name}`, nextHull.description,
@@ -315,7 +316,7 @@ function questRow(quest: QuestView, cardFull: boolean): QuestRowModel {
   return {
     questId: quest.questId,
     name: quest.name,
-    description: quest.description,
+    description: questCardText(quest.questId, quest.description, quest.status === 'completed'),
     kind: quest.kind,
     statusText: STATUS_TEXT[quest.status],
     done: quest.status === 'completed',
