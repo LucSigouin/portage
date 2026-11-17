@@ -112,6 +112,7 @@ function stageTrailHead(host: Page): Promise<void> {
 
 const promptText = (page: Page): Promise<string> => page.locator('.iw-prompt').innerText();
 
+
 async function tap(page: Page, code: string): Promise<void> {
   await page.keyboard.press(code);
   await page.waitForTimeout(200);
@@ -152,30 +153,39 @@ test('two browsers carry one canoe up the first portage, by the lobby and the re
 
   // Sam walks up the trail for three seconds with the canoe; the host's canoe goes with Sam.
   const start = await carry(luc);
+  const clock = (page: Page): Promise<number> => page.evaluate(() => (window as unknown as { portage: { session: any } }).portage.session.game.playedSeconds);
+  const startClock = await clock(luc);
   // Sam's camera looks up the trail, as a drag of the mouse would turn it: W walks the way the camera looks.
   await sam.evaluate((yaw) => { (window as any).portage.app.camera.yaw = yaw; }, UP_THE_TRAIL);
   await sam.keyboard.down('KeyW');
-  await sam.waitForTimeout(3000);
+  // Until the host's canoe has gone three metres: on a busy machine the frames, and so the steps, come slower.
+  await expect.poll(async () => {
+    const now = await carry(luc);
+    return Math.hypot(now.x - start.x, now.z - start.z);
+  }, { timeout: 60_000 }).toBeGreaterThan(3);
   await sam.keyboard.up('KeyW');
   await sam.waitForTimeout(500);
   const carried = await carry(luc);
+  const seconds = (await clock(luc)) - startClock;
   expect(carried.by).toEqual([samId, lucId]);
   expect(carried.modes).toEqual(['portage', 'portage']);
   expect(carried.beached).toBe(false);
+  // By the game's own clock, never faster than two carry (1.9 m a second), let alone a walk's 2.6.
   const moved = Math.hypot(carried.x - start.x, carried.z - start.z);
-  // Two carry at 1.9 m a second: three seconds of the key is well over two metres, and never a walk's 2.6 a second.
-  expect(moved).toBeGreaterThan(2);
-  expect(moved).toBeLessThan(3.5 * 2.6);
+  expect(moved / seconds).toBeLessThan(1.9 * 1.05);
 
   // Sam sets it down: it rests beached on the trail, both on foot, on both screens.
+  await expect.poll(() => promptText(sam), { timeout: 45_000 }).toContain('Set the canoe down');
   await tap(sam, 'KeyH');
   await expect.poll(async () => (await carry(luc)).by).toEqual([]);
-  await expect.poll(async () => (await carry(sam)).by).toEqual([]);
+  // Sam's own screen, a beat behind the host and slower on a busy machine.
+  await expect.poll(async () => (await carry(sam)).by, { timeout: 45_000 }).toEqual([]);
   const down = await carry(luc);
   expect(down.beached).toBe(true);
   expect(down.modes).toEqual(['foot', 'foot']);
 
   // Sam lifts again and closes his window: the host sets the canoe down at once, where it is.
+  await expect.poll(() => promptText(sam), { timeout: 45_000 }).toContain('Carry the canoe');
   await tap(sam, 'KeyH');
   await expect.poll(async () => (await carry(luc)).by).toEqual([samId]);
   const before = await carry(luc);
