@@ -9,6 +9,8 @@ import { ISLANDS, REGIONS, START } from '../data/world.ts';
 import { approachTo, bodyBlocked, freeSpotNear, groundHeight, regionAt, terrainHeight } from '../sim/index.ts';
 import { COUNTRY_BOX, bushEdge, placeGround, placeLanding } from '../sim/country.ts';
 import { bushStops } from '../sim/foot.ts';
+import { COUNTRY } from '../data/country.ts';
+import type { LakePortage } from '../data/lakes.ts';
 
 export interface Point {
   x: number;
@@ -598,4 +600,186 @@ function footPathWith(islandId: IslandId, from: Point, to: Point, clearance: num
     index = furthest + 1;
   }
   return route;
+}
+
+// --- Carries ----------------------------------------------------------------
+
+/**
+ * The portages (wave 6): trails over land from a main water to a side lake, the canoe carried. No water joins a side
+ * lake to the chain, so a flood of the water grid from the start never finds one; over its carry it does. The bot
+ * crosses them by the portage's own rules (`sim/portage.ts`): beach at the trail's end, lift, walk the trail, set
+ * down in the next lake's shallows, board.
+ */
+export const CARRIES: readonly LakePortage[] = COUNTRY.links.filter((link): link is LakePortage => link.kind === 'portage');
+
+/** Any canoe at all: the roughest water and the fog. For telling waters apart, not for whether a canoe may go. */
+const ANY_CANOE = (): Seaworthiness => ({ stability: Math.max(...REGIONS.map((region) => region.roughness)), fogGear: true });
+
+let waterParts: Int32Array | null = null;
+
+/** Each open water cell's piece of water: cells joined by water share a number. Land and closed cells are -1. */
+function getWaterParts(): Int32Array {
+  if (waterParts) return waterParts;
+  const grid = getWaterGrid();
+  const limits = ANY_CANOE();
+  const parts = new Int32Array(WATER_COLUMNS * WATER_ROWS).fill(-1);
+  let next = 0;
+  for (let seed = 0; seed < parts.length; seed += 1) {
+    if (parts[seed] !== -1 || !cellAllowed(grid, seed, limits)) continue;
+    const stack = [seed];
+    parts[seed] = next;
+    while (stack.length > 0) {
+      const current = stack.pop()!;
+      const column = current % WATER_COLUMNS;
+      const row = Math.floor(current / WATER_COLUMNS);
+      for (const [stepColumn, stepRow] of NEIGHBOURS.slice(0, 4)) {
+        const nextColumn = column + stepColumn;
+        const nextRow = row + stepRow;
+        if (nextColumn < 0 || nextRow < 0 || nextColumn >= WATER_COLUMNS || nextRow >= WATER_ROWS) continue;
+        const index = nextRow * WATER_COLUMNS + nextColumn;
+        if (parts[index] !== -1 || !cellAllowed(grid, index, limits)) continue;
+        parts[index] = next;
+        stack.push(index);
+      }
+    }
+    next += 1;
+  }
+  waterParts = parts;
+  return parts;
+}
+
+/**
+ * The piece of water a point is on or beside (a beached canoe, a landing, a trail's end): the nearest open water's.
+ * -1 when no open water is near. Two points with the same number are joined by water.
+ */
+export function waterPartAt(point: Point): number {
+  const cell = nearestWaterCell(getWaterGrid(), point, ANY_CANOE());
+  return cell === -1 ? -1 : getWaterParts()[cell];
+}
+
+/** The way over a carry: the trail in the order it is walked, and where it starts and ends. */
+export interface CarryCrossing {
+  link: LakePortage;
+  /** True from the main water to the side lake (the trail's own order), false back. */
+  forward: boolean;
+  /** The trail's points in walking order: first on the shore the canoe leaves, last on the shore it goes to. */
+  trail: Point[];
+}
+
+/**
+ * The carry to cross next on the way from one point on the water to another, or null when the two are on the same
+ * water (or no carry joins them). Off a side lake first; then onto the side lake the destination is on.
+ */
+export function carryBetween(from: Point, to: Point): CarryCrossing | null {
+  const here = waterPartAt(from);
+  const there = waterPartAt(to);
+  if (here === there || here === -1 || there === -1) return null;
+  const crossing = (link: LakePortage, forward: boolean): CarryCrossing => ({
+    link, forward, trail: forward ? [...link.path] : [...link.path].reverse(),
+  });
+  for (const link of CARRIES) {
+    if (waterPartAt(link.path[link.path.length - 1]!) === here) return crossing(link, false);
+  }
+  for (const link of CARRIES) {
+    if (waterPartAt(link.path[0]!) === here && waterPartAt(link.path[link.path.length - 1]!) === there) return crossing(link, true);
+  }
+  return null;
+}
+
+/** Length of a carry's trail, metres. */
+export function trailLength(trail: readonly Point[]): number {
+  let length = 0;
+  for (let index = 1; index < trail.length; index += 1) length += Math.hypot(trail[index]!.x - trail[index - 1]!.x, trail[index]!.z - trail[index - 1]!.z);
+  return length;
+}
+
+/**
+ * Where a canoe beaches to start a carry: `shore` is the trail's first point, `approach` deep water off it, out the
+ * way the trail comes down to the water. Failing that line, the nearest open water.
+ */
+export function carryLanding(trail: readonly Point[]): { shore: Point; approach: Point } {
+  const shore = trail[0]!;
+  const inland = trail[1]!;
+  const length = Math.hypot(shore.x - inland.x, shore.z - inland.z) || 1;
+  const outX = (shore.x - inland.x) / length;
+  const outZ = (shore.z - inland.z) / length;
+  for (let metres = 2; metres <= 80; metres += 2) {
+    const x = shore.x + outX * metres;
+    const z = shore.z + outZ * metres;
+    if (terrainHeight(x, z) < -2) {
+      const room = Math.min(metres + 10, 90);
+      return { shore, approach: { x: shore.x + outX * room, z: shore.z + outZ * room } };
+    }
+  }
+  const cell = nearestWaterCell(getWaterGrid(), shore, ANY_CANOE());
+  return { shore, approach: cell === -1 ? shore : waterCellCentre(cell) };
+}
+
+let carryAccess: Partial<Record<IslandId, IslandAccess>> | null = null;
+
+/**
+ * For every place a canoe reaches only over a carry (the side lakes' places): the least seaworthy canoe that gets
+ * there, from the real geometry. The same flood as `getIslandAccess`, at each level, and where it reaches a carry's
+ * first point it goes on from the carry's last, on the far lake. A place reached by water alone is not listed.
+ */
+export function getCarryAccess(): Partial<Record<IslandId, IslandAccess>> {
+  if (carryAccess) return carryAccess;
+  const grid = getWaterGrid();
+  const byWater = getIslandAccess();
+  const result: Partial<Record<IslandId, IslandAccess>> = {};
+  const maximumRoughness = Math.max(...REGIONS.map((region) => region.roughness));
+  const levels: Seaworthiness[] = [];
+  for (let stability = 1; stability <= maximumRoughness; stability += 1) levels.push({ stability, fogGear: false });
+  for (let stability = 1; stability <= maximumRoughness; stability += 1) levels.push({ stability, fogGear: true });
+  for (const limits of levels) {
+    const start = nearestWaterCell(grid, START.canoe, limits);
+    if (start === -1) continue;
+    const reached = new Uint8Array(WATER_COLUMNS * WATER_ROWS);
+    const flood = (from: number): void => {
+      if (from === -1 || reached[from] === 1) return;
+      reached[from] = 1;
+      const stack = [from];
+      while (stack.length > 0) {
+        const current = stack.pop()!;
+        const column = current % WATER_COLUMNS;
+        const row = Math.floor(current / WATER_COLUMNS);
+        for (const [stepColumn, stepRow] of NEIGHBOURS.slice(0, 4)) {
+          const nextColumn = column + stepColumn;
+          const nextRow = row + stepRow;
+          if (nextColumn < 0 || nextRow < 0 || nextColumn >= WATER_COLUMNS || nextRow >= WATER_ROWS) continue;
+          const next = nextRow * WATER_COLUMNS + nextColumn;
+          if (reached[next] === 1 || !cellAllowed(grid, next, limits)) continue;
+          reached[next] = 1;
+          stack.push(next);
+        }
+      }
+    };
+    flood(start);
+    // Over every carry whose one end the canoe reaches, onto the water at its other end, until no carry opens more.
+    for (let opened = true; opened;) {
+      opened = false;
+      for (const link of CARRIES) {
+        const ends = [nearestWaterCell(grid, link.path[0]!, limits), nearestWaterCell(grid, link.path[link.path.length - 1]!, limits)];
+        if (ends[0] === -1 || ends[1] === -1 || reached[ends[0]] === reached[ends[1]]) continue;
+        flood(reached[ends[0]] === 1 ? ends[1] : ends[0]);
+        opened = true;
+      }
+    }
+    for (const definition of ISLANDS) {
+      if (byWater[definition.id] || result[definition.id]) continue;
+      const approach = placeLanding(definition.id).approach;
+      const region = regionAt(approach.x, approach.z);
+      if (region.roughness > limits.stability || (region.fogWall && !limits.fogGear)) continue;
+      const cell = nearestWaterCell(grid, approach, limits);
+      if (cell !== -1 && reached[cell] === 1) result[definition.id] = { ...limits };
+    }
+  }
+  carryAccess = result;
+  return result;
+}
+
+/** True when a canoe with these limits can reach a place that lies over a carry. */
+export function canCarryTo(islandId: IslandId, limits: Seaworthiness): boolean {
+  const access = getCarryAccess()[islandId];
+  return access !== undefined && access.stability <= limits.stability && (!access.fogGear || limits.fogGear);
 }

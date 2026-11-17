@@ -1,6 +1,6 @@
 /**
  * `npm run bot`: play the main line headless and print the report.
- * Optional arguments: a seed, then `-v` for a line per action.
+ * Optional arguments: a seed, `-v` for a line per action, `--side` to take Dad's spots over the carries as well.
  */
 import { BOT_SEED, formatReport, runBot } from './bot.ts';
 
@@ -12,6 +12,7 @@ const startedAt = performance.now();
 const report = runBot({
   seed: seedArgument ? Number(seedArgument) : BOT_SEED,
   log: verbose ? (line) => console.log(line) : undefined,
+  sideQuests: process.argv.includes('--side'),
 });
 console.log(formatReport(report));
 console.log(`Wall clock: ${((performance.now() - startedAt) / 1000).toFixed(1)} s`);

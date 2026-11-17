@@ -39,8 +39,12 @@ export interface GameData {
   stockFoodIds: ItemId[];
 }
 
-/** A deep copy of the live tables, safe to mutate in a test. */
-export function loadGameData(): GameData {
+/**
+ * A deep copy of the live tables, safe to mutate in a test. With `carries: false` the side lakes' places are left
+ * out: the game as a player who never portages sees it (the main line must still finish).
+ */
+export function loadGameData(options: { carries?: boolean } = {}): GameData {
+  const carried = options.carries ?? true;
   return structuredClone({
     itemIds: ITEM_IDS,
     recipes: RECIPE_IDS.map((recipeId) => RECIPES[recipeId]),
@@ -52,7 +56,7 @@ export function loadGameData(): GameData {
     lootTables: LOOT_TABLES,
     quests: QUEST_LIST,
     npcs: NPC_IDS.map((npcId) => NPCS[npcId]),
-    islandAccess: { ...getIslandAccess(), ...carryAccess(getIslandAccess()) },
+    islandAccess: { ...getIslandAccess(), ...(carried ? carryAccess() : {}) },
     baseStability: TUNING.canoe.baseStability,
     startingItems: ['bailing_can'] as ItemId[],
     lakeItems: ['dirty_water'] as ItemId[],
