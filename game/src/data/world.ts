@@ -225,10 +225,10 @@ export const ISLANDS: IslandDefinition[] = [
   // under its roots.
   island('leaning_pine', 'Leaning Pine', 'fog', 0, 0, 34, 28, 3, spot(0, 1),
     'A tarn like glass, and one pine leaning out over it.',
-    // On the bank 8.5 m from the tarn, leaning toward it: its crown is 9.6 m out (`look/world/wilds.ts`), over the
-    // water. It stands on the bank as it is, roots and all (`PAD_NONE` in `sim/country.ts`): a pad level enough to pass
-    // stood 15 m back, the crown over dry ground.
-    { landmarks: [landmark('leaning_pine', 0.55, 0.8, -2.97)] }),
+    // On the bank 5.5 m from the tarn, leaning toward it: its crown is 9.6 m out (`look/world/wilds.ts`), over the
+    // water (at 8.5 m the picture showed it over the beach). It stands on the bank as it is, roots and all (`PAD_NONE`
+    // in `sim/country.ts`): a pad level enough to pass stood 15 m back, the crown over dry ground.
+    { landmarks: [landmark('leaning_pine', 0.5, 0.9, -3.14)] }),
   // The last camp and the last bed, on the seat The Beacon had: its camp, its trail and its rise.
   island('dads_lean_to', 'Dad’s Lean-To', 'fog', 0, 0, 55, 55, 30, spot(0, 1),
     'Dad’s lean-to. Thirty summers of initials on the ridge pole.',

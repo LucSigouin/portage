@@ -307,12 +307,12 @@ export const LANDMARK_FOOTPRINTS: Partial<Record<LandmarkKind, Footprint>> = {
     ],
   },
   leaning_pine: {
-    x: -1.5, z: -1.5,
+    x: -1, z: -1.5,
     rows: [
-      '..###',
-      '..###',
-      '#####',
-      '.###.',
+      '.###',
+      '.###',
+      '####',
+      '###.',
     ],
   },
   orchard_rows: {
