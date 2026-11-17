@@ -323,6 +323,9 @@ test('in a crew, the one who did not build is shown it too, by name, and a key e
   await guest.keyboard.press('Space');
   await expect.poll(async () => (await see(guest)).built, { message: 'a key ends the guest\'s view', timeout: 1000, intervals: [16] }).toBeNull();
   expect((await see(host)).built, 'the host\'s view is the host\'s to end').not.toBeNull();
+  // The key ends the view at once in the session; the screen shows it on the guest's next frame. Two frames, so the
+  // panel is read as drawn (on a loaded Mac a frame can come later than the poll's next look: wave 6's gate).
+  await guest.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   const after = await see(guest);
   expect(after.panelShown).toBe(true);
   expect(after.hudShown, 'the guest\'s HUD as it was').toBe(before.hudShown);
