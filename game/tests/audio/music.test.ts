@@ -173,7 +173,7 @@ describe('music', () => {
     other.engine.dispose();
   });
 
-  it('plays the finale when the Beacon is lit, then returns to the scene', async () => {
+  it('plays the finale when Dad\'s fire is lit, then returns to the scene', async () => {
     const rig = await createRig();
     const { inspector } = rig.engine;
     rig.engine.setScene('game');

@@ -14,6 +14,8 @@ import {
 } from '../sim/index.ts';
 import type { GameState, PlayerId } from '../sim/index.ts';
 import { placeGround, placeNear } from '../sim/country.ts';
+import { QUIET_COUNTRY, closeness, countryAt, createCountrySounds, duskAt, radioHearsTom } from './country.ts';
+import type { CountryInputs } from './country.ts';
 import { SCAVENGE_INTERVAL, scavengeRequest } from './cues.ts';
 import type { CueRequest } from './cues.ts';
 import type { AudioGraph, NoiseColor, SmoothedParameter } from './graph.ts';
@@ -60,6 +62,8 @@ export interface LayerInputs {
   heightAboveWater: number;
   /** The node being worked, while a scavenge is held. */
   scavenge: { nodeId: string; actionIndex: number } | null;
+  /** What the listener is near, for the sounds of the country (`country.ts`). */
+  country: CountryInputs;
 }
 
 /** A calm morning in the Shallows, for the lobby's live scene. */
@@ -67,7 +71,7 @@ export const LOBBY_INPUTS: LayerInputs = {
   roughness: 1, windSpeed: 2.5, rain: 0, stormLevel: 0, fog: 0, hour: 9, regionId: 'shallows', weatherKind: 'clear',
   openWater: 0.2,
   aboard: true, canoeSpeed: 0, paddling: 'none', bailing: false, hullWater: 0, nearCanoe: true, nearFire: false,
-  onFoot: false, footSpeed: 0, wading: false, heightAboveWater: 0, scavenge: null,
+  onFoot: false, footSpeed: 0, wading: false, heightAboveWater: 0, scavenge: null, country: QUIET_COUNTRY,
 };
 
 /** Dusk on open water, for the credits. */
@@ -110,9 +114,15 @@ export function computeLayerLevels(inputs: LayerInputs): Record<LayerName, numbe
     wash: inputs.aboard ? clamp(Math.abs(inputs.canoeSpeed) / 5, 0, 1) ** 1.2 * 0.9 : 0,
     slosh: inputs.nearCanoe ? clamp(inputs.hullWater, 0, 1) ** 1.3 * 1.2 : 0,
     fire: inputs.nearFire ? 0.8 : 0,
-    crickets: nightShare(inputs.hour) * quiet * (1 - 0.6 * inputs.openWater) * 0.05,
+    // "Crickets in the grass at every camp after dark": full at a camp, a trace elsewhere, none out on the water.
+    crickets: nightShare(inputs.hour) * quiet * (1 - 0.8 * inputs.openWater) * (0.15 + 0.85 * campShare(inputs)) * 0.05,
     hush: clamp(inputs.fog, 0, 1) * 0.2,
   };
+}
+
+/** 1 at a camp (bare rock is none), falling to 0 a hundred metres off. */
+export function campShare(inputs: LayerInputs): number {
+  return closeness(inputs.country.camp, 15, 110);
 }
 
 /** How busy the day birds are, 0 to about 1.6 at dawn. */
@@ -122,10 +132,16 @@ export function birdActivity(inputs: LayerInputs): number {
   return daylight * calm * (1 - 0.75 * inputs.openWater) * (1 + 0.8 * dawnShare(inputs.hour));
 }
 
-/** How likely a loon is to call: dusk and night over open water, almost never by day. */
+/**
+ * How likely a loon is to call: dusk and night over open water, almost never by day, all day in fog ("calls at dusk
+ * and dawn, and all night in fog"). At Whistle Rock one surfaces beside the rock each dusk and calls.
+ */
 export function loonActivity(inputs: LayerInputs): number {
-  const hours = Math.max(nightShare(inputs.hour), 0.8 * duskShare(inputs.hour), 0.6 * dawnShare(inputs.hour), 0.06);
-  return hours * (0.4 + 0.6 * inputs.openWater) * (inputs.stormLevel < 0.4 ? 1 : 0);
+  const hours = Math.max(
+    nightShare(inputs.hour), 0.8 * duskShare(inputs.hour), 0.6 * dawnShare(inputs.hour), 0.5 * inputs.fog, 0.06,
+  );
+  const whistle = 2 * duskAt(inputs.hour) * closeness(inputs.country.whistle, 30, 300);
+  return (hours * (0.4 + 0.6 * inputs.openWater) + whistle) * (inputs.stormLevel < 0.4 ? 1 : 0);
 }
 
 /** Cut-off of the ambience bus: wide open in clear air, closed down in fog. */
@@ -149,12 +165,13 @@ export interface DeriveMemory {
   slowCountdown: number;
   nearFire: boolean;
   openWater: number;
+  country: CountryInputs;
 }
 
 export function createDeriveMemory(): DeriveMemory {
   return {
     initialised: false, tick: 0, canoeSpeed: 0, paddleConfidence: 0, footX: 0, footZ: 0, footSpeed: 0,
-    slowCountdown: 0, nearFire: false, openWater: 0,
+    slowCountdown: 0, nearFire: false, openWater: 0, country: QUIET_COUNTRY,
   };
 }
 
@@ -207,6 +224,7 @@ export function deriveLayerInputs(state: GameState, memory: DeriveMemory, frameS
     const ground = placeGround(placeNear(player.position.x, player.position.z));
     const offshore = Math.hypot(player.position.x - ground.x, player.position.z - ground.z) - ground.reach;
     memory.openWater = aboard ? clamp((offshore - 20) / 160, 0, 1) : 0;
+    memory.country = countryAt(player.position.x, player.position.z, radioHearsTom(state));
   }
 
   const powerStroke = aboard && player.exerting && !player.bailing;
@@ -234,6 +252,7 @@ export function deriveLayerInputs(state: GameState, memory: DeriveMemory, frameS
     heightAboveWater: Math.max(0, player.position.y),
     // Scavenging takes one press: the `harvest_started` event plays its hit, and nothing is held.
     scavenge: null,
+    country: memory.country,
   };
 }
 
@@ -291,7 +310,7 @@ function glop(voice: VoiceBuilder): void {
 }
 
 /** Three invented songbirds: a falling whistle, a trill, a long note with triplets. */
-function birdCall(voice: VoiceBuilder): void {
+export function birdCall(voice: VoiceBuilder): void {
   const species = Math.floor(voice.random() * 3);
   if (species === 0) {
     const base = 3600 + voice.random() * 600;
@@ -326,7 +345,7 @@ function birdCall(voice: VoiceBuilder): void {
 }
 
 /** A loon across the water: the long rising wail, or the quick wavering call. */
-function loonCall(voice: VoiceBuilder): void {
+export function loonCall(voice: VoiceBuilder): void {
   const base = 560 + voice.random() * 60;
   const partials = [[1, 1], [2, 0.22], [3, 0.06]] as const;
   if (voice.random() < 0.7) {
@@ -578,6 +597,9 @@ export function createLayers(
   const hush = band('pink', [{ type: 'lowpass', frequency: 500 }]);
   graph.connect(hush.output, gains.hush);
 
+  // The country: the bell, the clicks, and the animals' calls by time and place.
+  const country = createCountrySounds(graph, pool);
+
   // --- Grain clocks --------------------------------------------------------------
   const clocks = {
     wavelet: { next: 0 }, thunder: { next: 0 }, crackle: { next: 0 }, bird: { next: 0 }, loon: { next: 0 },
@@ -660,6 +682,8 @@ export function createLayers(
         });
         if (voice) glop(voice);
       });
+
+    country.schedule(lookahead);
   };
 
   // --- Foley that tracks movement --------------------------------------------------
@@ -731,6 +755,7 @@ export function createLayers(
       washTone.set(700 + 260 * Math.min(Math.abs(inputs.canoeSpeed), 5));
       ambienceCutoff.set(fogCutoff(inputs.fog));
       foley(frameSeconds);
+      country.update(inputs);
     },
     schedule,
     levels: () => ({ ...levelTargets }),

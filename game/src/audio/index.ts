@@ -66,8 +66,9 @@
  * | Slosh, bilge glops | Water in the hull, when near the canoe |
  * | Fire roar, crackle | A fire station or the firebox in reach |
  * | Day birds | Daylight, busiest at dawn; fewer in rain, fog and far from land |
- * | Crickets | Night, near land, dry |
- * | Loon calls | Dusk and night over open water, now and then |
+ * | Crickets | Night, dry; full at a camp, a trace elsewhere, none on bare rock |
+ * | Loon calls | Dusk and night over open water, all day in fog; at dusk beside Whistle Rock |
+ * | The country (`country.ts`) | The clock and the place: Wren's bell at 07:00 and 21:00, three clicks at dusk on the radio, wolves at night near Wolf Sand and Dad's Lean-To, raven and whisky jack by day at camps, gulls at their rocks, a beaver's slap by its lodge |
  * | Fog hush | Fog weather or the Fog region: the whole ambience closes down |
  * | Footsteps | Distance walked; a run is louder, wading splashes |
  * | Bailing | `canoe.bailing`, in rhythm while held. A scavenge is one press and one hit, from its `harvest_started` event |
@@ -94,7 +95,7 @@
  * the mode (Shallows D mixolydian, Reach E dorian, Narrows B aeolian, Fog
  * F sharp phrygian), the hour sets pace and colour (plucked by day, bowed at
  * dusk, glassy and rare at night), rain and fog darken it, and a storm thins
- * it to almost nothing. `game_completed` plays a 26 second finale, after
+ * it to almost nothing. `game_completed` plays Dad's fire catching and a 26 second finale, after
  * which the current scene's music resumes. Music ducks while a conversation
  * is open and under important one-shots.
  *
