@@ -193,16 +193,13 @@ describe('look only, the same on every screen, inside the budget', () => {
   it('never changes the state', () => {
     const animals = new Animals(null);
     const state = createGame(7);
-    state.time = at(6.5);
-    const before = JSON.stringify(state);
-    const start = state.time;
     const first = animals.animals[0];
     for (let step = 0; step < 50; step += 1) {
-      state.time += 0.4;
+      state.time = at(6.5) + step * 0.4;
+      const before = JSON.stringify(state);
       animals.update(state, eye(first.home.x + 30, first.home.z, first.home.x, first.home.z));
+      expect(JSON.stringify(state)).toBe(before);
     }
-    state.time = start;
-    expect(JSON.stringify(state)).toBe(before);
   });
 
   it('is the same on two screens fed the same state', () => {
@@ -238,6 +235,22 @@ describe('look only, the same on every screen, inside the budget', () => {
     console.log(`animals: dearest eye ${dearest} triangles of ${ANIMAL_TRIANGLES}`);
     expect(animals.mesh.isMesh).toBe(true);
     expect(animals.mesh.children).toHaveLength(0);
+  });
+
+  it('holds the cap when more are out than it has room for, nearest first', () => {
+    const animals = new Animals(null);
+    // Every animal in reach of one eye high over the middle of the country, looking straight down.
+    for (const animal of animals.animals) Object.assign(animal, { reach: 1e5 });
+    const state = createGame(7);
+    state.time = at(6.5);
+    const camera = new THREE.PerspectiveCamera(170, 1, 1, 1e5);
+    camera.position.set(0, 3000, 0);
+    camera.lookAt(0, 0, 1);
+    camera.updateMatrixWorld();
+    const report = animals.update(state, camera);
+    expect(report.out).toBeGreaterThan(report.drawn);
+    expect(report.triangles).toBeLessThanOrEqual(ANIMAL_TRIANGLES);
+    expect(report.triangles).toBeGreaterThan(ANIMAL_TRIANGLES * 0.9);
   });
 
   it('draws them nearer on the ladder\'s low rungs, so fewer', () => {
