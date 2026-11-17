@@ -34,11 +34,13 @@ export const KEEPSAKE_ICONS = {
     + line('M8.8 9v-2h2.6v2M12.8 9V6.8h2.6V9') + line('M7.6 14.6c2.9.8 5.9.8 8.8 0'),
     line(`${PAIL}Z`) + tint('M8.8 9v-2h2.6v2ZM12.8 9V6.8h2.6V9Z', BRIGHT), GREY,
   ),
+  // One link, its hole open to the paper, and the ends of the links it held on either side.
   chain_link: drawn(
-    '<ellipse cx="12" cy="12" rx="8.2" ry="4.6" transform="rotate(-35 12 12)"/>'
-    + '<ellipse cx="12" cy="12" rx="5.4" ry="2" transform="rotate(-35 12 12)"/>'
-    + line('M5.4 17.4l-1.6 1.2M18.6 6.6l1.6-1.2') + dot(15.4, 10.2),
-    '<ellipse cx="12" cy="12" rx="8.2" ry="4.6" transform="rotate(-35 12 12)"/>', RUST,
+    '<ellipse cx="12" cy="12" rx="7.6" ry="4.4" transform="rotate(-35 12 12)"/>'
+    + '<ellipse cx="12" cy="12" rx="4.6" ry="1.7" transform="rotate(-35 12 12)"/>'
+    + line('M2.6 19.4c-.9-1.5-.2-3.2 1.5-3.8M21.4 4.6c.9 1.5.2 3.2-1.5 3.8'),
+    '<ellipse cx="12" cy="12" rx="7.6" ry="4.4" transform="rotate(-35 12 12)"/>'
+    + `<ellipse cx="12" cy="12" rx="4.6" ry="1.7" transform="rotate(-35 12 12)" fill="${BRIGHT}"/>`, RUST,
   ),
   pilot_compass: drawn(
     '<circle cx="12" cy="13.2" r="7.4"/><circle cx="12" cy="13.2" r="5.2"/><circle cx="12" cy="4.4" r="1.3"/>'
