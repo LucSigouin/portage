@@ -7,7 +7,7 @@
   ],
   "title": "Portage beta",
   "subtitle": "The new map: one lake chain, south to north",
-  "updated": "2026-11-16, 21:30",
+  "updated": "2026-11-17, 16:05",
   "ask": "Make the map a paper map. Everything is on it: hills, water, marsh, camps, trails. No names. Like a real canoe trip: you have a map and you do not know where you are. Start at the bottom. The main quest takes you to the top. Side quests take you over portages to the side lakes.",
   "now": [
     {
@@ -17,7 +17,7 @@
     },
     {
       "label": "Today",
-      "value": "The lore’s first leg is in"
+      "value": "The whole build list is in"
     },
     {
       "label": "Built from",
@@ -29,11 +29,11 @@
     },
     {
       "label": "Calls made",
-      "value": "16"
+      "value": "17"
     },
     {
       "label": "Next",
-      "value": "Quests, items and lines in the lore’s words"
+      "value": "Your review. Then the asset pass"
     }
   ],
   "steps": [
@@ -156,32 +156,49 @@
       "report": ""
     },
     {
-      "when": "Next",
+      "when": "Nov 17",
       "title": "The map viewer",
-      "state": "next",
+      "state": "done",
       "asked": "A live viewer of the map. I fly around it and pin the exact spots to fix or add to.",
       "built": [
-        "Fly over the whole world with a free camera",
-        "Click a spot to pin it with a note",
-        "Each pin keeps its exact place and a picture",
-        "Private and on the home computer first"
+        "The whole country from above, in the asset viewer",
+        "Fly and look round with a free camera",
+        "Marks for places, landings, trail ends, start and goal",
+        "Click a spot to pin it with a note and a picture",
+        "Pins work on the home computer only, not on this site"
       ],
-      "proof": [],
+      "proof": [
+        "A real pin was dropped and read back, to the millimetre"
+      ],
       "snags": [],
       "pictures": [],
       "report": ""
     },
     {
-      "when": "Next",
+      "when": "Nov 17",
       "title": "The portage",
-      "state": "next",
+      "state": "done",
       "asked": "",
       "built": [
-        "Land, carry the canoe along a trail, launch on the next lake"
+        "Press H at a beached canoe to lift it",
+        "Carry it over the trail. Set it down on the next lake",
+        "Gear stays in the canoe. A heavier canoe carries slower",
+        "Up to four carry together in a crew",
+        "No trees stand on a trail"
       ],
-      "proof": [],
-      "snags": [],
-      "pictures": [],
+      "proof": [
+        "A bot crosses 10 carries a game, six games of six"
+      ],
+      "snags": [
+        "A carry costs energy: 0.18 a second. My number, yours to change",
+        "The H key is my pick"
+      ],
+      "pictures": [
+        {
+          "src": "hub/beta-pics/portage.jpg",
+          "alt": "Two carry the canoe over a trail"
+        }
+      ],
       "report": ""
     },
     {
@@ -240,72 +257,113 @@
       "report": ""
     },
     {
-      "when": "Next",
+      "when": "Nov 17",
       "title": "Plain wilderness",
-      "state": "running",
+      "state": "done",
       "asked": "Plain wilderness. Drop the flooded world idea.",
       "built": [
-        "Flood drawings and places gone. Done",
-        "Quests and items next"
+        "Flood drawings and places are gone",
+        "Quests, items and lines no longer speak of a flood"
       ],
       "proof": [],
-      "snags": [],
+      "snags": [
+        "Old words remain only in code names nobody reads"
+      ],
       "pictures": [],
       "report": ""
     },
     {
-      "when": "Next",
+      "when": "Nov 17",
       "title": "The lore, the rest",
-      "state": "next",
+      "state": "done",
       "asked": "The lore is his adventure and his findings. Tips and tricks about what is around and what you should do.",
       "built": [
         "Quests, items and people’s lines in the lore’s words",
-        "Tom, and the ending on Whistle Rock"
+        "Tom is on Whistle Rock, alive, his ankle splinted",
+        "Light the signal fire. A plane answers",
+        "An ending card. Then the lakes are still yours"
       ],
-      "proof": [],
-      "snags": [],
-      "pictures": [],
+      "proof": [
+        "The ending card fits a phone screen. Checked by picture"
+      ],
+      "snags": [
+        "In a crew, each screen sees the plane come its own way"
+      ],
+      "pictures": [
+        {
+          "src": "hub/beta-pics/signal-fire.jpg",
+          "alt": "The signal fire lit, the plane coming in"
+        }
+      ],
       "report": ""
     },
     {
-      "when": "Next",
+      "when": "Nov 17",
       "title": "The main quest on the chain",
-      "state": "next",
+      "state": "done",
       "asked": "He is looking for his brother, who went out solo a week ago and was never heard from.",
       "built": [
         "It starts at the bottom and ends at the top",
-        "You follow the brother's trail north"
+        "You follow Tom’s trail north to Whistle Rock"
       ],
-      "proof": [],
+      "proof": [
+        "A bot finishes all 12 quests in 80 to 111 minutes"
+      ],
       "snags": [],
       "pictures": [],
       "report": ""
     },
     {
-      "when": "Next",
+      "when": "Nov 17",
       "title": "Side quests on side lakes",
-      "state": "next",
+      "state": "done",
       "asked": "",
       "built": [
-        "Each side lake is reached by a portage"
+        "Five side places, each over a carry",
+        "Dad’s five spots and his envelope: six side quests",
+        "Five keepsakes to find",
+        "All 27 note jars are on the map now"
       ],
-      "proof": [],
-      "snags": [],
-      "pictures": [],
+      "proof": [
+        "A bot takes all six: 158 to 187 minutes, no fails"
+      ],
+      "snags": [
+        "Keepsake caches use the plain chest look for now"
+      ],
+      "pictures": [
+        {
+          "src": "hub/beta-pics/plane-bay.jpg",
+          "alt": "Plane Bay: the bush plane on a side lake"
+        }
+      ],
       "report": ""
     },
     {
-      "when": "Next",
+      "when": "Nov 17",
       "title": "A world full of life",
-      "state": "next",
+      "state": "done",
       "asked": "The world must be dense, filled with life and animals, and never feel empty.",
       "built": [
-        "Animals on land, on the water and in the air",
-        "Thick forest, shores and marsh, nothing bare"
+        "Loon, heron, gull, jay, raven, beaver, otter, moose",
+        "Each keeps its own hours and places",
+        "They react: a loon dives, the moose walks off",
+        "Their sign: nests, stumps, slides, tracks",
+        "Sounds by time and place"
       ],
-      "proof": [],
-      "snags": [],
-      "pictures": [],
+      "proof": [
+        "All animals together: one draw call a pass",
+        "Their cost: about 0.1 ms a frame, measured on a quiet Mac"
+      ],
+      "snags": [
+        "Sounds are not checked by ear. Yours to listen",
+        "The moose looks faceted from close"
+      ],
+      "pictures": [
+        {
+          "src": "hub/beta-pics/moose.jpg",
+          "alt": "A moose in the marsh at first light, a heron beside it"
+        }
+      ],
       "report": ""
     },
     {
@@ -340,12 +398,14 @@
     "The bush is thick. You walk shores, camps and trails",
     "A portage is one trip. Gear stays in the canoe",
     "The layout is the braid",
-    "No minimap. The paper map is the only map"
+    "No minimap. The paper map is the only map",
+    "No motion rules. Things may move by themselves"
   ],
   "snags": [
-    "The first page had four map pictures. Cut to the one you picked",
-    "Old beta saves do not load on the new map. Start a new game",
-    "Quests and items still use some flood words. The next leg"
+    "Old beta saves do not load on this build. Start a new game",
+    "Nothing here was reviewed. You asked for build only",
+    "Sounds are not checked by ear",
+    "Five timing tests go red when the Mac is busy. Green alone"
   ],
   "numbers": [
     {
@@ -358,7 +418,7 @@
     },
     {
       "label": "Unit tests",
-      "value": "3148"
+      "value": "3491"
     },
     {
       "label": "Bottom to top",
@@ -366,17 +426,37 @@
     },
     {
       "label": "Bot, all 12 quests",
-      "value": "88 min"
+      "value": "80 to 111 min"
     },
     {
-      "label": "Trees",
-      "value": "105,975"
+      "label": "With side quests",
+      "value": "158 to 187 min"
+    },
+    {
+      "label": "Browser tests",
+      "value": "189"
+    },
+    {
+      "label": "Note jars",
+      "value": "27"
+    },
+    {
+      "label": "Animals",
+      "value": "8 kinds"
+    },
+    {
+      "label": "Heaviest view",
+      "value": "10.7 ms a frame"
     }
   ],
   "left": [
     {
-      "what": "10 steps to build. No hours guessed yet",
+      "what": "1 step to build: the asset pass",
       "hours": "?"
+    },
+    {
+      "what": "Your review of waves 6, 7 and 8",
+      "hours": "yours"
     },
     {
       "what": "Old saves at go-live: reset or keep",
@@ -384,6 +464,10 @@
     }
   ],
   "yours": [
+    "Review what was built: nothing was reviewed, as you asked",
+    "Listen to the sounds. No one has heard them",
+    "The carry: the H key, and what it costs in energy",
+    "Keepsake caches: a look of their own, or the chest",
     "Old saves when this goes live: reset, or keep the island world as a second world"
   ],
   "links": [
