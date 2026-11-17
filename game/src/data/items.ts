@@ -75,6 +75,12 @@ const ITEM_LIST: ItemDefinition[] = [
   item('bellows', 'Bellows', 'quest', 'Tink’s old forge bellows, patched and tight.'),
   item('signal_flag', 'Signal flag', 'quest', 'Wren’s red pennant, the outpost’s old wind flag.'),
   item('carved_figurehead', 'Carved figurehead', 'quest', 'A loon with its neck stretched, cut from cedar by Tink.'),
+  // Dad's five spots (BUILD.md section 6): one-time finds, kept for good (`sim/keepsakes.ts`).
+  item('dads_spoon', 'Dad’s spoon', 'quest', 'A red and white fishing spoon, hung on a twig for you.'),
+  item('berry_pail', 'Dad’s berry pail', 'quest', 'A lard pail on a wire handle. Two empty jars inside.'),
+  item('chain_link', 'Boom chain link', 'quest', 'One link of the drive’s boom chain, rust red.'),
+  item('pilot_compass', 'The pilot’s compass', 'quest', 'Brass, from 1961. It still knows north.'),
+  item('dads_tin', 'Dad’s tin', 'quest', 'A tobacco tin. A photo of two boys on the cairn, and one line in Dad’s hand.'),
 ];
 
 export const ITEMS: Record<ItemId, ItemDefinition> = Object.fromEntries(

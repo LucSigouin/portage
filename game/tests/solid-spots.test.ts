@@ -216,12 +216,14 @@ describe('the herons and the buffer stop', () => {
   it('a heron in the shallows stops a wader', () => {
     const herons = dressingSolids(ISLANDS_BY_ID.heron_marsh).filter((circle) => circle.kind === 'heron');
     expect(herons.length).toBeGreaterThan(3);
-    // Each stands in the shallows off the real waterline (6 of the 7 asked for: one bearing has a keep-out by it).
+    // Each stands in the shallows off the real waterline (6 of the 7 asked for on the big island: one bearing had a
+    // keep-out by it). On Hourglass Pond (wave 7) 4 of the 7 tries keep (`dressingAnchors`, 0.6 to 2 m past the
+    // waterline): the others fall in water deeper than 0.4 m or within 6 m of a snag. Still more than three.
     for (const heron of herons) {
       expect(terrainHeight(heron.x, heron.z)).toBeLessThan(0);
       expect(terrainHeight(heron.x, heron.z)).toBeGreaterThan(-0.4);
     }
-    expect(herons).toHaveLength(6);
+    expect(herons).toHaveLength(4);
     const reachable = herons.find((heron) => approachOf([heron]) !== null)!;
     expect(reachable, 'one can be waded up to').toBeDefined();
     walkAt([reachable], 'a heron');

@@ -72,9 +72,10 @@ function standBeside(state: GameState, npcId: NpcId): void {
 
 describe('one-time items', () => {
   it('lists every item a player can find or be given only once', () => {
+    // Dad's five keepsakes came with the side lakes (wave 7, BUILD.md section 6).
     expect([...ONE_TIME_ITEMS].sort()).toEqual([
-      'beacon_bearing', 'bellows', 'carved_figurehead', 'hatchet_head', 'lens', 'lodestone', 'pry_bar', 'radio_crystal',
-      'saw_blade', 'signal_flag', 'wrench',
+      'beacon_bearing', 'bellows', 'berry_pail', 'carved_figurehead', 'chain_link', 'dads_spoon', 'dads_tin', 'hatchet_head',
+      'lens', 'lodestone', 'pilot_compass', 'pry_bar', 'radio_crystal', 'saw_blade', 'signal_flag', 'wrench',
     ]);
     // Each one has a place it came from: a cache, or a survivor.
     for (const itemId of ONE_TIME_ITEMS) expect(cachesOf(itemId).length + giftsOf(itemId).length, itemId).toBeGreaterThan(0);

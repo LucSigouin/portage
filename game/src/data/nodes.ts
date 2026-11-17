@@ -1,5 +1,5 @@
 import type {
-  AttachmentId, BottleId, IslandId, ItemId, LootEntry, LootTable, LootTableId, NodeActionDefinition,
+  AttachmentId, BottleId, IslandId, ItemId, LandmarkKind, LootEntry, LootTable, LootTableId, NodeActionDefinition,
   NodeDefinition, NodeId, NodeTypeDefinition, NodeTypeId, QuestId, ToolId,
 } from './types.ts';
 import { TUNING } from './tuning.ts';
@@ -46,6 +46,8 @@ const LOOT_TABLE_LIST: LootTable[] = [
   table('machinery_cable_spool', [entry('steel_cable', 1), entry('wire', 1, 2)]),
   table('machinery_generator', [entry('battery', 1)], 1, [weighted('wire', 1, 2, 2), weighted('scrap_metal', 1, 2, 2)]),
   table('machinery_crusher', [entry('steel_cable', 1), entry('scrap_metal', 2, 3)]),
+  // The yellow plane's engine at Plane Bay (BUILD.md section 2): Tink swaps its battery every spring.
+  table('machinery_plane_engine', [entry('battery', 1), entry('copper_coil', 1), entry('wire', 1, 2)]),
   table('rain_barrel', [entry('clean_water', 2, 3)]),
   table('garden_bed', [entry('seeds', 2, 3), entry('berries', 2, 3)]),
   table('fishing_spot', [entry('raw_fish', 3)]),
@@ -59,6 +61,12 @@ const LOOT_TABLE_LIST: LootTable[] = [
   table('cache_lodestone', [entry('lodestone', 1)]),
   table('cache_radio_crystal', [entry('radio_crystal', 1), entry('wire', 2)]),
   table('cache_beacon_bearing', [entry('beacon_bearing', 1)]),
+  // Dad's five spots, one keepsake each (BUILD.md section 6).
+  table('cache_dads_spoon', [entry('dads_spoon', 1)]),
+  table('cache_berry_pail', [entry('berry_pail', 1), entry('glass_jar', 2)]),
+  table('cache_chain_link', [entry('chain_link', 1)]),
+  table('cache_pilot_compass', [entry('pilot_compass', 1)]),
+  table('cache_dads_tin', [entry('dads_tin', 1)]),
   table('wreck_tackle_locker', [entry('steel_cable', 1), entry('hardware', 2), entry('nails', 4)]),
   table('wreck_engine_bay', [entry('battery', 1), entry('copper_coil', 1), entry('wire', 3)]),
   table('wreck_galley', [entry('metal_sheet', 2), entry('glass_jar', 2), entry('jam', 2)]),
@@ -225,6 +233,20 @@ function placeAfloat(islandId: IslandId, typeId: NodeTypeId, out: number, across
 }
 
 /**
+ * Place a node by a landmark of its place, in the landmark's own frame as the look draws it (`look/world/kit.ts`,
+ * `siteAt`): `x` to its right, `z` behind it (its front is -z), metres. So a node stays at the thing drawn for it (the
+ * plane's cockpit, the spool under the coffee can) wherever the landmark is turned.
+ */
+function placeByLandmark(islandId: IslandId, typeId: NodeTypeId, kind: LandmarkKind, x: number, z: number, overrides: PlacementOverrides = {}): void {
+  const definition = ISLANDS_BY_ID[islandId];
+  const landmark = definition.landmarks.find((entry) => entry.kind === kind);
+  if (!landmark) throw new Error(`No ${kind} at ${islandId}`);
+  const at = spotPosition(definition, landmark.spot);
+  const turn = -(landmark.bearing + definition.rotation);
+  resolve(islandId, typeId, { x: at.x + x * Math.cos(turn) + z * Math.sin(turn), z: at.z - x * Math.sin(turn) + z * Math.cos(turn) }, overrides);
+}
+
+/**
  * The four floats over sunk loads (`BUILD.md`, section 2b), metres off each one's landing (`placeAfloat`): each in
  * 3 m of water or more, a wreck's open water.
  */
@@ -340,7 +362,7 @@ placeAfloat('the_boathouse', 'wreck_buoy', FLOATS.driveChest.out, FLOATS.driveCh
   description: 'Marks the drive company’s tool chest, lost off the skids.',
 });
 
-// Trout Dam, on `c-03` until its pond is reached over the Hourglass Carry (stage 6). Two fishing spots below the dam.
+// Trout Dam, on Hourglass Pond over the Hourglass Carry. Two fishing spots below the dam, and Dad's spoon on the cedar.
 place('heron_marsh', 'cattail_stand', -0.5, 0.2);
 place('heron_marsh', 'cattail_stand', -0.3, -0.35);
 place('heron_marsh', 'cattail_stand', 0.1, 0.45);
@@ -359,11 +381,35 @@ place('heron_marsh', 'driftwood_pile', 0.0, -0.3);
 place('heron_marsh', 'boat_wreck', 0.6, -0.4);
 place('heron_marsh', 'spruce', 0.05, -0.05);
 place('heron_marsh', 'spruce', -0.35, 0.3);
+place('heron_marsh', 'cache', -0.5, -0.68, {
+  id: 'dads_spoon', name: 'Dad’s spoon', lootTableId: 'cache_dads_spoon',
+  description: 'A red and white spoon on a cedar twig.',
+});
+
+// Supper Rock: a fire ring under a white pine, on the big island's west shore.
+place('supper_rock', 'driftwood_pile', -0.45, 0.6);
+place('supper_rock', 'stone_outcrop', 0.5, 0.3);
+place('supper_rock', 'mushroom_log', -0.35, -0.3);
+place('supper_rock', 'berry_bush', 0.3, -0.35);
+place('supper_rock', 'spruce', -0.1, -0.55);
 
 // Gull Rock: a bare islet. Its machines and the case went to Camp Nine.
 place('silo_twins', 'driftwood_pile', 0.55, 0.3);
 place('silo_twins', 'stone_outcrop', -0.2, -0.35);
 place('silo_twins', 'fishing_spot', 0.75, -0.3);
+
+// The Blue Burn, on Button Lake: blueberries between the snags, and Dad's pail on the jack pine.
+place('blue_burn', 'berry_bush', -0.4, -0.1);
+place('blue_burn', 'berry_bush', -0.2, -0.45);
+place('blue_burn', 'berry_bush', 0.5, 0.1);
+place('blue_burn', 'berry_bush', -0.15, 0.25);
+place('blue_burn', 'mushroom_log', 0.45, -0.45);
+place('blue_burn', 'driftwood_pile', -0.45, 0.65);
+place('blue_burn', 'stone_outcrop', 0.4, 0.45);
+place('blue_burn', 'cache', -0.6, -0.4, {
+  id: 'berry_pail', name: 'Lard pail', lootTableId: 'cache_berry_pail',
+  description: 'A pail hanging from a jack pine, two jars in it.',
+});
 
 // --- Open water: Whitecap Lake ------------------------------------------------------
 
@@ -386,8 +432,7 @@ placeAfloat('steeple_rock', 'wreck_buoy', FLOATS.outboard.out, FLOATS.outboard.a
   description: 'Marks the outpost’s outboard, lost off the dock.',
 });
 
-// Windbound Rock: one pine, split by lightning. The transformer went to Camp Nine; the cable spool goes to Boom Bay
-// when Sliver Lake is reached (stage 6).
+// Windbound Rock: one pine, split by lightning. The transformer went to Camp Nine, the cable spool to Boom Bay.
 place('pylon_line', 'cache', 0.55, 0.15, {
   id: 'struck_rock', name: 'Lightning-struck rock', lootTableId: 'cache_lodestone',
   description: 'A blackened boulder under the split pine. Your knife swings toward it.',
@@ -452,6 +497,22 @@ place('truss_bridge', 'stone_outcrop', -0.2, 0.3);
 place('truss_bridge', 'spruce', 0.2, -0.1);
 place('truss_bridge', 'spruce', -0.15, -0.4);
 
+// Boom Bay, on Sliver Lake: the boom ground. The spool gives the cable a winch needs; the chain link is on its can.
+// The spool is drawn 4 m right of the timbers' middle and 4.6 m behind (`look/world/wilds.ts`, `boom_logs`): the cable
+// at one end of it, the can at the other.
+placeByLandmark('boom_bay', 'machinery', 'boom_logs', 5.8, 4.6, {
+  name: 'Boom cable spool', lootTableId: 'machinery_cable_spool',
+  description: 'Half a mile of drive cable, sunk in the gravel.',
+});
+placeByLandmark('boom_bay', 'cache', 'boom_logs', 2.2, 4.6, {
+  id: 'chain_link', name: 'Coffee can', lootTableId: 'cache_chain_link',
+  description: 'A can on the cable spool, a link of chain on its lid.',
+});
+place('boom_bay', 'driftwood_pile', -0.55, 0.45);
+place('boom_bay', 'driftwood_pile', 0.6, 0.4);
+place('boom_bay', 'stone_outcrop', -0.35, -0.4);
+place('boom_bay', 'fishing_spot', -0.75, 0.55);
+
 // --- Fast water: Quickwater -----------------------------------------------------------
 
 // Drying Rocks: bare granite and a drying rack. No camp.
@@ -508,6 +569,22 @@ placeAfloat('fire_tower_ridge', 'wreck_buoy', FLOATS.tomsPack.out, FLOATS.tomsPa
   description: 'Tom’s throw-line float. His big pack is under it, in the fast water.',
 });
 
+// Plane Bay, on Fishhook Lake: the yellow plane in the reeds. The engine gives a battery and a coil to a wrench;
+// the compass is on the pilot's seat.
+// The engine under the cowl at the nose (-z), the cockpit at the cabin's right-hand door (`look/world/wilds.ts`).
+placeByLandmark('plane_bay', 'machinery', 'bush_plane', 0.2, -6, {
+  name: 'The plane’s engine', lootTableId: 'machinery_plane_engine',
+  description: 'A radial engine, nose down in the reeds. Tink swaps its battery every spring.',
+});
+placeByLandmark('plane_bay', 'cache', 'bush_plane', 1.6, -2, {
+  id: 'pilot_compass', name: 'Cockpit', lootTableId: 'cache_pilot_compass',
+  description: 'The pilot’s seat. A brass compass lies on it.',
+});
+place('plane_bay', 'cattail_stand', 0.55, 0.55);
+place('plane_bay', 'cattail_stand', -0.75, 0.45);
+place('plane_bay', 'mushroom_log', 0.35, -0.4);
+place('plane_bay', 'driftwood_pile', 0.6, 0.05);
+
 // --- Fog: Hush Lake --------------------------------------------------------------------
 
 // Fogbound: a gravel landing at the end of the east arm.
@@ -523,6 +600,16 @@ place('wolf_sand', 'mushroom_log', 0.4, -0.3);
 place('wolf_sand', 'spruce', -0.3, -0.4);
 place('wolf_sand', 'spruce', 0.1, -0.6);
 
+// Leaning Pine, on Rabbit Ears: Dad's tin under the roots of the pine that leans over the tarn.
+// Among the bared roots on the bank side (the pine leans out the other way).
+placeByLandmark('leaning_pine', 'cache', 'leaning_pine', 1.2, 1.8, {
+  id: 'dads_tin', name: 'Tobacco tin', lootTableId: 'cache_dads_tin',
+  description: 'Under the roots of the leaning pine.',
+});
+place('leaning_pine', 'berry_bush', -0.45, 0.1);
+place('leaning_pine', 'mushroom_log', -0.2, -0.45);
+place('leaning_pine', 'stone_outcrop', 0.45, -0.2);
+
 // Dad's Lean-To: the last camp, on the ridge below the cairn.
 place('dads_lean_to', 'spruce', -0.3, 0.4);
 place('dads_lean_to', 'stone_outcrop', 0.2, 0.2);
@@ -536,29 +623,34 @@ place('the_beacon', 'beacon_lamp', 0.0, 0.15, { id: 'lamp' });
 // Whistle Rock: nothing to gather. The fishing line is Tom's.
 
 // --- Tom's jars (`BUILD.md`, section 7) ------------------------------------------------
-// 22 of the 27, one at each place seated today and three on Whistle Rock: by the fire ring at a camp (6.5 m out, so
+// All 27, one at each place and three on Whistle Rock: by the fire ring at a camp (6.5 m out, so
 // standing anywhere 3 m round the fire still offers "Cook at the fire", and 5.5 m clear of the camp's bench and beds),
 // else 7 m above the landing on the walk up from the canoe, and at The Cairn by the cairn ("Jar is on the cairn", jar
 // 23). Each probed on this tree: dry ground, 3.5 m from any other spot, a 1 m body clear of every solid and footprint,
-// off the docks, the pit, the dam and the beds, walkable from the landing. The five whose places
-// wait for the carries (stage 6) come with their places: 6 Supper Rock, 8 The Blue Burn, 13 Boom Bay, 18 Plane Bay,
-// 21 Leaning Pine. `tests/data.test.ts` holds each jar to its note's place.
+// off the docks, the pit, the dam and the beds, walkable from the landing. The five that waited for the carries came
+// with their places in wave 7: 6 Supper Rock, 8 The Blue Burn, 13 Boom Bay, 18 Plane Bay, 21 Leaning Pine.
+// `tests/data.test.ts` holds each jar to its note's place.
 bottle('home_knoll', 0.05, -0.64, 'bottle_01'); // First Fire, by the fire
 bottle('cabin_roofs', 1.08, 0.16, 'bottle_02'); // Chopping Block, above the landing
 bottle('birch_islet', -1.05, 0.1, 'bottle_03'); // Birch Point, above the landing
 bottle('the_boathouse', -1.08, 0, 'bottle_04'); // Pointer Landing, above the landing
-bottle('heron_marsh', -1.2, 0, 'bottle_05'); // Trout Dam, above the landing
+bottle('heron_marsh', -1.05, 0, 'bottle_05'); // Trout Dam, above the landing
+bottle('supper_rock', 0.05, 0.62, 'bottle_06'); // Supper Rock, by the fire
 bottle('silo_twins', 1.02, 0, 'bottle_07'); // Gull Rock, above the landing
+bottle('blue_burn', 0, 1.3, 'bottle_08'); // The Blue Burn, above the landing
 bottle('orchard_hill', 0.38, 0.36, 'bottle_09'); // Odile's Clearing, by the fire
 bottle('steeple_rock', 0.08, 0.59, 'bottle_10'); // Bell Dock, by the fire
 bottle('pylon_line', -0.98, 0, 'bottle_11'); // Windbound Rock, above the landing
 bottle('scrapyard_bar', 0.43, 0.04, 'bottle_12'); // Camp Nine, by the forge's fire
+bottle('boom_bay', 0, 1.3, 'bottle_13'); // Boom Bay, on the bar above the landing
 bottle('truss_bridge', 0, 1.06, 'bottle_14'); // Last Calm, above the landing
 bottle('dam_crest', -1.08, 0, 'bottle_15'); // Drying Rocks, above the landing
 bottle('otter_rock', 0, 1.1, 'bottle_16'); // Otter Rock, above the landing
 bottle('quarry_face', 1.91, 0, 'bottle_17'); // The Diggings, above the landing
+bottle('plane_bay', 0, 1.2, 'bottle_18'); // Plane Bay, above the landing
 bottle('fire_tower_ridge', -0.66, -0.01, 'bottle_19'); // Tower Landing, by the fire
 bottle('fogbound', 0, 1, 'bottle_20'); // Fogbound, above the landing
+bottle('leaning_pine', 0, 1.2, 'bottle_21'); // Leaning Pine, above the landing
 bottle('wolf_sand', 0, 1.21, 'bottle_22'); // Wolf Sand, above the landing
 bottle('dads_lean_to', 0.01, 0.67, 'bottle_23'); // Dad's Lean-To, by the fire
 bottle('the_beacon', 0.15, -0.04, 'bottle_24'); // The Cairn, at the cairn's foot

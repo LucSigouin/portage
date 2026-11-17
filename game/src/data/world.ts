@@ -120,7 +120,7 @@ function seated(definition: IslandDefinition): IslandDefinition {
 }
 
 /**
- * The 20 places seated today (`scratch/portage/map/lore/BUILD.md`, section 1), south to north up the chain. The numbers
+ * The 25 places (`scratch/portage/map/lore/BUILD.md`, section 1), south to north up the chain. The numbers
  * in each row (centre, radii) are the old valley's, or for a new place its plan: `seated` moves every row to its seat
  * in the lake country, so read a place's ground from the built record, never from this table. Ids are code names
  * nobody reads: a place the lore made of an old one keeps the old id (`LORE.md`, section 7).
@@ -148,15 +148,26 @@ export const ISLANDS: IslandDefinition[] = [
   island('the_boathouse', 'Pointer Landing', 'shallows', 330, 690, 52, 36, 3, spot(-1, 0),
     'The log drive’s old depot. A tool shed, and a pointer boat rotting on the skids.',
     { landmarks: [landmark('boathouse', 0.1, 0, 1.57), landmark('dock', -0.6, 0.3, 1.57)] }),
-  // Trout Dam waits on `c-03` for its pond over the Hourglass Carry (stage 6). Until then the dam lies on the low ground
-  // by the north shore, the lodge at its west end by the water.
-  island('heron_marsh', 'Trout Dam', 'reach', 260, -215, 76, 60, 2.2, spot(-1, 0),
+  // Supper Rock, on the big island where Trout Dam waited (wave 7): a fire ring under a white pine, a bed on the shelf.
+  island('supper_rock', 'Supper Rock', 'shallows', 0, 0, 40, 30, 3, spot(0, 1),
+    'A granite shelf on the big island, with a fire ring under a white pine.',
+    {
+      camp: camp(0.05, 0.4, ['fire']),
+      landmarks: [landmark('campfire', 0.05, 0.4), landmark('bedroll', 0.2, 0.32)],
+    }),
+  // Trout Dam, on Hourglass Pond over the Hourglass Carry (wave 7). The dam lies on the low ground by the shore, the
+  // lodge at its end by the water; the two fishing spots are below the dam.
+  island('heron_marsh', 'Trout Dam', 'shallows', 260, -215, 76, 60, 2.2, spot(-1, 0),
     'A beaver dam across the pond, a lodge, and a wide marsh.',
     {
       landmarks: [landmark('reed_bed', -0.3, 0.3), landmark('reed_bed', 0.3, -0.2), landmark('beaver_dam', -0.3, -0.85), landmark('beaver_lodge', -0.62, -0.72)],
     }),
   island('silo_twins', 'Gull Rock', 'reach', -420, 170, 62, 36, 4, spot(1, 0),
     'A bare islet, white with gulls.'),
+  // The Blue Burn, on Button Lake over the Button Carry (wave 7): black snags in the blueberries.
+  island('blue_burn', 'The Blue Burn', 'shallows', 0, 0, 50, 40, 3, spot(0, 1),
+    'An old burn gone to blueberries, between black snags.',
+    { landmarks: [landmark('burn_snags', 0.15, -0.25)] }),
   // Open water
   island('steeple_rock', 'Bell Dock', 'reach', 40, 250, 46, 46, 9, spot(0, 1),
     'A fly-in fishing outpost, shut for the season. A bell on the dock post.',
@@ -178,6 +189,12 @@ export const ISLANDS: IslandDefinition[] = [
   island('truss_bridge', 'Last Calm', 'narrows', 0, -440, 17, 160, 4.5, spot(0, 1),
     'A flat rock on the Draw. Past here the water pulls.',
     { landmarks: [landmark('blaze', 0.6, 0.85)] }),
+  // Boom Bay, on Sliver Lake over the Sliver Carry (wave 7): where the drive held its logs. The boom timbers lie on the bar.
+  island('boom_bay', 'Boom Bay', 'reach', 0, 0, 44, 26, 3, spot(0, 1),
+    'A gravel bar where the drive held its logs. Cable and chain in the gravel.',
+    // On the bank over the bar (a pad wants 1 m of dry ground: the bar itself is 0.25 m), turned to lie along the
+    // water, the spool toward it.
+    { landmarks: [landmark('boom_logs', 0.05, 0.75, 2.86)] }),
   // Fast water
   island('dam_crest', 'Drying Rocks', 'narrows', -40, -905, 150, 15, 5, spot(-1, 0),
     'Bare granite and a drying rack. No fire here.',
@@ -193,11 +210,25 @@ export const ISLANDS: IslandDefinition[] = [
       camp: camp(-0.5, 0, ['fire']),
       landmarks: [landmark('fire_tower', 0.05, 0), landmark('campfire', -0.5, 0), landmark('bedroll', -0.45, 0.12), landmark('ranger_hut', 0.3, 0.4)],
     }),
+  // Plane Bay, on Fishhook Lake over the Fishhook Carry (wave 7): the yellow plane, nose down at the reeds since 1961.
+  island('plane_bay', 'Plane Bay', 'narrows', 0, 0, 44, 30, 3, spot(0, 1),
+    'A yellow bush plane, nose down in the reeds since 1961.',
+    // By the reedy shore, its nose turned to the nearest water, 13 m off: nearer, its pad met the shore's untouched
+    // band and was not level.
+    { landmarks: [landmark('bush_plane', 0.3, 0.7, 2.77)] }),
   // Fog
   island('fogbound', 'Fogbound', 'fog', 0, 0, 30, 24, 3, spot(0, 1),
     'A gravel landing at the end of the east arm.'),
   island('wolf_sand', 'Wolf Sand', 'fog', 0, 0, 40, 26, 3, spot(0, 1),
     'The only sand beach on the chain. Tracks the size of your hand.'),
+  // Leaning Pine, on Rabbit Ears over the Rabbit Carry (wave 7): one pine leaning out over the tarn. Dad's tin is
+  // under its roots.
+  island('leaning_pine', 'Leaning Pine', 'fog', 0, 0, 34, 28, 3, spot(0, 1),
+    'A tarn like glass, and one pine leaning out over it.',
+    // On the bank 8.5 m from the tarn, leaning toward it: its crown is 9.6 m out (`look/world/wilds.ts`), over the
+    // water. It stands on the bank as it is, roots and all (`PAD_NONE` in `sim/country.ts`): a pad level enough to pass
+    // stood 15 m back, the crown over dry ground.
+    { landmarks: [landmark('leaning_pine', 0.55, 0.8, -2.97)] }),
   // The last camp and the last bed, on the seat The Beacon had: its camp, its trail and its rise.
   island('dads_lean_to', 'Dad’s Lean-To', 'fog', 0, 0, 55, 55, 30, spot(0, 1),
     'Dad’s lean-to. Thirty summers of initials on the ridge pole.',

@@ -151,9 +151,11 @@ function riseAt(x: number, z: number, shore: number): number {
  *   `PAD_SHORE_SLOPE` a metre: no waterline moves, and no bank comes down to a beach as a cliff.
  *
  * Not padded (`PAD_NONE`): what is fitted to a slope or to the water by its own drawing (the dock down its bank, the
- * quarry's cut, the reed beds, and a beaver dam, 18 m of sticks and mud lying along the ground as it is).
+ * quarry's cut, the reed beds, and a beaver dam, 18 m of sticks and mud lying along the ground as it is), and the
+ * leaning pine, rooted in the tarn's bank where it falls to the water (its pad, nearer than 6 m to the shore's
+ * untouched band, could not be levelled).
  */
-export const PAD_NONE: readonly LandmarkKind[] = ['dock', 'quarry_cut', 'reed_bed', 'beaver_dam'];
+export const PAD_NONE: readonly LandmarkKind[] = ['dock', 'quarry_cut', 'reed_bed', 'beaver_dam', 'leaning_pine'];
 /**
  * Metres from a landmark's middle to the farthest corner of its outline in `data/footprints.ts`, to a tenth (held to
  * the footprints by `tests/look/solids.test.ts`). A kind not listed (a bedroll, a camp's own spot) has 2.

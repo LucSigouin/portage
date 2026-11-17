@@ -48,9 +48,11 @@ export const QUEST_WORDS = {} as Record<QuestId, QuestWords>;
 
 /**
  * A line a quest ends on, shown when it is handed in or done (BUILD.md section 10: "Dad's envelope" ends on "Thirty-one
- * stones. Thirty-two next year."). Quests had no closing words before; the first to use one comes with the side lakes.
+ * stones. Thirty-two next year."). Quests had no closing words before; Dad's envelope is the first (wave 7).
  */
-export const QUEST_CLOSING_LINES: Partial<Record<QuestId, string>> = {};
+export const QUEST_CLOSING_LINES: Partial<Record<QuestId, string>> = {
+  dads_envelope: 'Thirty-one stones. Thirty-two next year.',
+};
 
 /** Keep a quest's forms and return its definition with the after forms, which is what reads raw. */
 function withWords(definition: QuestDefinition): QuestDefinition {
@@ -198,7 +200,7 @@ export const MAIN_QUESTS: QuestDefinition[] = [
     [], ['beacon_lit']),
 ];
 
-/** The jars standing in the country today: 22 until the side lakes' five are placed, then 27. */
+/** The jars standing in the country: 27 since the side lakes' five were placed (wave 7). */
 export const JARS_PLACED = NODES.filter((node) => node.typeId === 'message_bottle').length;
 
 const COUNT_WORDS: Record<number, string> = { 22: 'twenty-two', 23: 'twenty-three', 24: 'twenty-four', 25: 'twenty-five', 26: 'twenty-six', 27: 'twenty-seven' };
@@ -236,9 +238,8 @@ export const SIDE_QUESTS: QuestDefinition[] = [
       { type: 'caches', count: 1, text: 'Haul up a sunk load' },
     ],
     [amount('carved_figurehead', 1), amount('hardware', 2)], ['tink_hot_work']),
-  // "Find all twenty-seven", as the lore has it, once all 27 stand. Five of them are on the side lakes, which open with
-  // the carry (stage 6), so until they are placed the count is the jars there are: a quest that asks for 27 of 22 could
-  // never be done. The words follow the count and read twenty-seven by themselves once the five are in.
+  // "Find all twenty-seven", as the lore has it. The count is the jars there are, so the words and the count can never
+  // drift apart: 22 until the side lakes' five were placed, 27 since (wave 7).
   sideQuest('ten_bottles', 'Every jar', null,
     `Tom leaves a jar at every fire. Find all ${countWord(JARS_PLACED)}.`,
     [{ type: 'bottles', count: JARS_PLACED, text: 'Find Tom’s jars' }],
@@ -253,7 +254,61 @@ export const SIDE_QUESTS: QuestDefinition[] = [
     [amount('battery', 1), amount('copper_coil', 1), amount('hardware', 4)]),
 ];
 
-export const QUEST_LIST: QuestDefinition[] = [...MAIN_QUESTS, ...SIDE_QUESTS];
+/**
+ * Dad's envelope: his five spots, each on a side lake over its carry (BUILD.md section 5, "Six new"). No giver: each
+ * starts by itself and stays hidden until its first step is done, as `ten_bottles` does. A spot's reward is its
+ * keepsake, found there; the envelope gives smoked fish and ends on its closing line (`QUEST_CLOSING_LINES`). None of
+ * them is asked by the main line: the game finishes with every one skipped (`tests/side-lakes.test.ts`).
+ */
+export const DADS_SPOT_QUESTS: QuestDefinition[] = [
+  sideQuest('dads_spot_1', 'Below the dam', null,
+    'From Dad’s envelope: “Hourglass, below the dam, first light.”',
+    [
+      { type: 'land', islandId: 'heron_marsh', text: '{place:heron_marsh|Find the dam on the pond|Land at Trout Dam}' },
+      { type: 'have_item', itemId: 'dads_spoon', count: 1, text: 'Find Dad’s spoon' },
+    ],
+    []),
+  sideQuest('dads_spot_2', 'The burn', null,
+    'From Dad’s envelope: “Button, the burn. Bring the pail home full.”',
+    [
+      { type: 'land', islandId: 'blue_burn', text: '{place:blue_burn|Find the old burn|Land at The Blue Burn}' },
+      { type: 'have_item', itemId: 'berry_pail', count: 1, text: 'Find Dad’s berry pail' },
+    ],
+    []),
+  sideQuest('dads_spot_3', 'The boom ground', null,
+    'From Dad’s envelope: “Sliver, the boom ground, the pike under the logs.”',
+    [
+      { type: 'land', islandId: 'boom_bay', text: '{place:boom_bay|Find the boom ground|Land at Boom Bay}' },
+      { type: 'have_item', itemId: 'chain_link', count: 1, text: 'Find the link Tom left' },
+    ],
+    []),
+  sideQuest('dads_spot_4', 'The yellow plane', null,
+    'From Dad’s envelope: “Fishhook, the yellow plane.”',
+    [
+      { type: 'land', islandId: 'plane_bay', text: '{place:plane_bay|Find the yellow plane|Land at Plane Bay}' },
+      { type: 'have_item', itemId: 'pilot_compass', count: 1, text: 'Find the pilot’s compass' },
+    ],
+    []),
+  sideQuest('dads_spot_5', 'The leaning pine', null,
+    'From Dad’s envelope: “Rabbit Ears, the leaning pine, you will know.”',
+    [
+      { type: 'land', islandId: 'leaning_pine', text: '{place:leaning_pine|Find the leaning pine|Land at Leaning Pine}' },
+      { type: 'have_item', itemId: 'dads_tin', count: 1, text: 'Find Dad’s tin' },
+    ],
+    []),
+  sideQuest('dads_envelope', 'Dad’s envelope', null,
+    'Five spots on the back of an envelope, in Dad’s hand. Tom checked every one.',
+    [
+      { type: 'have_item', itemId: 'dads_spoon', count: 1, text: 'Dad’s spoon' },
+      { type: 'have_item', itemId: 'berry_pail', count: 1, text: 'Dad’s berry pail' },
+      { type: 'have_item', itemId: 'chain_link', count: 1, text: 'The boom chain link' },
+      { type: 'have_item', itemId: 'pilot_compass', count: 1, text: 'The pilot’s compass' },
+      { type: 'have_item', itemId: 'dads_tin', count: 1, text: 'Dad’s tin' },
+    ],
+    [amount('smoked_fish', 4)]),
+];
+
+export const QUEST_LIST: QuestDefinition[] = [...MAIN_QUESTS, ...SIDE_QUESTS, ...DADS_SPOT_QUESTS];
 
 export const QUESTS: Record<QuestId, QuestDefinition> = Object.fromEntries(
   QUEST_LIST.map((definition) => [definition.id, definition]),
