@@ -22,6 +22,7 @@ import { placeAt, placeLanding, placeNear } from '../../sim/country.ts';
 import { parseDebugParameters } from './parameters.ts';
 import { clearOfFog, offLanding, openWater } from './waters.ts';
 import { stagePortage } from './portagestage.ts';
+import { ANIMALS_SHOT_HOUR, animalsShotPoint } from '../../look/animals/stage.ts';
 import type { DebugParameters, ShotName } from './parameters.ts';
 
 export interface StagedShot {
@@ -460,6 +461,12 @@ export function stageShot(name: ShotName, seed: number = BOT_SEED, ask: ShotAsk 
     }
     case 'portage':
       return stagePortage(seed, ask);
+    // The animals (look/animals): the `at` shot at first light, off Trout Dam's marsh unless a point is asked for.
+    case 'animals': {
+      const shot = stageShot('at', seed, { point: ask.point ?? animalsShotPoint() });
+      if (shot.state) setClock(shot.state, ANIMALS_SHOT_HOUR);
+      return shot;
+    }
     // A chosen point of the world: afloat where it is water, on foot where it is land (the canoe stays at home).
     case 'at': {
       const state = gameAfterQuest(seed, null);

@@ -25,7 +25,9 @@ import { clearDistance, within } from '../look/world/distance.ts';
 import { itemIcon } from '../interface/icons.ts';
 import type { ItemId } from '../data/index.ts';
 import { measure } from './measure.ts';
-import type { Options, Subject } from './types.ts';
+import type { Entry, Options, Subject } from './types.ts';
+import { ANIMAL_POSES, MODELS, animalMesh, posesOf } from '../look/animals/index.ts';
+import type { ModelName } from '../look/animals/habits.ts';
 
 /** The camera the game gives the canoe: where it looks (metres above the waterline) and how far out it stands. */
 const PADDLE_FOCUS_HEIGHT = 1.1;
@@ -276,6 +278,43 @@ export function islandSubject(island: IslandDefinition): Subject {
 /** An item's icon: flat SVG, drawn by the game's interface. */
 export function iconSubject(itemId: ItemId): Subject {
   return { object: null, svg: itemIcon(itemId), box: new THREE.Box3(), triangles: 0, drawCalls: 0, paddle: null, notes: ['A flat drawing on a 24-unit grid, not a 3D thing.'], dispose: () => {} };
+}
+
+// --- Animals (look/animals/, LORE.md section 6): the eight kinds and the two young ones, in each pose ---------------
+
+const ANIMAL_NAMES: Record<ModelName, [string, string]> = {
+  loon: ['Common loon', 'A pair on every main lake, one alone at Whistle Rock. Dives as you come near, surfaces far off.'],
+  loonChick: ['Loon chick', 'Half grown in the last week of August: keeps by its parent on Kettle Lake.'],
+  heron: ['Great blue heron', 'One at every fishing spot that is ready, gone while it rests. Flies off low within 10 m.'],
+  beaver: ['Beaver', 'Trout Dam, the coves of Kettle Lake, Fogbound. Swims its line at dusk and dawn, a branch home; slaps and dives at 20 m.'],
+  otter: ['River otter', 'Families at Otter Rock and Drying Rocks: play in the morning, stare at you, two doze on the rock after.'],
+  moose: ['Moose', 'Trout Dam\u2019s marsh and Wolf Sand at first light: belly-deep, head under, off into the bush if you land.'],
+  gull: ['Herring gull', 'The colonies on Gull Rock and Whistle Rock: all up and wheeling when you land.'],
+  gullYoung: ['Young gull', 'This summer\u2019s, brown, as big as its parents: begs from them.'],
+  jay: ['Whisky jack', 'Two at every camp by day: in close to anyone sitting there.'],
+  raven: ['Raven', 'On the ground by every other camp, and a pair riding the air over every main lake by day.'],
+};
+
+export function animalSubject(name: ModelName, pose: string): Subject {
+  const { mesh, dispose } = animalMesh(name, pose);
+  return finish(mesh, { dispose, notes: ['One draw call in the game for every animal on screen together: each part is moved by a matrix the frame writes (look/animals/material.ts).'] });
+}
+
+export function animalEntries(): Entry[] {
+  return (Object.keys(MODELS) as ModelName[]).map((name) => {
+    const choices = posesOf(name).map((pose) => ({ value: pose, label: ANIMAL_POSES[pose].label }));
+    const controls = [{ key: 'pose', label: 'Doing', choices, default: choices[0].value }];
+    return {
+      id: `animal/${name}`,
+      group: 'animal' as const,
+      name: ANIMAL_NAMES[name][0],
+      description: ANIMAL_NAMES[name][1],
+      source: [name === 'beaver' || name === 'otter' || name === 'moose' ? 'src/look/animals/beasts.ts' : 'src/look/animals/birds.ts', 'src/look/animals/habits.ts (where and when)', 'src/look/animals/index.ts (one mesh for all)'],
+      controls,
+      flat: false,
+      build: (options: Options) => animalSubject(name, options.pose ?? choices[0].value),
+    };
+  });
 }
 
 export type { Options };
