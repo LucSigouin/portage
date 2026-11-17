@@ -463,7 +463,7 @@ function buildSounds(): void {
   mount('sounds', panel('3. One-shots', 'Each button sends the real game event. Hover for the event and cue names. Important ones duck the music.', [
     ...[...groups].map(([name, buttons]) =>
       element('div', 'group', [element('h3', '', [name]), element('div', 'buttons', buttons)])),
-    element('p', 'hint', [`Silent on purpose: ${SILENT_EVENTS.join(', ')}. The weather is carried by the layers, the other two are bookkeeping.`]),
+    element('p', 'hint', [`Silent on purpose: ${SILENT_EVENTS.join(', ')}. The weather is carried by the layers, the arrival card is a thing to see, a crewmate's mark, a crew change and a vote are told by notes, the rest is bookkeeping (reasons in EVENT_CUES).`]),
   ]));
 
   mount('interface', panel('Interface', 'Menu sounds. They ride the effects volume and are not turned down when paused.', [

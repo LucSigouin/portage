@@ -89,7 +89,7 @@ export const REGION_TONALITY: Record<RegionId, Tonality> = {
       { degrees: [2, 3, 4], beats: [0.5, 0.5, 3] },
     ],
   },
-  // The valley pinches: minor, slower, the flat sixth leaning down.
+  // The water pinches: minor, slower, the flat sixth leaning down.
   narrows: {
     name: 'B aeolian', tonic: 47, scale: AEOLIAN, beat: 0.8, bowedBias: 0.2,
     chords: [[0, 2, 4], [5, 7, 9], [3, 5, 7]],
@@ -197,7 +197,7 @@ export const FINALE_SECONDS = 26;
 export interface Music {
   setMode(mode: MusicMode): void;
   setContext(context: MusicContext): void;
-  /** The short piece for lighting the Beacon. The current mode resumes after it. */
+  /** The short piece for lighting Dad's fire. The current mode resumes after it. */
   playFinale(): void;
   /** Schedule everything due within `lookahead` seconds. */
   advance(lookahead: number): void;
@@ -327,7 +327,7 @@ export function createMusic(graph: AudioGraph, pool: VoicePool): Music {
     return at;
   };
 
-  /** The Beacon: a climb through G and A to a D that rings, then the theme, slowly. */
+  /** Dad's fire: a climb through G and A to a D that rings, then the theme, slowly. */
   const scheduleFinale = (): void => {
     const voice = pool.open({ bus: 'music', label: 'finale', priority: 5, gain: 1.5, reverb: 0.5 });
     if (!voice) return;
