@@ -182,7 +182,7 @@ describe('the side lakes: the game without them', () => {
         if (objective.type === 'have_item') expect(SPOTS.map((spot) => spot.keepsake), quest.id).not.toContain(objective.itemId);
       }
     }
-    // The bot's own table (it does not portage yet, wave 8): no side place is reached in it.
+    // The table by water alone (since wave 8 the bot crosses the carries by its own carry table): no side place is in it.
     const byWater = getIslandAccess();
     for (const placeId of sidePlaces) expect(byWater[placeId], placeId).toBeUndefined();
     const reach = analyseReach({ ...loadGameData(), islandAccess: structuredClone(byWater) });
