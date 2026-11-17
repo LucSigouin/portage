@@ -475,7 +475,7 @@ class Country implements CountryRoom {
       const box = this.host.getBoundingClientRect();
       const x = (at.x / box.width) * copy.width;
       const y = (at.y / box.height) * copy.height;
-      drawPinMark(context, x, y, wanted.label, copy.width / 1600);
+      drawPinMark(context, x, y, wanted.label, Math.max(1, copy.width / 1100));
     }
     copy.toBlob((blob) => wanted.done(blob), 'image/png');
   }
