@@ -154,15 +154,15 @@ export function heronModel(): Model {
   const parts = new Parts();
   const body = nextId();
   parts.add('body', null, [0, 0.74, 0.02], (builder) => {
-    oval(builder, [0, 0.78, 0.04], [0.11, 0.12, 0.25], FUR.heronBlue, { id: body, rot: [-0.3, 0, 0], kind: KIND.CLOTH, axis: 2 }, 7);
+    oval(builder, [0, 0.79, 0.05], [0.085, 0.1, 0.27], FUR.heronBlue, { id: body, rot: [-0.42, 0, 0], kind: KIND.CLOTH, axis: 2 }, 7);
     // The breast's long pale plumes hang below the neck.
-    oval(builder, [0, 0.76, -0.15], [0.07, 0.13, 0.07], FUR.heronPale, { id: body, rot: [0.25, 0, 0], kind: KIND.PAINT, axis: 1 }, 6);
+    oval(builder, [0, 0.77, -0.13], [0.05, 0.1, 0.05], FUR.heronPale, { id: body, rot: [0.25, 0, 0], kind: KIND.PAINT, axis: 1 }, 6);
     builder.cone(0.06, 0.18, FUR.heronDark, { pos: [0, 0.72, 0.3], rot: [Math.PI / 2 + 0.5, 0, 0], id: body, kind: KIND.PLAIN }, 5);
   });
   parts.add('fold', 'body', [0, 0.8, 0], (builder) => {
     const id = nextId();
-    for (const side of [1, -1]) oval(builder, [side * 0.085, 0.82, 0.08], [0.05, 0.075, 0.24], FUR.heronBlue, { id, rot: [-0.25, side * 0.08, 0], kind: KIND.CLOTH, axis: 2 }, 6);
-    oval(builder, [0, 0.78, 0.3], [0.07, 0.03, 0.09], FUR.heronDark, { id, rot: [-0.4, 0, 0], kind: KIND.PLAIN }, 5);
+    for (const side of [1, -1]) oval(builder, [side * 0.058, 0.83, 0.1], [0.032, 0.065, 0.25], FUR.heronBlue, { id, rot: [-0.4, side * 0.04, 0], kind: KIND.CLOTH, axis: 2 }, 6);
+    oval(builder, [0, 0.76, 0.33], [0.05, 0.022, 0.08], FUR.heronDark, { id, rot: [-0.45, 0, 0], kind: KIND.PLAIN }, 5);
   });
   for (const side of [1, -1] as const) {
     const suffix = side > 0 ? 'R' : 'L';
@@ -293,10 +293,10 @@ export function jayModel(): Model {
   });
   parts.add('head', 'body', [0, 0.14, -0.05], (builder) => {
     const id = nextId();
-    oval(builder, [0, 0.155, -0.065], [0.036, 0.035, 0.038], FUR.jayPale, { id, kind: KIND.PLAIN }, 6);
+    oval(builder, [0, 0.152, -0.068], [0.029, 0.029, 0.031], FUR.jayPale, { id, kind: KIND.PLAIN }, 6);
     // the dark cap at the back of the head
-    oval(builder, [0, 0.165, -0.045], [0.034, 0.03, 0.032], FUR.jayDark, { id, kind: KIND.PLAIN }, 6);
-    builder.cone(0.008, 0.022, FUR.jayDark, { pos: [0, 0.15, -0.11], rot: [-Math.PI / 2, 0, 0], kind: KIND.PLAIN }, 5);
+    oval(builder, [0, 0.16, -0.05], [0.03, 0.03, 0.028], FUR.jayDark, { id, kind: KIND.PLAIN }, 6);
+    builder.cone(0.007, 0.02, FUR.jayDark, { pos: [0, 0.148, -0.105], rot: [-Math.PI / 2, 0, 0], kind: KIND.PLAIN }, 5);
   });
   wings(parts, { shoulder: [0.04, 0.12, -0.02], inner: 0.09, outer: 0.11, chord: 0.08, colour: FUR.jay, hand: FUR.jayDark, tip: FUR.jayDark, tipShare: 0 });
   return buildModel('jay', 41, parts.specs);

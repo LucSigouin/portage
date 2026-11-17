@@ -12,7 +12,8 @@
  * the first time the renderer looks at it each frame (`updateMatrixWorld`), before any pass draws it.
  *
  * Look-only switches: `?animals=0` draws none (to measure what they cost), `&animalhour=H` gives the animals the hour
- * H whatever the clock says (the light stays the game's): to see the dusk's beavers at noon.
+ * H whatever the clock says (the light stays the game's): to see the dusk's beavers at noon. `&animalcalm=1`: nobody
+ * frightens them, for a close picture.
  */
 import * as THREE from 'three';
 import { TUNING } from '../../data/index.ts';
@@ -22,6 +23,7 @@ import { beaverModel, mooseModel, otterModel, poseBeaver, poseMoose, poseOtter }
 import { gullModel, gullYoungModel, heronModel, jayModel, loonChickModel, loonModel, poseGull, poseHeron, poseJay, poseLoon, poseRaven, ravenModel } from './birds.ts';
 import { disturb, populate } from './habits.ts';
 import type { AnimalKind, Habit, ModelName, Person, World } from './habits.ts';
+import { inkMaterial } from '../b2/palette.js';
 import { BONE_ROWS, animalMaterial, boneTexture } from './material.ts';
 import { Pose, writePose } from './rig.ts';
 import type { Act, Model } from './rig.ts';
@@ -100,6 +102,8 @@ export class Animals {
   private readonly eye = new THREE.Vector3();
   /** `&animalhour=H`: the hour the animals keep, whatever the clock says. */
   hourOverride: number | null = null;
+  /** `&animalcalm=1`: nobody frightens them, for a close picture. Never in play. */
+  calm = false;
 
   private readonly host: AnimalsHost | null;
   constructor(host: AnimalsHost | null = null) {
@@ -150,7 +154,7 @@ export class Animals {
 
   /** Work out every animal, pick the ones to draw, pack them if the pick changed, and write their parts' matrices. */
   update(state: GameState, camera: THREE.Camera, rung = 0): AnimalsReport {
-    const world: World = { time: state.time, hour: this.hourOverride ?? hourAt(state.time), state, people: peopleOf(state) };
+    const world: World = { time: state.time, hour: this.hourOverride ?? hourAt(state.time), state, people: this.calm ? [] : peopleOf(state) };
     disturb(world);
     camera.updateMatrixWorld();
     this.eye.setFromMatrixPosition(camera.matrixWorld);
@@ -281,6 +285,7 @@ export function createAnimals(host: AnimalsHost): THREE.Object3D {
   const animals = new Animals(host);
   const hour = Number(switches.get('animalhour'));
   if (switches.has('animalhour') && Number.isFinite(hour)) animals.hourOverride = ((hour % 24) + 24) % 24;
+  animals.calm = switches.get('animalcalm') === '1';
   (globalThis as { portageAnimals?: Animals }).portageAnimals = animals;
   return animals.mesh;
 }
@@ -303,41 +308,50 @@ export function posesOf(name: ModelName): string[] {
 }
 
 /**
- * One animal alone, posed and held still, standing at the origin (the viewer's): its own small texture of
- * matrices, the animals' material, nothing shared with the game's mesh. Free it with `dispose`.
+ * One animal alone, posed and held still, standing at the origin (the viewer's). Its pose is baked into a plain
+ * mesh of the game's own material, with the parts its pose folds away (a perched bird's open wings) left out, so
+ * the viewer measures what is drawn. In the game the same triangles are moved by the bone texture instead.
  */
 export function animalMesh(name: ModelName, poseName: string): { mesh: THREE.Mesh; dispose: () => void } {
   const entry = MODELS[name];
   const model = entry.build();
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(model.position, 3));
-  geometry.setAttribute('normal', new THREE.BufferAttribute(model.normal, 3));
-  geometry.setAttribute('aColor', new THREE.BufferAttribute(model.color, 3));
-  geometry.setAttribute('aInfo', new THREE.BufferAttribute(model.info, 4));
-  geometry.setAttribute('aTex', new THREE.BufferAttribute(model.tex, 4));
-  geometry.setAttribute('aBone', new THREE.BufferAttribute(Float32Array.from(model.part), 1));
-  const bones = boneTexture();
   const pose = new Pose(model);
-  const doing = { ...ACT_DEFAULTS, ...(ANIMAL_POSES[poseName] ?? ANIMAL_POSES.rest).act };
-  entry.pose(pose, doing);
-  const at = { x: 0, y: 0, z: 0, heading: 0, pitch: 0, roll: 0, scale: 1 };
-  writePose(pose, at, bones.image.data as Float32Array, 0, Array.from({ length: 32 }, () => new THREE.Matrix4()));
-  bones.needsUpdate = true;
-  const material = animalMaterial(bones);
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.frustumCulled = false;
-  // Its true bounds in this pose, for the viewer's ground and its measure: each vertex moved by its part's matrix.
-  const box = new THREE.Box3();
+  entry.pose(pose, { ...ACT_DEFAULTS, ...(ANIMAL_POSES[poseName] ?? ANIMAL_POSES.rest).act });
+  const rows = new Float32Array(model.parents.length * 16);
+  writePose(pose, { x: 0, y: 0, z: 0, heading: 0, pitch: 0, roll: 0, scale: 1 }, rows, 0, Array.from({ length: 32 }, () => new THREE.Matrix4()));
+  const matrices = model.partNames.map((_, index) => new THREE.Matrix4().fromArray(rows, index * 16));
+  const kept: number[] = [];
+  for (let vertex = 0; vertex < model.vertices; vertex += 3) if (Math.abs(matrices[model.part[vertex]].determinant()) > 1e-6) kept.push(vertex);
+  const count = kept.length * 3;
+  const position = new Float32Array(count * 3);
+  const normal = new Float32Array(count * 3);
+  const colour = new Float32Array(count * 3);
+  const info = new Float32Array(count * 4);
+  const tex = new Float32Array(count * 4);
   const point = new THREE.Vector3();
-  const matrix = new THREE.Matrix4();
-  const data = bones.image.data as Float32Array;
-  for (let vertex = 0; vertex < model.vertices; vertex += 1) {
-    matrix.fromArray(data, model.part[vertex] * 16);
-    box.expandByPoint(point.fromArray(model.position, vertex * 3).applyMatrix4(matrix));
+  const turn = new THREE.Matrix3();
+  let at = 0;
+  for (const first of kept) {
+    for (let corner = 0; corner < 3; corner += 1) {
+      const vertex = first + corner;
+      const matrix = matrices[model.part[vertex]];
+      point.fromArray(model.position, vertex * 3).applyMatrix4(matrix).toArray(position, at * 3);
+      point.fromArray(model.normal, vertex * 3).applyMatrix3(turn.getNormalMatrix(matrix)).normalize().toArray(normal, at * 3);
+      colour.set(model.color.subarray(vertex * 3, vertex * 3 + 3), at * 3);
+      info.set(model.info.subarray(vertex * 4, vertex * 4 + 4), at * 4);
+      tex.set(model.tex.subarray(vertex * 4, vertex * 4 + 4), at * 4);
+      at += 1;
+    }
   }
-  geometry.boundingBox = box;
-  geometry.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
-  return { mesh, dispose: () => { geometry.dispose(); material.dispose(); bones.dispose(); } };
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
+  geometry.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
+  geometry.setAttribute('aColor', new THREE.BufferAttribute(colour, 3));
+  geometry.setAttribute('aInfo', new THREE.BufferAttribute(info, 4));
+  geometry.setAttribute('aTex', new THREE.BufferAttribute(tex, 4));
+  geometry.computeBoundingSphere();
+  const mesh = new THREE.Mesh(geometry, inkMaterial);
+  return { mesh, dispose: () => geometry.dispose() };
 }
 
 const ACT_DEFAULTS: Act = { t: 0, gait: 0, fly: 0, flap: 0, feed: 0, lift: 0, look: 0, extra: 0 };

@@ -104,6 +104,22 @@ export function findGround(x: number, z: number, low: number, high: number, from
   return null;
 }
 
+/** The nearest point within `within` metres with water at least half a metre deep all round it for `room` metres. */
+function roomyWater(x: number, z: number, room: number, within: number): { x: number; z: number } | null {
+  for (let radius = 0; radius <= within; radius += 3) {
+    const around = radius === 0 ? 1 : Math.max(8, Math.round((radius * TAU) / 3));
+    for (let index = 0; index < around; index += 1) {
+      const angle = (index / around) * TAU;
+      const px = x + Math.cos(angle) * radius;
+      const pz = z + Math.sin(angle) * radius;
+      let clear = ground(px, pz) < -1;
+      for (let side = 0; side < 12 && clear; side += 1) clear = ground(px + Math.cos((side / 12) * TAU) * room, pz + Math.sin((side / 12) * TAU) * room) < -0.5;
+      if (clear) return { x: px, z: pz };
+    }
+  }
+  return null;
+}
+
 /** The longest straight run of water at least `depth` deep from a point, over 16 bearings: its far end, or null under `least` metres. */
 function waterRun(x: number, z: number, length: number, depth: number, least: number): { x: number; z: number } | null {
   let best: { x: number; z: number; run: number } | null = null;
@@ -815,8 +831,8 @@ export function populate(): Habit[] {
   pair('c-s2', false);
   const whistle = place('whistle_rock');
   if (whistle) {
-    const water = findGround(whistle.center.x, whistle.center.z, -30, -2, 24, 60, 3);
-    const loop = water && waterLoop(water.x, water.z, 14, 1.5);
+    const water = roomyWater(whistle.center.x, whistle.center.z, 16, 90);
+    const loop = water && waterLoop(water.x, water.z, 14, 1.0);
     if (loop) animals.push(new LoonHabit('loon.whistle_rock', 'loon', loop, 0, seedOf('loon.whistle_rock'), null));
   }
   // Herons: one at every fishing spot, standing in the shallows nearest its rings, facing them.
@@ -854,7 +870,7 @@ export function populate(): Habit[] {
     const home = place(placeId);
     if (!home) return;
     const landing = spotPosition(home, home.landing);
-    const water = findGround(landing.x, landing.z, -30, -1.2, 4, 40, 2);
+    const water = roomyWater(landing.x, landing.z, 13, 60);
     if (!water) return;
     const rockPoint = findGround(landing.x, landing.z, 0.15, 1.2, 0, 16, 1);
     const rock = rockPoint ? { x: rockPoint.x, y: ground(rockPoint.x, rockPoint.z), z: rockPoint.z } : null;
