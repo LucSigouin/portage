@@ -51,7 +51,7 @@ export const CEILING = 4000;
 export const ROAM = 1500;
 export const PITCH_LIMITS = [(-89 * Math.PI) / 180, (40 * Math.PI) / 180] as const;
 /** Metres a second at the slowest and the fastest, before Shift or Alt. */
-export const SPEED_LIMITS = [1.5, 2400] as const;
+export const SPEED_LIMITS = [1, 2400] as const;
 /** Radians a second the arrow keys turn and tilt the camera. */
 export const TURN_RATE = 1.4;
 
@@ -63,9 +63,9 @@ export interface Box {
   southZ: number;
 }
 
-/** Metres a second for a camera this many metres over the ground: about its height again each second. */
+/** Metres a second for a camera this many metres over the ground: its height again each second. */
 export function flySpeed(heightOverGround: number, fast = false, slow = false): number {
-  const base = Math.min(SPEED_LIMITS[1], Math.max(SPEED_LIMITS[0], 1.5 + heightOverGround * 1.1));
+  const base = Math.min(SPEED_LIMITS[1], Math.max(SPEED_LIMITS[0], heightOverGround));
   return base * (fast ? 4 : 1) * (slow ? 0.2 : 1);
 }
 

@@ -197,7 +197,7 @@ class Pins {
       ['Spot', `x ${draft.x.toFixed(2)}, z ${draft.z.toFixed(2)}`],
       ['Ground', draft.afloat ? `water, the bed ${metres(-draft.ground)} down` : metres(draft.ground)],
       ['Near', `${draft.placeName} (${draft.placeId}), ${draft.placeGap <= 0 ? 'on its ground' : `${metres(draft.placeGap)} off`}`],
-      ['Lake', `${draft.lakeId}, ${draft.lakeGap <= 0 ? 'on it' : `${metres(draft.lakeGap)} off`}`],
+      ['Lake', `${draft.lakeId}, ${draft.lakeGap < 0 ? `${metres(-draft.lakeGap)} out from the shore` : `${metres(draft.lakeGap)} inland`}`],
     ];
     for (const [name, value] of rows) {
       const row = make('div');

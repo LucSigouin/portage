@@ -39,7 +39,7 @@ export interface Pin {
   placeId: string;
   placeName: string;
   placeGap: number;
-  /** The nearest lake by id, and metres from its drawn water (negative: on it). */
+  /** The lake by id (the one it is on, or ashore the nearest), and metres to the nearest shore (negative: afloat). */
   lakeId: string;
   lakeGap: number;
   camera: PinCamera;

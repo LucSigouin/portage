@@ -598,7 +598,7 @@ class Country implements CountryRoom {
       return;
     }
     const facts = spotFacts(spot.x, spot.z);
-    this.under.textContent = `Under the pointer: x ${spot.x.toFixed(2)}, z ${spot.z.toFixed(2)}, ${facts.afloat ? `water over a ${metres(-facts.ground)} deep bed` : `ground ${metres(facts.ground)}`} · near ${facts.placeName} (${facts.placeGap <= 0 ? 'on its ground' : `${metres(facts.placeGap)} off`}) · lake ${facts.lakeId} (${facts.lakeGap <= 0 ? 'on it' : `${metres(facts.lakeGap)} off`})`;
+    this.under.textContent = `Under the pointer: x ${spot.x.toFixed(2)}, z ${spot.z.toFixed(2)}, ${facts.afloat ? `water over a ${metres(-facts.ground)} deep bed` : `ground ${metres(facts.ground)}`} · near ${facts.placeName} (${facts.placeGap <= 0 ? 'on its ground' : `${metres(facts.placeGap)} off`}) · lake ${facts.lakeId} (${facts.lakeGap < 0 ? `${metres(-facts.lakeGap)} from the shore` : `${metres(facts.lakeGap)} inland`})`;
   }
 
   private click(at: { x: number; y: number }): void {

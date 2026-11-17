@@ -5,8 +5,8 @@
 import { COUNTRY, SEATS } from '../data/country.ts';
 import { ISLANDS, ISLANDS_BY_ID } from '../data/world.ts';
 import type { IslandId } from '../data/types.ts';
-import { placeLanding, placeNear, placeShoreGap } from '../sim/country.ts';
-import { waterDistances } from '../sim/lakes.ts';
+import { placeLanding, placeNear, placeShoreGap, shoreGap } from '../sim/country.ts';
+import { lakeAt, waterDistances } from '../sim/lakes.ts';
 import { terrainHeight } from '../sim/index.ts';
 
 export type MarkKind = 'overview' | 'spawn' | 'goal' | 'place' | 'landing' | 'trail' | 'lake';
@@ -91,7 +91,7 @@ export interface SpotFacts {
   placeId: IslandId;
   placeName: string;
   placeGap: number;
-  /** The lake whose drawn water is closest (`waterDistances`), and metres from it (negative inside). */
+  /** The lake the spot is on (`lakeAt`), or ashore the one whose drawn water is closest (`waterDistances`); and metres to the nearest shore (`shoreGap`: negative afloat). */
   lakeId: string;
   lakeGap: number;
 }
@@ -104,6 +104,7 @@ export function spotFacts(x: number, z: number): SpotFacts {
   waterDistances(COUNTRY, x, z, distances);
   let lake = 0;
   for (let index = 1; index < COUNTRY.waters.length; index += 1) if (distances[index] < distances[lake]) lake = index;
+  const on = lakeAt(COUNTRY, x, z);
   return {
     ground,
     afloat: ground < 0,
@@ -111,8 +112,8 @@ export function spotFacts(x: number, z: number): SpotFacts {
     placeName: ISLANDS_BY_ID[placeId].name,
     // placeShoreGap is above 0 inside the plan: a pin says metres outside it.
     placeGap: -placeShoreGap(placeId, x, z),
-    lakeId: COUNTRY.waters[lake].id,
-    lakeGap: distances[lake],
+    lakeId: on ?? COUNTRY.waters[lake].id,
+    lakeGap: shoreGap(x, z),
   };
 }
 
