@@ -30,6 +30,8 @@ export const FLAG_SOURCES: Record<FlagId, string> = {
   tink_gave_wrench: 'a word with Tink',
   odile_gave_welcome: 'a word with Odile',
   beacon_lit: 'the signal fire lit',
+  tom_found: 'a word with Tom',
+  plane_passed: 'the plane over the fire',
 };
 
 /** Each thing still missing, as a short phrase: "3 more plank", "hammer", "the bench". */

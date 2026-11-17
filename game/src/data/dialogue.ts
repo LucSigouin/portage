@@ -219,6 +219,55 @@ const TINK: NpcDefinition = {
   ]),
 };
 
-export const NPCS: Record<NpcId, NpcDefinition> = { odile: ODILE, wren: WREN, tink: TINK };
+/**
+ * Tom, your brother (LORE.md ending A, BUILD.md section 8): on Whistle Rock by the red canoe, the ankle splinted with a
+ * paddle shaft. Every line is the build sheet's, word for word. He sits on one spot like everyone else, by the canoe on
+ * the landing's side of it (`tests/tom.test.ts` holds the spot to dry, level, reachable ground).
+ */
+const TOM: NpcDefinition = {
+  id: 'tom',
+  name: 'Tom',
+  description: 'Your brother. A broken ankle, a holed canoe, and a lot of notes for next year.',
+  iconId: 'npc_tom',
+  islandId: 'whistle_rock',
+  spot: { along: 0.26, across: 0.24 },
+  entries: [
+    { condition: { flags: ['beacon_lit'] }, nodeId: 'after' },
+    { condition: { notFlags: ['tom_found'] }, nodeId: 'meet' },
+    { nodeId: 'hub' },
+  ],
+  nodes: nodes([
+    node('meet',
+      'You. In Dad’s canoe. I would get up but the ankle says no. Do not look at my canoe, I know. Did you eat? Sit.',
+      [{ text: 'What happened?', next: 'what', effects: [{ type: 'set_flag', flag: 'tom_found' }] }]),
+    node('what',
+      'Reef. I knew the way, so I did not look. Bow split, I went in to the knee and the ankle went. Four days of perch and three clicks a night. Your set is the first thing that ever answered.',
+      [{ text: 'We are getting you home.', next: 'fire' }]),
+    node('fire',
+      'Not in that. Light Dad’s fire first. It is laid at the cairn on the top shore, and his stone is on top. The plane crosses on the first. One big smoky fire and they come down. Go on. I am not going anywhere.',
+      [{ text: 'Back soon.', next: null }]),
+    node('hub',
+      'Fire first. The cairn, top shore. I will keep the loon company.',
+      [{ text: 'On my way.', next: null }]),
+    node('after',
+      'They saw it. They will come down for me in the morning. Sit a minute.',
+      [
+        { text: 'How is the ankle?', next: 'ankle' },
+        { text: 'Tell me about the trip.', next: 'trip' },
+        { text: 'I will paddle a while.', next: null },
+      ]),
+    node('ankle',
+      'Splinted with a paddle shaft. A carpenter’s splint, so at least it is square.',
+      [{ text: 'Good.', next: 'after' }]),
+    node('trip',
+      'Day 2 I ate a perch raw to see if I could. Day 4 I crossed the big lake with no float because I had read about floats. Day 5 I ran the Chute because it was noon. Day 9 I knew the way. Write that down for next year.',
+      [{ text: 'Next year we go together.', next: 'next' }]),
+    node('next',
+      'Next year we go together. You carry.',
+      [{ text: 'Deal.', next: 'after' }]),
+  ]),
+};
 
-export const NPC_IDS: NpcId[] = ['odile', 'wren', 'tink'];
+export const NPCS: Record<NpcId, NpcDefinition> = { odile: ODILE, wren: WREN, tink: TINK, tom: TOM };
+
+export const NPC_IDS: NpcId[] = ['odile', 'wren', 'tink', 'tom'];

@@ -167,7 +167,8 @@ describe('quests, survivors and bottles', () => {
       for (const required of quest.requiresQuests) expect(QUESTS[required], quest.id).toBeDefined();
       if (quest.giver) expect(NPCS[quest.giver], quest.id).toBeDefined();
     }
-    for (const giver of NPC_IDS) expect(SIDE_QUESTS.some((quest) => quest.giver === giver), giver).toBe(true);
+    // Tom gives no errand: he is the end of the main line, not a giver (BUILD.md section 8 writes him none).
+    for (const giver of NPC_IDS.filter((npcId) => npcId !== 'tom')) expect(SIDE_QUESTS.some((quest) => quest.giver === giver), giver).toBe(true);
   });
 
   it('points quest objectives at things that exist', () => {
@@ -213,8 +214,8 @@ describe('quests, survivors and bottles', () => {
     }
   });
 
-  it('has three survivors whose dialogue graphs are sound', () => {
-    expect(NPC_IDS).toEqual(['odile', 'wren', 'tink']);
+  it('has four people whose dialogue graphs are sound (Tom the fourth, wave 7)', () => {
+    expect(NPC_IDS).toEqual(['odile', 'wren', 'tink', 'tom']);
     for (const npcId of NPC_IDS) {
       const npc = NPCS[npcId];
       expect(ISLANDS.some((island) => island.id === npc.islandId)).toBe(true);

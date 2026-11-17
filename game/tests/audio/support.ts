@@ -93,6 +93,8 @@ export const SAMPLE_EVENTS: { [Type in GameEventType]: Extract<GameEvent, { type
   rewards_pending: { type: 'rewards_pending' },
   autosave_requested: { type: 'autosave_requested', reason: 'landing' },
   game_completed: { type: 'game_completed' },
+  tom_met: { type: 'tom_met' },
+  plane_passed: { type: 'plane_passed' },
   crew_changed: { type: 'crew_changed', who: 1, change: 'away' },
   spot_marked: { type: 'spot_marked', who: 1 },
   vote_ended: { type: 'vote_ended', outcome: 'refused', build: { type: 'upgrade_hull' }, who: 1 },

@@ -3,6 +3,7 @@ import { STOCK_FOOD_IDS } from '../data/items.ts';
 import { MAIN_QUESTS, QUESTS, QUEST_LIST, QUEST_WORDS, WATER_PLACES, fillPlaceWords } from '../data/quests.ts';
 import type { WaterName } from '../data/quests.ts';
 import { islandCharted } from './charted.ts';
+import { markBeaconLit } from './lastact.ts';
 import { connectedPlayers, countHeld, countInStacks, emit, grantItems, removeFromStacks } from './inventory.ts';
 import { afterQuestAccepted, afterQuestCompleted } from './tracking.ts';
 import type { GameState, PlayerState, QuestState } from './types.ts';
@@ -206,6 +207,7 @@ function completeQuest(state: GameState, questId: QuestId, actor: PlayerState): 
       announceCarriedProgress(state, next.id);
     } else {
       emit(state, { type: 'game_completed' });
+      markBeaconLit(state);
     }
   }
   afterQuestCompleted(state, questId);

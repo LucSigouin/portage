@@ -158,6 +158,11 @@ export function toastForEvent(event: GameEvent, state: GameState, readerId: Play
       return toast('No room for the reward. Claim it from the inventory.', 'warning');
     case 'game_completed':
       return toast('The signal fire is lit.', 'good');
+    // Tom's words are on the screen already.
+    case 'tom_met':
+      return null;
+    case 'plane_passed':
+      return toast('The plane rocked its wings. They saw the fire.', 'good');
     case 'spot_marked':
       // Your own mark is on your map already: the note is for the rest of the crew.
       if (event.who === readerId) return null;

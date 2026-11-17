@@ -323,6 +323,8 @@ export interface GameState {
   /** The canoe pieces the crew has pinned, oldest first, up to two (`src/sim/pins.ts`). Absent until the first pin. */
   pinnedBuilds?: PinnedBuild[];
   bottlesFound: BottleId[];
+  /** When Dad's signal fire was lit, in `time` seconds (`sim/lastact.ts`). Absent before, and in a save lit before the plane was built: no plane then. */
+  beaconLitAt?: number;
   /** Island of the last camp slept at. */
   respawnCampIslandId: IslandId;
   /** Rewards that did not fit. Collected with `claim_rewards`. */
@@ -544,6 +546,10 @@ type GameEventBody =
   | { type: 'rewards_pending' }
   | { type: 'autosave_requested'; reason: 'landing' | 'sleeping' }
   | { type: 'game_completed' }
+  /** Tom told you what happened: the first time `tom_found` is set (`sim/commands.ts`). */
+  | { type: 'tom_met' }
+  /** The bush plane is over Dad's lit fire, once, low (`sim/lastact.ts`): the moment it answers. */
+  | { type: 'plane_passed' }
   /** `who` marked a spot on the map for the crew (`sim/pings.ts`). Crew-wide: it carries no `playerId`. */
   | { type: 'spot_marked'; who: PlayerId }
   /** The crew's vote on a canoe build ended without the piece (`sim/vote.ts`). Crew-wide: it carries no `playerId`. */

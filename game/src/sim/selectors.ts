@@ -347,6 +347,8 @@ export function selectMap(state: GameState, playerId: PlayerId = 0): MapData {
   for (const npcId of NPC_IDS) {
     const npc = NPCS[npcId];
     if (!discovered(npc.islandId)) continue;
+    // Tom is on the map once he is found, not before: the clicks are what lead to him.
+    if (npcId === 'tom' && !state.flags.tom_found) continue;
     markers.push({
       kind: 'survivor', label: npc.name, position: spotPosition(ISLANDS_BY_ID[npc.islandId], npc.spot),
       islandId: npc.islandId, questId: null,

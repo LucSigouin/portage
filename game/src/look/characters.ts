@@ -18,6 +18,7 @@ import { KIND } from './b2/detail.js';
 import { Builder, THIN } from './b2/geo.js';
 import type { Triple } from './b2/geo.js';
 import { PAL } from './b2/palette.js';
+import { tom } from './tom.ts';
 
 export type CharacterBuilder = (builder: Builder) => void;
 
@@ -183,7 +184,7 @@ function tink(b: Builder): void {
   b.sphere(0.018, '#d2553d', { pos: [-0.16, 2.0, 0.34], flat: true, kind: KIND.PLAIN }, 6);
 }
 
-const BUILDERS: Record<NpcId, CharacterBuilder> = { odile, wren, tink };
+const BUILDERS: Record<NpcId, CharacterBuilder> = { odile, wren, tink, tom };
 
 /** Replace how a survivor is drawn. */
 export function registerCharacter(npcId: NpcId, build: CharacterBuilder): void {

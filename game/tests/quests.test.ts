@@ -16,6 +16,7 @@ import type { GameState } from '../src/sim/index.ts';
 import {
   build, countIn, floatCanoeAt, give, newGame, run, scavenge, standOn, teleportToCamp, teleportToNode,
 } from './support.ts';
+import { talkToTom } from './tom-support.ts';
 
 const tracked = (state: GameState) => selectActiveQuests(state)[0];
 
@@ -89,6 +90,10 @@ describe('the main line', () => {
     standOn(state, 'whistle_rock');
     run(state, {}, 0.5);
     expect(state.quests.the_beacon.progress[1]).toBe(1);
+    // Then Tom, by the red canoe (BUILD.md 4.12, wave 7): the fire waits for him too.
+    expect(state.quests.the_beacon.progress[2]).toBe(0);
+    talkToTom(state);
+    expect(state.quests.the_beacon.progress[2]).toBe(1);
     standOn(state, 'the_beacon');
     teleportToNode(state, NODE_IDS.beaconLamp);
     run(state, {}, 0.5);
@@ -101,7 +106,7 @@ describe('the main line', () => {
     give(state, 'jam', 2, 'cargo');
     give(state, 'clean_water', 6, 'cargo');
     run(state, {}, 0.5);
-    expect(state.quests.the_beacon.progress).toEqual([12, 1, 0]);
+    expect(state.quests.the_beacon.progress).toEqual([12, 1, 1, 0]);
     expect(selectInteractable(state)).toMatchObject({ available: true, prompt: 'Light: Signal fire' });
     const events = scavenge(state);
     expect(events.map((event) => event.type)).toContain('game_completed');

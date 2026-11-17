@@ -958,6 +958,9 @@ export const EVENT_CUES: { [Type in GameEventType]: CueName | CueResolver<Type> 
   // Silent: saving is bookkeeping, not something the player should hear.
   autosave_requested: null,
   game_completed: 'beacon_lit',
+  // The last act's two moments (the tom part, wave 7). Silent here: the sounds part writes their cues under these names.
+  tom_met: null,
+  plane_passed: null,
   crew_changed: null,
   // A crewmate's mark on the map is told by a note, with no sound (the master review, finding 4).
   spot_marked: null,

@@ -22,6 +22,7 @@ import { placeAt } from './country.ts';
 import { placesNamedNow } from './charted.ts';
 import { landingBerth, regionAt, waterRoughnessAt, waveHeight } from './world.ts';
 import { drainPortageEnergy, releasePortage, standBesideCarry, stepPortage } from './portage.ts';
+import { stepLastAct } from './lastact.ts';
 
 /** The fixed simulation step, seconds. */
 export const FIXED_STEP: number = TUNING.fixedStep;
@@ -305,6 +306,8 @@ function fixedStep(state: GameState, inputs: readonly (StepInput | undefined)[])
   }
   // The crew's vote on a canoe build: its clock, and anyone who went away (`vote.ts`).
   if (state.vote !== undefined) settleVote(state);
+  // The last act: the plane passes over Dad's fire once (`lastact.ts`).
+  stepLastAct(state);
 
   // A capsize takes everyone aboard. A player out of energy fails alone.
   // An away player cannot fail: a capsize leaves them in their seat, and their energy stands still.

@@ -76,7 +76,11 @@ export type FlagId =
   | 'wren_gave_cloth'
   | 'tink_gave_wrench'
   | 'odile_gave_welcome'
-  | 'beacon_lit';
+  | 'beacon_lit'
+  /** Tom has told you what happened (his first words on Whistle Rock). */
+  | 'tom_found'
+  /** The bush plane has crossed over Dad's lit fire, once (`sim/lastact.ts`). */
+  | 'plane_passed';
 
 export type RecipeId =
   | 'stone_knife' | 'rope' | 'hatchet' | 'fishing_rod'
@@ -358,7 +362,7 @@ export interface BottleDefinition extends NoteDefinition {
   iconId: string;
 }
 
-export type NpcId = 'odile' | 'wren' | 'tink';
+export type NpcId = 'odile' | 'wren' | 'tink' | 'tom';
 
 export type QuestId =
   // main line, in order

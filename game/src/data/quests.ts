@@ -186,13 +186,14 @@ export const MAIN_QUESTS: QuestDefinition[] = [
       { type: 'land', islandId: 'fire_tower_ridge', text: 'Land {place:fire_tower_ridge|below the fire tower|at Tower Landing}' },
       { type: 'have_item', itemId: 'beacon_bearing', count: 1, text: 'Take a bearing from the sighting table' },
     ]),
-  // The clicks come from Whistle Rock, where Tom is (ending A). BUILD.md adds a `talk` to Tom after the landing; Tom is
-  // a later leg (his figure, his spot, his lines), so that step waits for him and the card reads true without it.
+  // The clicks come from Whistle Rock, where Tom is (ending A, BUILD.md 4.12): land there, find him, then light the fire.
+  // The fire is gated on every other step (`questGateOpen`), so Tom is always found before it is lit.
   mainQuest(12, 'the_beacon', 'Bring him home',
     'Tom is somewhere in the fog, keying three clicks at dusk. Stock the canoe, follow the clicks to {place:whistle_rock|the rock they come from|Whistle Rock}, and light Dad’s fire at {place:the_beacon|the cairn on the top shore|The Cairn}.',
     [
       { type: 'stock', stockFood: 6, cleanWater: 6, text: 'Stock 6 food that keeps and 6 clean water in the cargo' },
       { type: 'land', islandId: 'whistle_rock', text: '{place:whistle_rock|Follow the clicks to their rock|Land on Whistle Rock}' },
+      { type: 'talk', npcId: 'tom', text: 'Find Tom' },
       { type: 'node', nodeId: NODE_IDS.beaconLamp, text: 'Light Dad’s fire at {place:the_beacon|the cairn|The Cairn}' },
     ],
     [], ['beacon_lit']),
