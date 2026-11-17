@@ -24,8 +24,15 @@ import {
 } from '../sim/index.ts';
 import type { Command, CommandResult, GameState, StepInput } from '../sim/index.ts';
 import { isWildNodeId, wildIndex, wildNodesOn } from '../sim/gathering.ts';
-import { SOLID_CLEARANCE, canReachIsland, clearGround, clearWater, findFootPath, findWaterPath, footReachable, routeLength, walkGoal } from './navigation.ts';
-import type { Point, Seaworthiness } from './navigation.ts';
+import { distanceToHull } from '../sim/interact.ts';
+import { portageSpeed } from '../sim/portage.ts';
+import { DADS_SPOT_QUESTS } from '../data/quests.ts';
+import { START } from '../data/world.ts';
+import {
+  SOLID_CLEARANCE, canCarryTo, canReachIsland, carryBetween, carryLanding, clearGround, clearWater, findFootPath, findWaterPath,
+  footReachable, routeLength, trailLength, walkGoal, waterPartAt,
+} from './navigation.ts';
+import type { CarryCrossing, Point, Seaworthiness } from './navigation.ts';
 
 /** Bot extras on top of the quest objectives: attachments a sensible player builds early. */
 const STRATEGY: { questId: QuestId; beforeObjective: number; attachments: AttachmentId[] }[] = [
@@ -57,8 +64,10 @@ export interface BotReport {
   /** True when the Beacon was lit. */
   completed: boolean;
   quests: QuestReport[];
-  /** Played seconds for the whole main line. */
+  /** Played seconds for the whole run: the main line, and with the side quests on, the side trips after it too. */
   totalSeconds: number;
+  /** Side quests (Dad's spots and his envelope) completed, and the played seconds at each. Empty with the switch off. */
+  sideQuests: { questId: QuestId; completedAtSeconds: number }[];
   worldDays: number;
   fails: number;
   /** Why the bot stopped early, or null. */
@@ -128,6 +137,13 @@ export interface BotDriverOptions {
   habits?: BotHabits;
   /** Receives a line per high-level action. */
   log?: (line: string) => void;
+  /**
+   * Takes Dad's five spots on the side lakes as well, over their carries, and with them his envelope. Off (the
+   * default) the run is the main line alone, as it always was. On, a spot is taken at a gap between two main quests
+   * once the canoe can reach its side lake (from the fifth main quest on, when the bot feeds itself), nearest first;
+   * any left when the Beacon is lit are taken after it.
+   */
+  sideQuests?: boolean;
   /**
    * Where the bot sends its commands. Defaults to the rules engine's
    * `dispatch` on the state. A live client passes its own command path here,
@@ -281,6 +297,12 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
     return readyAt !== null && readyAt <= state.time;
   };
   const questDone = (questId: QuestId): boolean => state.quests[questId].status === 'completed';
+  /** The chain's water, where the game starts: every main place is on it, and the side lakes are not. */
+  let mainWaterPart: number | null = null;
+  const mainWater = (): number => (mainWaterPart ??= waterPartAt(START.canoe));
+  const sideQuests = options.sideQuests ?? false;
+  /** Where the bot may go: by water, and with the side quests on, over a carry too. */
+  const reachable = (islandId: IslandId): boolean => canReachIsland(islandId, limits()) || (sideQuests && canCarryTo(islandId, limits()));
   /** Wild trees and stones the bot walked to and could not use: never tried again. */
   const passedOver = new Set<string>();
   const send = options.dispatch ?? ((command: Command): CommandResult => dispatch(state, command));
@@ -596,7 +618,20 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
 
   function* harvest(node: NodeDefinition, actionIndex: number): Generator<StepInput> {
     const action = node.actions[actionIndex];
-    yield* walkTo(node.position, 1.6);
+    if (isWildNodeId(node.id)) {
+      // A wild tree or stone the walk wedges on the way to is passed over, as one that cannot be used is: there are
+      // others. (The careless bot, side quests on, seed 3: wedged at Quarry Face going to its spruce, wave 8.)
+      try {
+        yield* walkTo(node.position, 1.6);
+      } catch (error) {
+        if (!(error instanceof BotStuck) || !error.message.startsWith('walking stuck')) throw error;
+        log(`passed over ${node.id}: ${error.message}`);
+        passedOver.add(node.id);
+        return;
+      }
+    } else {
+      yield* walkTo(node.position, 1.6);
+    }
     if (habits.hesitation > 0) yield* idle(habits.hesitation);
     if (action.energyCost > 0 && player.energy < action.energyCost + 12) yield* rest(40);
     if (player.selectedTool !== action.tool) must({ type: 'select_tool', toolId: action.tool });
@@ -754,12 +789,14 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
     return false;
   };
 
-  /** Wait ashore while a storm would swamp the canoe on the way. */
-  function* waitForWeather(islandId: IslandId): Generator<StepInput> {
-    const target = islandLanding(islandId).approach;
-    const route = findWaterPath(canoe.position, target, limits());
-    if (!(route ? stormWouldSwampOn(canoe.position, route) : stormWouldSwamp(canoe.position, target))) return;
-    const travelSeconds = (route ? routeLength(canoe.position, route) : distance(canoe.position, target)) / 1.9 + 45;
+  /**
+   * Wait ashore while a storm would swamp the canoe on the way to `target`, paddled from `from` (where the canoe is,
+   * or where a carry will set it down). With `stay` it waits where it stands: at a trail's end, off any place.
+   */
+  function* waitForWeather(target: Point, stay = false, from: Point = canoe.position): Generator<StepInput> {
+    const route = findWaterPath(from, target, limits());
+    if (!(route ? stormWouldSwampOn(from, route) : stormWouldSwamp(from, target))) return;
+    const travelSeconds = (route ? routeLength(from, route) : distance(from, target)) / 1.9 + 45;
     const giveUpTick = state.tick + 30 * 60 * 60;
     let waited = false;
     for (;;) {
@@ -770,13 +807,14 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
       if (!waited) {
         log(`waiting out a storm (${weather.kind}, next ${weather.nextKind} in ${weather.secondsRemaining.toFixed(0)} s)`);
         // Wait by the fire if there is one, otherwise by the canoe.
-        const definition = here() ? ISLANDS_BY_ID[here()!] : null;
+        const definition = here() && !stay ? ISLANDS_BY_ID[here()!] : null;
         if (definition?.camp) yield* walkTo(spotPosition(definition, definition.camp.spot), 3);
-        else yield* walkToCanoe();
+        else if (!stay) yield* walkToCanoe();
       }
       waited = true;
       if (state.tick > giveUpTick) throw new BotStuck('storm never passed');
-      if (state.tick % 600 === 0) yield* maintain();
+      // Off any place (a trail's end) there is no bed or fire to walk to: eating and drinking from what is in reach is all.
+      if (state.tick % 600 === 0 && !stay) yield* maintain();
       upkeep();
       yield NEUTRAL_INPUT;
     }
@@ -788,9 +826,8 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
    * destination that can be reached in time (or through water a storm leaves
    * safe); failing that, the nearest island of all.
    */
-  const stormRefuge = (destination: IslandId): IslandId | null => {
+  const stormRefuge = (goal: Point, destination: IslandId | null): IslandId | null => {
     const weather = state.weather;
-    const goal = islandLanding(destination).approach;
     const stormNow = weather.kind === 'storm' || weather.stormLevel > 0.02;
     const eta = (distance(canoe.position, goal) * 1.15) / 2 + 25;
     if (!stormNow && (habits.ignoresForecast || !(weather.nextKind === 'storm' && weather.secondsRemaining < eta))) return null;
@@ -798,10 +835,16 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
     const timeLeft = stormNow ? 0 : weather.secondsRemaining;
     let best: IslandId | null = null;
     let bestScore = Infinity;
-    let nearest: IslandId = destination;
+    let nearest: IslandId | null = destination;
     let nearestSeconds = Infinity;
+    // On a side lake only its own shore is in reach by water: the chain's places are over the carry.
+    const water = waterPartAt(canoe.position);
+    const offTheChain = water !== mainWater();
     for (const definition of ISLANDS) {
-      if (!canReachIsland(definition.id, limits())) continue;
+      if (offTheChain) {
+        if (!(canReachIsland(definition.id, limits()) || canCarryTo(definition.id, limits()))) continue;
+        if (waterPartAt(islandLanding(definition.id).approach) !== water) continue;
+      } else if (!canReachIsland(definition.id, limits())) continue;
       const approach = islandLanding(definition.id).approach;
       const seconds = (distance(canoe.position, approach) * 1.15) / 2 + 25;
       if (seconds < nearestSeconds) {
@@ -844,7 +887,15 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
 
   /** Paddle to an island and beach there. Returns where it beached: the island, or a storm refuge. */
   function* paddleTo(islandId: IslandId, mayDivert = true): Generator<StepInput, IslandId> {
-    const landing = islandLanding(islandId);
+    return (yield* paddleToLanding(islandId, islandLanding(islandId), islandId, mayDivert)) ?? islandId;
+  }
+
+  /**
+   * Paddle to a landing and beach there: a place's (`destination`), or a carry's trail end (`destination` null).
+   * Returns the destination, or the storm refuge it sheltered on instead.
+   */
+  function* paddleToLanding(name: string, landing: { approach: Point; shore: Point }, destination: IslandId | null, mayDivert: boolean): Generator<StepInput, IslandId | null> {
+    const islandId = name;
     for (let attempt = 0; attempt < 6; attempt += 1) {
       // Still grounding after three tries: back off farther each time, for room to turn.
       const further = Math.max(0, attempt - 2);
@@ -865,7 +916,7 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
           || (distance(canoe.position, waypoint) > 5 && !turnsEarly())) {
           if (state.tick > giveUpTick) throw new BotStuck(`never reached a waypoint toward ${islandId}`);
           if (mayDivert && state.tick % 60 === 0) {
-            const refuge = stormRefuge(islandId);
+            const refuge = stormRefuge(landing.approach, destination);
             if (refuge) {
               log(`storm coming: sheltering on ${refuge}`);
               return yield* paddleTo(refuge, false);
@@ -885,7 +936,7 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
       // Run the bow up the beach.
       const giveUpTick = state.tick + 90 * 60;
       while (!canoe.beached && state.tick < giveUpTick) yield paddleToward(landing.shore);
-      if (canoe.beached && distance(canoe.position, landing.shore) < 30) return islandId;
+      if (canoe.beached && distance(canoe.position, landing.shore) < 30) return destination;
     }
     throw new BotStuck(`could not land on ${islandId}`);
   }
@@ -893,7 +944,13 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
   function* travelTo(islandId: IslandId, direct = false): Generator<StepInput> {
     for (let leg = 0; leg < 8; leg += 1) {
       if (here() === islandId) return;
-      if (!canReachIsland(islandId, limits())) throw new BotStuck(`${islandId} is out of reach at stability ${limits().stability}`);
+      if (!reachable(islandId)) throw new BotStuck(`${islandId} is out of reach at stability ${limits().stability}`);
+      // On another water than the place: over a carry first (off a side lake, or onto the place's own).
+      const crossing = carryBetween(canoe.position, islandLanding(islandId).approach);
+      if (crossing) {
+        yield* overCarry(crossing, islandLanding(islandId).approach);
+        continue;
+      }
       if (player.mode === 'foot' && !direct && lapse(habits.detourEvery)) {
         const others = ISLANDS.filter((definition) => definition.id !== islandId && definition.id !== here()
           && canReachIsland(definition.id, limits()) && distance(canoe.position, islandLanding(definition.id).approach) < 700);
@@ -913,7 +970,7 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
       if (player.mode === 'foot') {
         yield* sweepIsland();
         yield* sleepIfNight();
-        yield* waitForWeather(islandId);
+        yield* waitForWeather(islandLanding(islandId).approach);
         yield* board();
       }
       log(`paddle to ${islandId}`);
@@ -925,6 +982,173 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
       yield NEUTRAL_INPUT;
     }
     throw new BotStuck(`never arrived at ${islandId}`);
+  }
+
+  // --- Carries --------------------------------------------------------------
+
+  /** Under the canoe, toward a point, by the keys: the carry's leader walks as a walker does. Throws when wedged. */
+  function* carryToward(point: Point, within: number): Generator<StepInput> {
+    let checkpoint = { x: player.position.x, z: player.position.z };
+    let checkpointTick = state.tick;
+    const giveUpTick = state.tick + 10 * 60 * 60;
+    while (distance(player.position, point) > within) {
+      if (player.mode !== 'portage') throw new BotStuck('the canoe was set down on the trail');
+      if (state.tick > giveUpTick) throw new BotStuck(`carry never reached ${point.x.toFixed(0)},${point.z.toFixed(0)}`);
+      upkeep();
+      const away = distance(player.position, point);
+      yield { ...NEUTRAL_INPUT, moveX: (point.x - player.position.x) / away, moveY: -(point.z - player.position.z) / away, cameraYaw: 0 };
+      if (state.tick - checkpointTick >= 180) {
+        if (distance(player.position, checkpoint) < 0.3) {
+          throw new BotStuck(`carry wedged at ${player.position.x.toFixed(1)},${player.position.z.toFixed(1)} going to ${point.x.toFixed(1)},${point.z.toFixed(1)}`);
+        }
+        checkpoint = { x: player.position.x, z: player.position.z };
+        checkpointTick = state.tick;
+      }
+    }
+  }
+
+  /**
+   * Over a carry, as a player crosses one (`sim/portage.ts`): paddle to the trail's end and run the bow up the beach,
+   * step out, rest if the trail would wear them out, lift (H), walk the trail under the canoe, on into the next
+   * lake's shallows, set it down (H) and board. `onward` is where the canoe heads after: its storm is waited out
+   * before the lift, at the trail's end, so the canoe is never set down into weather it cannot take.
+   */
+  function* overCarry(crossing: CarryCrossing, onward: Point): Generator<StepInput> {
+    const { link, trail } = crossing;
+    const head = carryLanding(trail);
+    const tail = carryLanding([...trail].reverse());
+    const way = crossing.forward ? 'over' : 'back over';
+    // To the trail's end, beached there.
+    if (!(canoe.beached && distance(canoe.position, head.shore) < 30)) {
+      if (player.mode === 'foot') {
+        yield* sweepIsland();
+        yield* sleepIfNight();
+        yield* waitForWeather(head.approach);
+        yield* board();
+      }
+      log(`paddle to the carry ${link.id}`);
+      const refuge = yield* paddleToLanding(`the carry ${link.id}`, head, null, true);
+      must({ type: 'disembark' });
+      yield NEUTRAL_INPUT;
+      // Sheltering from a storm on the way: the trip is planned again from the refuge.
+      if (refuge !== null) return;
+    } else if (player.mode === 'canoe') {
+      must({ type: 'disembark' });
+      yield NEUTRAL_INPUT;
+    }
+    scoopWater();
+    useFire();
+    upkeep();
+    // Weather on the far lake, from where the carry sets the canoe down to where it goes on to.
+    if (waterPartAt(onward) === waterPartAt(tail.shore)) yield* waitForWeather(onward, true, tail.approach);
+    // Strength for the whole trail, and to come off it above the warning: a walk under the canoe costs energy, standing
+    // under it gives none back, and a cold night or a storm takes its share on top (measured: a carry alone, 0.18 a
+    // second, spent 0.28 a second on a cold evening and left the bot at 9 energy after Button Lake's 179 m).
+    const survival = TUNING.survival;
+    const seconds = (trailLength(trail) + distance(player.position, trail[0]!) + 20) / portageSpeed(1, canoe.hullTier);
+    const perSecond = TUNING.portage.energyPerSecond + survival.coldNightEnergyPerSecond
+      + (state.weather.kind === 'storm' ? survival.stormEnergyPerSecond : 0);
+    const needed = Math.min(98, seconds * perSecond + survival.lowMeterWarning + 5);
+    for (let guard = 0; guard < 4 && player.energy < needed; guard += 1) yield* rest(needed + 2);
+    // By the hull, and lift.
+    for (let tick = 0; tick < 5 * 60 && distanceToHull(state, player.position.x, player.position.z) > TUNING.canoe.boardRange - 0.4; tick += 1) {
+      const away = Math.max(distance(player.position, canoe.position), 1e-6);
+      yield { ...NEUTRAL_INPUT, moveX: (canoe.position.x - player.position.x) / away, moveY: -(canoe.position.z - player.position.z) / away, cameraYaw: 0 };
+    }
+    must({ type: 'portage_lift' });
+    log(`carrying the canoe ${way} ${link.id}`);
+    // The trail, from the point nearest on: the first may be behind a canoe that beached up the shore from it.
+    for (const point of trail) yield* carryToward(point, 1.2);
+    // On into the shallows, the way the trail runs into the lake, until the water is at the knees or the bush stops it.
+    const last = trail[trail.length - 1]!;
+    const before = trail[trail.length - 2]!;
+    const length = distance(before, last) || 1;
+    const intoX = (last.x - before.x) / length;
+    const intoZ = (last.z - before.z) / length;
+    let still = 0;
+    let previous = { x: player.position.x, z: player.position.z };
+    for (let tick = 0; tick < 30 * 60 && terrainHeight(player.position.x, player.position.z) > -0.35 && still < 60; tick += 1) {
+      yield { ...NEUTRAL_INPUT, moveX: intoX, moveY: -intoZ, cameraYaw: 0 };
+      still = distance(player.position, previous) < 0.002 ? still + 1 : 0;
+      previous = { x: player.position.x, z: player.position.z };
+    }
+    must({ type: 'portage_set_down' });
+    log(`set the canoe down ${canoe.beached ? 'on the shore' : 'afloat'} at the end of ${link.id}`);
+    yield NEUTRAL_INPUT;
+    stow();
+    scoopWater();
+    // The weather may have turned while it carried: a storm is waited out on the shore, beside the canoe.
+    yield* waitForWeather(onward, true);
+    for (let tick = 0; tick < 3 * 60 && distanceToHull(state, player.position.x, player.position.z) > TUNING.canoe.boardRange - 0.4; tick += 1) {
+      const away = Math.max(distance(player.position, canoe.position), 1e-6);
+      yield { ...NEUTRAL_INPUT, moveX: (canoe.position.x - player.position.x) / away, moveY: -(canoe.position.z - player.position.z) / away, cameraYaw: 0 };
+    }
+    must({ type: 'board' });
+    yield NEUTRAL_INPUT;
+    // What the hull held when it was lifted it holds still: bailed out while it rests, as it takes no water there.
+    for (let tick = 0; tick < 120 * 60 && canoe.beached && canoe.waterLevel > habits.bailUntil; tick += 1) {
+      upkeep();
+      yield { ...NEUTRAL_INPUT, bail: true };
+    }
+    // Set down with its stern on the shore, the bow out over the lake: push off forward, where a landing backs off.
+    const start = { x: canoe.position.x, z: canoe.position.z };
+    for (let tick = 0; tick < 10 * 60 && (canoe.beached || distance(canoe.position, start) < 6); tick += 1) {
+      yield { ...NEUTRAL_INPUT, paddle: 1 };
+    }
+  }
+
+  // --- Side quests ----------------------------------------------------------
+
+  /** Dad's five spots: each lands on a side place and finds the keepsake there. The envelope finishes by itself. */
+  const SPOTS = DADS_SPOT_QUESTS.filter((quest) => quest.objectives.some((objective) => objective.type === 'land'));
+  const spotPlace = (quest: QuestDefinition): IslandId => {
+    const land = quest.objectives.find((objective) => objective.type === 'land');
+    return land!.type === 'land' ? land!.islandId : 'home_knoll';
+  };
+
+  /** One spot: there over its carry, ashore, the keepsake from its cache. */
+  function* pursueSpot(quest: QuestDefinition): Generator<StepInput> {
+    for (const objective of quest.objectives) {
+      if (questDone(quest.id)) return;
+      if (objective.type === 'land') {
+        yield* travelTo(objective.islandId);
+      } else if (objective.type === 'have_item') {
+        if (held(objective.itemId) >= objective.count) continue;
+        const source = (NODE_SOURCES.get(objective.itemId) ?? []).find((each) => each.node.islandId === spotPlace(quest));
+        if (!source) throw new BotStuck(`no cache holds ${objective.itemId}`);
+        yield* travelTo(source.node.islandId);
+        yield* harvest(source.node, source.actionIndex);
+        if (held(objective.itemId) < objective.count) throw new BotStuck(`${source.node.id} did not give ${objective.itemId}`);
+      }
+    }
+  }
+
+  /** The spots the canoe can get to now and are not done, nearest first by the water to their carry. */
+  function* sideTrips(): Generator<StepInput> {
+    for (let guard = 0; guard < 30; guard += 1) {
+      const open = SPOTS.filter((quest) => !questDone(quest.id) && reachable(spotPlace(quest)));
+      if (open.length === 0) return;
+      const cost = (quest: QuestDefinition): number => {
+        const crossing = carryBetween(canoe.position, islandLanding(spotPlace(quest)).approach);
+        return distance(canoe.position, crossing ? crossing.trail[0]! : islandLanding(spotPlace(quest)).approach);
+      };
+      const quest = [...open].sort((first, second) => cost(first) - cost(second))[0]!;
+      try {
+        yield* maintain();
+        log(`[side: ${quest.name}] to ${spotPlace(quest)}`);
+        yield* pursueSpot(quest);
+        yield* idle(0.25);
+        if (questDone(quest.id)) log(`[side: ${quest.name}] done`);
+      } catch (error) {
+        if (!(error instanceof WashedAshore)) throw error;
+        log('washed ashore on a side trip: picking up again');
+        bailing = false;
+        powerOn = false;
+        runOn = false;
+        yield NEUTRAL_INPUT;
+      }
+    }
+    throw new BotStuck('side trips never finished');
   }
 
   // --- Gathering ------------------------------------------------------------
@@ -1347,8 +1571,12 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
     }
   }
 
+  /** Side trips wait until the bot feeds itself: from the fifth main quest on. */
+  const SIDE_TRIPS_FROM = MAIN_QUESTS.findIndex((quest) => quest.id === 'something_to_eat') + 1;
+
   function* play(): Generator<StepInput> {
-    for (const quest of MAIN_QUESTS) {
+    for (const [questIndex, quest] of MAIN_QUESTS.entries()) {
+      if (sideQuests && questIndex >= SIDE_TRIPS_FROM && !questDone(quest.id)) yield* sideTrips();
       // Every fail earns a few more tries: it costs cargo, and the step has to be planned again.
       for (let guard = 0; guard < 60 + 6 * state.statistics.fails && !questDone(quest.id); guard += 1) {
         try {
@@ -1383,6 +1611,11 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
       }
       if (!questDone(quest.id)) throw new BotStuck(`quest ${quest.id} never completed`);
       if (options.untilQuest === quest.id) return;
+    }
+    // Any spot still waiting (the fog's, whose gear comes with the last quest) is taken after the Beacon.
+    if (sideQuests) {
+      yield* sideTrips();
+      if (SPOTS.some((quest) => !questDone(quest.id))) throw new BotStuck('a side spot was never reached');
     }
   }
 
@@ -1422,7 +1655,8 @@ export function runBot(options: BotOptions): BotReport {
   const player = state.players[0];
   const canoe = state.canoe;
   const log = (line: string): void => options.log?.(`${(state.playedSeconds / 60).toFixed(1).padStart(6)}  ${line}`);
-  const driver = createBotDriver(state, { untilQuest: options.untilQuest, log: options.log, habits: options.habits });
+  const driver = createBotDriver(state, { untilQuest: options.untilQuest, log: options.log, habits: options.habits, sideQuests: options.sideQuests });
+  const sideQuests: { questId: QuestId; completedAtSeconds: number }[] = [];
 
   const reports: QuestReport[] = [];
   const freshTally = (): Omit<QuestReport, 'questId' | 'name' | 'completedAtSeconds' | 'completedAtClock'> => ({
@@ -1443,6 +1677,10 @@ export function runBot(options: BotOptions): BotReport {
       if (event.type === 'washed_ashore') {
         tally.fails += 1;
         log(`FAIL: ${event.cause}`);
+      }
+      if (event.type === 'quest_completed' && DADS_SPOT_QUESTS.some((quest) => quest.id === event.questId)) {
+        sideQuests.push({ questId: event.questId, completedAtSeconds: state.playedSeconds });
+        log(`== side quest ${event.questId} done at ${(state.playedSeconds / 60).toFixed(1)} min`);
       }
       if (event.type === 'quest_completed' && MAIN_QUESTS.some((quest) => quest.id === event.questId)) {
         const time = selectTimeOfDay(state);
@@ -1478,6 +1716,7 @@ export function runBot(options: BotOptions): BotReport {
     completed: state.flags.beacon_lit === true,
     quests: reports,
     totalSeconds: state.playedSeconds,
+    sideQuests,
     worldDays: state.time / TUNING.time.daySeconds,
     fails: state.statistics.fails,
     stoppedBecause,
@@ -1519,6 +1758,9 @@ export function formatReport(report: BotReport): string {
     `Main line: ${report.completed ? 'Beacon lit' : 'NOT finished'} in ${(report.totalSeconds / 60).toFixed(1)} min of play`
       + ` (${report.worldDays.toFixed(1)} world days), ${report.fails} fails.`,
     `Paddled ${(report.distancePaddled / 1000).toFixed(1)} km, walked ${(report.distanceWalked / 1000).toFixed(1)} km.`,
+    ...(report.sideQuests.length > 0
+      ? [`Side quests: ${report.sideQuests.map((side) => `${side.questId} ${(side.completedAtSeconds / 60).toFixed(1)}`).join(', ')} (min).`]
+      : []),
     `Human estimate at ${HUMAN_TIME_FACTOR}x the bot: ${((report.totalSeconds * HUMAN_TIME_FACTOR) / 60).toFixed(0)} min.`,
   );
   if (report.stoppedBecause) lines.push(`Stopped: ${report.stoppedBecause}`);
