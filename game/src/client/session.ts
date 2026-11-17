@@ -36,6 +36,7 @@ import { failureText, keyLabel, refusalText } from './viewmodels/format.ts';
 import { partMovedText } from './viewmodels/inventory.ts';
 import { jarFoundText } from './viewmodels/notebook.ts';
 import type { NoteId } from '../data/bottles.ts';
+import { LAST_ACT } from '../data/lastact.ts';
 import { GuestLink, HostLink } from '../net/index.ts';
 import type { Transport } from '../net/index.ts';
 import type { CrewLobby } from './crewlobby.ts';
@@ -192,6 +193,8 @@ export class Session {
   private saveRefused = false;
   private driver: StepDriver | null = null;
   private driverCarry = 0;
+  /** The ending card, waiting for the plane to go on: the fire it belongs to (its lighting time) and when it opens. */
+  private endingDue: { litAt: number; at: number } | null = null;
   /**
    * In a crew: this player has asked for a piece from the canoe builder, and the host or the crew has yet to answer.
    * The build's own event begins their view, however long the vote takes. A refusal or a failed vote ends the ask.
@@ -562,14 +565,28 @@ export class Session {
     this.backdropCanoe.drift(this.backdrop, this, this.store, frameSeconds, this.hidden);
   }
 
-  /** What the panels do by themselves: the conversation follows the local player's talk, the credits follow the Beacon. */
+  /**
+   * What the panels do by themselves: the conversation follows the local player's talk, and the ending card follows
+   * the last act. Lighting Dad's fire no longer opens it: the fire catches, the plane comes over (`plane_passed`), and
+   * the card opens when the plane has gone on (`data/lastact.ts`). A game lit with no clock (no `beaconLitAt`) opens
+   * it at once, as before.
+   */
   private followEvents(game: GameState, events: readonly GameEvent[]): void {
     this.applyPanels({ type: 'sync_dialogue', open: playerOf(game, this.localPlayerId).dialogue !== null }, true);
     this.followJars(game, events);
-    if (events.some((event) => event.type === 'game_completed')) {
-      this.applyPanels({ type: 'close_all' }, true);
-      this.applyPanels({ type: 'open', panel: 'credits' });
+    if (events.some((event) => event.type === 'game_completed') && game.beaconLitAt === undefined) this.openEndingCard();
+    if (events.some((event) => event.type === 'plane_passed') && game.beaconLitAt !== undefined) {
+      this.endingDue = { litAt: game.beaconLitAt, at: game.beaconLitAt + LAST_ACT.endingCardSeconds };
     }
+    if (this.endingDue !== null && game.beaconLitAt === this.endingDue.litAt && game.time >= this.endingDue.at) {
+      this.endingDue = null;
+      this.openEndingCard();
+    }
+  }
+
+  private openEndingCard(): void {
+    this.applyPanels({ type: 'close_all' }, true);
+    this.applyPanels({ type: 'open', panel: 'credits' });
   }
 
   /**

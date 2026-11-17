@@ -39,6 +39,7 @@ const CARRIES: Record<NpcId, string[]> = {
   odile: ['#dcc98f', '#c64732', '#cfcbc0'], // straw hat, apples, grey hair
   wren: ['#6b8396', '#dccfa6', '#c9a14a'], // slate coat, bell rope, brass bell
   tink: ['#8a5f41', '#8d9496', '#b9744f'], // leather apron, steel wrench, copper wire
+  tom: ['#a33d2c', '#8e8a7c', '#e0873a'], // buffalo-check shirt, wool blanket, the radio's orange light
 };
 
 const originals = new Map<NpcId, CharacterBuilder>();
@@ -49,7 +50,7 @@ afterEach(() => {
 
 describe('the survivors', () => {
   it('each have their own drawing, feet on the ground, facing -z', () => {
-    expect([...NPC_IDS].sort()).toEqual(['odile', 'tink', 'wren']);
+    expect([...NPC_IDS].sort()).toEqual(['odile', 'tink', 'tom', 'wren']);
     for (const npcId of NPC_IDS) {
       const figure = drawn(npcId);
       // The old stand-in was one shape in three colourways: 11 inked pieces, 3300 vertices.

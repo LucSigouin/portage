@@ -200,12 +200,26 @@ export function buildHowToPlayPanel(settings: Settings): PanelBody<'how_to_play'
   };
 }
 
+/**
+ * The ending card's own words, above the credits (LORE.md, ending A: alive on Whistle Rock, the plane answers, he stays
+ * on the rock until it comes down; jar 24 for the stones, Tom's last line for next year). Shown once the plane has gone on.
+ */
+export const ENDING_LINES: readonly string[] = [
+  'The fire is lit. The plane rocked its wings.',
+  '',
+  'Tom is alive on Whistle Rock, his ankle splinted with a paddle shaft.',
+  'The plane comes down for him in the morning.',
+  'Dad’s stone is on the cairn. Thirty-one now.',
+  'Next year you go together. You carry.',
+  '',
+];
+
 export function buildCreditsPanel(completed: boolean): PanelBody<'credits'> {
   return {
     id: 'credits',
     completed,
     lines: [
-      ...(completed ? ['The fire is lit. The plane will see it.', ''] : []),
+      ...(completed ? ENDING_LINES : []),
       'Portage',
       'A chain of lakes, a leaky canoe, a brother overdue.',
       '',

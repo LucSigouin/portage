@@ -121,13 +121,13 @@ function hullSkin(
 const placed = (builder: Builder, point: THREE.Vector3): THREE.Vector3 => (builder.base ? point.applyMatrix4(builder.base) : point);
 
 /** One cross-section of a loft along z: middle at (`x`, `y`), half `w` across and half `h` high. */
-interface Section { z: number; x?: number; y: number; w: number; h: number }
+export interface Section { z: number; x?: number; y: number; w: number; h: number }
 
 /**
  * A closed body lofted along z through rounded-box sections (a superellipse of power `power`): a fuselage, a float.
  * `colourAt` gets the share along (0 at the first section) and the angle round (0 at +x, up through +y).
  */
-function loft(
+export function loft(
   builder: Builder, sections: readonly Section[], around: number, colourAt: (along: number, angle: number) => string | null,
   options: { power?: number; id?: number; kind?: PieceOptions['kind']; keel?: number } = {},
 ): number {
@@ -146,13 +146,13 @@ function loft(
 }
 
 /** One station of a flying surface: its leading edge, which way the chord runs, which way is up off it, how long and thick. */
-interface Station { lead: Triple; chord: number; thick: number }
+export interface Station { lead: Triple; chord: number; thick: number }
 
 /**
  * A wing, a tailplane or a fin: a thin cambered aerofoil lofted through `stations`. The chord runs along
  * `chordAxis` and the thickness along `upAxis` (unit vectors). The lower face is flatter than the upper.
  */
-function foil(
+export function foil(
   builder: Builder, stations: readonly Station[], chordAxis: Triple, upAxis: Triple, around: number, colourAt: (along: number, upper: boolean) => string | null,
   options: { id?: number } = {},
 ): number {

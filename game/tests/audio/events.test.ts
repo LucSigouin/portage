@@ -16,10 +16,10 @@ const cueOf = (event: GameEvent): CueName | null => resolveEventCue(event, { sta
 describe('event cues', () => {
   it('maps every event type, and nothing else', () => {
     // SAMPLE_EVENTS is compiler-checked against the event union; the table must match it key for key.
-    expect(Object.keys(EVENT_CUES).sort()).toEqual([...EVENT_TYPES, ...SEAM_TYPES].sort());
+    expect(Object.keys(EVENT_CUES).sort()).toEqual([...EVENT_TYPES].sort());
     expect([...SEAM_TYPES].sort()).toEqual([...SEAM_EVENTS].sort());
-    // 51 since the portage's four (`sim/portage.ts`): it was 47. The two seams of wave 7 are counted apart.
-    expect(EVENT_TYPES.length).toBe(51);
+    // 53: the portage's four (51, was 47), then the last act's two (`tom_met`, `plane_passed`, wave 7, now in the union).
+    expect(EVENT_TYPES.length).toBe(53);
   });
 
   it('gives every event a known cue or a deliberate silence', () => {

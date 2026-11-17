@@ -6,16 +6,16 @@
  *
  * Every one follows the rules: the lantern by `canoe.lanternLit`, the firebox
  * by being fitted (the rules have it burn whenever it is aboard), a camp fire
- * by its island having a camp (the rules keep it lit), the Beacon by its flag.
- * None of them flickers: a flame that pulsed would break the look's first rule.
+ * by its island having a camp (the rules keep it lit), Dad's signal fire by its flag.
+ * The signal fire's light grows as it catches and flickers (no motion rule since Luc, 2026-11-17); the rest hold steady.
  */
 import * as THREE from 'three';
-import { ISLANDS, ISLANDS_BY_ID, spotPosition } from '../data/index.ts';
+import { ISLANDS, NODES_BY_ID, NODE_IDS, spotPosition } from '../data/index.ts';
 import { terrainHeight } from '../sim/index.ts';
 import type { GameState } from '../sim/index.ts';
 import { GU, NOISE } from './b2/palette.js';
 import type { Rgb } from './daylight.ts';
-import { LANDMARK_HEIGHT } from './landmarks.ts';
+import { fireStrength } from './signal-fire.ts';
 
 export type Point = readonly [number, number, number];
 
@@ -51,12 +51,18 @@ export const CAMP_FIRES: readonly Point[] = ISLANDS.filter((island) => island.ca
   return [spot.x, Math.max(0, terrainHeight(spot.x, spot.z)) + 0.3, spot.z];
 });
 
-/** Where the Beacon's lamp is: the top of the radio tower. */
+/** Where Dad's signal fire burns: over the signal wood by the cairn (the node), at the height of its flames. */
 export function beaconPoint(): Point {
-  const island = ISLANDS_BY_ID.the_beacon;
-  const tower = island.landmarks.find((landmark) => landmark.kind === 'radio_tower');
-  const spot = spotPosition(island, tower ? tower.spot : { along: 0, across: 0 });
-  return [spot.x, terrainHeight(spot.x, spot.z) + (LANDMARK_HEIGHT.radio_tower ?? 30) + 1.2, spot.z];
+  const node = NODES_BY_ID[NODE_IDS.beaconLamp];
+  return [node.position.x, Math.max(0, terrainHeight(node.position.x, node.position.z)) + 1.4, node.position.z];
+}
+
+/** How much light Dad's fire gives: it grows as the fire catches, and flickers as a fire does. */
+export function signalFireLight(state: GameState): number {
+  if (state.flags.beacon_lit !== true) return 0;
+  if (state.beaconLitAt === undefined) return 1;
+  const strength = fireStrength(state.time - state.beaconLitAt);
+  return strength * (0.88 + 0.08 * Math.sin(state.time * 7.3) + 0.04 * Math.sin(state.time * 17.1));
 }
 
 const lamp = (kind: keyof typeof LAMP_KINDS, position: Point, burning: boolean): Lamp => ({ position, strength: burning ? 1 : 0, ...LAMP_KINDS[kind] });
@@ -70,7 +76,7 @@ export function lampsOf(state: GameState, aboard: { lantern: Point | null; fireb
   return [
     lamp('lantern', aboard.lantern ?? origin, aboard.lantern !== null && state.canoe.lanternLit && state.canoe.attachments.includes('lantern_mast')),
     lamp('firebox', aboard.firebox ?? origin, aboard.firebox !== null && state.canoe.attachments.includes('firebox')),
-    lamp('beacon', beaconPoint(), state.flags.beacon_lit === true),
+    { ...lamp('beacon', beaconPoint(), state.flags.beacon_lit === true), strength: signalFireLight(state) },
     ...CAMP_FIRES.map((fire) => lamp('campfire', fire, true)),
   ];
 }

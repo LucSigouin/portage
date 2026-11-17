@@ -55,6 +55,7 @@ function npcInReach(player: PlayerState, npcId: NpcId): boolean {
 function applyDialogueEffect(state: GameState, player: PlayerState, effect: DialogueEffect): void {
   switch (effect.type) {
     case 'set_flag':
+      if (effect.flag === 'tom_found' && !state.flags.tom_found) emit(state, { type: 'tom_met' });
       state.flags[effect.flag] = true;
       break;
     case 'give_items': {

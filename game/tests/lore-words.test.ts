@@ -109,8 +109,8 @@ describe('the twelve main cards, both forms (BUILD.md section 4)', () => {
       'Find the radio crystal in the logging camp’s office', 'Build the long hull', 'Build the radio']);
     expect(lines('through_the_narrows').map((form) => form[2])).toEqual(['Land below the fire tower', 'Land at Tower Landing']);
     expect(lines('the_beacon')).toEqual([
-      ['Stock 6 food that keeps and 6 clean water in the cargo', 'Follow the clicks to their rock', 'Light Dad’s fire at the cairn'],
-      ['Stock 6 food that keeps and 6 clean water in the cargo', 'Land on Whistle Rock', 'Light Dad’s fire at The Cairn'],
+      ['Stock 6 food that keeps and 6 clean water in the cargo', 'Follow the clicks to their rock', 'Find Tom', 'Light Dad’s fire at the cairn'],
+      ['Stock 6 food that keeps and 6 clean water in the cargo', 'Land on Whistle Rock', 'Find Tom', 'Light Dad’s fire at The Cairn'],
     ]);
     // The clicks come from Whistle Rock: the landing step goes there now, not to the cairn.
     expect(QUESTS.the_beacon.objectives[1]).toMatchObject({ type: 'land', islandId: 'whistle_rock' });

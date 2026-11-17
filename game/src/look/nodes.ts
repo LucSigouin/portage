@@ -22,6 +22,7 @@ import type { PieceOptions, Triple } from './b2/geo.js';
 import { PAL } from './b2/palette.js';
 import { seededRandom } from './scatter.ts';
 import { PEN, TONE, moved } from './world/kit.ts';
+import { signalWood } from './signal-fire.ts';
 
 /** Marks the parts of a node that come and go with its loot. */
 export interface NodeStage {
@@ -445,22 +446,8 @@ const BUILDERS: Record<NodeTypeId, NodeBuilder> = {
     });
   },
 
-  /** The Beacon's lamp, at the foot of the tower: a great lens in a brass cage on an iron drum, waiting. */
-  beacon_lamp: (builder, stage) => {
-    builder.cyl(0.55, 0.65, 0.35, IRON, { pos: [0, 0.17, 0], kind: KIND.METAL }, 10);
-    builder.cyl(0.42, 0.42, 0.75, '#cfd8d6', loot({ pos: [0, 0.72, 0], glow: 0.3, kind: KIND.PLAIN }), 10);
-    for (const y of [0.55, 0.72, 0.9]) builder.torus(0.43, 0.012, '#b28b3e', { pos: [0, y, 0], rot: [Math.PI / 2, 0, 0], flat: true, kind: KIND.PLAIN, id: PEN.id }, 10);
-    builder.cone(0.62, 0.36, PAL.tin, { pos: [0, 1.27, 0], kind: KIND.METAL }, 10);
-    builder.sphere(0.07, '#b28b3e', { pos: [0, 1.48, 0], kind: KIND.METAL }, 6);
-    for (let bar = 0; bar < 6; bar += 1) {
-      const angle = (bar / 6) * Math.PI * 2;
-      builder.beam([Math.cos(angle) * 0.46, 0.34, Math.sin(angle) * 0.46], [Math.cos(angle) * 0.46, 1.1, Math.sin(angle) * 0.46], 0.016, '#b28b3e', PEN, 4);
-    }
-    stage.fresh(() => {
-      builder.beam([0.55, 0.3, 0], [0.9, 0.3, 0], 0.02, IRON, { kind: KIND.METAL }, 5);
-      builder.beam([0.9, 0.3, 0], [0.9, 0.52, 0], 0.025, PAL.wood, loot({ kind: KIND.WOOD }), 5);
-    });
-  },
+  /** Dad's signal wood at the cairn, laid ready; charred with embers once lit (`signal-fire.ts`). */
+  beacon_lamp: (builder, stage) => signalWood(builder, stage),
 };
 
 /** How tall the attic's cupola stands, to its eaves, metres: its windows (0.93 m down from there) clear the ridge of the roof it stands in. */

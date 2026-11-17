@@ -11,7 +11,7 @@
  * own, at the window's full size with every stroke; marks on top. See LOOK.md.
  */
 import * as THREE from 'three';
-import { ISLANDS, ISLANDS_BY_ID, NODES_BY_ID, NODES_BY_ISLAND, NPCS, NPC_IDS, spotPosition } from '../data/index.ts';
+import { ISLANDS, ISLANDS_BY_ID, NODES_BY_ID, NODES_BY_ISLAND, NODE_IDS, NPCS, NPC_IDS, spotPosition } from '../data/index.ts';
 import type { IslandDefinition, NodeDefinition, NodeTypeId } from '../data/index.ts';
 import type { Settings } from '../settings/index.ts';
 import { bearingBetween, islandCharted, regionAt, selectTimeOfDay, terrainHeight, waterRoughnessAt, waveHeight } from '../sim/index.ts';
@@ -19,9 +19,7 @@ import type { GameEvent, GameState } from '../sim/index.ts';
 import type { CameraPose, CanoeBounds, FrameInfo, StageName, WorldView } from '../client/contracts.ts';
 import { parseDebugParameters } from '../client/debug/parameters.ts';
 import { crewOf } from './crew.ts';
-import { KIND } from './b2/detail.js';
-import { Builder, THIN } from './b2/geo.js';
-import { GU, PAL, inkMaterial } from './b2/palette.js';
+import { GU, inkMaterial } from './b2/palette.js';
 import { createPost, heroPen } from './b2/post.js';
 import type { Post } from './b2/post.js';
 import { DEFAULT_PEN, PENS } from './b2/pens.js';
@@ -33,12 +31,14 @@ import { WAVES, setShoreMap } from './b2/waves.js';
 import { CanoeView } from './canoe.ts';
 import type { FigureReport } from './canoe.ts';
 import { buildCharacter } from './characters.ts';
+import { BushPlane } from './bush-plane.ts';
+import { SignalFire } from './signal-fire.ts';
 import { bankColourAt, mistDensity, paletteAt, rainInkAt } from './daylight.ts';
 import type { Rgb } from './daylight.ts';
 import { Effects } from './effects.ts';
 import { heroMargin, heroWindow, heroWindows } from './hero-windows.ts';
 import type { HeroWindow } from './hero-windows.ts';
-import { LANDMARK_HEIGHT, disposeLandmarks, landmarkGeometry } from './landmarks.ts';
+import { disposeLandmarks, landmarkGeometry } from './landmarks.ts';
 import { LAMP_SLOTS, LampGlows, lampsOf, poolLamps } from './lamps.ts';
 import { canoePieceTime } from './lobby.ts';
 import { atTheShore } from '../client/viewmodels/shore.ts';
@@ -247,6 +247,9 @@ export class InkWashWorldView implements WorldView {
   /** The ground under everything, drawn as tiles from the rules' heights. */
   private ground: Ground | null = null;
   private readonly beacon = new THREE.Group();
+  /** Dad's fire at the cairn, and the plane that answers it (the last act: `signal-fire.ts`, `bush-plane.ts`). */
+  private readonly signalFire = new SignalFire();
+  private readonly plane = new BushPlane();
   private readonly matrix = new THREE.Matrix4();
   private readonly mirrorHidden: THREE.Object3D[] = [];
   /** What the pen's buffer leaves out this frame: wholly past the mist's last line (`hideInFog`). Shown again before the next pass. */
@@ -357,7 +360,7 @@ export class InkWashWorldView implements WorldView {
     this.heroes.add(this.canoe.group, this.canoe.ashore);
     this.ground = buildGround();
     this.scene.add(sky.mesh, water.mesh, this.ground.group, this.heroes, this.effects.group, this.beacon, this.glows.mesh);
-    this.scene.add(this.beams.mesh);
+    this.scene.add(this.beams.mesh, this.plane.group);
     // The forest over all the dry land, two draw calls a pass (forest.ts), or the shore's 49 stands as before stage 4
     // and nothing inland: in a browser drawing in software, on the ladder's floor, and with ?forest=stands (forestForm).
     this.rendererName = readRendererName(renderer.getContext() as unknown as RendererNameSource);
@@ -431,21 +434,11 @@ export class InkWashWorldView implements WorldView {
     return { definition, group, props, nodes, nodeGroups, survivors, distance: 0 };
   }
 
-  /** The Beacon's light: a lamp and its rays at the top of the radio tower. Shown once it is lit. */
+  /** Dad's signal fire: flames and smoke over the signal wood at the cairn, drawn once it is lit. */
   private buildBeacon(): void {
-    const island = ISLANDS_BY_ID.the_beacon;
-    const tower = island.landmarks.find((landmark) => landmark.kind === 'radio_tower');
-    const spot = spotPosition(island, tower ? tower.spot : { along: 0, across: 0 });
-    const builder = new Builder(2300);
-    const lamp = { glow: 1, flat: true, kind: KIND.PLAIN } as const;
-    builder.sphere(1.5, PAL.glow, { ...lamp }, 12);
-    for (let ray = 0; ray < 10; ray += 1) {
-      const angle = (ray / 10) * Math.PI * 2;
-      const reach = ray % 2 ? 5.5 : 8;
-      builder.beam([Math.cos(angle) * 2.3, Math.sin(angle) * 0.25, Math.sin(angle) * 2.3], [Math.cos(angle) * reach, Math.sin(angle * 3) * 0.6, Math.sin(angle) * reach], 0.09, PAL.glow, { ...lamp, id: THIN }, 4);
-    }
-    this.beacon.add(builder.mesh());
-    this.beacon.position.set(spot.x, terrainHeight(spot.x, spot.z) + (LANDMARK_HEIGHT.radio_tower ?? 30) + 1.2, spot.z);
+    const node = NODES_BY_ID[NODE_IDS.beaconLamp];
+    this.beacon.add(this.signalFire.group);
+    this.beacon.position.set(node.position.x, Math.max(0, terrainHeight(node.position.x, node.position.z)), node.position.z);
     this.beacon.visible = false;
   }
 
@@ -569,8 +562,9 @@ export class InkWashWorldView implements WorldView {
     this.syncWake(state, dips);
     this.syncNodes(state);
     this.effects.update(this.paintSeconds);
-    this.beacon.visible = state.flags.beacon_lit === true;
-    this.beacon.scale.setScalar(this.stage === 'credits' ? 1.5 : 1);
+    this.signalFire.sync(state);
+    this.beacon.visible = this.signalFire.burning;
+    this.plane.sync(state, crewOf(state).local.position);
   }
 
   /** The time-of-day palette and the weather's mist. */

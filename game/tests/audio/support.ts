@@ -4,7 +4,6 @@ import type { NodeTypeId } from '../../src/data/index.ts';
 import { createGame } from '../../src/sim/index.ts';
 import type { GameEvent, GameEventType, GameState } from '../../src/sim/index.ts';
 import { createEngineCore } from '../../src/audio/engine.ts';
-import type { SeamEventType } from '../../src/audio/cues.ts';
 import type { EngineNodes } from '../../src/audio/engine.ts';
 import { FakeAudioContext } from './fake-audio-context.ts';
 
@@ -43,12 +42,9 @@ const NO_MISSING = { items: [], tools: [], station: null, hullTier: null, attach
 
 /**
  * One real example of every event. Typed as a Record over the event union, so
- * this file stops compiling when the rules engine gains an event. The wave 7
- * seams (`SEAM_EVENTS` in `audio/cues.ts`: events the tom part adds on its own
- * branch) are left out here and given below, so this file builds before and
- * after that merge.
+ * this file stops compiling when the rules engine gains an event.
  */
-export const SAMPLE_EVENTS: { [Type in Exclude<GameEventType, SeamEventType>]: Extract<GameEvent, { type: Type }> } = {
+export const SAMPLE_EVENTS: { [Type in GameEventType]: Extract<GameEvent, { type: Type }> } = {
   item_gained: { type: 'item_gained', itemId: 'driftwood', count: 2, container: 'backpack' },
   item_lost: { type: 'item_lost', itemId: 'driftwood', count: 1 },
   item_left_behind: { type: 'item_left_behind', nodeId: nodeOfType('driftwood_pile'), itemId: 'driftwood', count: 1 },
@@ -97,15 +93,14 @@ export const SAMPLE_EVENTS: { [Type in Exclude<GameEventType, SeamEventType>]: E
   rewards_pending: { type: 'rewards_pending' },
   autosave_requested: { type: 'autosave_requested', reason: 'landing' },
   game_completed: { type: 'game_completed' },
+  tom_met: { type: 'tom_met' },
+  plane_passed: { type: 'plane_passed' },
   crew_changed: { type: 'crew_changed', who: 1, change: 'away' },
   spot_marked: { type: 'spot_marked', who: 1 },
   vote_ended: { type: 'vote_ended', outcome: 'refused', build: { type: 'upgrade_hull' }, who: 1 },
 };
 
-/** The seams, as the tom part sends them. Cast: before that merge they are not in the event union yet. */
-export const SEAM_SAMPLES: GameEvent[] = [
-  { type: 'plane_passed' } as unknown as GameEvent,
-  { type: 'tom_met' } as unknown as GameEvent,
-];
+/** The last act's two events (the tom part, wave 7): written as seams before the merge, ordinary events since. */
+export const SEAM_SAMPLES: GameEvent[] = [SAMPLE_EVENTS.plane_passed, SAMPLE_EVENTS.tom_met];
 
-export const ALL_EVENTS: GameEvent[] = [...Object.values(SAMPLE_EVENTS), ...SEAM_SAMPLES];
+export const ALL_EVENTS: GameEvent[] = Object.values(SAMPLE_EVENTS);

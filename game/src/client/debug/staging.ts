@@ -22,6 +22,7 @@ import { placeAt, placeLanding, placeNear } from '../../sim/country.ts';
 import { parseDebugParameters } from './parameters.ts';
 import { clearOfFog, offLanding, openWater } from './waters.ts';
 import { stagePortage } from './portagestage.ts';
+import { stageLastAct } from './lastactstage.ts';
 import type { DebugParameters, ShotName } from './parameters.ts';
 
 export interface StagedShot {
@@ -101,7 +102,7 @@ export function gameAtQuest(seed: number, number: number): GameState {
   return gameAfterQuest(seed, previous ? previous.id : null);
 }
 
-function teleport(state: GameState, islandId: IslandId, x: number, z: number): void {
+export function teleport(state: GameState, islandId: IslandId, x: number, z: number): void {
   state.players[0].mode = 'foot';
   state.players[0].seat = null;
   state.players[0].islandId = islandId;
@@ -112,7 +113,7 @@ function teleport(state: GameState, islandId: IslandId, x: number, z: number): v
 }
 
 /** Beach the canoe on an island's landing and stand the player at its bow. */
-function beachAt(state: GameState, islandId: IslandId): void {
+export function beachAt(state: GameState, islandId: IslandId): void {
   const berth = landingBerth(islandId, state.canoe.hullTier);
   state.canoe.position = { x: berth.x, y: 0, z: berth.z };
   state.canoe.heading = berth.heading;
@@ -156,12 +157,12 @@ function give(state: GameState, itemId: ItemId, count: number, container: 'backp
   else stacks.push({ itemId, count });
 }
 
-function setClock(state: GameState, hour: number): void {
+export function setClock(state: GameState, hour: number): void {
   const day = Math.floor(state.time / TUNING.time.daySeconds);
   state.time = day * TUNING.time.daySeconds + hour * TUNING.time.hourSeconds;
 }
 
-function setWeather(state: GameState, kind: WeatherKind): void {
+export function setWeather(state: GameState, kind: WeatherKind): void {
   const weather = state.weather;
   weather.kind = kind;
   weather.secondsRemaining = 240;
@@ -460,6 +461,8 @@ export function stageShot(name: ShotName, seed: number = BOT_SEED, ask: ShotAsk 
     }
     case 'portage':
       return stagePortage(seed, ask);
+    case 'tom': case 'fire': case 'plane': case 'ending':
+      return stageLastAct(name, seed);
     // A chosen point of the world: afloat where it is water, on foot where it is land (the canoe stays at home).
     case 'at': {
       const state = gameAfterQuest(seed, null);
