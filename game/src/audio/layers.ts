@@ -310,7 +310,7 @@ function glop(voice: VoiceBuilder): void {
 }
 
 /** Three invented songbirds: a falling whistle, a trill, a long note with triplets. */
-function birdCall(voice: VoiceBuilder): void {
+export function birdCall(voice: VoiceBuilder): void {
   const species = Math.floor(voice.random() * 3);
   if (species === 0) {
     const base = 3600 + voice.random() * 600;
@@ -345,7 +345,7 @@ function birdCall(voice: VoiceBuilder): void {
 }
 
 /** A loon across the water: the long rising wail, or the quick wavering call. */
-function loonCall(voice: VoiceBuilder): void {
+export function loonCall(voice: VoiceBuilder): void {
   const base = 560 + voice.random() * 60;
   const partials = [[1, 1], [2, 0.22], [3, 0.06]] as const;
   if (voice.random() < 0.7) {

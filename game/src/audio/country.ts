@@ -319,7 +319,7 @@ function gullNote(voice: VoiceBuilder, at: number, base: number, length: number,
 export const COUNTRY_CUES: Record<CountryCueName, CueDefinition> = {
   // Wren's toll: seven strokes, swinging, the odd ones a little stronger.
   country_bell: {
-    priority: 3, minimumInterval: 20, reverb: 0.55,
+    priority: 3, minimumInterval: 20, reverb: 0.55, gain: 0.42,
     play(voice, request) {
       const bright = far(request);
       for (let stroke = 0; stroke < 7; stroke += 1) {
@@ -330,7 +330,7 @@ export const COUNTRY_CUES: Record<CountryCueName, CueDefinition> = {
   },
   // Three clicks, a gap, three clicks, over the set's hiss. Tink: "three clicks on my set, a gap, three clicks."
   country_clicks: {
-    priority: 3, minimumInterval: 10, reverb: 0.05,
+    priority: 3, minimumInterval: 10, reverb: 0.05, gain: 2.5,
     play(voice) {
       voice.noise({
         gain: 0.035, attack: 0.25, hold: 3.4, decay: 0.5,
@@ -343,7 +343,7 @@ export const COUNTRY_CUES: Record<CountryCueName, CueDefinition> = {
   },
   // A pack across the water: three to five voices joining, one high and broken.
   country_wolves: {
-    priority: 2, minimumInterval: 25, reverb: 0.85,
+    priority: 2, minimumInterval: 25, reverb: 0.85, gain: 0.15,
     play(voice, request) {
       const bright = far(request);
       const voices = 3 + Math.floor(voice.random() * 3);
@@ -357,7 +357,7 @@ export const COUNTRY_CUES: Record<CountryCueName, CueDefinition> = {
   },
   // Two or three croaks, sometimes a knock between.
   country_raven: {
-    priority: 1, minimumInterval: 4, reverb: 0.5,
+    priority: 1, minimumInterval: 4, reverb: 0.5, gain: 0.5,
     play(voice, request) {
       const bright = far(request);
       const croaks = 2 + Math.floor(voice.random() * 2);
@@ -374,7 +374,7 @@ export const COUNTRY_CUES: Record<CountryCueName, CueDefinition> = {
   },
   // The whisky jack: a soft whistled "whee-oo", sometimes answered by a quiet chatter.
   country_jay: {
-    priority: 1, minimumInterval: 3, reverb: 0.35,
+    priority: 1, minimumInterval: 3, reverb: 0.35, gain: 0.17,
     play(voice, request) {
       const bright = far(request);
       const high = 2500 + voice.random() * 250;
@@ -395,7 +395,7 @@ export const COUNTRY_CUES: Record<CountryCueName, CueDefinition> = {
   },
   // Herring gulls: a long call of falling notes, then a few laughing ones, from one to three birds.
   country_gulls: {
-    priority: 1, minimumInterval: 2, reverb: 0.45,
+    priority: 1, minimumInterval: 2, reverb: 0.45, gain: 0.18,
     play(voice, request) {
       const bright = far(request);
       const birds = 1 + Math.floor(voice.random() * 3);
@@ -415,7 +415,7 @@ export const COUNTRY_CUES: Record<CountryCueName, CueDefinition> = {
   },
   // A beaver's tail on flat water: the smack, the plunge, and the smack again off the far shore.
   country_beaver: {
-    priority: 2, minimumInterval: 6, reverb: 0.6,
+    priority: 2, minimumInterval: 6, reverb: 0.6, gain: 0.6,
     play(voice, request) {
       const bright = far(request);
       voice.noise({
@@ -496,8 +496,9 @@ export function createCountrySounds(
 
   const call = (cue: CountryCueName, distance: number, delay: number, bus: 'ambience' | 'effects' = 'ambience'): void => {
     const definition = COUNTRY_CUES[cue];
-    const gain = callGain(cue, distance);
-    if (gain <= 0.001) return;
+    // The distance, times the call's own trim (the trim is what the lab plays it at, close to).
+    const gain = callGain(cue, distance) * (definition.gain ?? 1);
+    if (callGain(cue, distance) <= 0.001) return;
     const voice = pool.open({
       bus, label: cue, priority: definition.priority, delay, gain, reverb: definition.reverb,
       pan: bus === 'effects' ? 0.3 : (graph.random() * 2 - 1) * 0.7,
@@ -516,7 +517,7 @@ export function createCountrySounds(
         if (next.country.radio && next.nearCanoe && next.stormLevel < 0.9
           && CLICK_HOURS.some((mark) => clockPassed(previousHour as number, hour, mark))) {
           // The radio sits in the stern: it is heard at the canoe, louder the nearer the rock the clicks come from.
-          const signal = 0.45 + 0.55 * closeness(next.country.whistle, 150, 3000);
+          const signal = (0.45 + 0.55 * closeness(next.country.whistle, 150, 3000)) * (COUNTRY_CUES.country_clicks.gain ?? 1);
           const voice = pool.open({ bus: 'effects', label: 'country_clicks', priority: 3, gain: signal, reverb: 0.05, pan: 0.3 });
           if (voice) COUNTRY_CUES.country_clicks.play(voice, { cue: 'country_clicks', distance: next.country.whistle });
         }
