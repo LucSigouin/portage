@@ -1195,9 +1195,11 @@ test('a panel cut by a short window says there is more below, with a mark that s
   expect(backUp.mark).toEqual(atTop.mark);
 
   // The window is made tall enough for every key: the mark goes with the cut, with no click and no key.
+  // 1600 high since wave 6's portage key (H) added a row: at 1366 wide the body runs 33 px past its edge at 1500
+  // and 0 at 1600 (the interface grows with the window, so a row costs more than its own height).
   await show(page, controls);
   expect((await page.evaluate(cutState)).marked).toBe(true);
-  await page.setViewportSize({ width: 1366, height: 1500 });
+  await page.setViewportSize({ width: 1366, height: 1600 });
   await frames(page, 3);
   const grown = await page.evaluate(cutState);
   expect([grown.below > 2, grown.marked]).toEqual([false, false]);
