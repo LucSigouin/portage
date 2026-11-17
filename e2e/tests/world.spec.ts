@@ -5,7 +5,8 @@
  * - at each, every landmark and every scavenge node stands where the rules put it, on the rules' ground;
  * - each view costs no more triangles than its budget (the lake country's own counts of 2026-11-15, see `TRIANGLES`);
  * - with a still camera not one pixel of the land changes at three islands, paused (the camp and its smoke,
- *   the church, the Beacon's summit) and while playing (the camp, the church, the orchard and farmhouse);
+ *   the church, the Beacon's summit) and while playing (the camp, the church, the orchard and farmhouse), with the
+ *   animals left out (`&animals=0`: they move by themselves since wave 7);
  * - a used-up node is drawn used up: what it gave is gone from the picture, and it was there before;
  * - the staged view of the Beacon (`?shot=beacon`) has the lit signal fire in it, in the frame (its glow is behind
  *   spruce since the Cairn replaced the radio tower: the ending's leg stages a view of it).
@@ -121,8 +122,8 @@ function watchConsole(page: Page): string[] {
 }
 
 /** Open the game afloat, held still or live, and hand the page a way to put the eye anywhere. */
-async function open(page: Page, live: boolean): Promise<void> {
-  await page.goto(`${BASE}/?shot=play&hold=1${live ? '&live=1' : ''}${BREAK}`);
+async function open(page: Page, live: boolean, switches = ''): Promise<void> {
+  await page.goto(`${BASE}/?shot=play&hold=1${live ? '&live=1' : ''}${switches}${BREAK}`);
   await page.waitForFunction(() => {
     const view = (window as unknown as { portage?: { worldView?: { probe?: () => { drawingWidth: number } } } }).portage?.worldView;
     return view?.probe !== undefined && view.probe().drawingWidth > 0;
@@ -245,7 +246,13 @@ const CROP = { x: 660, y: 330, width: 600, height: 320 };
 
 for (const live of [false, true]) {
   test(`${live ? 'while playing' : 'paused'}, with a still camera, no pixel of the land changes at three islands`, async ({ page }) => {
-    await open(page, live);
+    // `&animals=0`: since wave 7 animals live by themselves (two whisky jacks hop at every camp, 486 pixels at Home
+    // Knoll's camp in 400 ms while playing), and Luc lifted the rule that nothing moves by itself (2026-11-17: "i want
+    // you to be as free as possible building the game"). What this test keeps is the land's own drawing holding still:
+    // no boil and no shimmer in the ground, the trees, the rocks. So the movers are left out of its pictures. Checked
+    // 2026-11-17 (scratch/portage/map/wave7/fix/logs/still-*.log): with animals off, all six views change 0 pixels, so
+    // nothing else new moves here (the camp's smoke and the plane included).
+    await open(page, live, '&animals=0');
     expect(await page.evaluate(() => (window as any).portage.worldView.probe().lineBoil)).toBe(BREAK.includes('boil') ? 1 : 0);
     const lines: string[] = [];
     // Looking down on the camp and its smoke, on the church, and on a third island: the crop is all land.
