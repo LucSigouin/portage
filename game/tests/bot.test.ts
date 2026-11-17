@@ -1,10 +1,27 @@
 import { describe, expect, it } from 'vitest';
 import { MAIN_QUESTS, TUNING } from '../src/data/index.ts';
+import { DADS_SPOT_QUESTS } from '../src/data/quests.ts';
+import { START } from '../src/data/world.ts';
+import { waterPartAt } from '../src/bot/navigation.ts';
 import { BOT_SEED, CAREFUL, CARELESS, HUMAN_TIME_FACTOR, createBotDriver, formatReport, runBot } from '../src/bot/bot.ts';
 import type { BotReport } from '../src/bot/bot.ts';
 import { FIXED_STEP, createGame, drainEvents, step } from '../src/sim/index.ts';
 
 const SEED = BOT_SEED;
+
+/**
+ * The careful bot's minutes of play, measured on wave 8 (`scratch/portage/map/wave8/bot/NOTES.md`, the six seeds with
+ * the side-quest switch off and on). The runs are deterministic: the same tree plays the same game to the step. A
+ * pin is the measured number with room for what moves it when the game is retuned: the weather. A single run swings
+ * by a quarter of an hour either way when anything shifts the clock (the line this file always held), so the main
+ * line is pinned at 15 minutes either side. With the side quests on the run is twice as long, ten carries and five side
+ * lakes besides, and swings further: one change to how long the bot rests before a carry (a minute or so a carry)
+ * moved the six seeds by -26 to +28 minutes, each run meeting different weather after it. So 30 minutes either side.
+ */
+const MEASURED_MAIN_LINE: Record<number, number> = { 3: 88.5, 1: 84.9, 2: 91.1, 7: 110.9, 20: 88.6, 33: 79.6 };
+const MEASURED_WITH_SIDE_QUESTS: Record<number, number> = { 3: 187.1, 1: 171.1, 2: 167.3, 7: 161.1, 20: 158.4, 33: 186.8 };
+const MAIN_LINE_MARGIN = 15;
+const SIDE_QUESTS_MARGIN = 30;
 
 function expectCleanRun(report: BotReport): void {
   expect(report.stoppedBecause).toBeNull();
@@ -24,15 +41,18 @@ function expectCleanRun(report: BotReport): void {
 }
 
 describe('the headless bot', () => {
-  // The floor was 90 until the paddle speeds were raised (2026-11-12, Luc's call): crossings are shorter,
-  // and so is a run.
-  it('plays the main line to the Beacon on Standard without a single fail, in 65 to 180 minutes', () => {
+  // Was 65 to 180, printed and not pinned since the lake country (stage 3c); pinned again in stage 10 (wave 8):
+  // measured 88.5 minutes on seed 3, 15 minutes either side (see MEASURED_MAIN_LINE).
+  it('plays the main line to the Beacon on Standard without a single fail, in 73.5 to 103.5 minutes', () => {
     const report = runBot({ seed: SEED, difficulty: 'standard' });
     console.log(`\n${formatReport(report)}\n`);
     expectCleanRun(report);
     const minutes = report.totalSeconds / 60;
-    expect(minutes).toBeGreaterThanOrEqual(65);
-    expect(minutes).toBeLessThanOrEqual(180);
+    expect(minutes).toBeGreaterThanOrEqual(MEASURED_MAIN_LINE[SEED]! - MAIN_LINE_MARGIN);
+    expect(minutes).toBeLessThanOrEqual(MEASURED_MAIN_LINE[SEED]! + MAIN_LINE_MARGIN);
+    // The switch is off by default: no side quest, no carry.
+    expect(report.sideQuests).toEqual([]);
+    for (const quest of DADS_SPOT_QUESTS) expect(report.state.quests[quest.id].status, quest.id).not.toBe('completed');
     // It really built the canoe up: both outriggers, sail, rudder, radio, lantern, long hull.
     expect(report.state.canoe.hullTier).toBe(3);
     for (const attachmentId of ['outrigger_port', 'outrigger_starboard', 'mast_sail', 'rudder', 'radio', 'lantern_mast'] as const) {
@@ -50,14 +70,15 @@ describe('the headless bot', () => {
       minutes.push(report.totalSeconds / 60);
     }
     console.log(`other seeds, minutes of play: ${minutes.map((value) => value.toFixed(1)).join(', ')}`);
-    // Weather moves a single run by a quarter of an hour either way; the average holds the target.
+    // Weather moves a single run by a quarter of an hour either way; the average holds the target. Was a mean of 65 to
+    // 180 and each over 55 and under 180; pinned to the measured runs in wave 8 (mean 91.0).
     const mean = minutes.reduce((sum, value) => sum + value, 0) / minutes.length;
-    expect(mean).toBeGreaterThanOrEqual(65);
-    expect(mean).toBeLessThanOrEqual(180);
-    for (const value of minutes) {
-      expect(value).toBeGreaterThan(55);
-      expect(value).toBeLessThan(180);
-    }
+    expect(mean).toBeGreaterThanOrEqual(81);
+    expect(mean).toBeLessThanOrEqual(101);
+    [1, 2, 7, 20, 33].forEach((seed, index) => {
+      expect(minutes[index], `seed ${seed}`).toBeGreaterThanOrEqual(MEASURED_MAIN_LINE[seed]! - MAIN_LINE_MARGIN);
+      expect(minutes[index], `seed ${seed}`).toBeLessThanOrEqual(MEASURED_MAIN_LINE[seed]! + MAIN_LINE_MARGIN);
+    });
   });
 
   it('finishes on Relaxed as well', () => {
@@ -171,5 +192,61 @@ describe('the bot and the wild trees', () => {
     expect(wild.length).toBeGreaterThan(0);
     expect(wild.every((nodeId) => nodeId.startsWith('home_knoll.'))).toBe(true);
     expect([...landedOn]).toEqual(['home_knoll']);
+  });
+});
+
+describe('the bot on the side lakes (wave 8: it learns the carries)', () => {
+  // One seed a test: a run with the side quests is twice a main line, and the unit suite's limit is per test.
+  it.each([BOT_SEED, 1, 2, 7, 20, 33])('seed %i: takes Dad\'s five spots and his envelope over the carries besides the main line, without a fail', (seed) => {
+    const report = runBot({ seed, sideQuests: true });
+    expectCleanRun(report);
+    // All six side quests, each once: the five spots, then the envelope with the fifth.
+    expect(report.sideQuests.map((side) => side.questId).sort()).toEqual(DADS_SPOT_QUESTS.map((quest) => quest.id).sort());
+    for (const quest of DADS_SPOT_QUESTS) expect(report.state.quests[quest.id].status, quest.id).toBe('completed');
+    for (const keepsake of ['dads_spoon', 'berry_pail', 'chain_link', 'pilot_compass', 'dads_tin'] as const) {
+      expect(report.state.keyItems[keepsake], keepsake).toBe(1);
+    }
+    // No canoe left on a side lake: it ends on the chain's water, set down, its crew aboard or beside it.
+    expect(waterPartAt(report.state.canoe.position)).toBe(waterPartAt(START.canoe));
+    expect(report.state.canoe.portagedBy).toEqual([]);
+    const minutes = report.totalSeconds / 60;
+    console.log(`seed ${seed} with the side quests: ${minutes.toFixed(1)} min (main line alone ${MEASURED_MAIN_LINE[seed]})`);
+    expect(minutes).toBeGreaterThanOrEqual(MEASURED_WITH_SIDE_QUESTS[seed]! - SIDE_QUESTS_MARGIN);
+    expect(minutes).toBeLessThanOrEqual(MEASURED_WITH_SIDE_QUESTS[seed]! + SIDE_QUESTS_MARGIN);
+  });
+
+  it('crosses a carry as a player does: lift, walk the trail under the canoe, set down, board; nothing jumps', () => {
+    const state = createGame(BOT_SEED);
+    // Up to the fifth main quest: the side trips start there, the two calm side lakes first (four carries).
+    const driver = createBotDriver(state, { sideQuests: true, untilQuest: 'a_proper_edge' });
+    const sent: string[] = [];
+    let lastCanoe = { ...state.canoe.position };
+    let lastPlayer = { ...state.players[0].position };
+    let carriedSteps = 0;
+    let biggestJump = 0;
+    for (let input = driver.next(); input !== null; input = driver.next()) {
+      step(state, input, FIXED_STEP);
+      for (const event of drainEvents(state)) {
+        if (event.type === 'portage_lifted' || event.type === 'portage_set_down' || event.type === 'washed_ashore') sent.push(event.type);
+      }
+      if (state.players[0].mode === 'portage') carriedSteps += 1;
+      const canoeJump = Math.hypot(state.canoe.position.x - lastCanoe.x, state.canoe.position.z - lastCanoe.z);
+      const playerJump = Math.hypot(state.players[0].position.x - lastPlayer.x, state.players[0].position.z - lastPlayer.z);
+      biggestJump = Math.max(biggestJump, canoeJump, playerJump);
+      lastCanoe = { ...state.canoe.position };
+      lastPlayer = { ...state.players[0].position };
+    }
+    expect(driver.stoppedBecause).toBeNull();
+    expect(state.quests.dads_spot_1.status).toBe('completed');
+    expect(state.quests.dads_spot_2.status).toBe('completed');
+    expect(state.quests.a_proper_edge.status).toBe('completed');
+    // In and out of Hourglass Pond, in and out of Button Lake: four lifts, four set-downs, no fail.
+    expect(sent).toEqual(Array.from({ length: 4 }, () => ['portage_lifted', 'portage_set_down']).flat());
+    // The trails are 245 and 179 m, each walked twice under the canoe at no more than 1.4 m/s.
+    expect(carriedSteps * FIXED_STEP).toBeGreaterThan((2 * (245 + 179)) / 1.4);
+    // Nothing is put anywhere by hand: no step moves the canoe or the player further than the rules ever do in one
+    // step (a lift brings the hull's middle onto the lifter, at most the 3.2 m of the board's reach; boarding and
+    // stepping out are within it too).
+    expect(biggestJump).toBeLessThanOrEqual(TUNING.canoe.boardRange + 0.5);
   });
 });

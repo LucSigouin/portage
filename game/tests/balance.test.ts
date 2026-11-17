@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { HULL_TIERS, ITEMS, RECIPES, TUNING } from '../src/data/index.ts';
 import type { Difficulty, ItemId } from '../src/data/index.ts';
-import { createBotDriver } from '../src/bot/bot.ts';
+import { createBotDriver, runBot } from '../src/bot/bot.ts';
 import { FIXED_STEP, NEUTRAL_INPUT, createGame, dispatch, drainEvents, step } from '../src/sim/index.ts';
 import type { GameState, StepInput } from '../src/sim/index.ts';
 
@@ -134,5 +134,63 @@ describe('nothing is worse cooked than raw', () => {
       const before = recipe.inputs.reduce((sum, input) => sum + value(input.itemId).hunger * input.count, 0);
       expect(made.hunger * recipe.output.count, recipe.id).toBeGreaterThanOrEqual(before);
     }
+  });
+});
+
+describe('a carry is a few minutes\' walk, not a wall (wave 8: the bot portages)', () => {
+  /**
+   * The bot's own side trips to the two calm side lakes, up to the fifth main quest (\`tests/bot.test.ts\` plays every
+   * spot): four carries, in and out of Hourglass Pond (a 245 m trail) and Button Lake (179 m), on the first hull.
+   * Measured on wave 8 (\`scratch/portage/map/wave8/bot/logs/carry-cost.txt\`): 3.2, 3.2, 2.6 and 2.4 minutes under the
+   * canoe, 25 to 44 energy each, and never under 36 at the end of one, because the bot rests before it lifts.
+   */
+  it('takes two to four minutes under the canoe and no more than half a full meter of energy, ending above the warning', () => {
+    const state = createGame(3);
+    const player = state.players[0];
+    const driver = createBotDriver(state, { sideQuests: true, untilQuest: 'a_proper_edge' });
+    const carries: { minutes: number; spent: number; lowest: number }[] = [];
+    let start: { seconds: number; energy: number } | null = null;
+    let lowest = 100;
+    for (let input = driver.next(); input !== null; input = driver.next()) {
+      step(state, input, FIXED_STEP);
+      for (const event of drainEvents(state)) {
+        if (event.type === 'portage_lifted') {
+          start = { seconds: state.playedSeconds, energy: player.energy };
+          lowest = player.energy;
+        }
+        if (event.type === 'portage_set_down' && start) {
+          carries.push({ minutes: (state.playedSeconds - start.seconds) / 60, spent: start.energy - player.energy, lowest });
+          start = null;
+        }
+      }
+      if (start) lowest = Math.min(lowest, player.energy);
+    }
+    expect(carries).toHaveLength(4);
+    for (const carry of carries) {
+      // The trail's own walk at 1.3 m/s on the first hull, and the wade into the next lake: 2.4 to 3.2 measured.
+      expect(carry.minutes).toBeGreaterThan(2);
+      expect(carry.minutes).toBeLessThan(4);
+      // 25 to 44 measured; half a meter is the line a player must never have to cross for one carry.
+      expect(carry.spent).toBeGreaterThan(10);
+      expect(carry.spent).toBeLessThanOrEqual(50);
+      expect(carry.lowest).toBeGreaterThan(TUNING.survival.lowMeterWarning);
+    }
+  });
+
+  /**
+   * What Dad's spots cost: the bot's minutes for the whole game with the side quests and without, on its own seed.
+   * Measured on wave 8: 88.5 minutes for the main line, 187.1 with all six side quests (98.6 more; over the six
+   * seeds 50 to 107 more, 81 on average). Pinned: the side trips add between three quarters of an hour and two hours,
+   * the measured spread with the weather's room on both ends.
+   */
+  it('adds three quarters of an hour to two hours of the bot\'s play for all six of Dad\'s side quests', () => {
+    const without = runBot({ seed: 3 });
+    const withSpots = runBot({ seed: 3, sideQuests: true });
+    expect(without.completed && withSpots.completed).toBe(true);
+    expect(withSpots.sideQuests).toHaveLength(6);
+    const extra = (withSpots.totalSeconds - without.totalSeconds) / 60;
+    console.log(`side quests on seed 3: ${extra.toFixed(1)} minutes more (${(without.totalSeconds / 60).toFixed(1)} and ${(withSpots.totalSeconds / 60).toFixed(1)})`);
+    expect(extra).toBeGreaterThan(45);
+    expect(extra).toBeLessThan(120);
   });
 });

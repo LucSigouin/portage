@@ -618,7 +618,20 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
 
   function* harvest(node: NodeDefinition, actionIndex: number): Generator<StepInput> {
     const action = node.actions[actionIndex];
-    yield* walkTo(node.position, 1.6);
+    if (isWildNodeId(node.id)) {
+      // A wild tree or stone the walk wedges on the way to is passed over, as one that cannot be used is: there are
+      // others. (The careless bot, side quests on, seed 3: wedged at Quarry Face going to its spruce, wave 8.)
+      try {
+        yield* walkTo(node.position, 1.6);
+      } catch (error) {
+        if (!(error instanceof BotStuck) || !error.message.startsWith('walking stuck')) throw error;
+        log(`passed over ${node.id}: ${error.message}`);
+        passedOver.add(node.id);
+        return;
+      }
+    } else {
+      yield* walkTo(node.position, 1.6);
+    }
     if (habits.hesitation > 0) yield* idle(habits.hesitation);
     if (action.energyCost > 0 && player.energy < action.energyCost + 12) yield* rest(40);
     if (player.selectedTool !== action.tool) must({ type: 'select_tool', toolId: action.tool });
@@ -800,7 +813,8 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
       }
       waited = true;
       if (state.tick > giveUpTick) throw new BotStuck('storm never passed');
-      if (state.tick % 600 === 0) yield* maintain();
+      // Off any place (a trail's end) there is no bed or fire to walk to: eating and drinking from what is in reach is all.
+      if (state.tick % 600 === 0 && !stay) yield* maintain();
       upkeep();
       yield NEUTRAL_INPUT;
     }
@@ -1027,11 +1041,15 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
     upkeep();
     // Weather on the far lake, from where the carry sets the canoe down to where it goes on to.
     if (waterPartAt(onward) === waterPartAt(tail.shore)) yield* waitForWeather(onward, true, tail.approach);
-    // Strength for the whole trail: a walk under the canoe costs energy, and standing under it gives none back.
-    const portage = TUNING.portage;
+    // Strength for the whole trail, and to come off it above the warning: a walk under the canoe costs energy, standing
+    // under it gives none back, and a cold night or a storm takes its share on top (measured: a carry alone, 0.18 a
+    // second, spent 0.28 a second on a cold evening and left the bot at 9 energy after Button Lake's 179 m).
+    const survival = TUNING.survival;
     const seconds = (trailLength(trail) + distance(player.position, trail[0]!) + 20) / portageSpeed(1, canoe.hullTier);
-    const needed = seconds * portage.energyPerSecond + 15;
-    for (let guard = 0; guard < 4 && player.energy < needed; guard += 1) yield* rest(Math.min(95, needed + 10));
+    const perSecond = TUNING.portage.energyPerSecond + survival.coldNightEnergyPerSecond
+      + (state.weather.kind === 'storm' ? survival.stormEnergyPerSecond : 0);
+    const needed = Math.min(98, seconds * perSecond + survival.lowMeterWarning + 5);
+    for (let guard = 0; guard < 4 && player.energy < needed; guard += 1) yield* rest(needed + 2);
     // By the hull, and lift.
     for (let tick = 0; tick < 5 * 60 && distanceToHull(state, player.position.x, player.position.z) > TUNING.canoe.boardRange - 0.4; tick += 1) {
       const away = Math.max(distance(player.position, canoe.position), 1e-6);
@@ -1059,12 +1077,19 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
     yield NEUTRAL_INPUT;
     stow();
     scoopWater();
+    // The weather may have turned while it carried: a storm is waited out on the shore, beside the canoe.
+    yield* waitForWeather(onward, true);
     for (let tick = 0; tick < 3 * 60 && distanceToHull(state, player.position.x, player.position.z) > TUNING.canoe.boardRange - 0.4; tick += 1) {
       const away = Math.max(distance(player.position, canoe.position), 1e-6);
       yield { ...NEUTRAL_INPUT, moveX: (canoe.position.x - player.position.x) / away, moveY: -(canoe.position.z - player.position.z) / away, cameraYaw: 0 };
     }
     must({ type: 'board' });
     yield NEUTRAL_INPUT;
+    // What the hull held when it was lifted it holds still: bailed out while it rests, as it takes no water there.
+    for (let tick = 0; tick < 120 * 60 && canoe.beached && canoe.waterLevel > habits.bailUntil; tick += 1) {
+      upkeep();
+      yield { ...NEUTRAL_INPUT, bail: true };
+    }
     // Set down with its stern on the shore, the bow out over the lake: push off forward, where a landing backs off.
     const start = { x: canoe.position.x, z: canoe.position.z };
     for (let tick = 0; tick < 10 * 60 && (canoe.beached || distance(canoe.position, start) < 6); tick += 1) {
