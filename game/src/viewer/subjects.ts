@@ -10,7 +10,9 @@ import { attachmentTransformForHull, bearingBetween, createGame, terrainHeight }
 import type { CanoeState, GameState } from '../sim/index.ts';
 import { buildAttachment } from '../look/attachments.ts';
 import { makeHullShape } from '../look/b2/canoe.js';
-import { inkMaterial } from '../look/b2/palette.js';
+import { Builder, nextId } from '../look/b2/geo.js';
+import { KIND } from '../look/b2/detail.js';
+import { PAL, inkMaterial } from '../look/b2/palette.js';
 import { CanoeView } from '../look/canoe.ts';
 import { buildCharacter } from '../look/characters.ts';
 import { crewOf } from '../look/crew.ts';
@@ -303,7 +305,18 @@ const ANIMAL_NAMES: Record<ModelName, [string, string]> = {
 
 export function animalSubject(name: ModelName, pose: string): Subject {
   const { mesh, dispose } = animalMesh(name, pose);
-  return finish(mesh, { dispose, notes: ['One draw call in the game for every animal on screen together: each part is moved by a matrix the frame writes (look/animals/material.ts).'] });
+  const notes = ['One draw call in the game for every animal on screen together: each part is moved by a matrix the frame writes (look/animals/material.ts).'];
+  if (name !== 'whiteRock') return finish(mesh, { dispose, notes });
+  // The whitewash is paper-white and never outlined, so on the viewer's paper it is nearly blank. In the game it lies
+  // on the bare granite of Gull Rock and Whistle Rock: stand it on a granite ledge here, drawn for the viewer only.
+  const ledge = new Builder(95);
+  const id = nextId();
+  ledge.cyl(5.1, 5.5, 0.5, PAL.granite, { pos: [0, -0.24, 0], id, kind: KIND.STONE }, 14);
+  ledge.cyl(2.4, 2.9, 0.4, PAL.graniteDark, { pos: [-4.4, -0.3, 4.0], rot: [0, 0.4, 0], id: nextId(), kind: KIND.STONE }, 9);
+  const stone = ledge.mesh();
+  const group = new THREE.Group();
+  group.add(stone, mesh);
+  return finish(group, { dispose: () => { dispose(); stone.geometry.dispose(); }, notes: [...notes, 'The granite ledge is the viewer\u2019s own, to show the whitewash as it lies in the game: the game draws only the splashes, on the islet\u2019s own rock.'] });
 }
 
 export function animalEntries(): Entry[] {
