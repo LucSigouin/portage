@@ -141,7 +141,7 @@ export function mooseModel(): Model {
   const parts = new Parts();
   const body = nextId();
   parts.add('body', null, [0, 1.35, 0], (builder) => {
-    oval(builder, [0, 1.35, 0.1], [0.42, 0.47, 1.0], FUR.moose, { id: body, kind: KIND.PAINT, axis: 2 }, 8);
+    oval(builder, [0, 1.35, 0.1], [0.42, 0.47, 1.0], FUR.moose, { id: body, kind: KIND.PAINT, axis: 2 }, 10);
     oval(builder, [0, 1.66, -0.42], [0.3, 0.34, 0.5], FUR.mooseHump, { id: body, rot: [0.25, 0, 0], kind: KIND.PAINT, axis: 2 }, 7);
     oval(builder, [0, 1.34, 0.78], [0.37, 0.42, 0.36], FUR.moose, { id: body, kind: KIND.PAINT, axis: 2 }, 7);
     builder.cone(0.06, 0.14, FUR.mooseHump, { pos: [0, 1.5, 1.13], rot: [Math.PI / 2 + 0.9, 0, 0], id: body, kind: KIND.PLAIN }, 5);
@@ -152,7 +152,7 @@ export function mooseModel(): Model {
   parts.add('head', 'neck', [0, 1.7, -1.12], (builder) => {
     const id = nextId();
     oval(builder, [0, 1.66, -1.3], [0.16, 0.2, 0.3], FUR.moose, { id, rot: [0.5, 0, 0], kind: KIND.PAINT, axis: 2 }, 7);
-    oval(builder, [0, 1.47, -1.55], [0.14, 0.15, 0.2], FUR.mooseMuzzle, { id, rot: [0.6, 0, 0], kind: KIND.PAINT, axis: 2 }, 7);
+    oval(builder, [0, 1.52, -1.5], [0.135, 0.16, 0.3], FUR.mooseMuzzle, { id, rot: [0.58, 0, 0], kind: KIND.PAINT, axis: 2 }, 8);
     for (const side of [1, -1]) {
       builder.box(0.03, 0.05, 0.04, PAL.ink, { pos: [side * 0.07, 1.38, -1.68], rot: [0.6, 0, 0], id, flat: true, kind: KIND.PLAIN });
       builder.box(0.012, 0.025, 0.025, PAL.ink, { pos: [side * 0.13, 1.74, -1.3], id, flat: true, kind: KIND.PLAIN });
