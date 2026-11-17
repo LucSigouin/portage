@@ -417,7 +417,7 @@ export const WILDS: Partial<Record<LandmarkKind, LandmarkBuilder>> = {
     const shore = shoreOf(site);
     const end = Math.ceil(shore) + 10;
     const topAt = (z: number): number => Math.max(site.ground(0, z) + 0.32, site.water + 0.6);
-    const skidTone = [WILD.logGrey, '#9c9184', '#867b70'];
+    const skidTone = ['#a59c90', '#b0a698', '#998f82'];
     const random = seededRandom(4127);
     // Each skid is hewn timbers laid end to end, each its own length and set by hand: a little off line, a little turned,
     // one end lower, a gap or a lap at each joint, one gone here and there. Their inner faces stay 0.93 to 1.0 m out
@@ -426,10 +426,12 @@ export const WILDS: Partial<Record<LandmarkKind, LandmarkBuilder>> = {
       let z = -1.5;
       let index = 0;
       while (z < end) {
-        const length = detail ? 2.3 + random() * 1.5 : 3.2;
+        const length = 2.3 + random() * 1.5;
         const to = Math.min(end, z + length);
-        const inner = [0.93 + random() * 0.07, 0.93 + random() * 0.07];
-        const width = 0.22 + random() * 0.08;
+        // One end on its line, the other swung in or out: each timber turned its own way.
+        const swung = 0.93 + (random() - 0.35) * 0.4;
+        const inner = random() < 0.5 ? [0.93 + random() * 0.07, swung] : [swung, 0.93 + random() * 0.07];
+        const width = 0.28 + random() * 0.09;
         const sag = [random() * 0.05, random() * 0.07];
         // Every seventh timber on one side has rotted away: the other side's carries the bank there.
         // Laid straight, a timber bridges the hollows and rests on the humps between its ends.
@@ -438,24 +440,25 @@ export const WILDS: Partial<Record<LandmarkKind, LandmarkBuilder>> = {
           const line = topAt(z) - sag[0] + (topAt(to) - sag[1] - topAt(z) + sag[0]) * share;
           rise = Math.max(rise, topAt(z + (to - z) * share) - line);
         }
-        if (!(detail && index % 7 === 3 && side === (index % 2 ? 1 : -1))) {
+        if (!(index % 7 === 3 && side === (index % 2 ? 1 : -1))) {
           builder.plank(
             [side * (inner[0] + width / 2), topAt(z) - 0.05 - sag[0] + rise, z],
             [side * (inner[1] + width / 2), topAt(to) - 0.05 - sag[1] + rise, to],
-            width, 0.18 + random() * 0.05, skidTone[(index + (side > 0 ? 1 : 0)) % 3], { kind: KIND.DRIFT, axis: 2 },
+            width, 0.14 + random() * 0.05, skidTone[(index + (side > 0 ? 1 : 0)) % 3], { kind: KIND.DRIFT, axis: 2 },
           );
         }
-        z = to + (detail ? (random() - 0.4) * 0.3 : 0);
+        // A gap at most joints (the far drawing too: from the water, a broken line of logs, not a rail).
+        z = to + (random() < 0.6 ? 0.25 + random() * 0.5 : -0.1);
         index += 1;
       }
     }
     // Round sleepers under them, few and rough: each its own girth, run out further on one side, skewed, one half sunk
     // in the bank. A skidway, not a track.
     for (let z = -0.6, index = 0; z < end; z += detail ? 3.1 + random() * 1.6 : 5.5, index += 1) {
-      const skew = (random() - 0.5) * 0.5;
-      const girth = 0.11 + random() * 0.07;
-      const left = 1.3 + random() * 0.5;
-      const right = 1.3 + random() * 0.5;
+      const skew = (random() - 0.5) * 0.7;
+      const girth = 0.1 + random() * 0.08;
+      const left = 1.2 + random() * 1.1;
+      const right = 1.2 + random() * 1.1;
       const sunk = index % 4 === 2 ? 0.08 : 0;
       builder.beam([-left, topAt(z) - 0.33 - sunk, z - skew * left], [right, topAt(z) - 0.36 - sunk, z + skew * right], girth, index % 2 ? WILD.log : WILD.logPale, { r2: girth * (0.7 + random() * 0.2), kind: KIND.BARK }, 6);
     }
@@ -722,6 +725,16 @@ export const WILDS: Partial<Record<LandmarkKind, LandmarkBuilder>> = {
           const size = 0.35 + random() * 0.75;
           const rz = front - 0.3 - random() * 1.4 * (1 - size * 0.4);
           builder.box(size * (1 + random() * 0.6), size * (0.5 + random() * 0.4), size, tones[(rock + column) % 4], { pos: [rx, site.ground(rx, rz) + size * 0.2, rz], rot: [(random() - 0.5) * 0.9, random() * 3, (random() - 0.5) * 0.9], kind: KIND.STONE });
+        }
+        // The lip is ragged: broken rock along the whole edge, some hanging over. Boulders stand out of the face.
+        for (let along = -3.7; along < 3.8; along += 0.9 + random() * 0.6) {
+          const size = 0.3 + random() * 0.6;
+          builder.box(size * (1 + random() * 0.7), size * (0.6 + random() * 0.5), size, tones[Math.floor(random() * 4)], { pos: [x + along, top - size * 0.3, front + size * (0.1 + random() * 0.4)], rot: [(random() - 0.5) * 0.8, random() * 3, (random() - 0.5) * 0.8], kind: KIND.STONE });
+        }
+        for (let boulder = 0; boulder < 3; boulder += 1) {
+          const size = 0.9 + random() * 0.9;
+          const by = foot + 1.5 + random() * Math.max(0.2, top - foot - 2.4);
+          builder.box(size * (1.1 + random() * 0.5), size * (0.7 + random() * 0.4), size, tones[(boulder + column + bench) % 4], { pos: [x - 3 + boulder * 3 + (random() - 0.5), Math.min(by, top - size * 0.4), front - size * (0.15 + random() * 0.2)], rot: [(random() - 0.5) * 0.7, (random() - 0.5) * 0.9, (random() - 0.5) * 0.7], kind: KIND.STONE });
         }
         for (let slab = 0; slab < 3; slab += 1) {
           const lx = x - 3.4 + slab * 2.6 + random() * 1.2;

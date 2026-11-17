@@ -198,6 +198,26 @@ describe('landmarks', () => {
     for (const top of afloat) expect(top.y).toBeGreaterThan(0.5), expect(top.y).toBeLessThan(1.7);
   });
 
+  it('lays the depot\'s skids as odd hewn timbers, each turned its own way, with gaps: no two rails (lore 1, fix 8)', () => {
+    const island = ISLANDS_BY_ID.the_boathouse;
+    const dock = island.landmarks.find((landmark) => landmark.kind === 'dock')!;
+    // Ashore (no cribs under them), on the right-hand side, clear of the pointer's rail.
+    const points = placed(island, dock).filter(({ local, world }) => local.x > 0.86 && local.x < 1.5 && local.z > -1.4 && terrainHeight(world.x, world.z) > 0.5);
+    // The timbers' top edges: a sleeper's top lies 0.15 m and more under them.
+    const top = (z: number): number => Math.max(...points.filter(({ local }) => Math.abs(local.z - z) < 0.6).map(({ local }) => local.y));
+    const timber = points.filter(({ local }) => local.y > top(local.z) - 0.1);
+    // Their inner face, end by end: off the line in many places, where two rails would hold one.
+    const ends = new Map<number, number>();
+    for (const { local } of timber) ends.set(Math.round(local.z / 0.05), Math.min(ends.get(Math.round(local.z / 0.05)) ?? Infinity, local.x));
+    // (Past 1.12 m is a timber's outer face or a sleeper's end, where no inner edge is in reach.)
+    const off = [...ends.values()].filter((face) => face < 1.12 && Math.abs(face - 0.965) > 0.05);
+    expect(off.length).toBeGreaterThanOrEqual(4);
+    // And the run is broken: one timber's end and the next one's start apart (a gap or a lap), not butted as rails are.
+    const along = [...ends.keys()].sort((one, other) => one - other).map((key) => key * 0.05);
+    const joints = along.slice(1).filter((z, index) => z - along[index] > 0.12 && z - along[index] < 0.8);
+    expect(joints.length).toBeGreaterThanOrEqual(3);
+  });
+
   it('tells a one-of-a-kind landmark the ground it will stand on', () => {
     for (const kind of ['dock', 'quarry_cut', 'orchard_rows', 'birch_grove'] as const) {
       const island = ISLANDS.find((entry) => entry.landmarks.some((landmark) => landmark.kind === kind))!;

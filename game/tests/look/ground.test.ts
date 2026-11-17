@@ -22,8 +22,10 @@ import { isMarsh } from '../../src/sim/lakes.ts';
 import { terrainHeight } from '../../src/sim/index.ts';
 import {
   DEEPEST_DRAWN, FAR_CELLS, GROUND_BOX, NEAR_CELLS, NEAR_TILES_IDLE, NEAR_TILES_KEPT, NEAR_TILES_SHOWN, TILE_COLUMNS, TILE_ROWS, TILE_SIZE,
-  buildGround, drawTile, latticeX, latticeZ, laySide, tileDistance, tilesInReach,
+  bareLevel, buildGround, drawTile, latticeX, latticeZ, laySide, tileDistance, tilesInReach,
 } from '../../src/look/ground.ts';
+import { BARE_ROCK_LEVEL } from '../../src/look/presets.ts';
+import { ISLANDS_BY_ID } from '../../src/data/index.ts';
 import type { Ground, TileDrawing } from '../../src/look/ground.ts';
 import { FINE_GROUND } from '../../src/look/world/distance.ts';
 import { SHORE_FOREST_BAND } from '../../src/look/props.ts';
@@ -681,3 +683,32 @@ describe('what the ground wears on the lake country', () => {
     for (const entry of found) expect(entry.dry, entry.id).toBeGreaterThanOrEqual(2), expect(entry.drawn, entry.id).toBeGreaterThanOrEqual(6);
   });
 });
+
+describe('bare granite (lore 1b, fix 6)', () => {
+  it('draws Drying Rocks as bare rock out to its edge, and leaves every other place\'s ground as the cover gives it', () => {
+    const rocks = ISLANDS_BY_ID.dam_crest;
+    // At its middle and half way out, as steep as rock (the shader's moss wants about 0.9).
+    expect(bareLevel(rocks.center.x, rocks.center.z, 1)).toBeCloseTo(BARE_ROCK_LEVEL, 6);
+    expect(bareLevel(rocks.center.x + rocks.radiusX / 2, rocks.center.z, 1)).toBeCloseTo(BARE_ROCK_LEVEL, 6);
+    // Steeper ground there stays as steep.
+    expect(bareLevel(rocks.center.x, rocks.center.z, 0.3)).toBeCloseTo(0.3, 6);
+    for (const island of ISLANDS) {
+      if (island.id === 'dam_crest') continue;
+      expect(bareLevel(island.center.x, island.center.z, 1), island.id).toBe(1);
+    }
+    // The tile under it carries the bare level in its colour's blue.
+    const tile = drawTile(Math.floor((rocks.center.x - GROUND_BOX.westX) / TILE_SIZE), Math.floor((rocks.center.z - GROUND_BOX.northZ) / TILE_SIZE), NEAR_CELLS)!;
+    const geometry = [...tile.parts.values()][0];
+    const positions = geometry.getAttribute('position');
+    const colours = geometry.getAttribute('aColor');
+    let nearest = Infinity;
+    let blue = 1;
+    for (let vertex = 0; vertex < positions.count; vertex += 1) {
+      const distance = Math.hypot(positions.getX(vertex) - rocks.center.x, positions.getZ(vertex) - rocks.center.z);
+      if (distance < nearest) [nearest, blue] = [distance, colours.getZ(vertex)];
+    }
+    expect(nearest).toBeLessThan(4);
+    expect(blue).toBeLessThanOrEqual(BARE_ROCK_LEVEL + 1e-6);
+  });
+});
+
