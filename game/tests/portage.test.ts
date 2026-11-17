@@ -332,7 +332,7 @@ describe('the portage: saved on a trail', () => {
     expect(loaded.ok).toBe(true);
     if (!loaded.ok) return;
     const back = loaded.state;
-    expect(back.version).toBe(7);
+    expect(back.version).toBe(8);
     expect(back.canoe.portagedBy).toEqual([]);
     expect(back.canoe.beached).toBe(true);
     expect(back.canoe.position.x).toBeCloseTo(game.canoe.position.x, 6);
@@ -357,9 +357,10 @@ describe('the portage: saved on a trail', () => {
     expect(loaded.state.canoe.portagedBy).toEqual([0]);
   });
 
-  it('the state is version 7, and a version 6 save of the beta is refused with no step to it', () => {
-    expect(STATE_VERSION).toBe(7);
-    expect(SAVE_VERSION).toBe(7);
+  it('the state is version 7 or later, and a version 6 save of the beta is refused with no step to it', () => {
+    // 7 came with the portage; the side lakes (wave 7) took it to 8, with no step from 7 either.
+    expect(STATE_VERSION).toBeGreaterThanOrEqual(7);
+    expect(SAVE_VERSION).toBe(STATE_VERSION);
     expect(SAVE_MIGRATIONS[6]).toBeUndefined();
   });
 });

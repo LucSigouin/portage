@@ -14,8 +14,10 @@ import type { CharacterId } from '../data/cast.ts';
  * 6: the fog of war is gone (`seen` is no longer kept): the paper map shows the whole country from the start, and
  *    what the crew has earned is each place's name, by a first visit (`discoveredIslands`).
  * 7: the portage: a player may carry the canoe over land (`PlayerState.mode` 'portage', `CanoeState.portagedBy`).
+ * 8: the side lakes (wave 7): five places more (`IslandId`), six quests more (`QuestId`, a key in `quests`), five
+ *    keepsakes (`ItemId`), and the world `lakes-c-3` (Trout Dam moved to Hourglass Pond, Supper Rock took its seat).
  */
-export const STATE_VERSION = 7;
+export const STATE_VERSION = 8;
 
 /** The crew: one to four players share the canoe. */
 export const MAXIMUM_PLAYERS = 4;

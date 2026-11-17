@@ -715,7 +715,7 @@ describe('a save of the beta before the fog of war went (version 5)', () => {
     expect(old.state.worldId).toBe('lakes-c-1');
     expect(WORLD_ID).not.toBe('lakes-c-1');
     expect(typeof old.state.seen).toBe('string');
-    expect(SAVE_VERSION).toBe(7);
+    expect(SAVE_VERSION).toBe(8);
     expect(SAVE_MIGRATIONS[5]).toBeUndefined();
   });
 
@@ -742,5 +742,37 @@ describe('a save of the beta before the fog of war went (version 5)', () => {
     const stamped = JSON.stringify({ ...old, version: SAVE_VERSION, state: { ...rest, version: SAVE_VERSION, canoe: { ...rest.canoe, portagedBy: [] } } });
     expect(deserialize(stamped)).toEqual({ ok: false, reason: 'other_world' });
     expect(deserialize(LAKE_SAVES['./fixtures/lake-seed7-min012.json']!).ok).toBe(true);
+  });
+});
+
+describe('a save of the beta before the side lakes (versions 6 and 7)', () => {
+  // Version 7 was the portage, version 8 the side lakes (wave 7: five places more, six quests more, the world
+  // lakes-c-3). The beta's saves reset freely (Luc's ruling), so there is no step from 6 or 7: each is refused with the
+  // words an island save gets, and its text is left in its slot. The fixtures are real saves of the bot's road, kept
+  // as they were written (version 6 by the paper map's wave, version 7 by the portage's).
+  const OLD = import.meta.glob<string>('./fixtures/beta-v[67]-*.json', { eager: true, query: '?raw', import: 'default' });
+
+  it.each([[6, './fixtures/beta-v6-seed7-min012.json'], [7, './fixtures/beta-v7-seed7-min012.json']] as const)('a version %i save is real, and refused from a string and from a slot', (version, name) => {
+    const text = OLD[name]!;
+    const old = JSON.parse(text);
+    expect(old.version).toBe(version);
+    expect(SAVE_VERSION).toBe(8);
+    expect(SAVE_MIGRATIONS[version]).toBeUndefined();
+    expect(deserialize(text)).toEqual({ ok: false, reason: 'no_migration' });
+    expect(LOAD_FAILURE_WORDS.no_migration).toBe('The map is new. Your old journey cannot follow.');
+    const storage = new FakeStorage();
+    storage.setItem(`${SAVE_KEY_PREFIX}2`, text);
+    const store = createSaveStore(storage, () => 1000);
+    expect(store.load(2)).toEqual({ ok: false, reason: 'no_migration' });
+    expect(store.latestSlot()).toBeNull();
+    expect(storage.getItem(`${SAVE_KEY_PREFIX}2`)).toBe(text);
+  });
+
+  it('the version 7 journey stamped with today\'s version is refused for its world: the side lakes moved Trout Dam', () => {
+    const old = JSON.parse(OLD['./fixtures/beta-v7-seed7-min012.json']!);
+    expect(old.state.worldId).toBe('lakes-c-2');
+    expect(WORLD_ID).toBe('lakes-c-3');
+    const stamped = JSON.stringify({ ...old, version: SAVE_VERSION, state: { ...old.state, version: SAVE_VERSION } });
+    expect(deserialize(stamped)).toEqual({ ok: false, reason: 'other_world' });
   });
 });
