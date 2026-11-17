@@ -261,9 +261,12 @@ describe('the ground tiles', () => {
 });
 
 /** The tiles shown on their near drawing, as "column,row", in order. */
+/** The ground's tile meshes: everything in its group but the portage trails, which lie on the tiles. */
+const tileMeshes = (ground: Ground): THREE.Mesh[] => (ground.group.children as THREE.Mesh[]).filter((mesh) => !ground.trails().includes(mesh));
+
 function fineTiles(ground: Ground): string[] {
   const fine = new Set<string>();
-  for (const mesh of ground.group.children as THREE.Mesh[]) {
+  for (const mesh of tileMeshes(ground)) {
     const positions = mesh.geometry.getAttribute('position');
     if (!mesh.visible || Math.sqrt(positions.count) - 1 !== NEAR_CELLS) continue;
     const tile = tileOf(positions.getX(0) + 1, positions.getZ(0) + 1);
@@ -425,7 +428,7 @@ describe('the ground as the eye moves', () => {
     expect(start.near).toBe(0);
     expect(start.tiles).toBe(builtFar.length);
     expect(start.triangles).toBeLessThan(100_000);
-    for (const mesh of ground.group.children as THREE.Mesh[]) {
+    for (const mesh of tileMeshes(ground)) {
       expect(mesh.renderOrder).toBe(3);
       expect(mesh.matrixAutoUpdate).toBe(false);
     }
@@ -437,7 +440,7 @@ describe('the ground as the eye moves', () => {
     expect(atHome.near).toBeLessThanOrEqual(NEAR_TILES_SHOWN);
     expect(atHome.triangles).toBeGreaterThan(start.triangles);
     // The tile under the eye is drawn near; one far off is not.
-    const shown = (ground.group.children as THREE.Mesh[]).filter((mesh) => mesh.visible);
+    const shown = tileMeshes(ground).filter((mesh) => mesh.visible);
     const under = tileOf(home.center.x, home.center.z);
     const cellOf = (mesh: THREE.Mesh): number => TILE_SIZE / (Math.sqrt(mesh.geometry.getAttribute('position').count) - 1);
     const tileOfMesh = (mesh: THREE.Mesh): { column: number; row: number } => {
@@ -452,9 +455,9 @@ describe('the ground as the eye moves', () => {
     }
 
     // A still eye: the same geometries, the same visibility.
-    const before = (ground.group.children as THREE.Mesh[]).map((mesh) => [mesh.geometry, mesh.visible] as const);
+    const before = tileMeshes(ground).map((mesh) => [mesh.geometry, mesh.visible] as const);
     ground.update({ x: home.center.x, z: home.center.z });
-    expect((ground.group.children as THREE.Mesh[]).map((mesh) => [mesh.geometry, mesh.visible] as const)).toEqual(before);
+    expect(tileMeshes(ground).map((mesh) => [mesh.geometry, mesh.visible] as const)).toEqual(before);
 
     // Every place in turn: never more near drawings shown or kept than the cap, and every tile within the
     // range's inner edge is drawn near (on the islands' cap of 16 a mainland left 7 to 12 of them coarse).
@@ -467,7 +470,7 @@ describe('the ground as the eye moves', () => {
       expect(count.kept).toBeLessThanOrEqual(NEAR_TILES_KEPT);
       mostNear = Math.max(mostNear, count.near);
       mostTriangles = Math.max(mostTriangles, count.triangles);
-      for (const mesh of (ground.group.children as THREE.Mesh[]).filter((candidate) => candidate.visible)) {
+      for (const mesh of tileMeshes(ground).filter((candidate) => candidate.visible)) {
         const tile = tileOfMesh(mesh);
         if (tileDistance(tile.column, tile.row, island.center.x, island.center.z) < FINE_GROUND[0]) expect(cellOf(mesh), `${island.id}: tile ${tile.column},${tile.row}`).toBeCloseTo(TILE_SIZE / NEAR_CELLS, 6);
       }
@@ -483,7 +486,7 @@ describe('the ground as the eye moves', () => {
     const ground = buildGround();
     const home = ISLANDS[0];
     ground.update({ x: home.center.x, z: home.center.z });
-    const shown = (ground.group.children as THREE.Mesh[]).filter((mesh) => mesh.visible);
+    const shown = tileMeshes(ground).filter((mesh) => mesh.visible);
     // Group the shown meshes' points by place: wherever two tiles share a place, they agree on its height or one lies on the other's line.
     const byTile = new Map<string, THREE.Mesh>();
     for (const mesh of shown) {

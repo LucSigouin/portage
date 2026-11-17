@@ -28,6 +28,7 @@ import type { GameState, PlayerId } from '../sim/index.ts';
 import { KIND } from './b2/detail.js';
 import { Builder, THIN, nextId } from './b2/geo.js';
 import { PAL } from './b2/palette.js';
+import { buildHull } from './b2/canoe.js';
 import type { Crew as Figure, HullShape } from './b2/canoe.js';
 import { CAST_BUILD } from './cast.ts';
 
@@ -44,15 +45,175 @@ export function portageCrew(state: GameState): readonly PlayerId[] {
 
 /**
  * Where each carrier stands under the hull, by how many carry it: a share of the hull's length from its middle, bow
- * positive. The first in each row is the leader's: alone at the yoke, with more at the bow. Past four, four carry.
+ * positive. The first in each row is the leader's: alone at the yoke, with more at the bow; the rest go bow to stern in
+ * the order of `portagedBy`, as the rules' `portageSlots` put them (sim/portage.ts). Past four, four carry.
  */
 export const PORTAGE_STATIONS: readonly (readonly number[])[] = [
   [],
   [0.03],
   [0.3, -0.3],
-  [0.31, -0.31, 0],
-  [0.33, -0.33, 0.11, -0.11],
+  [0.31, 0, -0.31],
+  [0.33, 0.11, -0.11, -0.33],
 ];
+
+/**
+ * How far each of the cast's head and hat reach along the hull from their station, carrying (the lean in), metres:
+ * behind (negative) and ahead. Measured from the drawn figures (`tests/look/portage.test.ts` measures them again: a
+ * bigger hat fails it). The trapper's brim is the widest.
+ */
+export const HEAD_SPAN: Readonly<Record<CharacterId, readonly [number, number]>> = {
+  voyageur: [-0.11, 0.222],
+  trapper: [-0.244, 0.273],
+  angler: [-0.167, 0.221],
+  scout: [-0.127, 0.207],
+};
+/** Across the hull, a head and its hat reach this far each side of the middle, metres. */
+const HEAD_HALF_WIDTH = 0.21;
+/** A station is clear when what hangs over the head besides the floor (a thwart, a seat, a deck, the mast step) needs the hull no more than this much higher, metres. */
+const CLEAR_OF = 0.05;
+/** The least gap between two carriers' stations: their legs swing under the load. */
+const LEAST_SPACING = 0.56;
+/** No carrier stands further out than this share of the hull's length from its middle: past it the hull is too shallow and narrow. */
+const FURTHEST = 0.37;
+/** On the hull's floor (`buildHull`): the planking's lap and, from the fourth hull, floorboards on cleats, metres. */
+const FLOOR_STACK = 0.035;
+/** Room kept fore and aft of a head's reach, metres. */
+const HEAD_MARGIN = 0.02;
+/** The hull's depth inside is measured in slices this long. */
+const SLICE = 0.01;
+
+const ceilings = new Map<string, Float32Array>();
+
+/**
+ * The hull's free depth inside, slice by slice from stern to bow: from the gunwale's plane down to the first thing
+ * across the head's width (the floor, a thwart, a seat, a deck, the mast step), measured once a hull from the hull as
+ * `buildHull` draws it. Where the hull is narrower than a head, or decked over, 0.
+ */
+function ceilingOf(shape: HullShape, tier: number): Float32Array {
+  const key = `${tier}|${shape.HULL.L}|${shape.HULL.D}`;
+  const kept = ceilings.get(key);
+  if (kept) return kept;
+  const mesh = buildHull(shape, tier);
+  const position = mesh.geometry.getAttribute('position');
+  const index = mesh.geometry.getIndex();
+  const slices = Math.round((shape.HL * 2) / SLICE) + 1;
+  const top = new Float32Array(slices).fill(-Infinity);
+  const columns = [-4, -3, -2, -1, 0, 1, 2, 3, 4].map((share) => (share / 4) * HEAD_HALF_WIDTH);
+  const corner = (at: number): number => (index ? index.getX(at) : at);
+  const total = index ? index.count : position.count;
+  for (let at = 0; at + 2 < total; at += 3) {
+    const [one, two, three] = [corner(at), corner(at + 1), corner(at + 2)];
+    const ax = position.getX(one), ay = position.getY(one), az = position.getZ(one);
+    const bx = position.getX(two), by = position.getY(two), bz = position.getZ(two);
+    const cx = position.getX(three), cy = position.getY(three), cz = position.getZ(three);
+    const area = (bx - ax) * (cz - az) - (cx - ax) * (bz - az);
+    if (Math.abs(area) < 1e-12) continue;
+    const first = Math.max(0, Math.ceil((Math.min(az, bz, cz) + shape.HL) / SLICE));
+    const last = Math.min(slices - 1, Math.floor((Math.max(az, bz, cz) + shape.HL) / SLICE));
+    for (const x of columns) {
+      if (x < Math.min(ax, bx, cx) || x > Math.max(ax, bx, cx)) continue;
+      for (let slice = first; slice <= last; slice += 1) {
+        const z = slice * SLICE - shape.HL;
+        const u = ((bx - x) * (cz - z) - (cx - x) * (bz - z)) / area;
+        const v = ((cx - x) * (az - z) - (ax - x) * (cz - z)) / area;
+        if (u < 0 || v < 0 || u + v > 1) continue;
+        const y = u * ay + v * by + (1 - u - v) * cy;
+        // Over the gunwale's plane across the head's width: a deck, crowned above the rails, closes the hull there.
+        if (y >= shape.sheerAt(z) - 0.005) top[slice] = Infinity;
+        else if (y > top[slice]) top[slice] = y;
+      }
+    }
+  }
+  mesh.geometry.dispose();
+  const depth = new Float32Array(slices);
+  for (let slice = 0; slice < slices; slice += 1) depth[slice] = Number.isFinite(top[slice]) ? shape.sheerAt(slice * SLICE - shape.HL) - top[slice] : 0;
+  ceilings.set(key, depth);
+  return depth;
+}
+
+/** The least free depth inside the hull over a head at a station (`HEAD_SPAN` along and a margin, `HEAD_HALF_WIDTH` across), metres. */
+export function roomOver(shape: HullShape, tier: number, character: CharacterId, along: number): number {
+  const depth = ceilingOf(shape, tier);
+  const [back, ahead] = HEAD_SPAN[character];
+  const first = Math.max(0, Math.floor((along + back - HEAD_MARGIN + shape.HL) / SLICE));
+  const last = Math.min(depth.length - 1, Math.ceil((along + ahead + HEAD_MARGIN + shape.HL) / SLICE));
+  let least = Infinity;
+  for (let slice = first; slice <= last; slice += 1) least = Math.min(least, depth[slice]);
+  return least;
+}
+
+/** The same with nothing in the hull but its floor. */
+function floorRoom(shape: HullShape, character: CharacterId, along: number): number {
+  const [back, ahead] = HEAD_SPAN[character];
+  let least = Infinity;
+  for (let share = 0; share <= 1.0001; share += 0.125) least = Math.min(least, shape.sheerAt(along + back + (ahead - back) * share) - shape.HULL.floor - FLOOR_STACK);
+  return least;
+}
+
+const stationCache = new Map<string, number[]>();
+
+/**
+ * Each carrier's station, metres along the hull, bow to stern in the order they hold: as near the crew size's own
+ * (`PORTAGE_STATIONS`) as can be with every head clear of the thwart and the seats and of the next carrier. Solved
+ * once for each hull and crew (a few hundred places a carrier along the hull, tried in order), then kept.
+ */
+export function stationsFor(shape: HullShape, tier: number, characters: readonly CharacterId[]): number[] {
+  const key = `${tier}|${shape.HULL.L}|${characters.join(',')}`;
+  const kept = stationCache.get(key);
+  if (kept) return kept;
+  const wanted = PORTAGE_STATIONS[characters.length].map((share) => share * shape.HULL.L);
+  const step = 0.01;
+  const reach = Math.floor((FURTHEST * shape.HULL.L) / step);
+  const places: number[] = [];
+  for (let index = -reach; index <= reach; index += 1) places.push(index * step);
+  const clear = (character: CharacterId, along: number): boolean => roomOver(shape, tier, character, along) >= floorRoom(shape, character, along) - CLEAR_OF;
+  // Least squared distance from the wanted stations, each carrier behind the one before (dynamic programming over places).
+  const count = characters.length;
+  const cost: number[][] = [];
+  const from: number[][] = [];
+  for (let carrier = 0; carrier < count; carrier += 1) {
+    const character = characters[carrier];
+    cost.push(places.map(() => Infinity));
+    from.push(places.map(() => -1));
+    places.forEach((along, place) => {
+      if (!clear(character, along)) return;
+      const own = (along - wanted[carrier]) ** 2;
+      if (carrier === 0) {
+        cost[0][place] = own;
+        return;
+      }
+      const [, ahead] = HEAD_SPAN[character];
+      const [behindBefore] = HEAD_SPAN[characters[carrier - 1]];
+      let best = Infinity;
+      let bestPlace = -1;
+      for (let before = place + 1; before < places.length; before += 1) {
+        const gap = places[before] - along;
+        if (gap < LEAST_SPACING || places[before] + behindBefore < along + ahead) continue;
+        if (cost[carrier - 1][before] < best) {
+          best = cost[carrier - 1][before];
+          bestPlace = before;
+        }
+      }
+      if (bestPlace >= 0) {
+        cost[carrier][place] = best + own;
+        from[carrier][place] = bestPlace;
+      }
+    });
+  }
+  let last = -1;
+  cost[count - 1]?.forEach((value, place) => {
+    if (value < Infinity && (last < 0 || value < cost[count - 1][last])) last = place;
+  });
+  let stations: number[];
+  if (count === 0) stations = [];
+  else if (last < 0) stations = wanted; // No room for them all clear: where the crew size puts them.
+  else {
+    stations = new Array<number>(count);
+    for (let carrier = count - 1, place = last; carrier >= 0; place = from[carrier][place], carrier -= 1) stations[carrier] = places[place];
+  }
+  stationCache.set(key, stations);
+  return stations;
+}
 
 /** The hips of a carrier, metres off the ground: the knees a little bent under the load (standing: 0.8). */
 export const CARRY_HIP = 0.775;
@@ -68,8 +229,6 @@ export const CARRY_STRIDE = 1.15;
 const LEAST_CLEARANCE = 0.17;
 /** Room kept between the top of a head and the hull's skin above it, metres. */
 export const HEAD_ROOM = 0.03;
-/** The hull's skin and the planking inside it, metres. */
-const SKIN = 0.03;
 /** The shoulder joint sits 0.43 m up the torso from the hips (`createPaddler`). */
 const SHOULDER_UP = 0.43;
 /** The top of the coat over the shoulder, above the shoulder joint, where the pad rests (before the torso's scale). */
@@ -126,14 +285,12 @@ export function headAbove(character: CharacterId): number {
   return (build.top - SHOULDER_UP * build.scale[1]) * Math.cos(CARRY_LEAN);
 }
 
-/** The hull's depth inside, from the gunwale's plane to its skin over the keel, at `along` metres from the middle. */
-export function hullInside(shape: HullShape, along: number): number {
-  return shape.sheerAt(along) - shape.hullPoint(along / shape.HL, 0).y - SKIN;
-}
-
-/** The gap from the shoulder joint to the gunwale a carrier needs at a station: room for the head inside the hull, and the yoke's pads. */
-export function clearanceFor(shape: HullShape, character: CharacterId, along: number): number {
-  return Math.max(LEAST_CLEARANCE, headAbove(character) - hullInside(shape, along) + HEAD_ROOM);
+/**
+ * The gap from the shoulder joint to the gunwale a carrier needs at a station: room for the head inside the hull over
+ * the whole of its reach (`roomOver`), and the yoke's pads.
+ */
+export function clearanceFor(shape: HullShape, character: CharacterId, along: number, tier = 0): number {
+  return Math.max(LEAST_CLEARANCE, headAbove(character) - roomOver(shape, tier, character, along) + HEAD_ROOM);
 }
 
 const work = { matrix: new THREE.Matrix4(), euler: new THREE.Euler(0, 0, 0, 'YXZ'), point: new THREE.Vector3(), quaternion: new THREE.Quaternion(), unit: new THREE.Vector3(1, 1, 1) };
@@ -152,13 +309,12 @@ export function planCarry(
   centre: { x: number; z: number }, heading: number, tier: number, shape: HullShape, crew: readonly CarrierIn[],
   ground: (x: number, z: number) => number,
 ): CarryPlan {
-  const { length, draft } = HULL_TIERS[tier].dimensions;
+  const { draft } = HULL_TIERS[tier].dimensions;
   const carriers = crew.slice(0, PORTAGE_STATIONS.length - 1);
-  const stations = PORTAGE_STATIONS[carriers.length];
   const forwardX = Math.sin(heading);
   const forwardZ = -Math.cos(heading);
-  const along = stations.map((share) => share * length);
-  const clearance = carriers.map((carrier, index) => clearanceFor(shape, carrier.character, along[index]));
+  const along = stationsFor(shape, tier, carriers.map((carrier) => carrier.character));
+  const clearance = carriers.map((carrier, index) => clearanceFor(shape, carrier.character, along[index], tier));
   const needAt = (index: number, x: number, z: number): number => ground(x, z) + shoulderHeight(carriers[index].character) + clearance[index];
   // How the hull tips: with the ground from the last carrier to the first; alone, bow up over the ground's own slope.
   let pitch = 0;

@@ -56,23 +56,39 @@ export interface TrailRow {
   along: number;
 }
 
-/** Catmull-Rom through the rules' corners: the path is a curve through them, never a ruled line. */
+/** At a corner of the rules' path the trail turns on a curve starting this far back along each leg (at most), metres. */
+const CORNER_REACH = 9;
+
+/**
+ * Through the rules' corners: straight legs, each corner turned on a curve (a quadratic one with the corner as its
+ * pull), so the trail never strays from the walkable band the rules keep round the path as a curve through every
+ * corner would (Catmull-Rom bowed 7 m out on c-p1's sharp turn).
+ */
 function curveThrough(path: readonly { x: number; z: number }[], step: number): { x: number; z: number }[] {
-  const points = [path[0], ...path, path[path.length - 1]];
-  const dense: { x: number; z: number }[] = [];
-  for (let index = 1; index < points.length - 2; index += 1) {
-    const [p0, p1, p2, p3] = [points[index - 1], points[index], points[index + 1], points[index + 2]];
-    const span = Math.hypot(p2.x - p1.x, p2.z - p1.z);
-    const count = Math.max(2, Math.ceil(span / (step / 3)));
-    for (let k = 0; k < count; k += 1) {
+  const dense: { x: number; z: number }[] = [path[0]];
+  const fine = step / 3;
+  const line = (from: { x: number; z: number }, to: { x: number; z: number }): void => {
+    const count = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.z - from.z) / fine));
+    for (let k = 1; k <= count; k += 1) dense.push({ x: from.x + ((to.x - from.x) * k) / count, z: from.z + ((to.z - from.z) * k) / count });
+  };
+  let from = path[0];
+  for (let index = 1; index < path.length - 1; index += 1) {
+    const [before, corner, after] = [path[index - 1], path[index], path[index + 1]];
+    const inLength = Math.hypot(corner.x - before.x, corner.z - before.z);
+    const outLength = Math.hypot(after.x - corner.x, after.z - corner.z);
+    const reach = Math.min(CORNER_REACH, inLength * 0.45, outLength * 0.45);
+    const start = { x: corner.x + ((before.x - corner.x) * reach) / inLength, z: corner.z + ((before.z - corner.z) * reach) / inLength };
+    const end = { x: corner.x + ((after.x - corner.x) * reach) / outLength, z: corner.z + ((after.z - corner.z) * reach) / outLength };
+    line(from, start);
+    const count = Math.max(2, Math.ceil((reach * 2) / fine));
+    for (let k = 1; k <= count; k += 1) {
       const t = k / count;
-      const t2 = t * t;
-      const t3 = t2 * t;
-      const at = (a: number, b: number, c: number, d: number): number => 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3);
-      dense.push({ x: at(p0.x, p1.x, p2.x, p3.x), z: at(p0.z, p1.z, p2.z, p3.z) });
+      const [a, b, c] = [(1 - t) * (1 - t), 2 * t * (1 - t), t * t];
+      dense.push({ x: a * start.x + b * corner.x + c * end.x, z: a * start.z + b * corner.z + c * end.z });
     }
+    from = end;
   }
-  dense.push(path[path.length - 1]);
+  line(from, path[path.length - 1]);
   // Even steps along the curve.
   const even: { x: number; z: number }[] = [dense[0]];
   let carried = 0;
