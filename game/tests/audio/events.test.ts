@@ -16,7 +16,8 @@ describe('event cues', () => {
   it('maps every event type, and nothing else', () => {
     // SAMPLE_EVENTS is compiler-checked against the event union; the table must match it key for key.
     expect(Object.keys(EVENT_CUES).sort()).toEqual([...EVENT_TYPES].sort());
-    expect(EVENT_TYPES.length).toBe(47);
+    // 51 since the portage's four (`sim/portage.ts`): it was 47.
+    expect(EVENT_TYPES.length).toBe(51);
   });
 
   it('gives every event a known cue or a deliberate silence', () => {
@@ -27,9 +28,10 @@ describe('event cues', () => {
     }
   });
 
-  it('keeps silent only the four bookkeeping events, the arrival card, and a crewmate\'s mark on the map', () => {
+  it('keeps silent only the four bookkeeping events, the arrival card, a crewmate\'s mark on the map, and the portage\'s four (no sounds yet)', () => {
     // `spot_marked`: told by a note and nothing else (the master review of round 3, finding 4: "with no sound").
-    expect([...SILENT_EVENTS].sort()).toEqual(['autosave_requested', 'crew_changed', 'place_reached', 'rewards_pending', 'spot_marked', 'vote_ended', 'weather_changed']);
+    // The portage's four have no sounds yet: sounds are a later leg (`audio/cues.ts`).
+    expect([...SILENT_EVENTS].sort()).toEqual(['autosave_requested', 'crew_changed', 'place_reached', 'portage_held', 'portage_let_go', 'portage_lifted', 'portage_set_down', 'rewards_pending', 'spot_marked', 'vote_ended', 'weather_changed']);
   });
 
   it('plays a voice on the effects bus for every event that has a cue', async () => {

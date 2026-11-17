@@ -26,7 +26,8 @@ describe('the fog of war is gone', () => {
     run(state, {}, 10);
     expect('seen' in state).toBe(false);
     const text = serialize(state, 0);
-    expect(JSON.parse(text).version).toBe(6);
+    // 7 since the portage (`sim/portage.ts`); the fog of war stays gone.
+    expect(JSON.parse(text).version).toBe(7);
     expect('seen' in JSON.parse(text).state).toBe(false);
     const loaded = deserialize(text);
     expect(loaded.ok).toBe(true);
@@ -38,14 +39,15 @@ describe('the fog of war is gone', () => {
     }
   });
 
-  it('is save version 6 and co-op version 12, the beta 1000 over the live number', () => {
+  it('is save version 7 and co-op version 13, the beta 1000 over the live number', () => {
     // Co-op 12 since the lore's places (`net/messages.ts`); the save's shape did not move with them, its world did.
-    expect(STATE_VERSION).toBe(6);
-    expect(SAVE_VERSION).toBe(6);
-    expect(channelProtocolVersion(12, 'live')).toBe(12);
-    expect(channelProtocolVersion(12, 'beta')).toBe(1012);
+    // Save 7 and co-op 13 since the portage (the pins were 6 and 12: `sim/portage.ts`, `CanoeState.portagedBy`).
+    expect(STATE_VERSION).toBe(7);
+    expect(SAVE_VERSION).toBe(7);
+    expect(channelProtocolVersion(13, 'live')).toBe(13);
+    expect(channelProtocolVersion(13, 'beta')).toBe(1013);
     // The tests run as the live copy.
-    expect(PROTOCOL_VERSION).toBe(12);
+    expect(PROTOCOL_VERSION).toBe(13);
   });
 });
 

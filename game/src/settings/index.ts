@@ -88,8 +88,8 @@ export const DEFAULT_KEY_BINDINGS: Readonly<KeyBindings> = Object.freeze({
   moveRight: ['KeyD', 'ArrowRight'],
   run: ['ShiftLeft', 'ShiftRight'],
   jump: ['Space'],
-  // G for the portage: by F, under the left hand that walks.
-  portage: ['KeyG'],
+  // H for the portage ("hoist"): near F, under the left hand that walks. G is the key the tests and players rebind to.
+  portage: ['KeyH'],
   interact: ['KeyF'],
   inventory: ['Tab'],
   craft: ['KeyC'],

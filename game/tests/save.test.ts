@@ -715,7 +715,7 @@ describe('a save of the beta before the fog of war went (version 5)', () => {
     expect(old.state.worldId).toBe('lakes-c-1');
     expect(WORLD_ID).not.toBe('lakes-c-1');
     expect(typeof old.state.seen).toBe('string');
-    expect(SAVE_VERSION).toBe(6);
+    expect(SAVE_VERSION).toBe(7);
     expect(SAVE_MIGRATIONS[5]).toBeUndefined();
   });
 
@@ -733,12 +733,13 @@ describe('a save of the beta before the fog of war went (version 5)', () => {
     expect(storage.getItem(`${SAVE_KEY_PREFIX}1`)).toBe(text);
   });
 
-  it('the same journey without the fog record, stamped 6, is refused for its world: the lore moved the places', () => {
+  it('the same journey without the fog record, stamped with today\'s version, is refused for its world: the lore moved the places', () => {
     // Until the lore's places (`WORLD_ID` lakes-c-2) this was the fixture beside it, and loaded. A beta save of the
-    // world before (version 6, lakes-c-1) is refused: its people would stand where a place no longer is.
+    // world before (lakes-c-1) is refused: its people would stand where a place no longer is. Stamped with the version
+    // of today (7 since the portage, with an uncarried canoe) so the world, not the version, is what refuses it.
     const old = JSON.parse(text);
     const { seen: _seen, ...rest } = old.state;
-    const stamped = JSON.stringify({ ...old, version: 6, state: { ...rest, version: 6 } });
+    const stamped = JSON.stringify({ ...old, version: SAVE_VERSION, state: { ...rest, version: SAVE_VERSION, canoe: { ...rest.canoe, portagedBy: [] } } });
     expect(deserialize(stamped)).toEqual({ ok: false, reason: 'other_world' });
     expect(deserialize(LAKE_SAVES['./fixtures/lake-seed7-min012.json']!).ok).toBe(true);
   });
