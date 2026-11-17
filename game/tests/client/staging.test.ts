@@ -12,7 +12,7 @@ import { clearOfFog, inFog, offLanding, openWater } from '../../src/client/debug
 import { ISLAND_IDS, ISLANDS_BY_ID, TUNING } from '../../src/data/index.ts';
 import type { IslandId, RegionId } from '../../src/data/index.ts';
 import { countryRegion, placeAt, placeLanding, shoreGap } from '../../src/sim/country.ts';
-import { bodyBlocked, terrainHeight } from '../../src/sim/index.ts';
+import { bodyBlocked, selectTimeOfDay, terrainHeight } from '../../src/sim/index.ts';
 import type { GameState } from '../../src/sim/index.ts';
 import { openWater as testOpenWater } from '../country-support.ts';
 
@@ -37,8 +37,15 @@ const ASHORE: [ShotName, IslandId][] = [
 
 describe('the staged shots stand on the lake country', () => {
   it('names every shot here: a new one is given its place', () => {
-    const known = [...AFLOAT.map(([name]) => name), ...ASHORE.map(([name]) => name), 'lobby', 'cast', 'settings', 'place', 'at', 'portage'];
+    const known = [...AFLOAT.map(([name]) => name), ...ASHORE.map(([name]) => name), 'lobby', 'cast', 'settings', 'place', 'at', 'portage', 'animals'];
     expect([...SHOT_NAMES].sort()).toEqual(known.sort());
+  });
+
+  it('animals is afloat at first light, facing the moose\'s marsh (look/animals)', () => {
+    const state = staged('animals');
+    expect(state.canoe.beached).toBe(false);
+    expect(terrainHeight(state.canoe.position.x, state.canoe.position.z)).toBeLessThan(0);
+    expect(Math.abs(selectTimeOfDay(state).hour - 6.5)).toBeLessThan(0.01);
   });
 
   it.each(AFLOAT)('%s is afloat on open water of the %s', (name, regionId) => {
