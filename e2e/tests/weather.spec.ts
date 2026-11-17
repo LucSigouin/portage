@@ -335,15 +335,47 @@ async function standOffTheFarShore(page: Page): Promise<FarShoreBands> {
   return { SKY, SHORE, WATER };
 }
 
+/**
+ * The stand point, kept: `KEEP` copies the staged canoe and its paddler when the stage is first set; `BACK` (run
+ * before every weather of the test below) puts both back as they were: afloat, still, dry, at the stand. `AFLOAT`
+ * says how far the canoe is from it and whether it is still afloat with its paddler aboard.
+ *
+ * Why (wave 8, 2026-11-17, scratch/portage/map/wave8/budgets/NOTES.md): the stage is live (`live=1`), so the rules
+ * run through the storm. On the lake country the storm swamps the staged canoe within the test's seconds and it
+ * washes ashore at the nearest landing (`applyCapsize`), six hours later: the lull's picture then measured a beach,
+ * sand and near-shore water, not the storm's open water, and the test was red 3 of 3 on a quiet Mac (wave 7 fix,
+ * Red 4). Each weather is now looked at from the same water.
+ */
+const KEEP = 'window.__stand = { canoe: structuredClone(game.canoe), player: structuredClone(game.players[0]) };';
+const BACK = `const kept = window.__stand; Object.assign(game.canoe, structuredClone(kept.canoe)); Object.assign(game.players[0], structuredClone(kept.player));`;
+const AFLOAT = `(() => { const kept = window.__stand.canoe.position, at = game.canoe.position;
+  return { off: Math.hypot(at.x - kept.x, at.z - kept.z), beached: game.canoe.beached, aboard: game.players[0].mode === 'canoe' }; })()`;
+
+/** Where the canoe is against the kept stand point. */
+async function afloat(page: Page): Promise<{ off: number; beached: boolean; aboard: boolean }> {
+  return page.evaluate((body) => {
+    const { session } = (window as unknown as { portage: { session: { game: unknown } } }).portage;
+    return new Function('game', `return ${body};`)(session.game);
+  }, AFLOAT);
+}
+
 test('clear, rain, storm and fog are told apart afloat', async ({ page }) => {
   const problems = watchConsole(page);
   const { SKY, SHORE, WATER } = await standOffTheFarShore(page);
+  await stage(page, KEEP, false, 0);
   const seen: Record<string, { sky: number; shore: number; water: number; strokes: number }> = {};
   // (shore: how far the far shore's band stands off from the sky above it, in brightness. water: the share of it that is white marks.)
+  // Each picture is taken from the stand point, afloat: a picture taken from anywhere else measures another view.
+  const stillAfloat = async (what: string): Promise<void> => {
+    const where = await afloat(page);
+    expect(where.beached || !where.aboard, `${what}: the canoe is still afloat with its paddler`).toBe(false);
+    expect(where.off, `${what}: metres from the stand point`).toBeLessThan(12);
+  };
   for (const kind of ['clear', 'rain', 'storm', 'fog']) {
-    await stage(page, `W('${kind}'); H(10);`, true, 1200);
+    await stage(page, `${BACK} W('${kind}'); H(10);`, true, 1200);
     if (process.env.WEATHER_SHOTS) await page.screenshot({ path: `${process.env.WEATHER_SHOTS}-${kind}.png` });
     const [sky, shore, water] = [await measure(page, SKY), await measure(page, SHORE), await measure(page, WATER)];
+    await stillAfloat(kind);
     seen[kind] = { sky: sky.brightness, shore: Math.abs(sky.brightness - shore.brightness), water: water.marks, strokes: (await probe(page)).weather.strokes };
     console.log(`${kind}: sky brightness ${sky.brightness.toFixed(1)}, far shore ${seen[kind].shore.toFixed(1)} off the sky, white marks on the water ${(water.marks * 100).toFixed(2)}%, ${seen[kind].strokes} rain strokes`);
   }
@@ -355,8 +387,10 @@ test('clear, rain, storm and fog are told apart afloat', async ({ page }) => {
   expect(seen.rain.sky).toBeLessThan(seen.clear.sky - 12);
   // Storm: a darker sky again, and whitecaps. They are the wind's: the same storm with the rules' wind dropped has fewer white marks.
   expect(seen.storm.sky).toBeLessThan(seen.rain.sky - 25);
-  await stage(page, "W('storm'); H(10); game.weather.windSpeed = game.weather.windTarget = 2;", true, 1200);
+  await stage(page, `${BACK} W('storm'); H(10); game.weather.windSpeed = game.weather.windTarget = 2;`, true, 1200);
+  if (process.env.WEATHER_SHOTS) await page.screenshot({ path: `${process.env.WEATHER_SHOTS}-lull.png` });
   const lull = await measure(page, WATER);
+  await stillAfloat('the lull');
   console.log(`storm: white marks on the water ${(seen.storm.water * 100).toFixed(2)}% in a 10 m/s wind, ${(lull.marks * 100).toFixed(2)}% at 2 m/s`);
   expect(seen.storm.water).toBeGreaterThan(lull.marks * 1.2);
   // Fog: the far shore goes into the sky, and nothing falls. (That it goes into the sky whole, under 2.5, is the
