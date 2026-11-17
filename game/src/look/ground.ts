@@ -14,6 +14,8 @@
 import * as THREE from 'three';
 import { COUNTRY_BOX } from '../sim/country.ts';
 import { terrainHeight } from '../sim/index.ts';
+import { ISLANDS } from '../data/index.ts';
+import { BARE_ROCK_LEVEL, bareRockReach } from './presets.ts';
 import { groundCover } from './terrain.ts';
 import { FINE_GROUND, eyeHook, within } from './world/distance.ts';
 import { buildPortageTrails, trailBoxDistance } from './portage-trails.ts';
@@ -124,6 +126,20 @@ type Height = (x: number, z: number) => number;
 export const latticeX = (column: number, cells: number, index: number): number => GROUND_BOX.westX + (column * cells + index) * (TILE_SIZE / cells);
 export const latticeZ = (row: number, cells: number, index: number): number => GROUND_BOX.northZ + (row * cells + index) * (TILE_SIZE / cells);
 
+/** The places drawn on bare granite (`bareRockReach` in presets.ts): their middles and how far round. */
+const BARE_ROCK = ISLANDS.map((island) => ({ x: island.center.x, z: island.center.z, reach: bareRockReach(island) })).filter((place) => place.reach > 0);
+
+/** The ground's level as drawn: as the cover gives it, or, round a place on bare granite, as steep as rock. */
+export function bareLevel(x: number, z: number, level: number): number {
+  for (const place of BARE_ROCK) {
+    const distance = Math.hypot(x - place.x, z - place.z);
+    if (distance >= place.reach) continue;
+    const share = Math.min(1, (place.reach - distance) / (place.reach / 3));
+    level = Math.min(level, level + (BARE_ROCK_LEVEL - level) * share * share * (3 - 2 * share));
+  }
+  return level;
+}
+
 /**
  * A tile's drawing at a cell size, or null if none of it shows (all of it deep, or none of it covered).
  * Normals come from the rules' heights one step each way, not from the tile's own triangles: two tiles
@@ -181,7 +197,7 @@ export function drawTile(column: number, row: number, cells: number, cover: Grou
       const sand = cover.sandAt(x, z);
       colours[vertex * 3] = sand > 0 ? sand : -(cover.canopyAt?.(x, z) ?? 0);
       colours[vertex * 3 + 1] = cover.marshAt?.(x, z) ?? 0;
-      colours[vertex * 3 + 2] = cover.levelAt?.(x, z) ?? 0;
+      colours[vertex * 3 + 2] = cover.levelAt ? bareLevel(x, z, cover.levelAt(x, z)) : 0;
     }
   }
   const position = new THREE.BufferAttribute(positions, 3);
