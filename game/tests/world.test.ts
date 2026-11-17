@@ -133,9 +133,10 @@ describe('regions', () => {
   it('runs a current only in the Narrows', () => {
     const speedAt = (point: { x: number; z: number }): number => Math.hypot(currentAt(point.x, point.z).x, currentAt(point.x, point.z).z);
     // Still water off every landing outside the Narrows; the full 0.6 m a second off the three in it, running south.
+    // A side lake runs none, a dead end (the side lakes, wave 7): Plane Bay on Fishhook is fast water with no pull.
     for (const island of ISLANDS) {
       const water = landingWater(island.id);
-      if (island.regionId === 'narrows') {
+      if (island.regionId === 'narrows' && island.id !== 'plane_bay') {
         expect(currentAt(water.x, water.z).z, island.id).toBeCloseTo(0.6, 6);
         expect(currentAt(water.x, water.z).x, island.id).toBe(0);
       } else expect(currentAt(water.x, water.z), island.id).toEqual({ x: 0, z: 0 });
@@ -201,9 +202,10 @@ describe('terrain', () => {
     expect(depths.filter((depth) => depth === -4.5).length).toBeGreaterThan(depths.length / 4);
   });
 
-  it('has twenty places, none overlapping, all inside the country', () => {
-    // Fifteen until the lore's places (`scratch/portage/map/lore/BUILD.md`, section 1); five more wait for stage 6.
-    expect(ISLANDS).toHaveLength(20);
+  it('has twenty-five places, none overlapping, all inside the country', () => {
+    // Fifteen until the lore's places (`scratch/portage/map/lore/BUILD.md`, section 1), twenty with them, twenty-five
+    // since the side lakes (wave 7).
+    expect(ISLANDS).toHaveLength(25);
     for (const island of ISLANDS) {
       const reach = Math.max(island.radiusX, island.radiusZ);
       expect(island.center.x - reach, island.id).toBeGreaterThan(COUNTRY_BOX.westX);

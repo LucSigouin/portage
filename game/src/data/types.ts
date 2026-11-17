@@ -26,7 +26,9 @@ export type ItemId =
   // tools
   | ToolId
   // quest items
-  | 'beacon_bearing' | 'bellows' | 'signal_flag' | 'carved_figurehead';
+  | 'beacon_bearing' | 'bellows' | 'signal_flag' | 'carved_figurehead'
+  // Dad's five spots, one keepsake at each (BUILD.md section 6)
+  | 'dads_spoon' | 'berry_pail' | 'chain_link' | 'pilot_compass' | 'dads_tin';
 
 export type ToolId =
   | 'bailing_can' | 'stone_knife' | 'hatchet' | 'pry_bar' | 'saw' | 'hammer'
@@ -206,10 +208,10 @@ export type IslandId =
   | 'steeple_rock' | 'silo_twins' | 'pylon_line' | 'scrapyard_bar' | 'heron_marsh'
   | 'truss_bridge' | 'quarry_face' | 'fire_tower_ridge' | 'dam_crest'
   | 'the_beacon'
-  // The lore's new places on the main chain (`scratch/portage/map/lore/BUILD.md`, section 1). The five on side lakes
-  // or on a seat a side-lake place leaves (`supper_rock`, `blue_burn`, `boom_bay`, `plane_bay`, `leaning_pine`)
-  // come with stage 6, the carries.
-  | 'otter_rock' | 'fogbound' | 'wolf_sand' | 'dads_lean_to' | 'whistle_rock';
+  // The lore's new places on the main chain (`scratch/portage/map/lore/BUILD.md`, section 1).
+  | 'otter_rock' | 'fogbound' | 'wolf_sand' | 'dads_lean_to' | 'whistle_rock'
+  // The five that waited for the carries (wave 7): Supper Rock on the seat Trout Dam left, four on side lakes.
+  | 'supper_rock' | 'blue_burn' | 'boom_bay' | 'plane_bay' | 'leaning_pine';
 
 /**
  * A spot on an island in island-local units: `along` is a fraction of radiusX
@@ -372,7 +374,9 @@ export type QuestId =
   // side quests
   | 'odile_windfall' | 'odile_something_sweet' | 'odile_garden_afloat'
   | 'wren_bell_rope' | 'tink_hot_work' | 'tink_heavy_lifting'
-  | 'ten_bottles' | 'full_rack' | 'every_last_one';
+  | 'ten_bottles' | 'full_rack' | 'every_last_one'
+  // Dad's envelope: his five spots, over the carries (BUILD.md section 5, "Six new")
+  | 'dads_spot_1' | 'dads_spot_2' | 'dads_spot_3' | 'dads_spot_4' | 'dads_spot_5' | 'dads_envelope';
 
 export type QuestStatus = 'locked' | 'available' | 'active' | 'ready' | 'completed';
 

@@ -52,8 +52,9 @@ function crewAtTrailHead() {
 }
 
 describe('the portage on the wire', () => {
-  it('is co-op version 13, and the two commands are read with no fields and refused with any', () => {
-    expect(PROTOCOL_VERSION % 1000).toBe(13);
+  it('is co-op version 13 or later, and the two commands are read with no fields and refused with any', () => {
+    // 13 came with the portage; the side lakes (wave 7) took it to 14 with no change to these two commands.
+    expect(PROTOCOL_VERSION % 1000).toBeGreaterThanOrEqual(13);
     expect(readCommand({ type: 'portage_lift' })).toEqual({ type: 'portage_lift' });
     expect(readCommand({ type: 'portage_set_down' })).toEqual({ type: 'portage_set_down' });
     expect(readCommand({ type: 'portage_lift', leader: 2 })).toBeNull();

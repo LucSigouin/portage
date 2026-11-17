@@ -133,7 +133,8 @@ describe('the twelve main cards, both forms (BUILD.md section 4)', () => {
         }
       }
     }
-    expect(count).toBe(21);
+    // 21 on the main cards and the nine kept; the five spot quests of Dad's envelope add one each (wave 7).
+    expect(count).toBe(26);
   });
 });
 
@@ -200,8 +201,10 @@ describe('the radio marks where the clicks come from', () => {
 });
 
 describe('a quest can close on a line', () => {
-  it('has none yet, and says it after the quest is done when one is given', () => {
-    expect(Object.keys(QUEST_CLOSING_LINES)).toEqual([]);
+  it('has one, Dad\'s envelope\'s, and says it after the quest is done when one is given', () => {
+    // BUILD.md section 5 and 10: the envelope ends on Dad's count of the cairn's stones (the side lakes, wave 7).
+    expect(QUEST_CLOSING_LINES).toEqual({ dads_envelope: 'Thirty-one stones. Thirty-two next year.' });
+    expect(questCompleteText('dads_envelope')).toBe('Quest complete: Dad’s envelope. Thirty-one stones. Thirty-two next year.');
     expect(questCompleteText('bail_out')).toBe('Quest complete: Bail out');
     const state = newGame();
     QUEST_CLOSING_LINES.bail_out = 'Thirty-one stones. Thirty-two next year.';
@@ -224,8 +227,9 @@ describe('the side quests kept (BUILD.md section 5)', () => {
     const words = (id: QuestId) => [QUESTS[id].name, QUESTS[id].description, ...QUESTS[id].objectives.map((objective) => objective.text)];
     expect(words('tink_heavy_lifting')).toEqual(['Heavy lifting', 'Tink wants to see a winch that works. Build one and haul something up.', 'Build the winch', 'Haul up a sunk load']);
     expect(words('every_last_one')).toEqual(['What the lake took', 'Four floats mark four sunk loads. Bring up all of them.', 'Haul up every sunk load']);
-    expect(JARS_PLACED).toBe(22);
-    expect(words('ten_bottles')).toEqual(['Every jar', 'Tom leaves a jar at every fire. Find all twenty-two.', 'Find Tom’s jars']);
+    // All 27 since the side lakes' five were placed (wave 7): the words read twenty-seven by themselves, as BUILD.md has them.
+    expect(JARS_PLACED).toBe(27);
+    expect(words('ten_bottles')).toEqual(['Every jar', 'Tom leaves a jar at every fire. Find all twenty-seven.', 'Find Tom’s jars']);
     expect(QUESTS.ten_bottles.objectives[0]).toMatchObject({ type: 'bottles', count: JARS_PLACED });
   });
 });

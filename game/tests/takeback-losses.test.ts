@@ -97,8 +97,9 @@ describe('a capsize ends the take-back of what was dropped from the cargo', () =
     expect(state.canoe.cargo).toEqual([]);
   });
 
-  it('capsized on a side lake, no place near: you wake on that lake, and the take-back has ended there too', () => {
-    // Stage 5: the capsize washes up at the side lake's portage landing, a shore with no name. The loss rule is the same.
+  it('capsized on a side lake: you wake on that lake, and the take-back has ended there too', () => {
+    // Stage 5: the capsize washed up at the side lake's portage landing, a shore with no name. Since the side lakes
+    // (wave 7) each side lake has a place, so you wake at its landing: Trout Dam on Hourglass Pond. The loss rule is the same.
     const state = afloat();
     const side = COUNTRY.waters.find((water) => water.kind === 'side')!;
     const spot = afloatIn(side.id);
@@ -109,7 +110,8 @@ describe('a capsize ends the take-back of what was dropped from the cargo', () =
     capsize(state);
     expect(state.players[0].mode).toBe('foot');
     expect(state.canoe.beached).toBe(true);
-    expect(state.canoe.lastBeached.islandId).toBeNull();
+    expect(side.id).toBe('c-s1');
+    expect(state.canoe.lastBeached.islandId).toBe('heron_marsh');
     expect(waterAstern(state.canoe.position.x, state.canoe.position.z, state.canoe.heading)).toBe(side.id);
     expect(standingDrop(state, 0, 1)).toBeNull();
     expect(takeBack(state, 1)).toMatchObject(NOTHING);

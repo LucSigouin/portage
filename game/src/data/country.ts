@@ -1,5 +1,5 @@
 /**
- * The country the game is played in: the lake layout Luc picked, and where each of the 20 places seated today sits on it.
+ * The country the game is played in: the lake layout Luc picked, and where each of the 25 places sits on it.
  *
  * `COUNTRY` is layout C, the braid (`data/lakes.ts`). `SEATS` names the slot of the lake data each place stands on.
  * `data/world.ts` reads both to give every place its centre, its size, its turn and its landing; `sim/country.ts`
@@ -16,7 +16,7 @@ export const COUNTRY: LakeLayout = LAKE_LAYOUTS_BY_ID.c;
  * The name of this world in a save. A save carrying another name is refused, never loaded: its people would stand
  * in a hillside. Raise the number whenever a place moves or the ground changes.
  */
-export const WORLD_ID = 'lakes-c-2';
+export const WORLD_ID = 'lakes-c-3';
 
 /** A hill a tall place stands on: a smooth dome added to the lake country's ground, never moving a shore. */
 export interface SeatRise {
@@ -29,11 +29,6 @@ export interface SeatRise {
 export interface Seat {
   /** The slot of `COUNTRY.places` the place stands on. */
   slot: string;
-  /**
-   * Where the lore sends the place for good, when that is not `slot`: a slot on a side lake, out of reach until the
-   * carries (stage 6). Recorded here, not used yet.
-   */
-  finalSlot?: string;
   /** The place's middle stands this many metres inland of the slot's spot, away from its landing. */
   inland?: number;
   /** The way inland is turned this far from "straight away from the landing", radians: toward where the land is. */
@@ -57,15 +52,13 @@ export interface Seat {
 const degrees = (angle: number): number => (angle * Math.PI) / 180;
 
 /**
- * The 20 places on layout C, each with the room it needs: a place on the mainland has land behind it, so its middle
+ * The 25 places on layout C, each with the room it needs: a place on the mainland has land behind it, so its middle
  * stands `inland` of its slot, far enough for a plan of its old size (cut to `room`) to lie whole on dry ground with a
  * straight dry way up from its landing. The numbers come from a survey of the ground
  * (`scratch/portage/map/s3b/tools/survey.ts`); `tests/seats.test.ts` holds every one of them to the ground.
  *
- * The lore's seats (`scratch/portage/map/lore/LORE.md`, section 7; `BUILD.md`, section 1), on the main chain. Two
- * wait for stage 6 (the carries): Trout Dam (`heron_marsh`) stays on `c-03` until its pond is reached over the
- * Hourglass Carry, and Supper Rock, which takes `c-03` after it, is not seated yet. Nor are the four places on side
- * lakes (`blue_burn`, `boom_bay`, `plane_bay`, `leaning_pine`).
+ * The lore's seats (`scratch/portage/map/lore/LORE.md`, section 7; `BUILD.md`, section 1): 25 places. Five stand on
+ * side lakes, reached over a carry (wave 7): Trout Dam, The Blue Burn, Plane Bay, Boom Bay and Leaning Pine.
  */
 export const SEATS: Readonly<Record<IslandId, Seat>> = {
   // c-foot
@@ -78,9 +71,10 @@ export const SEATS: Readonly<Record<IslandId, Seat>> = {
   // Gull Rock. The islet c-i8 has 0.5 ha of dry ground, 56 m across at its widest: a bare islet, its machines gone to
   // Camp Nine.
   silo_twins: { slot: 'c-24', inland: 2, inlandTurn: degrees(-90), room: 20, roomAcross: 22 },
-  // Trout Dam. The island c-i1 has 2.2 ha: room for the marsh and its nodes. Its pond is `c-19`, over the Hourglass
-  // Carry: it moves there with stage 6, and Supper Rock takes this seat.
-  heron_marsh: { slot: 'c-03', finalSlot: 'c-19', inland: 60, room: 60 },
+  // Supper Rock, on the seat Trout Dam left (wave 7): a granite shelf on the big island c-i1 (2.2 ha), 22 m in from its
+  // slot, a plan of 36 by 30 (survey: dry from 0.4 to 4.2 m). The survey's 40 stood 77 m of ground from Pointer
+  // Landing's plan, under the 80 the places keep (`tests/world.test.ts`).
+  supper_rock: { slot: 'c-03', inland: 22, room: 36 },
   // c-waist
   // Bell Dock. The slot c-09 stands 132 m past the Reach's door, and the chop ramps in over 80 m: a bare canoe ran
   // aground 43 m from its landing with the hull at the brim, not swamped (builder 3d's fault 6). So Bell Dock has a
@@ -119,6 +113,18 @@ export const SEATS: Readonly<Record<IslandId, Seat>> = {
   the_beacon: { slot: 'goal', inland: 72, inlandTurn: degrees(-90), room: 16 },
   // Whistle Rock. The islet c-i5 is 14.5 to 21.5 m from its middle to the waterline: a plan of 14, the smallest place.
   whistle_rock: { slot: 'c-16', inland: 2, inlandTurn: degrees(-75), room: 14, alone: 24 },
+  // The side lakes (wave 7), each reached over its carry (`c-p1` to `c-p5` in `data/lakespots.ts`), each surveyed
+  // (`scratch/portage/map/wave7/side-lakes/tools/survey.ts`; the numbers in `NOTES.md` there).
+  // Trout Dam, on Hourglass Pond (`c-s1`) for good: 54 m in, a round 60 (dry from 0.7 to 13.8 m).
+  heron_marsh: { slot: 'c-19', inland: 54, room: 60 },
+  // The Blue Burn, on Button Lake (`c-s2`): the burn climbs to the south-east of the slot, 50 by 40.
+  blue_burn: { slot: 'c-20', inland: 34, inlandTurn: degrees(-45), room: 52 },
+  // Plane Bay, on Fishhook Lake (`c-s3`): 44 by 30, 22 m in.
+  plane_bay: { slot: 'c-21', inland: 22, inlandTurn: degrees(-30), room: 46 },
+  // Boom Bay, on Sliver Lake (`c-s4`): the slot's own spot is a wet bar (0.25 m), so the gravel stands 44 m in, 44 by 26.
+  boom_bay: { slot: 'c-22', inland: 44, inlandTurn: degrees(10), room: 46 },
+  // Leaning Pine, on Rabbit Ears (`c-s5`): 34 by 28, 20 m in.
+  leaning_pine: { slot: 'c-23', inland: 20, inlandTurn: degrees(-45), room: 36 },
 };
 
 /**
@@ -188,4 +194,7 @@ export const BUSH_PLUGS: readonly { x: number; z: number; radius: number }[] = [
   { x: -454, z: -968, radius: 8 },
   // 7 nodes at -460 to -452, -1012 to -1004, 16 m in from the band, from the same move.
   { x: -456, z: -1008, radius: 10 },
+  // 6 nodes from -748, 356, south of Sliver Lake's foot: left when the side lakes' places were seated (wave 7) and the
+  // place divides moved again.
+  { x: -744, z: 360, radius: 10 },
 ];

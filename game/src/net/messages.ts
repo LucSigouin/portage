@@ -54,9 +54,11 @@ import { CHANNEL, channelProtocolVersion } from '../channel.ts';
  * 13: the portage (`src/sim/portage.ts`): a guest may send `portage_lift` and `portage_set_down`, and the state is save
  *     version 7 (`PlayerState.mode` 'portage', `CanoeState.portagedBy`). A tab on 12 would read a carrier's mode as
  *     neither aboard nor ashore and draw the hull on the ground, so it must reload.
+ * 14: the side lakes (wave 7): the state is save version 8 (`WORLD_ID` lakes-c-3), with five places, six quests and
+ *     five keepsakes a tab on 13 has no words or ground for, and Trout Dam stands on Hourglass Pond. It must reload.
  */
 /** The beta speaks its own number (`channel.ts`), so a live crew and a beta crew turn each other away. */
-export const PROTOCOL_VERSION = channelProtocolVersion(13, CHANNEL);
+export const PROTOCOL_VERSION = channelProtocolVersion(14, CHANNEL);
 
 export interface JoinMessage {
   v: number; type: 'join'; name: string; key: string;

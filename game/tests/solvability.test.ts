@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ISLANDS, ITEM_IDS, MAIN_QUESTS, NODE_IDS, RECIPE_IDS } from '../src/data/index.ts';
+import type { IslandId } from '../src/data/index.ts';
 import { regionAt } from '../src/sim/index.ts';
 import { placeLanding } from '../src/sim/country.ts';
 import { getIslandAccess } from '../src/bot/navigation.ts';
@@ -11,10 +12,18 @@ describe('the valley, from its real geometry', () => {
     const need = (islandId: keyof typeof access) => [access[islandId].stability, access[islandId].fogGear];
     for (const islandId of ['home_knoll', 'cabin_roofs', 'birch_islet', 'orchard_hill', 'the_boathouse'] as const) expect(need(islandId), islandId).toEqual([1, false]);
     // Silo Twins and Heron Marsh were Reach islands (stability 2). On the lake country the Reach's lake (the waist) has
-    // three slots and all three are taken, so both sit in the calm south braid for now, region shallows in the data
-    // too: stability 1. Their last seats are a later stage's (the lore folds Silo Twins away, Heron Marsh goes to a
-    // side lake over a portage).
-    for (const islandId of ['silo_twins', 'heron_marsh'] as const) expect(need(islandId), islandId).toEqual([1, false]);
+    // three slots and all three are taken, so Gull Rock sits in the calm south braid, region shallows: stability 1.
+    // Supper Rock took Heron Marsh's seat there (the side lakes, wave 7).
+    for (const islandId of ['silo_twins', 'supper_rock'] as const) expect(need(islandId), islandId).toEqual([1, false]);
+    // The side lakes' places are reached over a carry, never by water from the start: the bot's flood (it does not
+    // portage yet, wave 8) finds none of them. The analysis adds them over their carries (`analysis/carries.ts`).
+    for (const islandId of ['heron_marsh', 'blue_burn', 'boom_bay', 'plane_bay', 'leaning_pine'] as const) expect(access[islandId], islandId).toBeUndefined();
+    const carried = loadGameData().islandAccess;
+    const over = (islandId: keyof typeof carried) => [carried[islandId].stability, carried[islandId].fogGear];
+    // Hourglass Pond and Button Lake are calm, off the calm south braid; Sliver Lake is chop off the Reach; Fishhook
+    // is fast water off the north braid; Rabbit Ears is fog off the top lake.
+    expect(['heron_marsh', 'blue_burn', 'boom_bay', 'plane_bay', 'leaning_pine'].map((islandId) => over(islandId as IslandId)))
+      .toEqual([[1, false], [1, false], [2, false], [3, false], [3, true]]);
     for (const islandId of ['steeple_rock', 'pylon_line', 'scrapyard_bar'] as const) expect(need(islandId), islandId).toEqual([2, false]);
     for (const islandId of ['quarry_face', 'fire_tower_ridge', 'dam_crest'] as const) expect(need(islandId), islandId).toEqual([3, false]);
     // The Beacon's lake is past a narrows 47 m wide at its thinnest: a chart cut too coarse to pass it said no hull
@@ -41,7 +50,8 @@ describe('solvability', () => {
     expect([...reach.recipes].sort()).toEqual([...RECIPE_IDS].sort());
     expect(reach.attachments.size).toBe(22);
     expect(reach.hullTier).toBe(3);
-    expect(reach.islands.size).toBe(20);
+    // 25 since the side lakes (wave 7): their five places over the carries.
+    expect(reach.islands.size).toBe(25);
     expect(reach.stations).toEqual(new Set(['hands', 'fire', 'bench', 'forge', 'smoker']));
     expect(reach.completedQuests.size).toBe(data.quests.length);
     expect(reach.stability).toBe(3);

@@ -17,6 +17,7 @@ import {
 } from '../data/index.ts';
 import { getIslandAccess } from '../bot/navigation.ts';
 import type { IslandAccess } from '../bot/navigation.ts';
+import { carryAccess } from './carries.ts';
 
 export interface GameData {
   itemIds: ItemId[];
@@ -29,7 +30,7 @@ export interface GameData {
   lootTables: Record<string, LootTable>;
   quests: QuestDefinition[];
   npcs: NpcDefinition[];
-  /** Least seaworthy canoe that reaches each island, from the real geometry. */
+  /** Least seaworthy canoe that reaches each island, from the real geometry: by water, or over a carry (`carries.ts`). */
   islandAccess: Record<IslandId, IslandAccess>;
   baseStability: number;
   startingItems: ItemId[];
@@ -51,7 +52,7 @@ export function loadGameData(): GameData {
     lootTables: LOOT_TABLES,
     quests: QUEST_LIST,
     npcs: NPC_IDS.map((npcId) => NPCS[npcId]),
-    islandAccess: getIslandAccess(),
+    islandAccess: { ...getIslandAccess(), ...carryAccess(getIslandAccess()) },
     baseStability: TUNING.canoe.baseStability,
     startingItems: ['bailing_can'] as ItemId[],
     lakeItems: ['dirty_water'] as ItemId[],

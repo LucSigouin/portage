@@ -151,9 +151,11 @@ function riseAt(x: number, z: number, shore: number): number {
  *   `PAD_SHORE_SLOPE` a metre: no waterline moves, and no bank comes down to a beach as a cliff.
  *
  * Not padded (`PAD_NONE`): what is fitted to a slope or to the water by its own drawing (the dock down its bank, the
- * quarry's cut, the reed beds, and a beaver dam, 18 m of sticks and mud lying along the ground as it is).
+ * quarry's cut, the reed beds, and a beaver dam, 18 m of sticks and mud lying along the ground as it is), and the
+ * leaning pine, rooted in the tarn's bank where it falls to the water (its pad, nearer than 6 m to the shore's
+ * untouched band, could not be levelled).
  */
-export const PAD_NONE: readonly LandmarkKind[] = ['dock', 'quarry_cut', 'reed_bed', 'beaver_dam'];
+export const PAD_NONE: readonly LandmarkKind[] = ['dock', 'quarry_cut', 'reed_bed', 'beaver_dam', 'leaning_pine'];
 /**
  * Metres from a landmark's middle to the farthest corner of its outline in `data/footprints.ts`, to a tenth (held to
  * the footprints by `tests/look/solids.test.ts`). A kind not listed (a bedroll, a camp's own spot) has 2.
@@ -529,9 +531,12 @@ function bakeBlock(blockX: number, blockZ: number): void {
       roughness[index] = rough;
       // The current: the lake's own, fading out along a narrows toward another region's lake. Inside a narrows
       // channel it runs along the channel (whole on its middle line and to its banks, back to the lake's own
-      // bearing one channel width beyond them), at the lake's own speed.
-      let currentX = region.current.x * share;
-      let currentZ = region.current.z * share;
+      // bearing one channel width beyond them), at the lake's own speed. A side lake has none: it is a dead end, off
+      // its carry, and water with nowhere to go does not run (BUILD.md section 10's question, the side lakes' builder's
+      // call: Fishhook keeps the fast water's roughness, its waves standing up the tail, and drops the 0.6 m/s).
+      const still = COUNTRY.waters[own].kind === 'side' ? 0 : 1;
+      let currentX = region.current.x * share * still;
+      let currentZ = region.current.z * share * still;
       if (currentX !== 0 || currentZ !== 0) {
         const speed = Math.sqrt(region.current.x * region.current.x + region.current.z * region.current.z) * share;
         for (const channel of WATER_CHANNELS[own]) {

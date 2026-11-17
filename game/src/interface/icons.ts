@@ -7,6 +7,7 @@
  * and nothing that moves.
  */
 import type { ItemId } from '../data/index.ts';
+import { KEEPSAKE_ICONS } from './keepsake-icons.ts';
 
 const RUST = 'var(--iw-rust)';
 const WATER = 'var(--iw-water)';
@@ -388,6 +389,8 @@ const ITEM_ICONS: Record<ItemId, string> = {
     + line('M5.4 20.6h10.4M9.6 14.4h3.8M9.2 17.2h4.4') + dot(16, 8.6),
     line('M7 20.6c-.6-4.4.2-8 2.4-10.8 1.6-2 3.6-3.4 6-3.4 1.6 0 2.8.6 3.4 1.6l3 1-3.2 1.2c-.6 1-1.8 1.4-3.2 1.4-1.2 0-1.8 1-1.8 2.6 0 2.2.2 4.2.6 6.4Z'), OCHRE,
   ),
+  // Dad's five spots (the side lakes, wave 7)
+  ...KEEPSAKE_ICONS,
 };
 
 /** The drawn icon for an item: a material, a meal, a tool or a key item. */

@@ -153,7 +153,9 @@ describe('the forest', () => {
     const within = gaps.filter((gap) => gap <= 5).length / gaps.length;
     console.log(`the bush's waterline: ${gaps.length} spots, nearest tree median ${gaps[gaps.length >> 1].toFixed(1)} m, 90th ${gaps[Math.floor(gaps.length * 0.9)].toFixed(1)} m, within 5 m ${(100 * within).toFixed(1)} %`);
     // Measured 98.5 % (median 1.9 m, 90th 3.5 m); the canopy alone, down to the waterline, 62.2 % (median 4.3, 90th 7.6).
-    expect(gaps.length).toBeGreaterThan(3000);
+    // The side lakes (wave 7) seated five places on shores that were bush, and a place's ground is no bush: measured
+    // 2 933 spots, 98.3 % within 5 m (median 1.9, 90th 3.5). The count is the guard that the walk is not empty.
+    expect(gaps.length).toBeGreaterThan(2500);
     expect(within).toBeGreaterThanOrEqual(0.95);
     // Young spruce: smaller than the canopy behind them, so the edge steps up into the bush.
     expect(BUSH_FRINGE.scale.most).toBeLessThan(CANOPY.scale.least);
@@ -188,8 +190,10 @@ describe('the forest', () => {
       }
     }
     console.log(`the low bush strip: a tree within 12 m at ${seen} of ${strip} spots (${(100 * seen / strip).toFixed(1)} %)`);
-    // Measured 1 390 of 1 395 (99.6 %); on d886a5d (canopy only above 0.4 m) 683 of 1 395 (49.0 %).
-    expect(strip).toBeGreaterThan(1000);
+    // Measured 1 390 of 1 395 (99.6 %); on d886a5d (canopy only above 0.4 m) 683 of 1 395 (49.0 %). With the side
+    // lakes' places (wave 7), whose low shores are place ground and no bush: 963 of 964 (99.9 %). The count guards
+    // that the walk is not empty.
+    expect(strip).toBeGreaterThan(800);
     expect(seen / strip).toBeGreaterThanOrEqual(0.95);
   });
 });

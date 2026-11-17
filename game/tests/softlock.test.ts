@@ -459,7 +459,8 @@ describe('a save that is already stuck', () => {
   it('the same stuck state saved on the lake country loads and moves on by itself, with no action from the player', () => {
     const saved = JSON.parse(stuckSave).state as GameState;
     const fresh = newGame(7);
-    fresh.quests = structuredClone(saved.quests);
+    // His save's quests over a new game's: quests that came after it (Dad's envelope, the side lakes) stay as a new game has them.
+    fresh.quests = { ...fresh.quests, ...structuredClone(saved.quests) };
     fresh.tools = structuredClone(saved.tools);
     fresh.keyItems = structuredClone(saved.keyItems);
     fresh.players[0].backpack = structuredClone(saved.players[0].backpack);

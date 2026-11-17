@@ -41,7 +41,8 @@ describe('the paper map, as a list', () => {
     expect(map.trees.length).toBeGreaterThan(1000);
     expect(map.tufts.length).toBeGreaterThan(0);
     expect(map.ripples.length).toBeGreaterThan(100);
-    expect(map.tents).toHaveLength(20);
+    // A tent for each of the 25 places (20 until the side lakes, wave 7).
+    expect(map.tents).toHaveLength(25);
     expect(map.tents.map((tent) => ({ x: tent.x, z: tent.z }))).toEqual(camps.map((camp) => ({ x: camp.x, z: camp.z })));
     // The bare layout's picture (the tool's): a tent at every slot.
     expect(paperMap(COUNTRY).tents).toHaveLength(COUNTRY.places.length);
@@ -93,10 +94,11 @@ describe('the paper map, as a list', () => {
     for (let index = 1; index < map.trees.length; index += 1) expect(map.trees[index]!.z).toBeGreaterThanOrEqual(map.trees[index - 1]!.z);
   });
 
-  it('is the game\'s own map: a tent where each camp\'s fire is, at the six places with a camp, and no other', () => {
+  it('is the game\'s own map: a tent where each camp\'s fire is, at the seven places with a camp, and no other', () => {
     const game = gamePaperMap();
     const camps = ISLANDS.filter((island) => island.camp !== null);
-    expect(camps).toHaveLength(6);
+    // Seven since Supper Rock's camp (the side lakes, wave 7).
+    expect(camps).toHaveLength(7);
     expect(game.tents.map((tent) => ({ x: tent.x, z: tent.z }))).toEqual(camps.map((island) => spotPosition(island, island.camp!.spot)));
     expect(gamePaperMap()).toBe(game);
   });

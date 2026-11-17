@@ -85,6 +85,9 @@ export const ISLAND_BOULDERS: Record<IslandId, number> = {
   // The lore's places (`scratch/portage/map/lore/BUILD.md`, section 1), which had no island: Dad's Lean-To keeps the
   // count of the seat it took from The Beacon; The Cairn stands on a plan of 16 m of bare rock; the rest by their size.
   the_beacon: 8, dads_lean_to: 46, otter_rock: 4, fogbound: 8, wolf_sand: 6, whistle_rock: 3,
+  // The five that came with the carries (wave 7), by their size and their ground: a granite shelf, a burn on a
+  // hillside, a gravel bar, a reedy bay, a tarn's edge.
+  supper_rock: 6, blue_burn: 8, boom_bay: 5, plane_bay: 4, leaning_pine: 5,
 };
 /** No boulder this close to a trunk or to another boulder, metres between middles: room to walk up to each. */
 const BOULDER_ROOM = 2.2;

@@ -1,6 +1,7 @@
 /**
- * The 20 places on their seats in the lake country: the gate of the switch (stage 3 of the lake chain), and the
- * lore's places since (`scratch/portage/map/lore/BUILD.md`, section 1).
+ * The 25 places on their seats in the lake country: the gate of the switch (stage 3 of the lake chain), and the
+ * lore's places since (`scratch/portage/map/lore/BUILD.md`, section 1). Five stand on side lakes, reached over a carry
+ * (wave 7): there "by water from the start" reads "by water from the carry's far end".
  *
  * The ground is `terrainHeight`, the game's own, never the lake files' functions, except where a check says
  * "agrees with the lake data".
@@ -14,7 +15,7 @@ import { NODES_BY_ISLAND } from '../src/data/nodes.ts';
 import { MAIN_QUESTS } from '../src/data/quests.ts';
 import type { IslandId } from '../src/data/types.ts';
 import { ISLANDS, ISLANDS_BY_ID, REGIONS, START, spotPosition } from '../src/data/world.ts';
-import { PLACE_SKIRT_METRES, countryTerraces, placeAt, placeLanding, shoreGap } from '../src/sim/country.ts';
+import { PAD_NONE, PLACE_SKIRT_METRES, countryTerraces, placeAt, placeLanding, shoreGap } from '../src/sim/country.ts';
 import { canWalk } from '../src/sim/foot.ts';
 import { lakeGrid, landHeight, shoreDistance } from '../src/sim/lakes.ts';
 import { createGame } from '../src/sim/step.ts';
@@ -74,10 +75,10 @@ function walkable(fromX: number, fromZ: number, reach: number, cell = 1.5): (x: 
 }
 
 /**
- * The water a canoe of the deepest draft can paddle to from the start, on a grid of 4 m over the whole box, keeping to
- * water no rougher than `roughest`.
+ * The water a canoe of the deepest draft can paddle to from the start (or from `from`), on a grid of 4 m over the
+ * whole box, keeping to water no rougher than `roughest`.
  */
-const paddledWithin = (roughest: number) => {
+const paddledWithin = (roughest: number, from: { x: number; z: number } = START.canoe) => {
   const cell = 4;
   const columns = Math.round((LAKE_BOX.eastX - LAKE_BOX.westX) / cell);
   const rows = Math.round((LAKE_BOX.southZ - LAKE_BOX.northZ) / cell);
@@ -92,7 +93,8 @@ const paddledWithin = (roughest: number) => {
     return terrainHeight(x, z) < -(DEEPEST_DRAFT + 0.1) && baseRoughnessAt(x, z) <= roughest + 1e-6;
   };
   const reached = new Uint8Array(columns * rows);
-  const start = cellOf(START.canoe.x, START.canoe.z);
+  const start = cellOf(from.x, from.z);
+  expect(floats(start), `the flood starts afloat at ${from.x.toFixed(0)}, ${from.z.toFixed(0)}`).toBe(true);
   const queue = [start];
   reached[start] = 1;
   for (let head = 0; head < queue.length; head += 1) {
@@ -116,20 +118,59 @@ const paddledWithin = (roughest: number) => {
 /** Any water at all a canoe reaches from the start. */
 const paddled = paddledWithin(Infinity);
 
-describe('the seats of the 20 places', () => {
+/** The side lakes' places (wave 7): each on a side lake, reached over the carry whose far end is on its water. */
+const SIDE_PLACES = ISLANDS.filter((definition) => COUNTRY.waters.find((water) => water.id === seatSlot(definition.id).waterId)?.kind === 'side')
+  .map((definition) => definition.id);
+
+/** The carry to a side place's lake. */
+const carryTo = (placeId: IslandId) => {
+  const carry = COUNTRY.links.find((link) => link.kind === 'portage' && link.to === seatSlot(placeId).waterId);
+  if (!carry || carry.kind !== 'portage') throw new Error(`no carry to ${placeId}`);
+  return carry;
+};
+
+/** The deepest hull's water nearest a point (a carry's end is on land): the first afloat on rings of 2 m, out to 60 m. */
+function afloatNear(point: { x: number; z: number }): { x: number; z: number } {
+  for (let radius = 0; radius <= 60; radius += 2) {
+    for (let turn = 0; turn < 36; turn += 1) {
+      const x = point.x + Math.cos((turn * Math.PI) / 18) * radius;
+      const z = point.z + Math.sin((turn * Math.PI) / 18) * radius;
+      // The middle of the flood's 4 m cell that holds the point, so the flood starts on a cell it counts as afloat.
+      const middle = {
+        x: LAKE_BOX.westX + (Math.floor((x - LAKE_BOX.westX) / 4) + 0.5) * 4,
+        z: LAKE_BOX.northZ + (Math.floor((z - LAKE_BOX.northZ) / 4) + 0.5) * 4,
+      };
+      if (terrainHeight(middle.x, middle.z) < -(DEEPEST_DRAFT + 0.1)) return middle;
+    }
+  }
+  throw new Error(`no water near ${point.x}, ${point.z}`);
+}
+
+/** The water a canoe set down at a side place's carry end reaches, any roughness: its own lake. */
+const SIDE_WATER = new Map(SIDE_PLACES.map((placeId) => [placeId, paddledWithin(Infinity, afloatNear(carryTo(placeId).path.at(-1)!))]));
+
+/** By water from the start, or for a side place from its carry's far end. */
+const byWater = (placeId: IslandId): ((x: number, z: number) => boolean) => SIDE_WATER.get(placeId) ?? paddled;
+
+describe('the seats of the 25 places', () => {
   it('seats every place on its own slot of the layout Luc picked', () => {
     expect(COUNTRY.id).toBe('c');
-    expect(WORLD_ID).toBe('lakes-c-2');
+    expect(WORLD_ID).toBe('lakes-c-3');
     expect(Object.keys(SEATS).sort()).toEqual(ISLANDS.map((definition) => definition.id).sort());
     const slots = ISLANDS.map((definition) => SEATS[definition.id].slot);
-    expect(new Set(slots).size).toBe(20);
+    expect(new Set(slots).size).toBe(25);
+    // One place on each of the five side lakes (BUILD.md section 1, "after stage 6").
+    expect(SIDE_PLACES.sort()).toEqual(['blue_burn', 'boom_bay', 'heron_marsh', 'leaning_pine', 'plane_bay']);
+    expect(SIDE_PLACES.map((placeId) => seatSlot(placeId).id).sort()).toEqual(['c-19', 'c-20', 'c-21', 'c-22', 'c-23']);
+    expect(SEATS.supper_rock.slot).toBe('c-03');
     // The Cairn stands on the top of the lake, the goal of the layout.
     expect(SEATS.the_beacon.slot).toBe('goal');
     expect(seatSlot('the_beacon')).toMatchObject({ x: COUNTRY.goal.x, z: COUNTRY.goal.z, landing: COUNTRY.goal.landing });
     for (const definition of ISLANDS) {
       const slot = seatSlot(definition.id);
-      // On the main chain: a side lake is out of reach until the portage exists.
-      expect(COUNTRY.mainLine, `${definition.id} on ${slot.waterId}`).toContain(slot.waterId);
+      // On the main chain, or on a side lake a carry goes to from the main chain.
+      if (SIDE_PLACES.includes(definition.id)) expect(COUNTRY.mainLine, `${definition.id}: its carry`).toContain(carryTo(definition.id).from);
+      else expect(COUNTRY.mainLine, `${definition.id} on ${slot.waterId}`).toContain(slot.waterId);
       expect(definition.regionId).toBe(COUNTRY.waters.find((water) => water.id === slot.waterId)?.regionId);
     }
   });
@@ -165,16 +206,22 @@ describe('the seats of the 20 places', () => {
     // that was reached across calm water (1) or open water (2) must not now lie behind rougher water: Last Calm is the
     // last water one float holds (the lore), and Camp Nine holds the radio's crystal, wanted before any hull takes the
     // fast water (3).
+    // A side place (wave 7) is judged at its carry's near end, on the main chain: past the carry the side lake is its own
+    // water (its region's roughness, the lake's rule). Trout Dam went from the big island (2) to Hourglass Pond, carried
+    // from Wishbone Lake's calm water (1).
     const hulls: Record<IslandId, number> = {
       home_knoll: 1, cabin_roofs: 1, birch_islet: 1, orchard_hill: 1, the_boathouse: 1,
-      steeple_rock: 2, silo_twins: 2, pylon_line: 2, scrapyard_bar: 2, heron_marsh: 2, truss_bridge: 2,
+      steeple_rock: 2, silo_twins: 2, pylon_line: 2, scrapyard_bar: 2, heron_marsh: 1, truss_bridge: 2,
       quarry_face: 3, fire_tower_ridge: 3, dam_crest: 3, the_beacon: 3,
       otter_rock: 3, fogbound: 3, wolf_sand: 3, dads_lean_to: 3, whistle_rock: 3,
+      supper_rock: 1, blue_burn: 1, boom_bay: 2, plane_bay: 3, leaning_pine: 3,
     };
     const within = [1, 2, 3].map((roughest) => paddledWithin(roughest));
     for (const definition of ISLANDS) {
-      const { approach } = placeLanding(definition.id);
-      expect(within[hulls[definition.id] - 1](approach.x, approach.z), `${definition.id}: by water no rougher than ${hulls[definition.id]}`).toBe(true);
+      const side = SIDE_PLACES.includes(definition.id);
+      const at = side ? afloatNear(carryTo(definition.id).path[0]) : placeLanding(definition.id).approach;
+      expect(within[hulls[definition.id] - 1](at.x, at.z), `${definition.id}: ${side ? 'its carry ' : ''}by water no rougher than ${hulls[definition.id]}`).toBe(true);
+      if (side) expect(within[hulls[definition.id] - 2]?.(at.x, at.z) ?? false, `${definition.id}: not calmer`).toBe(false);
     }
   });
 
@@ -194,7 +241,7 @@ describe('the seats of the 20 places', () => {
           // Water for the deepest hull with room to turn, on the water a canoe reaches from the start, in sight of the landing.
           expect(terrainHeight(x, z), `${node.id}: depth`).toBeLessThan(-0.8);
           expect(shoreGap(x, z), `${node.id}: off the shore`).toBeLessThan(-12);
-          expect(paddled(x, z), `${node.id}: by water from the start`).toBe(true);
+          expect(byWater(definition.id)(x, z), `${node.id}: by water from the start`).toBe(true);
           expect(Math.hypot(x - landing.approach.x, z - landing.approach.z), `${node.id}: from its landing`).toBeLessThan(100);
           continue;
         }
@@ -207,8 +254,10 @@ describe('the seats of the 20 places', () => {
     expect(afloat).toBe(4);
     // The lore's places (`BUILD.md`, section 2): 177 on the 15, now 181 on the 20. Gull Rock gave 12 for 4, Windbound
     // Rock 8 for 7, Last Calm 6 for 4, Drying Rocks 7 for 5 and the Cairn 6 for 1; Camp Nine took 5 more (17); the five
-    // new places bring 17. Lore fix 1 seated Tom's jars by section 7: 22 where 10 stood, so 193.
-    expect(onFoot).toBe(193);
+    // new places bring 17. Lore fix 1 seated Tom's jars by section 7: 22 where 10 stood, so 193. The side lakes (wave
+    // 7) bring 35: Dad's spoon at Trout Dam, and at Supper Rock 5, The Blue Burn 8, Boom Bay 6, Plane Bay 6 and
+    // Leaning Pine 4, each with its jar: 228.
+    expect(onFoot).toBe(228);
   });
 
   it('gives every place a landing a canoe can reach from the start: a berth afloat, within 12 m of dry ground', () => {
@@ -219,7 +268,7 @@ describe('the seats of the 20 places', () => {
       const landing = placeLanding(definition.id);
       expect(shoreGap(landing.approach.x, landing.approach.z), `${definition.id} approach`).toBeLessThan(0);
       expect(Math.abs(terrainHeight(landing.shore.x, landing.shore.z)), `${definition.id} shore`).toBeLessThan(0.1);
-      expect(paddled(landing.approach.x, landing.approach.z), `${definition.id} approach by water`).toBe(true);
+      expect(byWater(definition.id)(landing.approach.x, landing.approach.z), `${definition.id} approach by water`).toBe(true);
       for (let tier = 0; tier < HULL_TIERS.length; tier += 1) {
         const berth = landingBerth(definition.id, tier);
         expect(hullGrounding(berth.x, berth.z, berth.heading, tier), `${definition.id} berth, hull ${tier}`).toBeLessThanOrEqual(0);
@@ -291,6 +340,9 @@ describe('the seats of the 20 places', () => {
       otter_rock: [20, 20], the_beacon: [16, 16], fogbound: [30, 24], wolf_sand: [36, 26],
       // Islet c-i5 is 14.5 m from its middle to the water at its narrowest: the one plan under 15.
       whistle_rock: [14, 14],
+      // The side lakes' places (wave 7), each plan whole as surveyed
+      // (`scratch/portage/map/wave7/side-lakes/tools/survey.ts`). Trout Dam keeps the round 60 it had on the big island.
+      supper_rock: [36, 30], blue_burn: [50, 40], boom_bay: [44, 26], plane_bay: [44, 30], leaning_pine: [34, 28],
     };
     for (const definition of ISLANDS) {
       expect([definition.radiusX, definition.radiusZ], definition.id).toEqual(plans[definition.id]);
@@ -402,7 +454,7 @@ describe('the ground of the lake country', () => {
     let stood = 0;
     for (const definition of ISLANDS) {
       const spots = definition.landmarks
-        .filter((landmark) => !['dock', 'quarry_cut', 'reed_bed', 'beaver_dam'].includes(landmark.kind))
+        .filter((landmark) => !PAD_NONE.includes(landmark.kind))
         .map((landmark) => ({ name: landmark.kind as string, ...spotPosition(definition, landmark.spot) }));
       if (definition.camp) spots.push({ name: 'camp', ...spotPosition(definition, definition.camp.spot) });
       for (const spot of spots) {
@@ -421,8 +473,9 @@ describe('the ground of the lake country', () => {
     // cabin roofs, two silos, three pylons, the keeper's hut and the Beacon's fire, and Dad's Lean-To brought its
     // lean-to and its fire (and the camp The Beacon had). The merge seated six more that take a pad: the beaver lodge,
     // the struck pine, the blaze, the drying rack, the ranger's hut and the red canoe (the beaver dam lies on the
-    // ground as it is, `PAD_NONE`).
-    expect(stood).toBe(35);
+    // ground as it is, `PAD_NONE`). The side lakes (wave 7) brought six: Supper Rock's campfire, bedroll and camp,
+    // the burn's snags, the boom logs and the bush plane (the leaning pine stands on its bank as it is, `PAD_NONE`).
+    expect(stood).toBe(41);
     // No waterline moves: within 6 m of a shore, on either side, the ground is the lake data's own, to the lattice's
     // blend (the same 0.5 m the check above allows), on every node of every terrace's box.
     let byShore = 0;

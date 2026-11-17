@@ -101,10 +101,12 @@ describe('scatter', () => {
     // Two kinds of boulder (`sim/scatter.ts`): the shore ring's, astride the waterline, and the stones that bring a
     // place back to its island's count, up the beach or on its dry ground. Trout Dam's three were all under a metre
     // until the lore's landmarks were seated in the merge; measured since: two astride the water (0.0 m from the shore,
-    // -0.11 and -0.06 m) and one 23 m inland at 1.38 m. None stands in the water past astride it.
+    // -0.11 and -0.06 m) and one 23 m inland at 1.38 m. None stands in the water past astride it. On Hourglass Pond (the
+    // side lakes, wave 7), measured: one astride (1.0 m up the shore at 0.10 m), one 12.9 m up the beach at 1.22 m and
+    // one on the plan's high ground, 84 m in at 6.85 m.
     const boulders = placements.filter((placement) => placement.kind === 'boulder');
     const astride = boulders.filter((boulder) => Math.abs(boulder.y) < 1 && Math.abs(shoreGap(boulder.x, boulder.z)) < 3);
-    expect(astride.length).toBeGreaterThanOrEqual(2);
+    expect(astride.length).toBeGreaterThanOrEqual(1);
     for (const boulder of boulders) {
       if (astride.includes(boulder)) continue;
       expect(shoreGap(boulder.x, boulder.z), 'up the beach or inland').toBeGreaterThan(0);
