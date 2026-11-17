@@ -20,7 +20,9 @@ import * as THREE from 'three';
 import { KIND } from './b2/detail.js';
 import { Builder } from './b2/geo.js';
 import { PAL, inkMaterial } from './b2/palette.js';
+import { COUNTRY } from '../data/country.ts';
 import { bushEdge, COUNTRY_BOX, placeAt, shoreGap } from '../sim/country.ts';
+import { trailDistance } from '../sim/lakes.ts';
 import { terrainHeight } from '../sim/index.ts';
 import { GROUND_BOX, TILE_COLUMNS, TILE_ROWS, TILE_SIZE, tileDistance } from './ground.ts';
 import { seededRandom } from './scatter.ts';
@@ -35,6 +37,8 @@ export const FOREST_NEAR = 650;
  */
 export const CANOPY_LOWEST = 0.05;
 export const SHORE_FOREST_BAND = { from: 6, to: 58 } as const;
+/** Metres either side of a portage trail's line the shore band leaves bare (the worn ribbon is about 1.25 m wide). */
+const TRAIL_CLEAR = 3;
 const SHORE_FOREST_SPACING = 11;
 const SHORE_FOREST_CHUNK = 320;
 /** The thick bush, as a canopy: one tree in each cell of this many metres, at this scale. */
@@ -86,7 +90,8 @@ export function forestTrees(bush: BushAt = bushEdge): ForestTree[][] {
           const scale = 1 + random() * 0.9;
           const gap = shoreGap(x, z);
           // The band stands on walkable ground only: past the bush's wall the canopy takes over, so the wall is where the trees close.
-          if (gap < SHORE_FOREST_BAND.from || gap > SHORE_FOREST_BAND.to || bush(x, z) > 0 || placeAt(x, z) !== null) continue;
+          // And never on a portage trail: a tree in the worn path would stand in the carriers' way.
+          if (gap < SHORE_FOREST_BAND.from || gap > SHORE_FOREST_BAND.to || bush(x, z) > 0 || placeAt(x, z) !== null || trailDistance(COUNTRY, x, z) < TRAIL_CLEAR) continue;
           const height = terrainHeight(x, z);
           if (height > 1) plant({ x, y: height - 0.3, z, yaw, scale, canopy: false });
         }

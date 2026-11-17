@@ -1,7 +1,7 @@
 /**
  * `?shot=portage`: the canoe carried over a portage trail, for pictures of the look's part of the carry
- * (`look/portage.ts`). The rules for the carry are another branch's (map-s6), so this stage sets their one field,
- * `canoe.portagedBy`, by hand, through the same narrow cast the look reads it with.
+ * (`look/portage.ts`). This stage sets the rules' one field, `canoe.portagedBy`, by hand (the rules in
+ * `sim/portage.ts` set it in play).
  *
  * - Left alone: on the first portage trail (`COUNTRY.links`), 45% of the way along, facing along it toward the far lake.
  * - `&x=&z=&h=`: carried at that point, facing that bearing (a trail's end at a shore, say).
@@ -49,7 +49,7 @@ export function carryAt(state: GameState, point: { x: number; z: number; heading
   canoe.beached = false;
   canoe.sailRaised = false;
   canoe.waterLevel = 0;
-  (canoe as { portagedBy?: number[] }).portagedBy = state.players.slice(0, 4).map((player) => player.id);
+  canoe.portagedBy = state.players.slice(0, 4).map((player) => player.id);
   const plan = planCarry(point, point.heading, canoe.hullTier, makeHullShape(HULL_TIERS[canoe.hullTier].dimensions),
     state.players.slice(0, 4).map((player) => ({ id: player.id, character: characterOf(player) })), groundHeight);
   for (const carrier of plan.carriers) {

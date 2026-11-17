@@ -97,10 +97,9 @@ function staged(count: number, tier: number, lineup = LINEUPS[0], share = 0.45, 
 }
 
 describe('who carries, and where they stand', () => {
-  it('reads the carriers from the canoe, leader first, and none when the field is missing or empty', () => {
+  it('reads the carriers from the canoe, leader first, and none on a new game or when nobody holds it', () => {
     const state = createGame(7, { crew: 3 });
-    delete (state.canoe as { portagedBy?: number[] }).portagedBy;
-    expect(portageCrew(state)).toEqual([]);
+    expect(portageCrew(state)).toEqual([]);   // the rules' field is always there since map-s6: a new game carries nothing
     setCrew(state, []);
     expect(portageCrew(state)).toEqual([]);
     setCrew(state, [2, 0, 1]);

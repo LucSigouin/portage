@@ -3,7 +3,9 @@
  * The budget it is held to is `look/budget.ts`.
  */
 import { describe, expect, it } from 'vitest';
+import { COUNTRY } from '../../src/data/country.ts';
 import { COUNTRY_BOX, bushEdge, placeAt, shoreGap, walkable } from '../../src/sim/country.ts';
+import { trailDistance } from '../../src/sim/lakes.ts';
 import { terrainHeight } from '../../src/sim/index.ts';
 import { BUSH_FRINGE, CANOPY, CANOPY_LOWEST, FOREST_NEAR, SHORE_FOREST_BAND, TREE_TRIANGLES, buildForest, bushStandIn, forestGeometry, forestTrees, tileIndexAt } from '../../src/look/forest.ts';
 import { TILE_SIZE } from '../../src/look/ground.ts';
@@ -73,6 +75,11 @@ describe('the forest', () => {
     expect(onWalkable(all)).toBe(0);
     // The stand-in the forest was built on (a plain 40 m band) plants canopy on walkable ground: this check tells them apart.
     expect(onWalkable(forestTrees(bushStandIn).flat())).toBeGreaterThan(0);
+  });
+
+  it('plants no shore-band tree on a portage trail: the worn path stays open for the carry (wave 6 merge)', () => {
+    const onTrail = tiles.flat().filter((tree) => !tree.canopy && trailDistance(COUNTRY, tree.x, tree.z) < 3);
+    expect(onTrail).toEqual([]);
   });
 
   it('closes at the bush wall: wherever a walker is stopped by dry bush outside a place, a tree stands within 12 m (review-wave4 fix 1)', () => {

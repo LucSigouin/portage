@@ -128,8 +128,7 @@ export function canoeSubject(spec: CanoeSpec): Subject {
     player.bailing = spec.bailing?.includes(player.id) ?? false;
     player.asleep = spec.asleep?.includes(player.id) ?? false;
   });
-  // The portage's field, set through the same narrow cast `look/portage.ts` reads it by (the rules' branch adds it).
-  if (spec.carriedBy) (state.canoe as { portagedBy?: number[] }).portagedBy = spec.carriedBy;
+  if (spec.carriedBy) state.canoe.portagedBy = spec.carriedBy;
   const view = new CanoeView();
   const inside = view as unknown as CanoeViewInside;
   if (spec.phase !== undefined) inside.phase = spec.phase;

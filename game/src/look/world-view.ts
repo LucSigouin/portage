@@ -651,7 +651,7 @@ export class InkWashWorldView implements WorldView {
     const forwardX = Math.sin(canoe.heading);
     const forwardZ = -Math.cos(canoe.heading);
     const reach = this.canoe.halfBeam(state) * 5;
-    const afloat = !canoe.beached && this.stage !== 'lobby';
+    const afloat = !canoe.beached && canoe.portagedBy.length === 0 && this.stage !== 'lobby';   // a carried canoe is over land: no wake
     water.update(
       this.paintSeconds, canoe.position.x + forwardX * reach, canoe.position.z + forwardZ * reach, forwardX, forwardZ,
       afloat ? Math.abs(canoe.speed) : 0, 0, 0, this.canoe.halfBeam(state) * 0.45,

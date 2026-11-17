@@ -34,13 +34,9 @@ import { CAST_BUILD } from './cast.ts';
 
 /**
  * The carriers of the canoe, the leader first. Empty unless it is carried.
- *
- * THE NARROW CAST (for the merge): `portagedBy` is added to `CanoeState` by the rules' branch (map-s6). Until then it
- * is read through this one cast, so the look compiles on its own. Once the rules are in, this is
- * `return state.canoe.portagedBy;`.
  */
 export function portageCrew(state: GameState): readonly PlayerId[] {
-  return (state.canoe as { portagedBy?: readonly PlayerId[] }).portagedBy ?? [];
+  return state.canoe.portagedBy;
 }
 
 /**
