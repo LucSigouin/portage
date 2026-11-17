@@ -2,9 +2,10 @@
  * Everything the lab page can play: one entry per one-shot (through a real
  * game event wherever one exists), the world presets, and the self-test rows.
  */
-import { NODES } from '../../data/index.ts';
+import { NODES, REGIONS_BY_ID } from '../../data/index.ts';
 import type { NodeTypeId, RegionId } from '../../data/index.ts';
 import type { GameEvent } from '../../sim/index.ts';
+import { CALL_CARRY, QUIET_COUNTRY } from '../country.ts';
 import { CUES, resolveEventCue, scavengeRequest } from '../cues.ts';
 import type { CueRequest } from '../cues.ts';
 import { createSeededRandom } from '../graph.ts';
@@ -44,8 +45,10 @@ function direct(group: string, label: string, request: CueRequest | null): LabSo
 const harvest = (label: string, typeId: NodeTypeId): LabSound =>
   fromEvent('Scavenging', label, { type: 'harvest_started', nodeId: nodeOfType(typeId) });
 
+/** The regions by their names in the game (`data/world.ts`): kinds of water. */
 const REGION_NAMES: Record<RegionId, string> = {
-  shallows: 'The Shallows', reach: 'The Reach', narrows: 'The Narrows', fog: 'The Fog',
+  shallows: REGIONS_BY_ID.shallows.name, reach: REGIONS_BY_ID.reach.name, narrows: REGIONS_BY_ID.narrows.name,
+  fog: REGIONS_BY_ID.fog.name,
 };
 
 export const LAB_SOUNDS: LabSound[] = [
@@ -95,8 +98,8 @@ export const LAB_SOUNDS: LabSound[] = [
   fromEvent('Quests', 'Quest ready to turn in', { type: 'quest_ready', questId: 'odile_windfall' }),
   fromEvent('Quests', 'Quest completed', { type: 'quest_completed', questId: 'first_haul' }),
 
-  fromEvent('Finds', 'Bottle found', { type: 'bottle_found', bottleId: 'bottle_01' }),
-  fromEvent('Finds', 'Cache hauled', { type: 'cache_hauled', nodeId: nodeOfType('wreck_buoy') }),
+  fromEvent('Finds', 'Jar opened', { type: 'bottle_found', bottleId: 'bottle_01' }),
+  fromEvent('Finds', 'Sunk load hauled', { type: 'cache_hauled', nodeId: nodeOfType('wreck_buoy') }),
   fromEvent('Finds', 'Fish caught', { type: 'fish_caught' }),
   fromEvent('Finds', 'Rain collected', { type: 'rain_collected' }),
   fromEvent('Finds', 'Planter harvested', { type: 'planter_harvested' }),
@@ -119,15 +122,36 @@ export const LAB_SOUNDS: LabSound[] = [
   fromEvent('Canoe and shore', 'Sail raised', { type: 'sail_changed', raised: true }),
   fromEvent('Canoe and shore', 'Sail lowered', { type: 'sail_changed', raised: false }),
 
+  fromEvent('The portage', 'Canoe lifted', { type: 'portage_lifted' }),
+  fromEvent('The portage', 'Took hold beside a crewmate', { type: 'portage_held' }),
+  fromEvent('The portage', 'Let go', { type: 'portage_let_go' }),
+  fromEvent('The portage', 'Set down on the ground', { type: 'portage_set_down', afloat: false }),
+  fromEvent('The portage', 'Set down on the water', { type: 'portage_set_down', afloat: true }),
+
   ...(Object.keys(REGION_NAMES) as RegionId[]).map((regionId) =>
     fromEvent('Places', `Entered ${REGION_NAMES[regionId]}`, { type: 'region_entered', regionId })),
-  fromEvent('Places', 'Island discovered', { type: 'island_discovered', islandId: 'steeple_rock' }),
+  fromEvent('Places', 'Place sighted', { type: 'island_discovered', islandId: 'steeple_rock' }),
   fromEvent('Places', 'Turned back by the fog', { type: 'fog_turned_back' }),
 
   fromEvent('Talking', 'Dialogue opened', { type: 'dialogue_opened', npcId: 'wren' }),
   fromEvent('Talking', 'Dialogue closed', { type: 'dialogue_closed', npcId: 'wren' }),
 
-  fromEvent('The Beacon', 'Beacon lit (cue and finale)', { type: 'game_completed' }),
+  // The country, as heard close to: in the game each plays from the clock and the place, quieter and darker with
+  // the distance (`country.ts`).
+  direct('The country', 'Wren\'s bell at Bell Dock (07:00, 21:00)', { cue: 'country_bell', distance: 20 }),
+  direct('The country', 'Wren\'s bell from across the lake', { cue: 'country_bell', distance: 700 }),
+  direct('The country', 'Three clicks on the radio (dusk)', { cue: 'country_clicks' }),
+  direct('The country', 'Wolves across the water (night)', { cue: 'country_wolves', distance: 300 }),
+  direct('The country', 'Raven', { cue: 'country_raven', distance: 60 }),
+  direct('The country', 'Whisky jack', { cue: 'country_jay', distance: 15 }),
+  direct('The country', 'Gulls on Gull Rock', { cue: 'country_gulls', distance: 30 }),
+  direct('The country', 'Beaver\'s tail slap', { cue: 'country_beaver', distance: 25 }),
+
+  // The last act: the tom part fires `plane_passed` and `tom_met` (wave 7 seams; until that merge the lab plays
+  // their cues by name).
+  direct('The last act', 'Finding Tom', { cue: 'tom_met' }),
+  fromEvent('The last act', 'Dad\'s fire catching (cue and finale)', { type: 'game_completed' }),
+  direct('The last act', 'The plane answering', { cue: 'plane_passed' }),
 ];
 
 /** Seconds from the start of a cue to the end of its last partial, reverb not counted. */
@@ -155,14 +179,14 @@ const BASE: LayerInputs = { ...LOBBY_INPUTS, hour: 10, windSpeed: 3, openWater: 
 export const WORLD_PRESETS: WorldPreset[] = [
   { label: 'Calm morning', inputs: { ...BASE, hour: 7, windSpeed: 2.5, openWater: 0.1 } },
   {
-    label: 'Paddling the Reach',
+    label: 'Paddling open water',
     inputs: {
       ...BASE, regionId: 'reach', roughness: 2, windSpeed: 4, canoeSpeed: 2.2, paddling: 'paddle', openWater: 0.9,
       hour: 14, hullWater: 0.15,
     },
   },
   {
-    label: 'Storm in the Narrows',
+    label: 'Storm on fast water',
     inputs: {
       ...BASE, regionId: 'narrows', weatherKind: 'storm', roughness: 4, windSpeed: 11, rain: 1, stormLevel: 1,
       canoeSpeed: 3, paddling: 'power', openWater: 0.8, hour: 16, hullWater: 0.6,
@@ -180,6 +204,33 @@ export const WORLD_PRESETS: WorldPreset[] = [
     inputs: { ...BASE, regionId: 'fog', weatherKind: 'fog', fog: 1, hour: 6, windSpeed: 1, roughness: 3, openWater: 1 },
   },
   { label: 'Dusk on open water', inputs: { ...BASE, regionId: 'reach', roughness: 2, hour: 20.5, windSpeed: 2, openWater: 1 } },
+  {
+    label: 'Night at Wolf Sand',
+    inputs: {
+      ...BASE, regionId: 'fog', hour: 23, windSpeed: 1, aboard: false, onFoot: true, nearFire: true, openWater: 0,
+      heightAboveWater: 1.5, nearCanoe: false, country: { ...QUIET_COUNTRY, wolves: 0, camp: 0 },
+    },
+  },
+  {
+    label: 'Ashore on Gull Rock',
+    inputs: {
+      ...BASE, hour: 13, windSpeed: 4, aboard: false, onFoot: true, openWater: 0, heightAboveWater: 1,
+      nearCanoe: true, country: { ...QUIET_COUNTRY, gulls: 0 },
+    },
+  },
+  {
+    label: 'Dusk at Trout Dam',
+    inputs: {
+      ...BASE, hour: 20, windSpeed: 1, openWater: 0.2, country: { ...QUIET_COUNTRY, beaver: 60, camp: 40 },
+    },
+  },
+  {
+    label: 'Morning at a camp',
+    inputs: {
+      ...BASE, hour: 8, windSpeed: 2, aboard: false, onFoot: true, openWater: 0, heightAboveWater: 2, nearCanoe: false,
+      country: { ...QUIET_COUNTRY, camp: 0 },
+    },
+  },
   {
     label: 'Walking in the rain',
     inputs: {
@@ -220,7 +271,24 @@ export const LAYER_ROWS: LayerRow[] = [
   { label: 'Slosh, hull 90% full', inputs: { ...AFLOAT, hullWater: 0.9 }, seconds: 16 },
   { label: 'Bailing', inputs: { ...AFLOAT, hullWater: 0.5, bailing: true }, seconds: 12 },
   { label: 'Fire in reach', inputs: { ...STILL, nearFire: true }, seconds: 16 },
-  { label: 'Crickets, night', inputs: { ...STILL, hour: 1, openWater: 0 }, seconds: 16 },
+  { label: 'Crickets, night at a camp', inputs: { ...STILL, hour: 1, openWater: 0, country: { ...QUIET_COUNTRY, camp: 0 } }, seconds: 16 },
+  { label: 'Crickets, night away from any camp', inputs: { ...STILL, hour: 1, openWater: 0 }, seconds: 16 },
+  {
+    label: 'Wolves, night at Wolf Sand', seconds: 90,
+    inputs: { ...STILL, hour: 1, openWater: 0, country: { ...QUIET_COUNTRY, wolves: 0 } },
+  },
+  {
+    label: 'Raven and whisky jack, day at a camp', seconds: 60,
+    inputs: { ...STILL, hour: 11, openWater: 0, country: { ...QUIET_COUNTRY, camp: 0 } },
+  },
+  {
+    label: 'Gulls, ashore on Gull Rock', seconds: 30,
+    inputs: { ...STILL, hour: 13, openWater: 0, country: { ...QUIET_COUNTRY, gulls: 0 } },
+  },
+  {
+    label: 'Beaver, dusk by the lodge', seconds: 90,
+    inputs: { ...STILL, hour: 20, openWater: 0, country: { ...QUIET_COUNTRY, beaver: CALL_CARRY.beaver.reference } },
+  },
   { label: 'Day birds, dawn', inputs: { ...STILL, hour: 6.5, openWater: 0 }, seconds: 30 },
   { label: 'Loons, night on open water', inputs: { ...AFLOAT, hour: 1, openWater: 1 }, seconds: 45 },
   { label: 'Fog hush', inputs: { ...STILL, fog: 1, weatherKind: 'fog' }, seconds: 16 },
@@ -240,20 +308,20 @@ export interface MusicRow {
 
 export const MUSIC_ROWS: MusicRow[] = [
   { label: 'Lobby theme', scene: 'lobby', inputs: null, finale: false, seconds: 60 },
-  { label: 'Shallows, day, clear', scene: 'game', inputs: { ...BASE, regionId: 'shallows', hour: 12 }, finale: false, seconds: 60 },
+  { label: 'Calm water, day, clear', scene: 'game', inputs: { ...BASE, regionId: 'shallows', hour: 12 }, finale: false, seconds: 60 },
   {
-    label: 'Reach, dusk, rain', scene: 'game', finale: false, seconds: 60,
+    label: 'Open water, dusk, rain', scene: 'game', finale: false, seconds: 60,
     inputs: { ...BASE, regionId: 'reach', hour: 20, weatherKind: 'rain' },
   },
-  { label: 'Narrows, night, clear', scene: 'game', inputs: { ...BASE, regionId: 'narrows', hour: 1 }, finale: false, seconds: 60 },
+  { label: 'Fast water, night, clear', scene: 'game', inputs: { ...BASE, regionId: 'narrows', hour: 1 }, finale: false, seconds: 60 },
   {
     label: 'Fog, dawn, fog', scene: 'game', finale: false, seconds: 60,
     inputs: { ...BASE, regionId: 'fog', hour: 6, weatherKind: 'fog', fog: 1 },
   },
   {
-    label: 'Reach, day, storm (thinned)', scene: 'game', finale: false, seconds: 60,
+    label: 'Open water, day, storm (thinned)', scene: 'game', finale: false, seconds: 60,
     inputs: { ...BASE, regionId: 'reach', hour: 12, weatherKind: 'storm', stormLevel: 1 },
   },
   { label: 'Credits', scene: 'credits', inputs: null, finale: false, seconds: 60 },
-  { label: 'Finale (the Beacon)', scene: 'game', inputs: { ...BASE, regionId: 'fog', hour: 21 }, finale: true, seconds: 30 },
+  { label: 'Finale (Dad\'s fire)', scene: 'game', inputs: { ...BASE, regionId: 'fog', hour: 21 }, finale: true, seconds: 30 },
 ];

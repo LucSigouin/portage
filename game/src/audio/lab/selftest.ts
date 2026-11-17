@@ -221,7 +221,7 @@ function planRows(): PlannedRow[] {
     });
   }
 
-  const storm = WORLD_PRESETS.find((preset) => preset.label === 'Storm in the Narrows') ?? WORLD_PRESETS[0];
+  const storm = WORLD_PRESETS.find((preset) => preset.label === 'Storm on fast water') ?? WORLD_PRESETS[0];
   for (const volumes of ['default', 'full'] as const) {
     rows.push({
       section: 'Worst case', volumes, sustained: true,

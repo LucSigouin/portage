@@ -8,7 +8,10 @@
  *
  * `?selftest=1` runs the self-test as soon as the page loads.
  */
+import { REGIONS_BY_ID } from '../../data/index.ts';
 import type { RegionId, WeatherKind } from '../../data/index.ts';
+import { QUIET_COUNTRY } from '../country.ts';
+import type { CountryInputs } from '../country.ts';
 import { SILENT_EVENTS, scavengeRequest } from '../cues.ts';
 import { createEngineCore } from '../engine.ts';
 import type { AudioScene, AudioVolumes } from '../engine.ts';
@@ -332,11 +335,35 @@ function buildWorld(): void {
   };
 
   const region = select<RegionId>('Region', [
-    ['shallows', 'The Shallows'], ['reach', 'The Reach'], ['narrows', 'The Narrows'], ['fog', 'The Fog'],
+    ['shallows', REGIONS_BY_ID.shallows.name], ['reach', REGIONS_BY_ID.reach.name],
+    ['narrows', REGIONS_BY_ID.narrows.name], ['fog', REGIONS_BY_ID.fog.name],
   ], world.regionId, (value) => {
     world = { ...world, regionId: value };
   });
   worldControls.push((inputs) => region.set(inputs.regionId));
+
+  // Where the listener stands, for the sounds of the country. Move the time across 07:00 or 21:00 near Bell Dock
+  // for the bell, or across 19:45 with the radio aboard for the clicks.
+  type NearChoice = 'nothing' | 'camp' | 'bell' | 'wolves' | 'gulls' | 'beaver' | 'whistle';
+  const NEAR: Record<NearChoice, Partial<CountryInputs>> = {
+    nothing: {}, camp: { camp: 0 }, bell: { bell: 30, camp: 20 }, wolves: { wolves: 0, camp: 0 }, gulls: { gulls: 0 },
+    beaver: { beaver: 20, camp: 40 }, whistle: { whistle: 0, gulls: 0 },
+  };
+  const near = select<NearChoice>('Near', [
+    ['nothing', 'nothing in particular'], ['camp', 'a camp'], ['bell', 'Bell Dock'], ['wolves', 'Wolf Sand'],
+    ['gulls', 'Gull Rock'], ['beaver', 'Trout Dam\'s lodge'], ['whistle', 'Whistle Rock'],
+  ], 'nothing', (value) => {
+    world = { ...world, country: { ...QUIET_COUNTRY, ...NEAR[value], radio: world.country.radio } };
+  });
+  worldControls.push((inputs) => {
+    const match = (Object.keys(NEAR) as NearChoice[]).find((choice) =>
+      JSON.stringify({ ...QUIET_COUNTRY, ...NEAR[choice], radio: inputs.country.radio }) === JSON.stringify(inputs.country));
+    near.set(match ?? 'nothing');
+  });
+  const radio = checkbox('Radio aboard, Tom still keying', world.country.radio, (value) => {
+    world = { ...world, country: { ...world.country, radio: value } };
+  });
+  worldControls.push((inputs) => radio.set(inputs.country.radio ? 1 : 0));
 
   const weather = select<WeatherKind>('Weather (music)', [
     ['clear', 'clear'], ['fog', 'fog'], ['rain', 'rain'], ['storm', 'storm'],
@@ -398,6 +425,8 @@ function buildWorld(): void {
         number('hour', 'Time of day', 0, 24, 0.25, clock),
         number('openWater', 'Open water', 0, 1, 0.05, percent),
         flag('nearFire', 'Fire in reach'),
+        near.row,
+        radio.row,
       ]),
       group('Canoe', [
         number('canoeSpeed', 'Canoe speed', -1.2, 5, 0.1, fixed(1, ' m/s')),
