@@ -8,7 +8,7 @@ Working name. Browser survival-crafting game. Source of truth for every worker.
 - 3D, camera behind the canoe. Desktop first (keyboard + mouse). Phone is a later round.
 - Light survival: hunger, thirst, storms matter. Failing washes you ashore and costs cargo. No enemies.
 - Art style: **B2, Ink & Wash drawn sharp** (`art-r1/b2/`). Luc picked it on 2026-11-11 after comparing it with B side by side. The game is built in this look. A, B and C are reference only.
-  - Nothing on screen may shimmer, ripple or re-wobble. The old "line boil" made Luc motion sick. It stays off by default, and every drawn stroke rides on its object, never on the screen.
+  - No motion rules (Luc, 2026-11-17: "i want you to be as free as possible building the game"). The old rule, "nothing on screen may shimmer, ripple or re-wobble", is lifted: things may move by themselves. Line boil is still off by default.
   - It must draw at the screen's full size (1080p, 1440p, 4K). When frames run long it drops reflections first and resolution last.
   - B's menus, lobby and HUD are the approved interface style.
 - Runs in the browser, hosted on Luc's site. Needs a proper lobby, menus and settings.

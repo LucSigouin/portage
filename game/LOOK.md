@@ -2,7 +2,7 @@
 
 `src/look/` draws the game in Luc's pick, B2. It reads the state and never changes it. All of it sits behind `createWorldView()`.
 
-**The rule that outranks the rest: nothing shimmers, ripples or re-wobbles.** Every stroke is worked out from the object it is on, never from the screen. Line boil stays off. One clock, `paintTime`, drives all motion: it follows `state.time`, capped at real time, and stops when paused. Cloth is slow on purpose and trees do not sway. Do not add screen-space effects.
+**No motion rules (Luc, 2026-11-17: "i want you to be as free as possible building the game").** The old rule that outranked the rest, "nothing shimmers, ripples or re-wobbles", is lifted, and so is "nothing moves by itself": animals, fire, smoke, cloth and trees may move. Lines below that still speak of either rule tell how the look is built today, not what it must stay. How it is built: every stroke is worked out from the object it is on, never from the screen; line boil is off by default; one clock, `paintTime`, drives all motion: it follows `state.time`, capped at real time, and stops when paused.
 
 ## Where things are
 
@@ -173,7 +173,7 @@ When the player builds from the canoe builder, the client holds one still, frame
 
 ## The arrival card
 
-- **The one exception to "nothing moves by itself", asked for by Luc** (bugfix list, Round 3): the first time the crew reaches a place, a card in the upper middle of the screen draws a brush stroke under the place's name and presses a seal beside it (`interface/arrival.ts`, clock in `client/viewmodels/arrival.ts`, places in `data/places.ts`).
+- **Asked for by Luc** (bugfix list, Round 3; it was the one exception to the old "nothing moves by itself" rule, lifted 2026-11-17): the first time the crew reaches a place, a card in the upper middle of the screen draws a brush stroke under the place's name and presses a seal beside it (`interface/arrival.ts`, clock in `client/viewmodels/arrival.ts`, places in `data/places.ts`).
 - **It is gentle by rule**: once per place per save, 1.3 s to arrive, 2 s held, 0.5 s to leave. The words stand whole and still from the first frame to the last. Only the ink moves. Nothing loops, crosses the screen, flashes or scales, and the camera and the world do not move for it.
 - **Settings, Accessibility, "Arrival cards"**: Animated, Still (written whole, taken away whole) or Off. A browser that asks for less motion starts on Still. `arrival.css` holds no transition and no animation, and a test keeps it so. Do not use this card as leave to animate anything else.
 
@@ -240,7 +240,7 @@ Four people a player can be (`data/cast.ts`). Who a player is drawn as is `chara
   - The kneeler in seat 3 is 0.65 m behind the bow paddler, so nothing stands further back at hip height than the paddler's own coat.
   - On the fully fitted long canoe there is 23 to 30 cm from a spine back to the gear behind a seat. Nothing carried reaches past 24 cm (`tests/look/cast-fitted.test.ts`: each of the four in every seat, by points on the figure's own surface).
   - Today's stroke folds the upper hand's elbow in behind the shoulder blade late in the pull. So the bedroll is thin and the map case lies low, under the shoulder blades.
-- **Nothing moves by itself**: no cloth swings, no braid sways.
+- No cloth swings and no braid sways today (built under the old "nothing moves by itself" rule, lifted 2026-11-17: they may).
 - **The pick screen's pictures**: `drawCastSketches` in `look/cast-sketch.ts`. One 3D context a call, one camera for all four (`castFrame`: one scale, feet on one line), the game's frame pipeline, see-through. The line has no wander (`uWobble` 0) and one weight (`evenPen`: the look's noise is one flat value while the ink buffer is drawn). No change to the pen. `tests/look/cast-sketch.test.ts` reads the pen's two lines of shader and fails if they change: look at the cards again then.
 - **To see them**: `&cast=<id>` dresses a staged game's local player, `&cast=mix` makes a crew of four with one of each (`?shot=island&cast=mix`).
 - New character: add the id in `data/cast.ts`, a drawing and a `CAST_BUILD` row in `look/cast.ts`. The looped tests (`cast`, `cast-fitted`, `crew`, `stroke`, `jump`, `ashore`, `outline`) pick it up from `CHARACTER_IDS`.
