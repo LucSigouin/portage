@@ -24,6 +24,8 @@ export interface InputSnapshot {
   /** The tool belt, in hotbar order: this player's own (`beltOf`). Null is an empty slot. */
   tools: readonly (ToolId | null)[];
   selectedTool: ToolId | null;
+  /** What the portage key sends now (`portageCommand`): lift, take hold, set down or let go. Null or left out: nothing. */
+  portage?: Command | null;
 }
 
 export type InputOutcome =
@@ -166,6 +168,8 @@ export class InputController {
         }
         // Land, board, talk, sleep, scavenge, pick up: one press, one command.
         return [{ type: 'command', command: snapshot.interactable.command }];
+      case 'portage':
+        return snapshot.portage ? [{ type: 'command', command: snapshot.portage }] : [];
       case 'lantern':
         return [{ type: 'command', command: { type: 'toggle_lantern' } }];
       case 'sail':

@@ -20,6 +20,7 @@ import {
 } from '../sim/index.ts';
 import type { Command, CommandResult, GameEvent, GameState, PlayerId, StepInput } from '../sim/index.ts';
 import { standClear } from '../sim/index.ts';
+import { portageCommand } from '../sim/index.ts';
 import { BackdropCanoe } from './backdrop.ts';
 import { BUILT_VIEW_FRAME_CAP, BUILT_VIEW_SECONDS, askEnded, builtPieceOf, crewBuilt, isBuildCommand, ownBuilt } from './builtview.ts';
 import type { BuiltView } from './builtview.ts';
@@ -798,8 +799,10 @@ export class Session {
     if (!game || this.driver || this.paused || !allowsGameplayInput(this.panels)) return null;
     const player = playerOf(game, this.localPlayerId);
     return {
-      mode: player.mode,
-      interactable: selectInteractable(game, this.localPlayerId),
+      // Under the canoe the walk keys walk, the interact key rests, and the portage key sets it down (`sim/portage.ts`).
+      mode: player.mode === 'canoe' ? 'canoe' : 'foot',
+      interactable: player.mode === 'portage' ? null : selectInteractable(game, this.localPlayerId),
+      portage: portageCommand(game, this.localPlayerId),
       sailRaised: game.canoe.sailRaised,
       tools: beltOf(game, player),
       selectedTool: player.selectedTool,

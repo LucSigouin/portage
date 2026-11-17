@@ -100,6 +100,9 @@ function migrateToChartAndCards(envelope: { version: number; savedAt: number; st
  *
  * Version 6 drops the fog of war (`seen`). There is no step from 5 to 6 either: the beta's saves reset freely (Luc's
  * ruling), so a version 5 save answers `no_migration`, the same words an island save gets.
+ *
+ * Version 7 is the portage: a player may be carrying the canoe (`PlayerState.mode` 'portage', `CanoeState.portagedBy`).
+ * No step from 6 to 7 either, for the same reason: a version 6 beta save answers `no_migration`.
  */
 export const SAVE_MIGRATIONS: Record<number, SaveMigration> = {
   1: migrateSoloToCrew, 2: migrateCrewToComeAndGo, 3: migrateToChartAndCards,

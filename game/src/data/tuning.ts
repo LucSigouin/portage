@@ -182,6 +182,28 @@ export const TUNING = {
     workbenchRange: 1.8,
   },
 
+  /**
+   * Carrying the canoe over land (`sim/portage.ts`, the plan's hard part 4). One trip: everything stays in the canoe
+   * (Luc, 2026-11-15), so the hull's weight is all that slows a carry.
+   */
+  portage: {
+    /** Walking speed under the canoe, metres per second, by how many hold it: one, two, three or four. A walk is 2.6. */
+    speedByCarriers: [1.4, 1.9, 2.2, 2.2],
+    /** Each hull tier above the first takes this much off the speed: the hull's weight. */
+    speedLostPerHullTier: 0.1,
+    /** Never slower than this, whatever the hull. */
+    slowestSpeed: 0.8,
+    /** Turning under the canoe, radians per second: a right angle in a little over a second. A walker turns 720 degrees a second. */
+    turnRate: 1.4,
+    /**
+     * Energy a carrier spends a second while the canoe moves: 1.5 times what a walk gives back (0.12), as a cost. Standing
+     * still under it neither rests nor tires. Cut to the well-fed share, as every energy cost is.
+     */
+    energyPerSecond: 0.18,
+    /** The leader stands this far forward of the hull's middle when two or more carry: at the bow. Alone, under the middle. */
+    leadOffset: 1.5,
+  },
+
   nodes: {
     /**
      * Every scavenge action that refills comes back this long after it was used, seconds of the world clock (a real

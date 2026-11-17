@@ -21,6 +21,7 @@ import { defaultTracking } from './tracking.ts';
 import { placeAt } from './country.ts';
 import { placesNamedNow } from './charted.ts';
 import { landingBerth, regionAt, waterRoughnessAt, waveHeight } from './world.ts';
+import { drainPortageEnergy, releasePortage, stepPortage } from './portage.ts';
 
 /** The fixed simulation step, seconds. */
 export const FIXED_STEP: number = TUNING.fixedStep;
@@ -110,6 +111,8 @@ export function setConnected(state: GameState, playerId: PlayerId, connected: bo
   player.running = false;
   player.asleep = false;
   player.dialogue = null;
+  // A carrier who goes away sets the canoe down at once, where it is (`portage.ts`).
+  if (!connected) releasePortage(state, player.id);
   // An away player is not stepped: one who left in the middle of a jump is put down.
   if (player.leap !== undefined) delete player.leap;
   if (!quiet) emit(state, { type: 'crew_changed', who: player.id, change: connected ? 'back' : 'away' });
@@ -126,6 +129,8 @@ export function setConnected(state: GameState, playerId: PlayerId, connected: bo
 export function removePlayer(state: GameState, playerId: PlayerId): number | null {
   const index = state.players.findIndex((candidate) => candidate.id === playerId);
   if (index < 0 || state.players.length <= 1) return null;
+  // A carrier taken out sets the canoe down first, where it is (`portage.ts`).
+  releasePortage(state, playerId);
   const [player] = state.players.splice(index, 1);
   const others = [...state.players].sort((first, second) => Number(second.connected) - Number(first.connected));
   let lost = 0;
@@ -174,6 +179,7 @@ export function createGame(seed: number, options: GameOptions = {}): GameState {
       attachments: [],
       cargo: [],
       beached: false,
+      portagedBy: [],
       lastBeached: { ...berth, islandId: START.islandId },
       sailRaised: false,
       lanternLit: false,
@@ -220,7 +226,7 @@ function updateSurroundings(state: GameState, player: PlayerState): void {
     // walker's region changes with the nearest water, without a word and without credit ("Cross into the Reach").
     if (player.mode === 'canoe' && !state.canoe.beached) emit(state, { type: 'region_entered', regionId }, player);
   }
-  if (player.mode === 'foot') player.islandId = placeAt(player.position.x, player.position.z);
+  if (player.mode !== 'canoe') player.islandId = placeAt(player.position.x, player.position.z);
   // A place's name goes on the crew's map when someone lands there, or, with the map table aboard, when the canoe
   // comes within sight of it (Luc's ruling, `sim/charted.ts`). A crewmate who is away writes nothing.
   if (player.connected && state.discoveredIslands.length < ISLANDS.length) {
@@ -265,10 +271,18 @@ function fixedStep(state: GameState, inputs: readonly (StepInput | undefined)[])
       player.heading = state.canoe.heading;
     }
   }
+  // The carried canoe goes with its leader, and everyone holding it with the canoe (`portage.ts`).
+  const carried = stepPortage(state, crew, deltaSeconds);
   for (const { player, input } of crew) {
     // An away player's meters stand still.
     if (!player.connected) continue;
     let moving: boolean;
+    if (player.mode === 'portage') {
+      moving = carried;
+      updateSurvival(state, player, { moving }, deltaSeconds);
+      drainPortageEnergy(state, player, moving, deltaSeconds);
+      continue;
+    }
     if (player.mode === 'canoe') {
       moving = input.paddle !== 0;
       // Nobody is in the air aboard: a jump cut short by boarding is over.
@@ -295,7 +309,10 @@ function fixedStep(state: GameState, inputs: readonly (StepInput | undefined)[])
   const present = connectedPlayers(state);
   if (state.canoe.waterLevel >= TUNING.canoe.capsizeLevel && present.some((player) => player.mode === 'canoe')) applyCapsize(state);
   for (const player of present) {
-    if (player.energy <= 0) applyExhaustion(state, player);
+    if (player.energy > 0) continue;
+    // Worn out under the canoe: it is set down where it is first (`portage.ts`).
+    releasePortage(state, player.id);
+    applyExhaustion(state, player);
   }
 }
 

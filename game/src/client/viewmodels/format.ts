@@ -109,6 +109,10 @@ const FAILURE_TEXT: Record<FailureReason, string> = {
   vote_open: 'The crew is voting already. Wait for it to end.',
   no_vote_open: 'No vote is open.',
   own_vote: 'You asked. Your yes stands.',
+  crew_aboard: 'Someone is in the canoe. Everyone out first.',
+  canoe_carried: 'The canoe is being carried. Take hold of it, or wait.',
+  hands_full: 'Your hands are on the canoe. Set it down first.',
+  not_carrying: 'You are not holding the canoe.',
 };
 
 /** Why a command failed, as one sentence. Names what is missing when the engine says. */

@@ -173,6 +173,16 @@ export function toastForEvent(event: GameEvent, state: GameState, readerId: Play
       const name = crewName(state, event.who);
       return naming(toast({ joined: `${name} joined the crew`, away: `${name} is away`, back: `${name} is back` }[event.change]), name);
     }
+    // The portage (`sim/portage.ts`): a crewmate's lift, hold, let-go or set-down is news; your own is on your prompt.
+    case 'portage_lifted':
+    case 'portage_held':
+    case 'portage_let_go':
+    case 'portage_set_down': {
+      if (event.playerId === undefined || event.playerId === readerId) return null;
+      const name = crewName(state, event.playerId);
+      const done = { portage_lifted: 'lifted the canoe', portage_held: 'took hold of the canoe', portage_let_go: 'let go of the canoe', portage_set_down: 'set the canoe down' }[event.type];
+      return naming(toast(`${name} ${done}`), name);
+    }
     // The HUD, the prompt, the dialogue panel or the arrival card (`arrival.ts`) already shows these.
     case 'place_reached':
     case 'ate':

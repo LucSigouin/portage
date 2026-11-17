@@ -34,6 +34,7 @@ import type { ClientMessage, HostMessage, JoinMessage, LeaveReason } from './mes
 import type { Transport } from './transport.ts';
 import { WalkTimeline } from './walk.ts';
 import { endTakeBacksOf } from '../sim/index.ts';
+import { walksOnFoot } from '../sim/index.ts';
 
 export interface HostOptions {
   /** The game being shared. The link changes it only through the rules engine. */
@@ -296,7 +297,9 @@ export class HostLink {
   }
 
   private onFoot(playerId: PlayerId): boolean {
-    return this.game.players.find((player) => player.id === playerId)?.mode === 'foot';
+    // On foot, or leading the carried canoe (`sim/portage.ts`): the guest's own walk moves them.
+    const player = this.game.players.find((candidate) => candidate.id === playerId);
+    return player !== undefined && walksOnFoot(this.game, player);
   }
 
   /**

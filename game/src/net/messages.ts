@@ -51,9 +51,12 @@ import { CHANNEL, channelProtocolVersion } from '../channel.ts';
  * 12: the lore's places (`WORLD_ID` lakes-c-2): The Beacon is The Cairn on the top of the lake, five places are new, and
  *     Camp Nine holds the machines and caches of three old places, under new node ids. A tab on 11 would draw the places
  *     where they were and name nodes the host has not got, so it must reload.
+ * 13: the portage (`src/sim/portage.ts`): a guest may send `portage_lift` and `portage_set_down`, and the state is save
+ *     version 7 (`PlayerState.mode` 'portage', `CanoeState.portagedBy`). A tab on 12 would read a carrier's mode as
+ *     neither aboard nor ashore and draw the hull on the ground, so it must reload.
  */
 /** The beta speaks its own number (`channel.ts`), so a live crew and a beta crew turn each other away. */
-export const PROTOCOL_VERSION = channelProtocolVersion(12, CHANNEL);
+export const PROTOCOL_VERSION = channelProtocolVersion(13, CHANNEL);
 
 export interface JoinMessage {
   v: number; type: 'join'; name: string; key: string;
@@ -189,6 +192,9 @@ const COMMAND_READERS: { [Type in Command['type']]: (raw: Raw) => Command | null
     return { type: 'craft', recipeId: raw.recipeId, ...(raw.count === undefined ? {} : { count: raw.count }) } as Command;
   },
   upgrade_hull: bare('upgrade_hull'),
+  // The portage (`src/sim/portage.ts`): no fields. Which canoe, and who leads, is the host's to say.
+  portage_lift: bare('portage_lift'),
+  portage_set_down: bare('portage_set_down'),
   build_attachment: (raw) => (hasOnly(raw, ['type', 'attachmentId']) && isIdOf(ATTACHMENTS, raw.attachmentId)
     ? { type: 'build_attachment', attachmentId: raw.attachmentId } as Command : null),
   // A yes or a no and nothing else: which vote, and whose answer counts, is the host's to say (`src/sim/vote.ts`).

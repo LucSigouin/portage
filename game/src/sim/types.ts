@@ -13,8 +13,9 @@ import type { CharacterId } from '../data/cast.ts';
  * 5: the lake country (`worldId`).
  * 6: the fog of war is gone (`seen` is no longer kept): the paper map shows the whole country from the start, and
  *    what the crew has earned is each place's name, by a first visit (`discoveredIslands`).
+ * 7: the portage: a player may carry the canoe over land (`PlayerState.mode` 'portage', `CanoeState.portagedBy`).
  */
-export const STATE_VERSION = 6;
+export const STATE_VERSION = 7;
 
 /** The crew: one to four players share the canoe. */
 export const MAXIMUM_PLAYERS = 4;
@@ -124,7 +125,8 @@ export interface PlayerState {
    * Change it only through `setConnected`.
    */
   connected: boolean;
-  mode: 'canoe' | 'foot';
+  /** 'portage': on foot with a hold on the carried canoe (`src/sim/portage.ts`, `CanoeState.portagedBy`). */
+  mode: 'canoe' | 'foot' | 'portage';
   /** Seat in the canoe while aboard, 0 to 3 (see `seatTransformForHull`). null on foot. */
   seat: number | null;
   position: Vector3;
@@ -208,8 +210,14 @@ export interface CanoeState {
   hullTier: number;
   attachments: AttachmentId[];
   cargo: ItemStack[];
-  /** Touching ground, or pulled up by the player. */
+  /** Touching ground, or pulled up by the player. False while carried. */
   beached: boolean;
+  /**
+   * Who carries the canoe over land (`src/sim/portage.ts`): empty unless it is carried. `[0]` leads and steers; the
+   * others took hold after. While carried, `position` is the hull's centre on the ground under the carriers and
+   * `heading` the way it points: the rules set both, the look lifts the hull overhead.
+   */
+  portagedBy: PlayerId[];
   /** Where the canoe last touched ground. The canopy respawns here. */
   lastBeached: { x: number; z: number; heading: number; islandId: IslandId | null };
   sailRaised: boolean;
@@ -372,7 +380,11 @@ export type Command =
   /** Keep a recipe on this player's own screen (`pinned` true) or take it down (`src/sim/pins.ts`). */
   | { type: 'pin_recipe'; recipeId: RecipeId; pinned: boolean }
   /** Keep a canoe piece (an attachment or a hull tier) on the whole crew's screens, or take it down. */
-  | { type: 'pin_build'; piece: AttachmentId | HullTierId; pinned: boolean };
+  | { type: 'pin_build'; piece: AttachmentId | HullTierId; pinned: boolean }
+  /** Lift the beached canoe to carry it over land, or take hold of it while a crewmate carries (`src/sim/portage.ts`). */
+  | { type: 'portage_lift' }
+  /** The leader sets the carried canoe down where it is; anyone else holding it lets go. */
+  | { type: 'portage_set_down' };
 
 export type FailureReason =
   | 'unknown_id'
@@ -429,7 +441,12 @@ export type FailureReason =
   /** The crew's vote on a canoe build (`src/sim/vote.ts`): a second ask while one is open, an answer with none open, the asker's own answer. */
   | 'vote_open'
   | 'no_vote_open'
-  | 'own_vote';
+  | 'own_vote'
+  /** The portage (`src/sim/portage.ts`): someone sits in the canoe, the canoe is carried (no boarding it), the hands are on the canoe, nothing is held. */
+  | 'crew_aboard'
+  | 'canoe_carried'
+  | 'hands_full'
+  | 'not_carrying';
 
 /**
  * What a failed command still needs. The UI turns this into
@@ -503,6 +520,11 @@ type GameEventBody =
   | { type: 'washed_ashore'; cause: FailCause; islandId: IslandId | null; lost: ItemAmount[] }
   | { type: 'canoe_beached'; islandId: IslandId | null }
   | { type: 'canoe_launched' }
+  /** The portage (`src/sim/portage.ts`): this player lifted the canoe, took hold of it, let go of it, or set it down (`afloat`: at a shore, it floats). */
+  | { type: 'portage_lifted' }
+  | { type: 'portage_held' }
+  | { type: 'portage_let_go' }
+  | { type: 'portage_set_down'; afloat: boolean }
   | { type: 'boarded' }
   | { type: 'landed'; islandId: IslandId | null }
   | { type: 'slept'; hours: number; islandId: IslandId | null }
