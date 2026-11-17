@@ -150,6 +150,45 @@ function floorRoom(shape: HullShape, character: CharacterId, along: number): num
   return least;
 }
 
+/**
+ * The places (from `places`) nearest the wanted stations, least squared distance, carrier by carrier bow to stern, each
+ * a stride behind the one before with their heads apart, each where `clear` allows; null when there is no way.
+ */
+function solveStations(places: readonly number[], wanted: readonly number[], characters: readonly CharacterId[], clear: (carrier: number, place: number) => boolean): number[] | null {
+  const count = characters.length;
+  const cost: number[][] = [];
+  const from: number[][] = [];
+  for (let carrier = 0; carrier < count; carrier += 1) {
+    cost.push(places.map(() => Infinity));
+    from.push(places.map(() => -1));
+    const [, ahead] = HEAD_SPAN[characters[carrier]];
+    const behindBefore = carrier > 0 ? HEAD_SPAN[characters[carrier - 1]][0] : 0;
+    places.forEach((along, place) => {
+      if (!clear(carrier, place)) return;
+      const own = (along - wanted[carrier]) ** 2;
+      if (carrier === 0) {
+        cost[0][place] = own;
+        return;
+      }
+      for (let before = place + 1; before < places.length; before += 1) {
+        if (places[before] - along < LEAST_SPACING || places[before] + behindBefore < along + ahead) continue;
+        if (cost[carrier - 1][before] + own < cost[carrier][place]) {
+          cost[carrier][place] = cost[carrier - 1][before] + own;
+          from[carrier][place] = before;
+        }
+      }
+    });
+  }
+  let last = -1;
+  cost[count - 1].forEach((value, place) => {
+    if (value < Infinity && (last < 0 || value < cost[count - 1][last])) last = place;
+  });
+  if (last < 0) return null;
+  const stations = new Array<number>(count);
+  for (let carrier = count - 1, place = last; carrier >= 0; place = from[carrier][place], carrier -= 1) stations[carrier] = places[place];
+  return stations;
+}
+
 const stationCache = new Map<string, number[]>();
 
 /**
@@ -166,53 +205,18 @@ export function stationsFor(shape: HullShape, tier: number, characters: readonly
   const reach = Math.floor((FURTHEST * shape.HULL.L) / step);
   const places: number[] = [];
   for (let index = -reach; index <= reach; index += 1) places.push(index * step);
-  const clear = (character: CharacterId, along: number): boolean => roomOver(shape, tier, character, along) >= floorRoom(shape, character, along) - CLEAR_OF;
-  // Least squared distance from the wanted stations, each carrier behind the one before (dynamic programming over places).
   const count = characters.length;
-  const cost: number[][] = [];
-  const from: number[][] = [];
-  for (let carrier = 0; carrier < count; carrier += 1) {
-    const character = characters[carrier];
-    cost.push(places.map(() => Infinity));
-    from.push(places.map(() => -1));
-    places.forEach((along, place) => {
-      if (!clear(character, along)) return;
-      const own = (along - wanted[carrier]) ** 2;
-      if (carrier === 0) {
-        cost[0][place] = own;
-        return;
-      }
-      const [, ahead] = HEAD_SPAN[character];
-      const [behindBefore] = HEAD_SPAN[characters[carrier - 1]];
-      let best = Infinity;
-      let bestPlace = -1;
-      for (let before = place + 1; before < places.length; before += 1) {
-        const gap = places[before] - along;
-        if (gap < LEAST_SPACING || places[before] + behindBefore < along + ahead) continue;
-        if (cost[carrier - 1][before] < best) {
-          best = cost[carrier - 1][before];
-          bestPlace = before;
-        }
-      }
-      if (bestPlace >= 0) {
-        cost[carrier][place] = best + own;
-        from[carrier][place] = bestPlace;
-      }
-    });
+  // The extra head room each carrier needs at each place, over a hull with nothing in it but its floor.
+  const extra = characters.map((character) => places.map((along) => floorRoom(shape, character, along) - roomOver(shape, tier, character, along)));
+  // As near the wanted stations as can be with every head clear (`CLEAR_OF`); where four will not fit clear (a trapper's
+  // brim, the mast step), the least extra room that lets them.
+  let stations: number[] | null = count === 0 ? [] : null;
+  for (const allowed of [CLEAR_OF, 0.09, 0.14, 0.2, 0.3, Infinity]) {
+    if (stations) break;
+    stations = solveStations(places, wanted, characters, (carrier, place) => extra[carrier][place] <= allowed);
   }
-  let last = -1;
-  cost[count - 1]?.forEach((value, place) => {
-    if (value < Infinity && (last < 0 || value < cost[count - 1][last])) last = place;
-  });
-  let stations: number[];
-  if (count === 0) stations = [];
-  else if (last < 0) stations = wanted; // No room for them all clear: where the crew size puts them.
-  else {
-    stations = new Array<number>(count);
-    for (let carrier = count - 1, place = last; carrier >= 0; place = from[carrier][place], carrier -= 1) stations[carrier] = places[place];
-  }
-  stationCache.set(key, stations);
-  return stations;
+  stationCache.set(key, stations!);
+  return stations!;
 }
 
 /** The hips of a carrier, metres off the ground: the knees a little bent under the load (standing: 0.8). */
@@ -242,6 +246,8 @@ const HAND_AHEAD = 0.22;
 const HAND_AHEAD_ALONE = 0.34;
 const HAND_IN = 0.035;
 const HAND_UNDER = 0.05;
+/** How far a carrier's arm reaches from the shoulder to the middle of the hand (`ik` in b2/canoe.js: 0.28 and 0.27, less its slack), metres. */
+const ARM_REACH = 0.545;
 
 /** What carries the look needs to know of one carrier. */
 export interface CarrierIn {
@@ -357,13 +363,22 @@ export function planCarry(
   };
 }
 
-/** Where a carrier's hands hold the gunwales, in canoe space (bow toward -z, the hull right way up): left rail first. */
-export function gripsFor(shape: HullShape, tier: number, along: number, alone: boolean): [THREE.Vector3, THREE.Vector3] {
+/** The two rail points a hand holds at `at` metres along the hull, in canoe space (bow toward -z, the hull right way up). */
+export function gripAt(shape: HullShape, tier: number, at: number): [THREE.Vector3, THREE.Vector3] {
   const { draft } = HULL_TIERS[tier].dimensions;
-  const at = along + (alone ? HAND_AHEAD_ALONE : HAND_AHEAD);
   const out = shape.halfBeamAt(at) - HAND_IN;
   const y = shape.sheerAt(at) - draft + HAND_UNDER;
   return [new THREE.Vector3(out, y, -at), new THREE.Vector3(-out, y, -at)];
+}
+
+/** Where along the hull a carrier's hands take the gunwales, metres: a little ahead of their station (alone, further). */
+export function gripAhead(along: number, alone: boolean): number {
+  return along + (alone ? HAND_AHEAD_ALONE : HAND_AHEAD);
+}
+
+/** Where a carrier's hands hold the gunwales, in canoe space: left rail first. */
+export function gripsFor(shape: HullShape, tier: number, along: number, alone: boolean): [THREE.Vector3, THREE.Vector3] {
+  return gripAt(shape, tier, gripAhead(along, alone));
 }
 
 /** What `pose` of the paddler's rig takes (`createPaddler` in `b2/canoe.js`). */
@@ -376,7 +391,7 @@ interface PoseArgs {
  * The second narrow cast (for the merge): `b2/canoe.d.ts` does not list the rig's `pose`, which this file is not the
  * owner of. It is there (`createPaddler` returns it). Add `pose` to the d.ts's `paddler` and this goes.
  */
-type Rig = { pose(args: PoseArgs): void };
+type Rig = { pose(args: PoseArgs): void; L: { S: THREE.Vector3 }; R: { S: THREE.Vector3 } };
 
 const carry = {
   handL: new THREE.Vector3(), handR: new THREE.Vector3(), kneeL: new THREE.Vector3(), kneeR: new THREE.Vector3(),
@@ -388,19 +403,23 @@ const carry = {
  * space (it faces +z there). `stride` is radians of its walk, `moving` 0 to 1. The legs walk as `stand` walks them, with
  * the knees a little more bent and the steps shorter; the body leans into the load and does not turn.
  */
-export function poseCarrier(figure: Figure, time: number, stride: number, moving: number, handLeft: THREE.Vector3, handRight: THREE.Vector3): void {
+export function poseCarrier(
+  figure: Figure, time: number, stride: number, moving: number,
+  railAt: (at: number, handLeft: THREE.Vector3, handRight: THREE.Vector3) => void, from: number, least: number,
+): void {
   // `stand` first: it puts away the bailing tin and the paddle, as it does ashore. The carry then poses every joint again.
   figure.stand(time, stride, moving, 0, false, null);
   const swing = Math.sin(stride) * 0.17 * moving;
   const liftL = Math.max(0, Math.cos(stride)) * 0.06 * moving;
   const liftR = Math.max(0, -Math.cos(stride)) * 0.06 * moving;
-  (figure.paddler as unknown as Rig).pose({
+  const rig = figure.paddler as unknown as Rig;
+  const args: PoseArgs = {
     hipY: CARRY_HIP - 0.014 * moving * Math.abs(Math.cos(stride)),
     lean: CARRY_LEAN,
     twist: 0,
     tilt: 0,
-    handL: carry.handL.copy(handLeft),
-    handR: carry.handR.copy(handRight),
+    handL: carry.handL,
+    handR: carry.handR,
     kneeL: carry.kneeL.set(0.1, 0.42 + liftL * 0.5, 0.06 + swing * 0.55 + 0.04 * moving),
     kneeR: carry.kneeR.set(-0.1, 0.42 + liftR * 0.5, 0.07 - swing * 0.55 + 0.04 * moving),
     footL: carry.footL.set(0.11, 0.06 + liftL, swing),
@@ -408,7 +427,14 @@ export function poseCarrier(figure: Figure, time: number, stride: number, moving
     footYaw: 0,
     elbowL: carry.elbowL,
     elbowR: carry.elbowR,
-  });
+  };
+  // Where the hull rides high over this one, a hand short of its rail takes the rail nearer the shoulder: back along it
+  // toward the station, never past it by more than `least`.
+  for (let at = from; ; at -= 0.02) {
+    railAt(Math.max(at, least), carry.handL, carry.handR);
+    rig.pose(args);
+    if (at <= least || (carry.handL.distanceTo(rig.L.S) <= ARM_REACH && carry.handR.distanceTo(rig.R.S) <= ARM_REACH)) break;
+  }
 }
 
 /** A yoke: what one carrier's shoulders bear the hull by. */

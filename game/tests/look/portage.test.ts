@@ -16,12 +16,12 @@ import { ATTACHMENTS, ATTACHMENT_IDS, HULL_TIERS } from '../../src/data/index.ts
 import { COUNTRY } from '../../src/data/country.ts';
 import { createGame, groundHeight } from '../../src/sim/index.ts';
 import type { GameState } from '../../src/sim/index.ts';
-import { TRAIL_HALF_WIDTH } from '../../src/sim/country.ts';
+import { COUNTRY_BOX, TRAIL_HALF_WIDTH } from '../../src/sim/country.ts';
 import { trailDistance } from '../../src/sim/lakes.ts';
 import { CanoeView } from '../../src/look/canoe.ts';
 import { crewOf } from '../../src/look/crew.ts';
-import { makeHullShape } from '../../src/look/b2/canoe.js';
-import { PORTAGE_STATIONS, gripsFor, portageCrew, shoulderHeight, stationsFor } from '../../src/look/portage.ts';
+import { createCrew, makeHullShape } from '../../src/look/b2/canoe.js';
+import { PORTAGE_STATIONS, gripAhead, gripAt, gripsFor, portageCrew, poseCarrier, shoulderHeight, stationsFor } from '../../src/look/portage.ts';
 import { TRAIL_WANDER } from '../../src/look/portage-trails.ts';
 import { buildGround, nearGroundAt } from '../../src/look/ground.ts';
 import { FINE_GROUND } from '../../src/look/world/distance.ts';
@@ -180,11 +180,35 @@ describe('the canoe over the carriers', () => {
         tightest = Math.min(tightest, ...over.map((height) => height - point.y));
       }
       expect(tightest, `head of ${place.id} inside the hull`).toBeGreaterThan(0.005);
-      // Hands on the gunwales, where the look's grips are.
-      for (const world of grips) {
-        const nearest = points.reduce((best, point) => Math.min(best, point.distanceTo(world)), Infinity);
-        expect(nearest, `hand of ${place.id} on the rail`).toBeLessThan(0.06);
+      // Hands on the gunwales: a mitt's middle on each rail, a little ahead of the station (back toward it where the
+      // hull rides high over this one, so the arm reaches).
+      const rig = (view as unknown as { members: Map<number, { figure: { paddler: { L: { mitt: THREE.Mesh }; R: { mitt: THREE.Mesh } } } }> }).members.get(place.id)!.figure.paddler;
+      const toCanoe = group.matrixWorld.clone().invert();
+      for (const mitt of [rig.L.mitt, rig.R.mitt]) {
+        const inCanoe = mitt.getWorldPosition(new THREE.Vector3()).applyMatrix4(toCanoe);
+        const at = -inCanoe.z;
+        expect(at, `hand of ${place.id} along`).toBeGreaterThan(place.along - 0.07);
+        expect(at, `hand of ${place.id} along`).toBeLessThan(gripAhead(place.along, plan.carriers.length === 1) + 0.01);
+        const nearest = Math.min(...gripAt(shape, tier, at).map((rail) => rail.distanceTo(inCanoe)));
+        expect(nearest, `hand of ${place.id} on the rail`).toBeLessThan(0.025);
       }
+    }
+  });
+
+  it('takes the rail nearer the shoulder when the hull rides too high over a carrier for the arm to reach where it would', () => {
+    const figure = createCrew(undefined, 'voyageur');
+    // A rail 0.48 m over the shoulders, out at the sides: out of reach 0.3 m ahead, in reach nearer.
+    const railAt = (at: number, left: THREE.Vector3, right: THREE.Vector3): void => {
+      left.set(0.42, 1.7, at);
+      right.set(-0.42, 1.7, at);
+    };
+    poseCarrier(figure, 0, 0, 0, railAt, 0.3, -0.06);
+    const rig = figure.paddler as unknown as { L: { S: THREE.Vector3; H: THREE.Vector3 }; R: { S: THREE.Vector3; H: THREE.Vector3 } };
+    for (const side of [rig.L, rig.R]) {
+      expect(side.H.z).toBeLessThan(0.3);
+      expect(side.H.z).toBeGreaterThanOrEqual(-0.06);
+      // The hand is on its rail, not short of it.
+      expect(Math.hypot(Math.abs(side.H.x) - 0.42, side.H.y - 1.7)).toBeLessThan(0.01);
     }
   });
 
@@ -275,12 +299,10 @@ describe('the portage trails', () => {
       expect(trails[index].visible, link.id).toBe(true);
     });
     // Out past the fine range of every trail, none is drawn.
-    const far = { x: COUNTRY.goal.x, z: COUNTRY.goal.z };
-    const beyond = PORTAGES.every((link) => link.path.every((point) => Math.hypot(point.x - far.x, point.z - far.z) > FINE_GROUND[1] + 50));
-    if (beyond) {
-      ground.update(far);
-      expect(trails.filter((mesh) => mesh.visible)).toHaveLength(0);
-    }
+    const far = { x: COUNTRY_BOX.eastX + FINE_GROUND[1] * 2, z: COUNTRY_BOX.southZ + FINE_GROUND[1] * 2 };
+    expect(PORTAGES.every((link) => link.path.every((point) => Math.hypot(point.x - far.x, point.z - far.z) > FINE_GROUND[1] + 50))).toBe(true);
+    ground.update(far);
+    expect(trails.filter((mesh) => mesh.visible)).toHaveLength(0);
   });
 
   it('keeps every trail inside its walkable band, lying on the drawn ground with no gaps, and dry', () => {

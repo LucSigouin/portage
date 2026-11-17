@@ -31,7 +31,7 @@ import { deckInner, deckSpan, sparsAlong } from './canoe/deck-parts.ts';
 import { buildMends, buildSheets } from './canoe/mends.ts';
 import { TOOL_CARRY, buildHandTool } from './hand-tools.ts';
 import { jumpPose } from './jump-pose.ts';
-import { CARRY_STRIDE, Yokes, carriedMatrix, gripsFor, planCarry, portageCrew, poseCarrier } from './portage.ts';
+import { CARRY_STRIDE, Yokes, carriedMatrix, gripAhead, gripAt, planCarry, portageCrew, poseCarrier } from './portage.ts';
 import type { CarryPlan } from './portage.ts';
 
 interface TierMeshes {
@@ -263,8 +263,6 @@ export class CanoeView {
   private readonly yokes = new Yokes();
   private unshipped: boolean[] = [];
   private carried: CarryPlan | null = null;
-  private readonly grip = new THREE.Vector3();
-  private readonly gripOther = new THREE.Vector3();
   private readonly carriedWorld = new THREE.Matrix4();
 
   constructor() {
@@ -741,16 +739,19 @@ export class CanoeView {
     if (snap) member.moving = 0;
     else if (beat > 0) member.moving += ((walked > 0.002 ? 1 : 0) - member.moving) * Math.min(1, beat * 8);
     if (walked > 0 && walked < 5) member.stride += (walked / CARRY_STRIDE) * Math.PI * 2;
-    // The hands, from the hull's rails (canoe space) to the figure's own space.
-    const [left, right] = gripsFor(shape, this.tier, place.along, plan.carriers.length === 1);
+    // The hands, from the hull's rails (canoe space) to the figure's own space. The left hand (+x in the figure's
+    // space) takes whichever rail is on its side.
     carriedMatrix(plan.position, plan.pitch, plan.heading, this.carriedWorld);
     root.updateMatrix();
     this.toCanoe.copy(root.matrix).invert();
-    const one = this.grip.copy(left).applyMatrix4(this.carriedWorld).applyMatrix4(this.toCanoe);
-    const other = this.gripOther.copy(right).applyMatrix4(this.carriedWorld).applyMatrix4(this.toCanoe);
-    // The left hand (+x in the figure's space) takes whichever rail is on its side.
-    if (one.x >= other.x) poseCarrier(member.figure, time, member.stride, member.moving, one, other);
-    else poseCarrier(member.figure, time, member.stride, member.moving, other, one);
+    const railAt = (at: number, handLeft: THREE.Vector3, handRight: THREE.Vector3): void => {
+      const [one, other] = gripAt(shape, this.tier, at);
+      one.applyMatrix4(this.carriedWorld).applyMatrix4(this.toCanoe);
+      other.applyMatrix4(this.carriedWorld).applyMatrix4(this.toCanoe);
+      handLeft.copy(one.x >= other.x ? one : other);
+      handRight.copy(one.x >= other.x ? other : one);
+    };
+    poseCarrier(member.figure, time, member.stride, member.moving, railAt, gripAhead(place.along, plan.carriers.length === 1), place.along - 0.06);
     this.hold(member, null, place.id);
     member.seat = null;
     member.effort = 0;
