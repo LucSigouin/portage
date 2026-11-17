@@ -113,7 +113,13 @@ while IFS= read -r file; do
   [ "$relative" = index.html ] && continue
   local_hash="$(shasum -a 256 < "$file" | cut -d' ' -f1)"
   # -L: Cloudflare Pages answers workbench.html with a redirect to /portage-beta/workbench.
-  live_hash="$(curl -sL -m 60 "${LIVE}${relative}" | shasum -a 256 | cut -d' ' -f1)" || true
+  # One file can lag at Cloudflare's edge after the page itself is new (seen twice, 2026-11-16): up to 2 minutes a file.
+  live_hash=''
+  for attempt in $(seq 1 12); do
+    live_hash="$(curl -sL -m 60 "${LIVE}${relative}" | shasum -a 256 | cut -d' ' -f1)" || true
+    [ "$local_hash" = "$live_hash" ] && break
+    sleep 10
+  done
   [ "$local_hash" = "$live_hash" ] || fail "Live file differs from the build: $relative"
 done < <(find "$DIST" -type f)
 game_after="$(curl -s -m 20 "${GAME_LIVE}?fresh=$(date +%s)" | shasum -a 256 | cut -d' ' -f1)" || fail 'The live game page did not answer after the upload.'
