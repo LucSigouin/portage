@@ -82,7 +82,8 @@ describe('where the tracked quest points', () => {
     for (const quest of Object.values(state.quests)) quest.status = 'completed';
     // The Beacon: its last step is the lamp, a node on an island far to the north.
     state.quests.the_beacon.status = 'active';
-    state.quests.the_beacon.progress = [12, 1, 0];
+    // Stocked, landed, Tom found (wave 7's third step): the fire is next.
+    state.quests.the_beacon.progress = [12, 1, 1, 0];
     state.players[0].trackedQuestIds = ['the_beacon'];
     const lamp = Object.values(NODES_BY_ID).find((node) => node.typeId === 'beacon_lamp')!;
     expect(state.discoveredIslands).not.toContain(lamp.islandId);
@@ -90,9 +91,9 @@ describe('where the tracked quest points', () => {
     // The radio marks only where the three clicks come from, Whistle Rock: not the cairn (it used to mark every place).
     build(state, 'radio');
     expect(selectTrackedQuestTarget(state)).toBeNull();
-    state.quests.the_beacon.progress = [12, 0, 0];
+    state.quests.the_beacon.progress = [12, 0, 0, 0];
     expect(selectTrackedQuestTarget(state)).toMatchObject({ questId: 'the_beacon', islandId: 'whistle_rock' });
-    state.quests.the_beacon.progress = [12, 1, 0];
+    state.quests.the_beacon.progress = [12, 1, 1, 0];
     state.canoe.attachments = [];
     state.discoveredIslands.push(lamp.islandId);
     expect(selectTrackedQuestTarget(state)).toMatchObject({ questId: 'the_beacon', islandId: lamp.islandId, position: { x: lamp.position.x, z: lamp.position.z } });

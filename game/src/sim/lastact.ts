@@ -17,6 +17,16 @@ export function secondsSinceLit(state: GameState): number | null {
   return state.beaconLitAt === undefined ? null : state.time - state.beaconLitAt;
 }
 
+/**
+ * A game saved before Tom (wave 7) keeps three steps for `the_beacon` (stock, land, fire). It has four now: "Find Tom"
+ * comes in as the third. Its progress is fitted in place, the fire's count moved to the fourth step, so the quest can
+ * still be finished and nothing is ever read past its end. No save version is raised for it: the shape is the same.
+ */
+export function fitBeaconProgress(state: GameState): void {
+  const progress = state.quests.the_beacon?.progress;
+  if (progress && progress.length === 3) progress.splice(2, 0, 0);
+}
+
 /** Each step: the plane passes over the fire once, `planeOverSeconds` after it was lit. */
 export function stepLastAct(state: GameState): void {
   if (state.flags.plane_passed) return;

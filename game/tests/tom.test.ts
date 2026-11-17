@@ -172,3 +172,14 @@ describe('the last act', () => {
     expect(LAST_ACT.endingCardSeconds).toBeLessThan(LAST_ACT.planeOverSeconds + LAST_ACT.planeTo);
   });
 });
+
+describe('a game saved before Tom', () => {
+  it('has its three Bring-him-home steps fitted to four: Find Tom slots in third, the fire keeps its count', () => {
+    const state = newGame();
+    for (const quest of MAIN_QUESTS.slice(0, 11)) state.quests[quest.id].status = 'completed';
+    state.quests.the_beacon = { status: 'active', progress: [12, 1, 0] };
+    run(state, {}, 0.5);
+    expect(state.quests.the_beacon.progress).toEqual([12, 1, 0, 0]);
+    expect(state.quests.the_beacon.progress.every(Number.isFinite)).toBe(true);
+  });
+});
