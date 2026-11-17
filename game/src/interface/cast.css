@@ -57,7 +57,8 @@
 .cs-frame {
   position: relative;
   display: block;
-  height: 11.2rem;
+  /* 11.2rem before the friend line (wave 6): the sheet must stay whole at the largest interface size. */
+  height: 9.2rem;
   border-bottom: 0.09rem solid var(--iw-ink-faint);
   border-radius: 0.45rem 0.35rem 0 0;
   background: var(--iw-paper-deep);
@@ -125,10 +126,10 @@
   line-height: 1.15;
   color: var(--iw-ink);
 }
-/* Three lines are kept for it whatever it says, so the four cards end level. */
+/* Two lines are kept for it whatever it says (three before the friend line under it), so the friend lines start level. */
 .cs-line {
   display: block;
-  min-height: 3.75rem;
+  min-height: 2.5rem;
   margin-top: 0.2rem;
   font-family: var(--iw-hand);
   font-size: 0.95rem;
@@ -145,7 +146,7 @@
   margin-top: 0.15rem;
   font-family: var(--iw-hand);
   font-size: 0.85rem;
-  line-height: 1.25;
+  line-height: 1.2;
   color: var(--iw-ink-soft);
   text-wrap: balance;
 }
