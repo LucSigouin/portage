@@ -246,9 +246,10 @@ describe('nothing is unreachable', () => {
         walked.push(label);
       }
     }
-    // Every recipe, and every kind of station at every place it stands: 6 camps, 4 parts on the canoe.
+    // Every recipe, and every kind of station at every place it stands: 7 camps (Supper Rock's since the side lakes,
+    // wave 7), 4 parts on the canoe.
     expect(new Set(walked.map((label) => label.split(' at ')[0])).size).toBe(RECIPE_IDS.length);
-    expect(STATION_ORDER.map((stationId) => placesOf(stationId).length)).toEqual([3, 6 + 2, 1 + 2, 2, 1 + 2]);
+    expect(STATION_ORDER.map((stationId) => placesOf(stationId).length)).toEqual([3, 7 + 2, 1 + 2, 2, 1 + 2]);
   });
 
   it('keeps a camp\'s menus when the canoe beside it carries the same stations', () => {

@@ -390,7 +390,7 @@ let nameSpots: Map<IslandId, { x: number; z: number }> | null = null;
 /** Where a name may go instead, in its own heights down and widths across, nearest first. */
 const NAME_NUDGES: readonly (readonly [number, number])[] = (() => {
   const nudges: [number, number][] = [];
-  for (const down of [0, 1, -1.7, 2, -2.7, 3, -3.7]) for (const across of [0, 0.35, -0.35, 0.7, -0.7]) nudges.push([down, across]);
+  for (const down of [0, 1, -1.7, 2, -2.7, 3, -3.7]) for (const across of [0, 0.35, -0.35, 0.7, -0.7, 0.3, -0.3]) nudges.push([down, across]);
   return nudges.sort((first, second) => Math.hypot(first[0], first[1] * 3) - Math.hypot(second[0], second[1] * 3));
 })();
 

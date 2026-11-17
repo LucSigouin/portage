@@ -142,10 +142,12 @@ describe('a capsize washes you to a landing on your own lake', () => {
     });
   }
 
-  it('the country has side waters, and none of them holds a place today (so the portage-end rule is what they get)', () => {
+  it('the country has side waters, and each holds one place since the side lakes (so a capsize there wakes you at its landing)', () => {
+    // Until wave 7 none held a place and the portage-end rule was what they got (the loop above still holds that rule
+    // for any water with no place).
     const side = COUNTRY.waters.filter((water) => water.kind === 'side');
     expect(side.length).toBe(5);
-    expect(side.flatMap((water) => placesOn(water.id))).toEqual([]);
+    expect(side.map((water) => placesOn(water.id))).toEqual([['heron_marsh'], ['blue_burn'], ['plane_bay'], ['boom_bay'], ['leaning_pine']]);
   });
 });
 

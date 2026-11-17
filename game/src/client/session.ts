@@ -580,9 +580,23 @@ export class Session {
   private followJars(game: GameState, events: readonly GameEvent[]): void {
     let found: BottleId | null = null;
     for (const event of events) if (event.type === 'bottle_found' && event.playerId === this.localPlayerId) found = event.bottleId;
+    if (this.followDadsTin(events)) return;
     if (found === null || this.driver) return;
     this.applyPanels({ type: 'show_note', page: found, card: true }, true);
     if (!this.isOpen('notebook')) this.notice(jarFoundText(found, game.bottlesFound.length), 'good');
+  }
+
+  /**
+   * Dad's tin, taken from under the leaning pine by this screen's player (the side lakes, BUILD.md section 7): his line
+   * opens on its card, as a jar does. True when it did.
+   */
+  private followDadsTin(events: readonly GameEvent[]): boolean {
+    const taken = events.some((event) => event.type === 'item_gained' && event.itemId === 'dads_tin'
+      && event.playerId === this.localPlayerId && event.givenBy === undefined && event.dropId === undefined);
+    if (!taken || this.driver) return false;
+    this.applyPanels({ type: 'show_note', page: 'dads_line', card: true }, true);
+    if (!this.isOpen('notebook')) this.notice('Dad’s tin: a line in his hand. It is in the notebook.', 'good');
+    return true;
   }
 
   /**

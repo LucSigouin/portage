@@ -72,8 +72,9 @@ export const SEATS: Readonly<Record<IslandId, Seat>> = {
   // Camp Nine.
   silo_twins: { slot: 'c-24', inland: 2, inlandTurn: degrees(-90), room: 20, roomAcross: 22 },
   // Supper Rock, on the seat Trout Dam left (wave 7): a granite shelf on the big island c-i1 (2.2 ha), 22 m in from its
-  // slot, a plan of 40 by 30 (survey: dry from 0.4 to 4.6 m, 41 m from the shore to its middle).
-  supper_rock: { slot: 'c-03', inland: 22, room: 40 },
+  // slot, a plan of 36 by 30 (survey: dry from 0.4 to 4.2 m). The survey's 40 stood 77 m of ground from Pointer
+  // Landing's plan, under the 80 the places keep (`tests/world.test.ts`).
+  supper_rock: { slot: 'c-03', inland: 22, room: 36 },
   // c-waist
   // Bell Dock. The slot c-09 stands 132 m past the Reach's door, and the chop ramps in over 80 m: a bare canoe ran
   // aground 43 m from its landing with the hull at the brim, not swamped (builder 3d's fault 6). So Bell Dock has a

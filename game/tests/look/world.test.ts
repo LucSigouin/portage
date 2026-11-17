@@ -482,7 +482,8 @@ describe('the fog wall', () => {
     // Every fogged place draws the region's banks: read each one's back (each once drew its own jitter of them). A heap is an
     // ellipsoid, three to a bank (FOG_HEAPS); the side heaps reach 2.5 times the bank's scale from its middle.
     const places = ISLANDS.filter((island) => island.regionId === 'fog');
-    expect(places.map((island) => island.id).sort()).toEqual(['dads_lean_to', 'fogbound', 'the_beacon', 'whistle_rock', 'wolf_sand']);
+    // Leaning Pine, on Rabbit Ears, is a place of the Fog since the side lakes (wave 7).
+    expect(places.map((island) => island.id).sort()).toEqual(['dads_lean_to', 'fogbound', 'leaning_pine', 'the_beacon', 'whistle_rock', 'wolf_sand']);
     const drawnBanks = places.flatMap((island) => fogDrawn(island).map((bank) => ({ from: island.id, ...bank })));
     const fogAt = (x: number, y: number, z: number): string | null => {
       for (const bank of drawnBanks) {

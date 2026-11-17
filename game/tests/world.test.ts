@@ -201,9 +201,10 @@ describe('terrain', () => {
     expect(depths.filter((depth) => depth === -4.5).length).toBeGreaterThan(depths.length / 4);
   });
 
-  it('has twenty places, none overlapping, all inside the country', () => {
-    // Fifteen until the lore's places (`scratch/portage/map/lore/BUILD.md`, section 1); five more wait for stage 6.
-    expect(ISLANDS).toHaveLength(20);
+  it('has twenty-five places, none overlapping, all inside the country', () => {
+    // Fifteen until the lore's places (`scratch/portage/map/lore/BUILD.md`, section 1), twenty with them, twenty-five
+    // since the side lakes (wave 7).
+    expect(ISLANDS).toHaveLength(25);
     for (const island of ISLANDS) {
       const reach = Math.max(island.radiusX, island.radiusZ);
       expect(island.center.x - reach, island.id).toBeGreaterThan(COUNTRY_BOX.westX);

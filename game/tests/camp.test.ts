@@ -52,8 +52,9 @@ const landmarkOf = (islandId: IslandId, kind: LandmarkKind): { x: number; z: num
 describe('a camp\'s reach', () => {
   it('holds every landmark of every camp: standing at any of them is standing in that camp', () => {
     const landmarks = landmarksByTheFire();
-    // The walk is not empty: six camps, and the two the review stood at are among what it finds.
-    expect(campIslands).toHaveLength(6);
+    // The walk is not empty: seven camps (Supper Rock's since the side lakes, wave 7), and the two the review stood at
+    // are among what it finds.
+    expect(campIslands).toHaveLength(7);
     expect(landmarks.length).toBeGreaterThanOrEqual(13);
     expect(landmarks.map((landmark) => `${landmark.islandId} ${landmark.kind}`)).toEqual(expect.arrayContaining([
       'home_knoll lean_to', 'home_knoll stump_bench', 'home_knoll campfire', 'dads_lean_to lean_to',

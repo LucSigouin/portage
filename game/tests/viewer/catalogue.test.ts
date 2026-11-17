@@ -42,7 +42,8 @@ describe('the list matches the game', () => {
     expect(countOf('island')).toBe(ISLANDS.length);
     expect(countOf('prop')).toBe(propsExpected);
     expect(countOf('icon')).toBe(ITEM_IDS.length);
-    expect(ITEM_IDS.length).toBe(54);
+    // 59 since Dad's five keepsakes (the side lakes, wave 7).
+    expect(ITEM_IDS.length).toBe(59);
   });
 
   it('names each landmark by what it is drawn as, never by a kept id (lore fix 1, the review\'s fix 6)', () => {

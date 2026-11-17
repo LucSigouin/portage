@@ -211,6 +211,26 @@ describe('a jar found, and the trip plan', () => {
     expect(session.panels.stack).toEqual([]);
   });
 
+  it('opens Dad\'s line on its card for the one who takes Dad\'s tin at Leaning Pine (the side lakes)', () => {
+    const { session } = harness();
+    session.adoptGame(newGame());
+    const game = session.game!;
+    standOn(game, 'leaning_pine');
+    teleportToNode(game, 'leaning_pine.dads_tin');
+    session.keyDown('KeyF');
+    session.keyUp('KeyF');
+    frame(session);
+    expect(game.keyItems.dads_tin).toBe(1);
+    expect(session.panels.stack).toEqual(['notebook']);
+    expect(session.panels.notebook).toEqual({ page: 'dads_line', card: true });
+    // A crewmate's tin is theirs to read: this screen opens nothing.
+    const other = harness().session;
+    other.adoptGame(newGame());
+    other.game!.events.push({ type: 'item_gained', itemId: 'dads_tin', count: 1, container: 'key_items', playerId: 1 });
+    frame(other);
+    expect(other.panels.stack).toEqual([]);
+  });
+
   it('opens no card while a driver plays: nobody would close it', () => {
     const { session } = harness();
     session.adoptGame(newGame());

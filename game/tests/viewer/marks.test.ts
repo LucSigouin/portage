@@ -15,7 +15,8 @@ describe('the go-to list', () => {
 
   it('has every seated place and its landing, the spawn and the goal, every trail end and every lake', () => {
     const seated = Object.keys(SEATS) as IslandId[];
-    expect(seated.length).toBe(20);
+    // Twenty-five since the side lakes (wave 7).
+    expect(seated.length).toBe(25);
     for (const placeId of seated) {
       const place = byId.get(`place/${placeId}`);
       expect(place?.label).toBe(ISLANDS_BY_ID[placeId].name);

@@ -342,7 +342,7 @@ describe('the seats of the 25 places', () => {
       whistle_rock: [14, 14],
       // The side lakes' places (wave 7), each plan whole as surveyed
       // (`scratch/portage/map/wave7/side-lakes/tools/survey.ts`). Trout Dam keeps the round 60 it had on the big island.
-      supper_rock: [40, 30], blue_burn: [50, 40], boom_bay: [44, 26], plane_bay: [44, 30], leaning_pine: [34, 28],
+      supper_rock: [36, 30], blue_burn: [50, 40], boom_bay: [44, 26], plane_bay: [44, 30], leaning_pine: [34, 28],
     };
     for (const definition of ISLANDS) {
       expect([definition.radiusX, definition.radiusZ], definition.id).toEqual(plans[definition.id]);
