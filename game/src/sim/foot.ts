@@ -51,6 +51,12 @@ export function canWalk(fromX: number, fromZ: number, toX: number, toZ: number):
   return rise / distance <= TUNING.foot.slopeLimit;
 }
 
+/** How a walker under the carried canoe goes (`sim/portage.ts`): metres per second, and radians per second of turn. */
+export interface FootLimits {
+  speed: number;
+  turnRate: number;
+}
+
 /** Turns tried when a step runs into something solid, smallest first, each to the right and then the left. */
 const SLIDE_TURNS = [15, 30, 45, 60, 75].map((degrees) => (degrees * Math.PI) / 180);
 
@@ -165,8 +171,12 @@ function stepLeap(player: PlayerState, pressed: boolean, carried: boolean): bool
  * every step is still a walker's step over the ground below: the same slopes, the same water, the same solids. So a
  * jump clears no tree, rock, wall, ledge or shore. `position.y` stays the ground's height.
  */
-export function stepOnFoot(state: GameState, player: PlayerState, input: StepInput, deltaSeconds: number): void {
+export function stepOnFoot(state: GameState, player: PlayerState, input: StepInput, deltaSeconds: number, carrying?: FootLimits): void {
   const foot = TUNING.foot;
+  // Under the canoe (`sim/portage.ts`): its own walking speed and turn, no running and no jumping.
+  if (carrying) input = { ...input, run: false, jump: false };
+  const walkSpeed = carrying?.speed ?? foot.walkSpeed;
+  const turnRate = carrying?.turnRate ?? foot.turnRate;
   // Nothing heard from this player for this step: they stay exactly as they are.
   if (input.hold) {
     player.running = false;
@@ -202,9 +212,9 @@ export function stepOnFoot(state: GameState, player: PlayerState, input: StepInp
     const cosine = Math.cos(input.cameraYaw);
     const wanted = Math.atan2(moveY * sine + moveX * cosine, moveY * cosine - moveX * sine);
     const offBy = bearingDifference(wanted, heading);
-    const turn = foot.turnRate * (flying ? foot.jumpAirControl : 1) * deltaSeconds;
+    const turn = turnRate * (flying ? foot.jumpAirControl : 1) * deltaSeconds;
     heading = Math.abs(offBy) <= turn ? wanted : bearingDifference(heading + Math.sign(offBy) * turn, 0);
-    target = (player.running ? foot.runSpeed : foot.walkSpeed) * Math.min(1, length) * turningShare(bearingDifference(wanted, heading));
+    target = (player.running ? foot.runSpeed : walkSpeed) * Math.min(1, length) * turningShare(bearingDifference(wanted, heading));
   }
   // In the air the speed at take-off is kept: it can gain a little toward what the keys ask, it cannot brake.
   if (flying) speed = Math.max(speed, Math.min(target, speed + foot.acceleration * foot.jumpAirControl * deltaSeconds));

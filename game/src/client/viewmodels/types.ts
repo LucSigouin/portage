@@ -125,6 +125,8 @@ export interface PromptModel {
   keyLabel: string;
   /** `press`: one tap does it. `blocked`: something is missing. */
   mode: 'press' | 'blocked';
+  /** A second key on the same slip: by a canoe that may be carried, the portage key beside the interact key (`viewmodels/portage.ts`). */
+  also?: { text: string; keyLabel: string };
 }
 
 /** One crew member in the crew list. Built from that player's own state, nothing else. */

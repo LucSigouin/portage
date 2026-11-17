@@ -185,6 +185,10 @@ export { setConnected, setPlayerName, setPlayerCharacter, cleanPlayerName } from
 export { dispatch } from './commands.ts';
 // The on-foot step by itself, for a guest's screen to walk its own player ahead of the host's answer (`src/net/walk.ts`).
 export { stepOnFoot } from './foot.ts';
+export type { FootLimits } from './foot.ts';
+export {
+  isCarried, isPortageLeader, portageCommand, portageLayout, portageLeader, portageLimits, portageSlots, portageSpeed, walksOnFoot,
+} from './portage.ts';
 export { updatePlaces, placesKnownFromTraces, isAtPlace } from './places.ts';
 // The jump: how high a `Leap` is, and how long it lasts.
 export { airborne, blendLeap, leapHeight, LEAP_AIR_STEPS, LEAP_COAST_STEPS, LEAP_FALL_STEPS, LEAP_LAND_STEPS, LEAP_RISE_STEPS } from './foot.ts';

@@ -28,6 +28,7 @@
  */
 import { TUNING } from '../data/index.ts';
 import { FIXED_STEP, LEAP_COAST_STEPS, NEUTRAL_INPUT, groundHeight, stepOnFoot } from '../sim/index.ts';
+import { portageLimits, walksOnFoot } from '../sim/index.ts';
 import type { GameState, Leap, PlayerId, PlayerState, StepInput, Vector3 } from '../sim/index.ts';
 
 /** What a player on foot held over a stretch of steps. Standing still is all zeros, whatever the camera did. */
@@ -360,7 +361,9 @@ export class WalkPredictor {
    */
   private walkOne(player: PlayerState, walk: Walk): void {
     if (!player.connected) return;
-    stepOnFoot(this.sink!, player, mayWalk(player) ? inputOfWalk(walk) : NEUTRAL_INPUT, FIXED_STEP);
+    // Leading the carried canoe: the carry's speed and turn, as the host walks it (`sim/portage.ts`).
+    const carrying = player.mode === 'portage' ? portageLimits(this.sink!) : undefined;
+    stepOnFoot(this.sink!, player, mayWalk(player) ? inputOfWalk(walk) : NEUTRAL_INPUT, FIXED_STEP, carrying);
   }
 
   /**
@@ -371,7 +374,8 @@ export class WalkPredictor {
    */
   advance(frameSeconds: number, input: StepInput, allowed: boolean, truth: GameState, playerId: PlayerId, walked: number): void {
     const me = truth.players.find((player) => player.id === playerId);
-    const onFoot = me !== undefined && me.mode === 'foot';
+    // On foot, or leading the carried canoe: this guest's own walk moves it (`sim/portage.ts`).
+    const onFoot = me !== undefined && walksOnFoot(truth, me);
     this.eased = 0;
     this.walkedLastFrame.x = 0;
     this.walkedLastFrame.z = 0;
@@ -408,7 +412,7 @@ export class WalkPredictor {
     }
 
     // This frame's steps, on whole steps of 1/60 s as the rules take them.
-    const free = me !== undefined && me.mode === 'foot' && mayWalk(me);
+    const free = me !== undefined && walksOnFoot(truth, me) && mayWalk(me);
     const walk = walkOf(input, allowed && free && this.step - this.walked < WALK_AHEAD_STEPS);
     const guess = this.guess;
     const fromX = guess?.position.x ?? 0;

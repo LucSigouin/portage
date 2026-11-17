@@ -93,6 +93,7 @@ describe('a command from the wire', () => {
     { type: 'pin_recipe', recipeId: 'stone_knife', pinned: true }, { type: 'pin_build', piece: 'canopy', pinned: false },
     { type: 'pin_build', piece: 'patched_canoe', pinned: true },
     { type: 'vote_build', yes: true }, { type: 'vote_build', yes: false },
+    { type: 'portage_lift' }, { type: 'portage_set_down' },
   ];
 
   it('reads every command the game has, unchanged', () => {

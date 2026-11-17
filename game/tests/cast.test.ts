@@ -71,11 +71,11 @@ describe('the pick lives on the player', () => {
 });
 
 describe('the save keeps the pick', () => {
-  it('adds nothing to the version (6, no fog of war), and a pick comes back from a save as it went in', () => {
+  it('adds nothing to the version (7 since the portage), and a pick comes back from a save as it went in', () => {
     // The pins were 4: the pick never moved the version, and the switch to the lake country took it to 5. They are 6
     // since the fog of war went (`GameState.seen` dropped for the paper map), not for the pick.
-    expect(STATE_VERSION).toBe(6);
-    expect(SAVE_VERSION).toBe(6);
+    expect(STATE_VERSION).toBe(7);
+    expect(SAVE_VERSION).toBe(7);
     const state = newGame(7, { crew: 3 });
     setPlayerCharacter(state, 0, 'trapper');
     setPlayerCharacter(state, 2, 'angler');

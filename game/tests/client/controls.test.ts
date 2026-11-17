@@ -155,7 +155,9 @@ describe('prompts and How to Play show the key that is bound', () => {
   it('says F by default, for a node as for the canoe, and never asks for a hold', () => {
     const { session, game } = playing();
     standOn(game, 'home_knoll');
-    expect(buildHudModel(game, session.settings, 0).prompt).toEqual({ text: 'Board the canoe', keyLabel: 'F', mode: 'press' });
+    expect(buildHudModel(game, session.settings, 0).prompt).toEqual({ text: 'Board the canoe', keyLabel: 'F', mode: 'press',
+      // By a beached canoe the slip also offers the portage key (`viewmodels/portage.ts`).
+      also: { text: 'Carry the canoe', keyLabel: 'H' } });
     teleportToNode(game, nodeOfType('driftwood_pile'));
     expect(buildHudModel(game, session.settings, 0).prompt).toEqual({ text: 'Gather: Driftwood pile', keyLabel: 'F', mode: 'press' });
     expect(interactLine(session)).toBe('F');

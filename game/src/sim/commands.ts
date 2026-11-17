@@ -23,6 +23,7 @@ import { clearPing, placePing } from './pings.ts';
 import { dropFromStacks, takeBack } from './takeback.ts';
 import { give } from './give.ts';
 import { pinBuild, pinRecipe } from './pins.ts';
+import { liftCanoe, portageRefusal, setDownCanoe } from './portage.ts';
 import type { Command, CommandResult, Container, GameState, PlayerId, PlayerState } from './types.ts';
 import { groundHeight, islandAt, regionAt, terrainHeight } from './world.ts';
 
@@ -137,8 +138,15 @@ export function dispatch(state: GameState, command: Command, playerId: PlayerId 
   // Doing anything else gets a waiting sleeper up.
   if (player.asleep && !BED_COMMANDS.includes(command.type)) player.asleep = false;
   const canoe = state.canoe;
+  // The carry: a carrier's hands are on the canoe, and a carried canoe takes nobody aboard (`portage.ts`).
+  const carrying = portageRefusal(state, player, command.type);
+  if (carrying) return failure(carrying);
 
   switch (command.type) {
+    case 'portage_lift':
+      return liftCanoe(state, player);
+    case 'portage_set_down':
+      return setDownCanoe(state, player);
     case 'craft':
       return craft(state, player, command.recipeId, command.count ?? 1);
     // A build on the canoe: at once alone, by the crew's vote with two or more here (`vote.ts`).

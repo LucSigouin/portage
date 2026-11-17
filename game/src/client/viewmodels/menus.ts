@@ -158,6 +158,8 @@ export function buildHowToPlayPanel(settings: Settings): PanelBody<'how_to_play'
           control('Run (costs energy)', 'run'),
           control('Jump', 'jump'),
           control('Interact, scavenge, board', 'interact'),
+          // The portage (`sim/portage.ts`): one trip, everything stays in the canoe.
+          control('Carry the beached canoe over land, set it down. Others take hold to go faster', 'portage'),
           control('Tools 1 to 5', 'tool1', 'tool2', 'tool3', 'tool4', 'tool5'),
         ],
       },

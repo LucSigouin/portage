@@ -10,6 +10,7 @@ import type { GameState, PlayerId, PlayerState, QuestView, TimeOfDay } from '../
 import { HOST_QUIET_TEXT } from './crew.ts';
 import { atTheShore } from './shore.ts';
 import { buildPinCards } from './pins.ts';
+import { portageLine, portagePrompt } from './portage.ts';
 import { SLEEP_FROM_TEXT, bearingDegrees, cardinalName, distanceText, durationText, primaryKey } from './format.ts';
 import type {
   CompassMarkModel, CompassModel, CrewRowModel, HotbarSlotModel, HudModel, MeterModel,
@@ -195,6 +196,15 @@ function buildCompass(state: GameState, cameraYaw: number, trackedQuestId: strin
 export const BUSH_TO_THE_WATER_TEXT = 'Thick bush to the water: no way ashore here';
 
 function buildPrompt(state: GameState, settings: Settings, playerId: PlayerId, time: TimeOfDay): PromptModel | null {
+  // The portage (`viewmodels/portage.ts`): under the canoe its key is the only prompt; by a carried canoe, taking hold
+  // stands where boarding would; by one that may be lifted, the portage key goes on the slip beside the other.
+  const portage = portagePrompt(state, settings, playerId);
+  if (portage && (playerOf(state, playerId).mode === 'portage' || state.canoe.portagedBy.length > 0)) return { ...portage, mode: 'press' };
+  const withPortage = (prompt: PromptModel | null): PromptModel | null => (portage === null ? prompt : prompt ? { ...prompt, also: portage } : { ...portage, mode: 'press' });
+  return withPortage(buildInteractPrompt(state, settings, playerId, time));
+}
+
+function buildInteractPrompt(state: GameState, settings: Settings, playerId: PlayerId, time: TimeOfDay): PromptModel | null {
   const interactable = selectInteractable(state, playerId);
   if (!interactable) {
     // Beached where the bush comes down to the water: nobody steps out here, so say why, and name no key.
@@ -212,6 +222,8 @@ function buildPrompt(state: GameState, settings: Settings, playerId: PlayerId, t
 }
 
 function buildCanoeLines(state: GameState, playerId: PlayerId): { text: string; tone: Tone }[] {
+  const carrying = portageLine(state, playerId);
+  if (carrying) return [{ text: carrying, tone: 'info' }];
   if (playerOf(state, playerId).mode !== 'canoe') return [];
   const stats = selectCanoeStats(state);
   const canoe = state.canoe;

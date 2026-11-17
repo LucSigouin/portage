@@ -930,6 +930,11 @@ export const EVENT_CUES: { [Type in GameEventType]: CueName | CueResolver<Type> 
   washed_ashore: 'washed_ashore',
   canoe_beached: 'beached',
   canoe_launched: 'launched',
+  // The portage has no sounds of its own yet (sounds are a later leg).
+  portage_lifted: null,
+  portage_held: null,
+  portage_let_go: null,
+  portage_set_down: null,
   boarded: 'boarded',
   landed: 'landed',
   slept: 'slept',

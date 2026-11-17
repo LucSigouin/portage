@@ -17,6 +17,7 @@
 import { CHARACTER_IDS } from '../data/index.ts';
 import type { CharacterId } from '../data/index.ts';
 import { airborne, blendLeap, hashState } from '../sim/index.ts';
+import { isCarried, isPortageLeader, portageLayout } from '../sim/index.ts';
 import type { Command, CommandResult, GameEvent, GameState, PlayerId, PlayerState, StepInput } from '../sim/index.ts';
 import { carryOf } from './carry.ts';
 import type { CarryKeeper } from './carry.ts';
@@ -186,6 +187,8 @@ export function blendStates(from: GameState, to: GameState, share: number): Game
 /** A state with the canoe and everyone aboard moved over the water and turned. The same state when nothing moves. */
 function shifted(state: GameState, x: number, z: number, turn: number): GameState {
   if (x === 0 && z === 0 && turn === 0) return state;
+  // A carried canoe goes at a walk, with walkers under it: it is placed between two states as they are, never shifted.
+  if (isCarried(state)) return state;
   const moved = <T extends { position: { x: number; y: number; z: number }; heading: number }>(thing: T): T =>
     ({ ...thing, position: { x: thing.position.x + x, y: thing.position.y, z: thing.position.z + z }, heading: thing.heading + turn });
   return { ...state, canoe: moved(state.canoe), players: state.players.map((player) => (player.mode === 'canoe' ? moved(player) : player)) };
@@ -198,7 +201,7 @@ function shifted(state: GameState, x: number, z: number, turn: number): GameStat
 function runOn(previous: { step: number; state: GameState } | undefined, newest: { step: number; state: GameState }, steps: number): GameState {
   if (!previous || steps <= 0) return newest.state;
   const gap = newest.step - previous.step;
-  if (gap <= 0 || gap > RUN_ON_GAP_STEPS) return newest.state;
+  if (gap <= 0 || gap > RUN_ON_GAP_STEPS || isCarried(newest.state)) return newest.state;
   const from = previous.state.canoe;
   const to = newest.state.canoe;
   if (to.beached || Math.hypot(to.position.x - from.position.x, to.position.z - from.position.z) > SNAP_METRES) return newest.state;
@@ -210,6 +213,25 @@ function runOn(previous: { step: number; state: GameState } | undefined, newest:
   const x = (to.position.x - from.position.x) / gap * count;
   const z = (to.position.z - from.position.z) / gap * count;
   return shifted(newest.state, x * cos - z * sin, z * cos + x * sin, turn);
+}
+
+/**
+ * The carry as this guest's own walk has it, when this guest leads it (`sim/portage.ts`): the canoe and everyone else
+ * holding it laid out from the leader's figure, so the hull stays over the leader's own head on the guest's screen.
+ */
+function ownCarry(state: GameState, me: PlayerState, figure: PlayerState): GameState {
+  const crew = state.canoe.portagedBy;
+  const { centre, spots } = portageLayout(crew.length, figure.position, figure.heading);
+  return {
+    ...state,
+    canoe: { ...state.canoe, position: { ...state.canoe.position, x: centre.x, z: centre.z }, heading: figure.heading },
+    players: state.players.map((player) => {
+      if (player === me) return figure;
+      const index = crew.indexOf(player.id);
+      if (index <= 0) return player;
+      return { ...player, position: { ...player.position, x: spots[index]!.x, z: spots[index]!.z }, heading: figure.heading };
+    }),
+  };
 }
 
 /** This guest's own player as its own walk has it: the place, the facing, the run and the jump. */
@@ -620,6 +642,7 @@ export class GuestLink {
     if (!base || !shown || !this.predictWalk) return base;
     const me = base.players.find((player) => player.id === this.playerId);
     // Drawn aboard until the view itself shows the landing, and on the spot it left until the view shows the boarding.
+    if (me && me.mode === 'portage' && isPortageLeader(base, me.id)) return ownCarry(base, me, ownFigure(me, shown));
     if (!me || me.mode !== 'foot') return base;
     return {
       ...base,
