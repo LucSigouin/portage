@@ -17,7 +17,8 @@ import { ISLANDS_BY_ID, ITEMS, MAIN_QUESTS, NODES_BY_ISLAND, QUESTS, SIDE_QUESTS
 import { DADS_SPOT_QUESTS, JARS_PLACED, QUEST_CLOSING_LINES } from '../src/data/quests.ts';
 import type { IslandId, ItemId, QuestId } from '../src/data/types.ts';
 import {
-  FIXED_STEP, NEUTRAL_INPUT, bearingDifference, dispatch, drainEvents, landingBerth, selectInteractable, step, terrainHeight,
+  FIXED_STEP, NEUTRAL_INPUT, baseRoughnessAt, bearingDifference, currentAt, dispatch, drainEvents, landingBerth, selectInteractable, step,
+  terrainHeight,
 } from '../src/sim/index.ts';
 import type { GameEvent, GameState, PlayerState } from '../src/sim/index.ts';
 import { placeAt, placeLanding } from '../src/sim/country.ts';
@@ -203,6 +204,24 @@ describe('the side lakes: the places', () => {
     const end = link.path[link.path.length - 1]!;
     const landing = placeLanding(placeId);
     expect(findWaterPath(end, landing.approach, { stability: 3, fogGear: true }), placeId).not.toBeNull();
+  });
+
+  it('runs no current on a side lake, a dead end: Fishhook keeps the fast water\'s roughness and loses its pull', () => {
+    for (const water of COUNTRY.waters.filter((each) => each.kind === 'side')) {
+      for (const piece of water.pieces) {
+        for (const at of [{ x: piece[0], z: piece[1] }, { x: piece[3], z: piece[4] }]) {
+          const current = currentAt(at.x, at.z);
+          expect(Math.hypot(current.x, current.z), `${water.id} at ${at.x}, ${at.z}`).toBe(0);
+        }
+      }
+    }
+    // Fishhook (c-s3) is fast water still: roughness 3, the same as the north braid it is carried from.
+    const fishhook = COUNTRY.waters.find((water) => water.id === 'c-s3')!;
+    expect(fishhook.regionId).toBe('narrows');
+    expect(baseRoughnessAt(fishhook.pieces[0]![3], fishhook.pieces[0]![4])).toBe(3);
+    // And the main chain's fast water still runs: the north braid's middle.
+    const braid = COUNTRY.waters.find((water) => water.id === 'c-braid-north')!;
+    expect(Math.hypot(currentAt(braid.pieces[2]![3], braid.pieces[2]![4]).x, currentAt(braid.pieces[2]![3], braid.pieces[2]![4]).z)).toBeGreaterThan(0.5);
   });
 
   it('places the five jars that waited, one at each of the five, so Every jar asks for all twenty-seven', () => {

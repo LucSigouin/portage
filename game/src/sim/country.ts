@@ -531,9 +531,12 @@ function bakeBlock(blockX: number, blockZ: number): void {
       roughness[index] = rough;
       // The current: the lake's own, fading out along a narrows toward another region's lake. Inside a narrows
       // channel it runs along the channel (whole on its middle line and to its banks, back to the lake's own
-      // bearing one channel width beyond them), at the lake's own speed.
-      let currentX = region.current.x * share;
-      let currentZ = region.current.z * share;
+      // bearing one channel width beyond them), at the lake's own speed. A side lake has none: it is a dead end, off
+      // its carry, and water with nowhere to go does not run (BUILD.md section 10's question, the side lakes' builder's
+      // call: Fishhook keeps the fast water's roughness, its waves standing up the tail, and drops the 0.6 m/s).
+      const still = COUNTRY.waters[own].kind === 'side' ? 0 : 1;
+      let currentX = region.current.x * share * still;
+      let currentZ = region.current.z * share * still;
       if (currentX !== 0 || currentZ !== 0) {
         const speed = Math.sqrt(region.current.x * region.current.x + region.current.z * region.current.z) * share;
         for (const channel of WATER_CHANNELS[own]) {
