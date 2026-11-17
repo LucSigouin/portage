@@ -7,7 +7,7 @@
   ],
   "title": "Portage beta",
   "subtitle": "The new map: one lake chain, south to north",
-  "updated": "2026-11-16, 13:20",
+  "updated": "2026-11-16, 21:30",
   "ask": "Make the map a paper map. Everything is on it: hills, water, marsh, camps, trails. No names. Like a real canoe trip: you have a map and you do not know where you are. Start at the bottom. The main quest takes you to the top. Side quests take you over portages to the side lakes.",
   "now": [
     {
@@ -17,7 +17,7 @@
     },
     {
       "label": "Today",
-      "value": "Thick bush, forest and the paper map are in"
+      "value": "The lore’s first leg is in"
     },
     {
       "label": "Built from",
@@ -33,7 +33,7 @@
     },
     {
       "label": "Next",
-      "value": "The lore, then plain wilderness"
+      "value": "Quests, items and lines in the lore’s words"
     }
   ],
   "steps": [
@@ -210,13 +210,43 @@
       "report": ""
     },
     {
+      "when": "Nov 16",
+      "title": "The lore, first leg",
+      "state": "done",
+      "asked": "The lore is his adventure and his findings. Tips and tricks about what is around and what you should do.",
+      "built": [
+        "Every place has its lore name and arrival line",
+        "22 note jars on the map, each where its words say",
+        "A note card shows a whole jar. A notebook keeps them all",
+        "New landmarks: beaver dam, red canoe, bush plane, ranger hut",
+        "The flood drawings are gone: silos, pylons, dam, wrecks"
+      ],
+      "proof": [
+        "3148 of 3148 unit tests pass",
+        "A bot finished all 12 quests, six tries of six",
+        "Fresh review: 9, 8, 7, 8, 9, 9"
+      ],
+      "snags": [
+        "5 places and their jars wait for the carries",
+        "Quests and items still use some flood words",
+        "Speed tests not yet run on a quiet Mac"
+      ],
+      "pictures": [
+        {
+          "src": "hub/beta-pics/whistle-rock.jpg",
+          "alt": "Whistle Rock: the red canoe and the tarp"
+        }
+      ],
+      "report": ""
+    },
+    {
       "when": "Next",
       "title": "Plain wilderness",
-      "state": "next",
+      "state": "running",
       "asked": "Plain wilderness. Drop the flooded world idea.",
       "built": [
-        "No drowned cabins, silos, pylons or dam",
-        "Every flood place, quest and item gets a wilderness one"
+        "Flood drawings and places gone. Done",
+        "Quests and items next"
       ],
       "proof": [],
       "snags": [],
@@ -225,14 +255,12 @@
     },
     {
       "when": "Next",
-      "title": "The lore",
+      "title": "The lore, the rest",
       "state": "next",
       "asked": "The lore is his adventure and his findings. Tips and tricks about what is around and what you should do.",
       "built": [
-        "The brother's notes, camps and finds along the way",
-        "They tell the story and teach the game",
-        "The three other players are friends helping",
-        "Written once the map is in"
+        "Quests, items and people’s lines in the lore’s words",
+        "Tom, and the ending on Whistle Rock"
       ],
       "proof": [],
       "snags": [],
@@ -317,7 +345,7 @@
   "snags": [
     "The first page had four map pictures. Cut to the one you picked",
     "Old beta saves do not load on the new map. Start a new game",
-    "Places and quests are still the flood ones. The lore replaces them"
+    "Quests and items still use some flood words. The next leg"
   ],
   "numbers": [
     {
@@ -330,7 +358,7 @@
     },
     {
       "label": "Unit tests",
-      "value": "3066"
+      "value": "3148"
     },
     {
       "label": "Bottom to top",
@@ -338,7 +366,7 @@
     },
     {
       "label": "Bot, all 12 quests",
-      "value": "108 min"
+      "value": "88 min"
     },
     {
       "label": "Trees",
