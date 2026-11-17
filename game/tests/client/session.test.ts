@@ -1,3 +1,4 @@
+import { LAST_ACT } from '../../src/data/lastact.ts';
 import { describe, expect, it } from 'vitest';
 import { Session } from '../../src/client/session.ts';
 import type { SessionSignal, StepDriver } from '../../src/client/session.ts';
@@ -719,6 +720,32 @@ describe('keys and commands', () => {
     expect(session.paused).toBe(true);
     session.keyDown('Escape');
     expect(session.paused).toBe(false); // free play
+  });
+
+  it('opens the ending card once the plane has passed over Dad’s fire and gone on, not when it is lit (wave 7)', () => {
+    const { session } = harness();
+    session.newGame(0);
+    const game = session.game!;
+    game.flags.beacon_lit = true;
+    // Lit just now, as the rules do it (`markBeaconLit`): the fire catches, the card waits.
+    game.beaconLitAt = game.time;
+    game.events.push({ type: 'game_completed' });
+    session.advance(FIXED_STEP, 0);
+    expect(session.panels.stack).toEqual([]);
+    expect(session.paused).toBe(false);
+    // A second before the plane: still no card. Then the plane crosses.
+    game.beaconLitAt = game.time - (LAST_ACT.planeOverSeconds - 0.5);
+    for (let frame = 0; frame < 30; frame += 1) session.advance(1 / 60, 0);
+    expect(game.flags.plane_passed).toBeUndefined();
+    for (let frame = 0; frame < 60; frame += 1) session.advance(1 / 60, 0);
+    expect(game.flags.plane_passed).toBe(true);
+    expect(session.panels.stack).toEqual([]);
+    // The card when the plane has gone on.
+    const waitSteps = Math.ceil((LAST_ACT.endingCardSeconds - LAST_ACT.planeOverSeconds + 0.5) * 10);
+    for (let frame = 0; frame < waitSteps && session.panels.stack.length === 0; frame += 1) session.advance(0.1, 0);
+    expect(session.panels.stack).toEqual(['credits']);
+    expect(game.time - game.beaconLitAt!).toBeGreaterThanOrEqual(LAST_ACT.endingCardSeconds);
+    expect(session.paused).toBe(true);
   });
 });
 
