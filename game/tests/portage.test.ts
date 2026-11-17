@@ -16,6 +16,7 @@ import {
 import type { GameState, PlayerState, StepInput } from '../src/sim/index.ts';
 import { waterDistances } from '../src/sim/lakes.ts';
 import { walkable } from '../src/sim/country.ts';
+import { distanceToHull } from '../src/sim/interact.ts';
 import { newGame } from './support.ts';
 
 const PORTAGES = COUNTRY.links.filter((link): link is LakePortage => link.kind === 'portage');
@@ -236,6 +237,10 @@ describe('the portage: setting it down', () => {
     expect(game.canoe.beached).toBe(true);
     expect(game.canoe.lastBeached.x).toBeCloseTo(game.canoe.position.x, 9);
     expect(walkable(me.position.x, me.position.z)).toBe(true);
+    // Beside the hull, not inside it, and still in reach of it.
+    const aside = distanceToHull(game, me.position.x, me.position.z);
+    expect(aside).toBeGreaterThan(0.9);
+    expect(aside).toBeLessThanOrEqual(TUNING.canoe.boardRange);
     const events = drainEvents(game);
     expect(events).toContainEqual({ type: 'portage_set_down', afloat: false, playerId: me.id });
     expect(events.map((event) => event.type)).toContain('autosave_requested');

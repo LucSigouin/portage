@@ -30,6 +30,7 @@ import { isWellFed } from './survival.ts';
 import type { CommandResult, FailureReason, GameState, PlayerId, PlayerState } from './types.ts';
 import { groundHeight, hullGrounding, islandAt, regionAt, terrainHeight } from './world.ts';
 import { walkable } from './country.ts';
+import { bodyBlocked } from './solids.ts';
 
 /** True while someone carries the canoe. A save from before the portage has no list: it is not carried. */
 export function isCarried(state: GameState): boolean {
@@ -164,10 +165,24 @@ export function liftCanoe(state: GameState, player: PlayerState): CommandResult 
   return success();
 }
 
-/** A carrier steps out from under the canoe onto ground they may stand on: their own spot, else the leader's. */
+/** Metres to the side of the hull's line a carrier steps out to: clear of the gunwale, still in reach to board or lift. */
+const STEP_ASIDE = 1;
+
+/**
+ * A carrier steps out from under the canoe onto ground they may stand on: beside the hull at their own spot, to the
+ * right first, then the left; else their own spot; else the leader's.
+ */
 function stepOut(state: GameState, carrier: PlayerState, leaderSpot: { x: number; z: number }): void {
   const { x, z } = carrier.position;
-  const own = walkable(x, z) && terrainHeight(x, z) >= -TUNING.foot.wadeDepth ? { x, z } : leaderSpot;
+  const heading = state.canoe.heading;
+  const standable = (spot: { x: number; z: number }): boolean => walkable(spot.x, spot.z)
+    && terrainHeight(spot.x, spot.z) >= -TUNING.foot.wadeDepth && !bodyBlocked(spot.x, spot.z);
+  const candidates = [
+    { x: x + Math.cos(heading) * STEP_ASIDE, z: z + Math.sin(heading) * STEP_ASIDE },
+    { x: x - Math.cos(heading) * STEP_ASIDE, z: z - Math.sin(heading) * STEP_ASIDE },
+    { x, z },
+  ];
+  const own = candidates.find(standable) ?? leaderSpot;
   carrier.mode = 'foot';
   const spot = clearSpot(state, carrier, own);
   carrier.position.x = spot.x;
