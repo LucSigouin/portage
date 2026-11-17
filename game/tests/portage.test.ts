@@ -294,7 +294,8 @@ describe('the portage: setting it down', () => {
     carryAlong(game, lead, [P1.path[1]!]);
     const where = { ...game.canoe.position };
     lead.energy = 0.001;
-    step(game, toward(game, lead, P1.path[2]!), FIXED_STEP * 3);
+    // One step: on the very step the energy runs out, not on a later one.
+    step(game, toward(game, lead, P1.path[2]!), FIXED_STEP);
     expect(game.statistics.fails).toBe(1);
     expect(game.canoe.portagedBy).toEqual([]);
     expect(lead.mode).toBe('foot');
