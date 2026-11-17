@@ -210,7 +210,10 @@ export function lineNoteView(note: string): ViewNode[] {
 export function promptView(prompt: PromptModel): ViewNode[] {
   return [h('div.iw-prompt.iw-paper', { key: 'prompt', class: classes(`iw-prompt-${prompt.mode}`, prompt.keyLabel === '' && 'iw-prompt-keyless') },
     prompt.keyLabel === '' ? null : h('span.iw-key', null, keyFace(prompt.keyLabel)),
-    h('span.iw-prompt-text', null, prompt.text))];
+    h('span.iw-prompt-text', null, prompt.text),
+    // The portage key beside it, by a canoe that may be carried (`viewmodels/portage.ts`).
+    prompt.also ? h('span.iw-key', null, keyFace(prompt.also.keyLabel)) : null,
+    prompt.also ? h('span.iw-prompt-text', null, prompt.also.text) : null)];
 }
 
 export function hotbarView(hotbar: HotbarSlotModel[]): ViewNode[] {
