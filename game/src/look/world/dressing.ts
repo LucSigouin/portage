@@ -229,6 +229,21 @@ const group = (): THREE.Group => {
 };
 
 /** Everything that dresses one island. Same island in, same dressing out. */
+/** Which place of a fogged region draws a bank: the one whose middle is nearest it (the first in the table on a tie). */
+export function fogKeeper(regionId: RegionId, bank: { x: number; z: number }): string {
+  let keeper = '';
+  let nearest = Infinity;
+  for (const place of ISLANDS) {
+    if (place.regionId !== regionId) continue;
+    const distance = Math.hypot(place.center.x - bank.x, place.center.z - bank.z);
+    if (distance < nearest) {
+      nearest = distance;
+      keeper = place.id;
+    }
+  }
+  return keeper;
+}
+
 export function dressIsland(island: IslandDefinition): Dressing {
   const always = group();
   const close = group();
@@ -245,7 +260,10 @@ export function dressIsland(island: IslandDefinition): Dressing {
     .map((anchor) => ({ x: anchor.x, y: lift(terrainHeight(anchor.x, anchor.z)), z: anchor.z, yaw: anchor.yaw, scale: anchor.scale }));
   const add = (target: THREE.Group, name: string, geometry: THREE.BufferGeometry, transforms: InstanceTransform[], salt: number): void => {
     counts[name] = (counts[name] ?? 0) + transforms.length;
-    if (transforms.length > 0) target.add(instancedMesh(geometry, transforms, seed + salt));
+    if (transforms.length === 0) return;
+    const mesh = instancedMesh(geometry, transforms, seed + salt);
+    mesh.name = name;
+    target.add(mesh);
   };
 
   // Steep ground is rocky: crags on the slopes of any high island.
@@ -282,11 +300,13 @@ export function dressIsland(island: IslandDefinition): Dressing {
   }
   // Nothing breaks the water beside a float: it marks a load sunk out of sight (a chest, an outboard, a crate, Tom's
   // pack: `BUILD.md`, section 2b). The boats that once broke the water here were the flooded valley's.
-  // The fog wall along the edge of a fogged region, and the banks that close in behind it.
-  // Every place of the region draws the same banks, seeded by the region: each once drew its own jitter of them, five
-  // sets over one lake, and the rule that keeps fog off a place only ever saw one (lore fix 1).
+  // The fog wall along the edge of a fogged region, and the banks that close in behind it: the region's one set of
+  // banks, seeded by the region (each place once drew its own jitter of them, lore fix 1), and each bank drawn once, by
+  // the place of the region nearest it (each place drew all of them, five copies laid over each other: lore 1b, fix 3).
+  // A place is drawn to 1.7 km (world-view's ISLAND_DRAWN), further than any bank of its lake from it.
   if (region.fogWall) {
-    add(always, 'fog_heap', shape('fog_heap', 2470, fogHeap, (geometry) => flatten(geometry, fogNormal())), fogBanks(region.id, seededRandom(hashText(region.id))), 71);
+    const banks = fogBanks(region.id, seededRandom(hashText(region.id))).filter((bank) => fogKeeper(island.regionId, bank) === island.id);
+    add(always, 'fog_heap', shape('fog_heap', 2470, fogHeap, (geometry) => flatten(geometry, fogNormal())), banks, 71);
   }
   return { always, close, counts };
 }
