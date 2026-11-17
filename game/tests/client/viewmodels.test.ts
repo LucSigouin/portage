@@ -142,7 +142,9 @@ describe('the HUD', () => {
   it('prompts for what the interact key would do, with the key it is bound to: press, or blocked', () => {
     const state = newGame();
     standOn(state, 'home_knoll');
-    expect(buildHudModel(state, settings, 0).prompt).toEqual({ text: 'Board the canoe', keyLabel: 'F', mode: 'press' });
+    expect(buildHudModel(state, settings, 0).prompt).toEqual({ text: 'Board the canoe', keyLabel: 'F', mode: 'press',
+      // By a beached canoe the slip also offers the portage key (`viewmodels/portage.ts`).
+      also: { text: 'Carry the canoe', keyLabel: 'H' } });
 
     // A node is one press too: no hold, no progress.
     teleportToNode(state, nodeOfType('driftwood_pile'));
