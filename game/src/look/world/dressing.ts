@@ -281,7 +281,7 @@ export function dressIsland(island: IslandDefinition): Dressing {
       [{ x: top.x, y: terrainHeight(top.x, top.z), z: top.z, yaw: 0.4, scale: 1.7 }], 51);
   }
   // Nothing breaks the water beside a float: it marks a load sunk out of sight (a chest, an outboard, a crate, Tom's
-  // pack: `BUILD.md`, section 2b). The tug, the launch and the houseboat that showed here were the flooded valley's.
+  // pack: `BUILD.md`, section 2b). The boats that once broke the water here were the flooded valley's.
   // The fog wall along the edge of a fogged region, and the banks that close in behind it.
   // Every place of the region draws the same banks, seeded by the region: each once drew its own jitter of them, five
   // sets over one lake, and the rule that keeps fog off a place only ever saw one (lore fix 1).
