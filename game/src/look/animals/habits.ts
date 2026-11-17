@@ -948,13 +948,15 @@ export function populate(): Habit[] {
     if (!home) return;
     const shared = { x: home.center.x, z: home.center.z, disturbed: { at: -Infinity, clear: -Infinity } };
     const perches: { x: number; y: number; z: number }[] = [];
-    for (let index = 0; perches.length < 9 && index < 80; index += 1) {
+    for (let index = 0; perches.length < 9 && index < 400; index += 1) {
       const angle = hash01(index, seedOf(placeId)) * TAU;
-      const radius = 3 + hash01(index + 200, seedOf(placeId)) * Math.min(home.radiusX, home.radiusZ) * 0.8;
+      const radius = 3 + hash01(index + 200, seedOf(placeId)) * Math.max(home.radiusX, home.radiusZ) * 1.3;
       const x = home.center.x + Math.cos(angle) * radius;
       const z = home.center.z + Math.sin(angle) * radius;
       const height = ground(x, z);
-      if (height > 0.25 && perches.every((perch) => Math.hypot(perch.x - x, perch.z - z) > 1.4)) perches.push({ x, y: height, z });
+      // On the bare rock by the water, where they are seen: water within 5 m.
+      const byWater = [0, 1, 2, 3, 4, 5, 6, 7].some((side) => ground(x + Math.cos(side * 0.785) * 5, z + Math.sin(side * 0.785) * 5) < -0.1);
+      if (height > 0.25 && height < 1.8 && byWater && perches.every((perch) => Math.hypot(perch.x - x, perch.z - z) > 1.4)) perches.push({ x, y: height, z });
     }
     perches.forEach((perch, index) => {
       animals.push(new GullHabit(`gull.${placeId}.${index}`, index >= 7 ? 'gullYoung' : 'gull', shared, perch, false, index, seedOf(`gull.${placeId}`) + index * 31));
