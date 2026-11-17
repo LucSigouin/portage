@@ -21,6 +21,7 @@ import type { BottleId } from '../../data/index.ts';
 import { placeAt, placeLanding, placeNear } from '../../sim/country.ts';
 import { parseDebugParameters } from './parameters.ts';
 import { clearOfFog, offLanding, openWater } from './waters.ts';
+import { stagePortage } from './portagestage.ts';
 import type { DebugParameters, ShotName } from './parameters.ts';
 
 export interface StagedShot {
@@ -457,6 +458,8 @@ export function stageShot(name: ShotName, seed: number = BOT_SEED, ask: ShotAsk 
       // the fire hidden by the figure's legs): there the eye stands off to one side and a little higher.
       return game(state, null, uphill ? { yawOffset: 0.5, pitch: 0.3, distance: 7 } : { pitch: 0.22, distance: 7 });
     }
+    case 'portage':
+      return stagePortage(seed, ask);
     // A chosen point of the world: afloat where it is water, on foot where it is land (the canoe stays at home).
     case 'at': {
       const state = gameAfterQuest(seed, null);
