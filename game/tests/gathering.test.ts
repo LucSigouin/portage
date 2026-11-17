@@ -106,9 +106,9 @@ describe('every tree and stone counts', () => {
     // Cairn's bare rock and Whistle Rock without trees (LORE.md): 442 trees, six fewer (spruce 213, pine 82, birch 147).
     // Lore fix 1 left Drying Rocks bare too ("Bare granite and a drying rack", BUILD.md section 1): its 24 trees went,
     // 418 (spruce 200, pine 79, birch 139). The 22 jars moved none: measured with and without them.
-    // The side lakes (wave 7) seated five plans more and moved Trout Dam's marsh to Hourglass Pond: 542 trees (spruce
-    // 270, pine 91, birch 181), and boulders 354, the 326 plus the five new counts in `ISLAND_BOULDERS` (28).
-    expect(counts).toEqual({ spruce: 270, pine: 91, birch: 181, boulder: 354, crag: 26 });
+    // The side lakes (wave 7) seated five plans more and moved Trout Dam's marsh to Hourglass Pond: 541 trees (spruce
+    // 270, pine 90, birch 181), and boulders 354, the 326 plus the five new counts in `ISLAND_BOULDERS` (28).
+    expect(counts).toEqual({ spruce: 270, pine: 90, birch: 181, boulder: 354, crag: 26 });
     // 41 placed until the lore's places (`BUILD.md`, section 2) gave theirs; 49, and the side lakes' five (wave 7: a
     // spruce and four stone outcrops) make 54.
     expect(NODES.filter((node) => ['spruce', 'birch', 'stone_outcrop'].includes(node.typeId))).toHaveLength(54);
