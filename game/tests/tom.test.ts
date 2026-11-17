@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { ISLANDS_BY_ID, MAIN_QUESTS, NODE_IDS, NPCS, spotPosition } from '../src/data/index.ts';
 import { LAST_ACT } from '../src/data/lastact.ts';
 import { deserialize, serialize } from '../src/save/index.ts';
-import { dispatch, drainEvents, selectDialogue, selectMap, terrainHeight } from '../src/sim/index.ts';
+import { bodyBlocked, dispatch, drainEvents, selectDialogue, selectMap, terrainHeight } from '../src/sim/index.ts';
 import type { GameState } from '../src/sim/index.ts';
 import { build, give, newGame, run, scavenge, standOn, teleportToNode } from './support.ts';
 import { talkToTom, tomSpot } from './tom-support.ts';
@@ -64,7 +64,13 @@ describe('Tom', () => {
     const island = ISLANDS_BY_ID.whistle_rock;
     const spot = tomSpot();
     const canoe = spotPosition(island, island.landmarks.find((landmark) => landmark.kind === 'red_canoe')!.spot);
-    expect(Math.hypot(spot.x - canoe.x, spot.z - canoe.z), 'by the canoe').toBeLessThan(2.2);
+    expect(Math.hypot(spot.x - canoe.x, spot.z - canoe.z), 'by the canoe').toBeLessThan(2.5);
+    // He watches the landing: nothing stands in the 4 m toward it (the first spot had him staring into his own hull).
+    const landing = spotPosition(island, island.landing);
+    const toward = Math.hypot(landing.x - spot.x, landing.z - spot.z);
+    for (let along = 1; along <= 4; along += 0.25) {
+      expect(bodyBlocked(spot.x + ((landing.x - spot.x) / toward) * along, spot.z + ((landing.z - spot.z) / toward) * along), `clear ${along} m toward the landing`).toBe(false);
+    }
     const height = terrainHeight(spot.x, spot.z);
     expect(height, 'dry').toBeGreaterThan(0.5);
     for (let way = 0; way < 8; way += 1) {

@@ -6,7 +6,8 @@
  *
  * When it flies is the game's clock (`data/lastact.ts`), the same on every screen: it is over the fire at
  * `planeOverSeconds`, the moment the rules say `plane_passed`. Which way it comes is each screen's own: it flies at the
- * viewer over the fire, from the far side, so whoever lit the fire sees it come (a look choice, `chooseWay`).
+ * viewer over the fire, from the far side, so whoever lit the fire sees it come (a look choice, `chooseWay`): the
+ * viewer is this screen's own player, where they stand the first frame the plane is in the air.
  */
 import * as THREE from 'three';
 import { NODES_BY_ID, NODE_IDS } from '../data/index.ts';
@@ -105,9 +106,10 @@ export function planePose(seconds: number, fire: { x: number; y: number; z: numb
   const window = (seconds + 1.5) / 5;
   const roll = window > 0 && window < 1 ? 0.38 * Math.sin(window * Math.PI) * Math.sin((seconds + 1.5) * ((2 * Math.PI) / 1.7)) : 0;
   return {
-    x: fire.x + way.x * travelled,
+    // Its line runs beside the column, not through it: it banks round the smoke it came to see.
+    x: fire.x + way.x * travelled - way.z * LAST_ACT.planeAside,
     y: Math.max(fire.y, 0) + above,
-    z: fire.z + way.z * travelled,
+    z: fire.z + way.z * travelled + way.x * LAST_ACT.planeAside,
     yaw: Math.atan2(-way.x, -way.z),
     pitch,
     roll,

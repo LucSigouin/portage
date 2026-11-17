@@ -221,8 +221,8 @@ const TINK: NpcDefinition = {
 
 /**
  * Tom, your brother (LORE.md ending A, BUILD.md section 8): on Whistle Rock by the red canoe, the ankle splinted with a
- * paddle shaft. Every line is the build sheet's, word for word. He sits on one spot like everyone else, by the canoe on
- * the landing's side of it (`tests/tom.test.ts` holds the spot to dry, level, reachable ground).
+ * paddle shaft. Every line is the build sheet's, word for word. He sits on one spot like everyone else, beside the canoe
+ * with a clear look down to the landing (`tests/tom.test.ts` holds the spot to dry, level ground with that view).
  */
 const TOM: NpcDefinition = {
   id: 'tom',
@@ -230,7 +230,7 @@ const TOM: NpcDefinition = {
   description: 'Your brother. A broken ankle, a holed canoe, and a lot of notes for next year.',
   iconId: 'npc_tom',
   islandId: 'whistle_rock',
-  spot: { along: 0.26, across: 0.24 },
+  spot: { along: 0.3, across: 0.32 },
   entries: [
     { condition: { flags: ['beacon_lit'] }, nodeId: 'after' },
     { condition: { notFlags: ['tom_found'] }, nodeId: 'meet' },

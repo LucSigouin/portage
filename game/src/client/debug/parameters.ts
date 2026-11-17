@@ -57,6 +57,8 @@ export const SHOT_NAMES = [
   'lobby', 'cast', 'settings', 'play', 'island', 'inventory', 'crafting', 'builder', 'quests', 'map', 'dialogue', 'pause',
   'storm', 'night', 'upgraded', 'beacon', 'place', 'at', 'jar', 'notebook',
   'portage',
+  // The last act (wave 7, `lastactstage.ts`).
+  'tom', 'fire', 'plane', 'ending',
 ] as const;
 
 export type ShotName = typeof SHOT_NAMES[number];

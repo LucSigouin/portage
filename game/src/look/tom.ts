@@ -100,14 +100,13 @@ export function tom(b: Builder): void {
   // The belt.
   b.torus(0.168, 0.018, '#4a3a30', { pos: [0, 0.39, lean - 0.02], rot: [Math.PI / 2 + 0.1, 0, 0], kind: KIND.PLAIN }, 12);
 
-  // The grey wool blanket round his shoulders and down his back, a pale stripe near the hem.
-  const blanket = b.box(0.5, 0.56, 0.05, C.blanket, { pos: [0, 0.66, lean + 0.2], rot: [0.16, 0, 0], kind: KIND.CLOTH });
-  b.box(0.51, 0.05, 0.055, C.stripe, { pos: [0, 0.46, lean + 0.17], rot: [0.16, 0, 0], id: blanket, kind: KIND.CLOTH });
-  for (const side of [-1, 1]) {
-    b.box(0.07, 0.5, 0.3, C.blanket, { pos: [side * 0.24, 0.68, lean + 0.07], rot: [0.1, 0, side * 0.12], id: blanket, kind: KIND.CLOTH });
-    b.box(0.075, 0.05, 0.31, C.stripe, { pos: [side * 0.255, 0.47, lean + 0.06], rot: [0.1, 0, side * 0.12], id: blanket, kind: KIND.CLOTH });
-  }
-  b.sphere(0.2, C.blanket, { pos: [0, 0.9, lean + 0.06], scale: [1.4, 0.42, 1.05], id: blanket, flat: true, kind: KIND.CLOTH }, 10);
+  // The grey wool blanket round his shoulders, wrapped about his back and sides and open at the front, a pale stripe
+  // near the hem: a wide skirt of it, flattened front to back, sitting behind the shirt's front.
+  const blanket = b.cyl(0.2, 0.29, 0.5, C.blanket, { pos: [0, 0.66, lean + 0.12], scale: [1, 1, 0.62], rot: [0.12, 0, 0], flat: true, kind: KIND.CLOTH }, 14);
+  b.cyl(0.284, 0.292, 0.05, C.stripe, { pos: [0, 0.47, lean + 0.1], scale: [1.01, 1, 0.64], rot: [0.12, 0, 0], id: blanket, flat: true, kind: KIND.CLOTH }, 14);
+  b.sphere(0.2, C.blanket, { pos: [0, 0.89, lean + 0.07], scale: [1.32, 0.42, 1.0], id: blanket, flat: true, kind: KIND.CLOTH }, 12);
+  // Its two front corners hang down either side of the shirt.
+  for (const side of [-1, 1]) b.box(0.08, 0.36, 0.03, C.blanket, { pos: [side * 0.18, 0.7, lean - 0.11], rot: [0.12, 0, side * 0.06], id: blanket, kind: KIND.CLOTH });
 
   // The head, a little bowed, under a toque with its brim rolled.
   const headY = 1.07;
@@ -117,7 +116,7 @@ export function tom(b: Builder): void {
   b.torus(0.13, 0.03, '#61705b', { pos: [0, headY + 0.055, headZ + 0.01], rot: [Math.PI / 2 - 0.14, 0, 0], kind: KIND.CLOTH }, 12);
   // The flat carpenter's pencil behind his right ear.
   b.box(0.012, 0.022, 0.12, PAL.ochre, { pos: [-0.135, headY + 0.015, headZ + 0.03], rot: [0.5, 0, 0], kind: KIND.PLAIN });
-  b.box(0.013, 0.023, 0.02, PAL.ink, { pos: [-0.135, headY - 0.012, headZ - 0.023], rot: [0.5, 0, 0], id: THIN, kind: KIND.PLAIN });
+  b.box(0.013, 0.023, 0.02, '#3b3a3f', { pos: [-0.135, headY - 0.012, headZ - 0.023], rot: [0.5, 0, 0], id: THIN, kind: KIND.PLAIN });
 
   // The right arm down to the raised knee, the hand radio in the fist, its light going orange.
   const radioHand: Triple = [-0.16, 0.68, -0.32];

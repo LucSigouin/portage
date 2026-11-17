@@ -564,7 +564,7 @@ export class InkWashWorldView implements WorldView {
     this.effects.update(this.paintSeconds);
     this.signalFire.sync(state);
     this.beacon.visible = this.signalFire.burning;
-    this.plane.sync(state, this.camera.position);
+    this.plane.sync(state, crewOf(state).local.position);
   }
 
   /** The time-of-day palette and the weather's mist. */

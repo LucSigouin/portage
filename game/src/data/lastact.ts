@@ -19,6 +19,8 @@ export const LAST_ACT = {
   planeTo: 22,
   /** Ground speed, metres a second: a float plane low and slow. */
   planeSpeed: 48,
+  /** How far beside the fire its line runs, metres: past the smoke column, not through it. */
+  planeAside: 18,
   /** Height over the water as it passes the fire, metres: low enough to read the floats. */
   planeHeight: 34,
   /**

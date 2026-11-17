@@ -112,8 +112,8 @@ export function fireStrength(since: number): number {
 function flameGeometry(): THREE.BufferGeometry {
   const builder = new Builder(7171);
   const flame = { glow: 1, flat: true, kind: KIND.PLAIN } as const;
-  builder.cone(0.26, 1, '#ee8a3c', { ...flame, pos: [0, 0.5, 0] }, 9);
-  builder.cone(0.15, 0.72, '#ffd98a', { ...flame, pos: [0, 0.36, -0.08], id: THIN }, 8);
+  builder.cone(0.17, 1, '#ee8a3c', { ...flame, pos: [0, 0.5, 0] }, 9);
+  builder.cone(0.1, 0.7, '#ffd98a', { ...flame, pos: [0, 0.35, -0.07], id: THIN }, 8);
   builder.sphere(0.2, '#c8502f', { ...flame, pos: [0, 0.04, 0], scale: [1.2, 0.5, 1.2], id: THIN }, 8);
   return builder.geometry();
 }
@@ -121,7 +121,8 @@ function flameGeometry(): THREE.BufferGeometry {
 /** One puff: three overlapping washes, no pen line (B2's smoke). About 1 m across. */
 function puffGeometry(): THREE.BufferGeometry {
   const builder = new Builder(7272);
-  const smoke = { flat: true, kind: KIND.PLAIN, id: THIN } as const;
+  // Some flat colour shows through the shade (`glow`): white bough smoke, not a grey stone in the sky.
+  const smoke = { flat: true, kind: KIND.PLAIN, id: THIN, glow: 0.5 } as const;
   builder.sphere(0.5, '#ebe8de', { ...smoke, pos: [0, 0, 0] }, 9);
   builder.sphere(0.36, '#dcdad0', { ...smoke, pos: [0.36, -0.08, 0.1] }, 8);
   builder.sphere(0.32, '#f2efe6', { ...smoke, pos: [-0.3, 0.1, -0.12] }, 8);
@@ -157,7 +158,7 @@ export class SignalFire {
       const reach = index < 4 ? random() * 0.15 : 0.2 + random() * 0.42;
       this.flameSeeds.push({
         angle: random() * Math.PI * 2, reach, lift: 0.15 + random() * 0.4,
-        height: (index < 4 ? 2.4 : 1.1) * (0.8 + random() * 0.45), speed: 5 + random() * 5, phase: random() * 10,
+        height: (index < 4 ? 3.6 : 1.7) * (0.8 + random() * 0.45), speed: 5 + random() * 5, phase: random() * 10,
       });
     }
     this.group.add(this.flames, this.smoke);
@@ -194,7 +195,7 @@ export class SignalFire {
       }
       const lick = 0.78 + 0.16 * Math.sin(time * seed.speed + seed.phase) + 0.08 * Math.sin(time * seed.speed * 2.3 + seed.phase * 1.7);
       const tall = seed.height * strength * on * lick;
-      const wide = (0.75 + 0.5 * strength) * (0.9 + 0.1 * Math.sin(time * seed.speed * 0.7 + seed.phase));
+      const wide = (0.8 + 0.5 * strength) * (0.85 + 0.15 * Math.sin(time * seed.speed * 0.7 + seed.phase));
       position.set(Math.cos(seed.angle) * seed.reach, seed.lift * (0.6 + 0.4 * strength), Math.sin(seed.angle) * seed.reach);
       euler.set(lean * windZ + 0.06 * Math.sin(time * 3 + seed.phase), seed.angle, -lean * windX, 'YXZ');
       quaternion.setFromEuler(euler);
@@ -217,12 +218,12 @@ export class SignalFire {
         continue;
       }
       const share = age / PUFF_LIFE;
-      // Fast off the fire, slowing as it cools; a fiercer fire sends it higher.
-      const rise = (1.9 + 46 * (1 - Math.exp(-age / 6)) + 1.1 * age) * (0.55 + 0.45 * this.strength);
+      // Rolling up off the boughs at a walking pace, then climbing on as it cools and spreads; a fiercer fire sends it higher.
+      const rise = (2.2 + 1.6 * age + 0.13 * age * age) * (0.55 + 0.45 * this.strength);
       const sway = Math.sin(age * 0.6 + index * 2.1) * 0.35 * age;
       const away = drift * age * (0.4 + share * 0.9);
       position.set(windX * away - windZ * sway, rise, windZ * away + windX * sway);
-      const grow = (0.8 + 0.34 * age) * (0.6 + 0.4 * this.strength);
+      const grow = (1.1 + 0.36 * age) * (0.6 + 0.4 * this.strength);
       // Born small out of the boughs, and thinned to nothing at the top.
       const fade = Math.min(1, age / 1.2) * Math.min(1, (1 - share) / 0.3) ** 0.7;
       const size = grow * fade;
