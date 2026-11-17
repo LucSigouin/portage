@@ -5,7 +5,7 @@
 import type * as THREE from 'three';
 import type { GuideSection } from './guide.ts';
 
-export type GroupId = 'hull' | 'attachment' | 'crew' | 'landmark' | 'node' | 'island' | 'prop' | 'icon';
+export type GroupId = 'hull' | 'attachment' | 'crew' | 'landmark' | 'node' | 'island' | 'prop' | 'icon' | 'animal';
 
 /** One answer to a question the group asks (a crew of 2, the long hull, the night). */
 export interface Choice {

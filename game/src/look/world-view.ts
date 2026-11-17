@@ -19,6 +19,7 @@ import type { GameEvent, GameState } from '../sim/index.ts';
 import type { CameraPose, CanoeBounds, FrameInfo, StageName, WorldView } from '../client/contracts.ts';
 import { parseDebugParameters } from '../client/debug/parameters.ts';
 import { crewOf } from './crew.ts';
+import { createAnimals } from './animals/index.ts';
 import { GU, inkMaterial } from './b2/palette.js';
 import { createPost, heroPen } from './b2/post.js';
 import type { Post } from './b2/post.js';
@@ -361,6 +362,7 @@ export class InkWashWorldView implements WorldView {
     this.ground = buildGround();
     this.scene.add(sky.mesh, water.mesh, this.ground.group, this.heroes, this.effects.group, this.beacon, this.glows.mesh);
     this.scene.add(this.beams.mesh, this.plane.group);
+    this.scene.add(createAnimals({ state: () => this.state, camera: this.camera, rung: () => this.ladder.rung }));
     // The forest over all the dry land, two draw calls a pass (forest.ts), or the shore's 49 stands as before stage 4
     // and nothing inland: in a browser drawing in software, on the ladder's floor, and with ?forest=stands (forestForm).
     this.rendererName = readRendererName(renderer.getContext() as unknown as RendererNameSource);

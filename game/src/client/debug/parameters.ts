@@ -23,6 +23,8 @@
  *   faced, radians, 0 north, 1.57 east (left out: north). Without `&x=&z=`, open water of the Shallows.
  * - `?shot=portage[&x=&z=&h=]`: the canoe carried upside down over the first portage trail, or at that point and bearing
  *   (`portagestage.ts`). With `?crew=N` the whole crew carries it.
+ * - `?shot=animals[&x=&z=&h=]`: the `at` shot at 6:30, first light, when nearly every animal is out (`look/animals/`):
+ *   afloat off Trout Dam's marsh facing the moose's feeding ground, or at the point asked for.
  * - `&cam=<distance>,<pitch>[,<yaw>]`: the camera of any `?shot=` or `?at=` game. Distance in metres from the look-at
  *   point (the figure's chest, or 1.1 m over the canoe): any distance, the game's own zoom limits (18 m on foot,
  *   28 m aboard) do not hold it until the wheel is turned. Pitch in radians above level, held to 0.06 to 1.35
@@ -56,7 +58,7 @@ import type { PenName } from '../../look/b2/pens.js';
 export const SHOT_NAMES = [
   'lobby', 'cast', 'settings', 'play', 'island', 'inventory', 'crafting', 'builder', 'quests', 'map', 'dialogue', 'pause',
   'storm', 'night', 'upgraded', 'beacon', 'place', 'at', 'jar', 'notebook',
-  'portage',
+  'portage', 'animals',
   // The last act (wave 7, `lastactstage.ts`).
   'tom', 'fire', 'plane', 'ending',
 ] as const;

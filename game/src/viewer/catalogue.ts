@@ -16,7 +16,7 @@ import { SHALLOWS } from '../look/world/shallows.ts';
 import { WILDS } from '../look/world/wilds.ts';
 import { canonicalBuild } from './canonical.ts';
 import { attachmentSections, hullSections, itemSections, nodeSections } from './guide.ts';
-import { attachmentAlone, canoeSubject, iconSubject, islandSubject, landmarkSubject, nodeSubject, propSubject, survivorSubject } from './subjects.ts';
+import { animalEntries, attachmentAlone, canoeSubject, iconSubject, islandSubject, landmarkSubject, nodeSubject, propSubject, survivorSubject } from './subjects.ts';
 import type { Choice, Control, Entry, Group, Options } from './types.ts';
 
 export const GROUPS: Group[] = [
@@ -28,6 +28,7 @@ export const GROUPS: Group[] = [
   { id: 'island', label: 'Islands', about: 'Each island whole: ground, trees, landmarks, nodes, survivors.' },
   { id: 'prop', label: 'Trees and props', about: 'Every variant of every tree, bush, boulder and reed clump.' },
   { id: 'icon', label: 'Item icons', about: 'The flat drawing of every item.' },
+  { id: 'animal', label: 'Animals', about: 'The eight kinds of the lake country and two young ones, in each thing they do.' },
 ];
 
 const choice = (value: string, label: string = value): Choice => ({ value, label });
@@ -307,7 +308,7 @@ function icons(): Entry[] {
 /** Every drawn thing, in list order. Made on first use, and the same list after that. */
 let list: Entry[] | null = null;
 export function catalogue(): Entry[] {
-  list ??= [...hulls(), ...attachments(), ...crew(), ...landmarks(), ...nodes(), ...islands(), ...props(), ...icons()].map((entry) => ({
+  list ??= [...hulls(), ...attachments(), ...crew(), ...landmarks(), ...nodes(), ...islands(), ...props(), ...icons(), ...animalEntries()].map((entry) => ({
     ...entry,
     // every build starts from the same place (see canonical.ts), so a link reopens the same picture
     build: (options) => {
