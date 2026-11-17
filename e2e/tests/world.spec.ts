@@ -1,7 +1,7 @@
 /**
  * The drawn valley, checked in a real browser on the real graphics card:
  *
- * - a view from the water at each of the 15 islands runs with a clean console;
+ * - a view from the water at each of the 25 places runs with a clean console;
  * - at each, every landmark and every scavenge node stands where the rules put it, on the rules' ground;
  * - each view costs no more triangles than its budget (the lake country's own counts of 2026-11-15, see `TRIANGLES`);
  * - with a still camera not one pixel of the land changes at three islands, paused (the camp and its smoke,
@@ -69,28 +69,42 @@ test.setTimeout(300_000);
  * little. Tom's 22 jars stand at their places (12 more than the 10 before), no tug, launch or houseboat breaks the water
  * beside the four floats, Drying Rocks grows no trees, and the Fog's banks keep off every place and its landing
  * (every place draws the region's one set of banks). Each measured within 2.4 % of the number before, which stands first.
+ *
+ * Set again 2026-11-17 (wave7-fix, scratch/portage/map/wave7/fix/logs/world-measure-*.log): wave 7 seats five side
+ * places (Supper Rock, The Blue Burn, Boom Bay, Plane Bay, Leaning Pine, in `ISLANDS` order), moves Trout Dam
+ * (heron_marsh) to its side lake c-19, plugs a gap in the bush, and puts animals on the water and at every camp. Each
+ * count is the measured one, the same to the triangle over two runs. Beside each: the number before, what the base
+ * (`dev-map` 5e23437) drew, the animals' share (the same view with `&animals=0`), and the rest (the moved world: the
+ * forest round the new seats). The largest rises: Trout Dam +3.8 % (its new marsh and lake), Steeple Rock +1.4 %;
+ * the gull colonies add about 30 000 at Gull Rock (silo_twins) and Whistle Rock. Most views draw less in the rest
+ * (the new world, `lakes-c-3`); which trees went was not traced, one by one.
  */
 const TRIANGLES: Record<string, number> = {
-  home_knoll: 2397679, // 2396317 before lore fix 1 (+0.1 %); 2452801 before map-divide (-2.3 %), 2388973 before the canopy came to the wall (82e2b0c), 471067 before the forest
-  cabin_roofs: 2406136, // 2402047 before lore fix 1 (+0.2 %); 2468107 before map-divide (-2.7 %), 2406715 before the canopy came to the wall (82e2b0c), 380785 before the forest
-  birch_islet: 2578933, // 2577571 before lore fix 1 (+0.1 %); 2622631 before map-divide (-1.7 %), 2545027 before the canopy came to the wall (82e2b0c), 516157 before the forest
-  orchard_hill: 2462197, // 2465107 before lore fix 1 (-0.1 %); 2464471 before map-divide (+0.0 %), 2353771 before the canopy came to the wall (82e2b0c), 644885 before the forest
-  the_boathouse: 2291229, // 2313025 before lore fix 1 (-0.9 %); 2239813 before map-divide (+3.3 %), 2087617 before the canopy came to the wall (82e2b0c), 602591 before the forest
-  heron_marsh: 2417619, // 2388529 before lore fix 1 (+1.2 %); 2335141 before map-divide (+2.3 %), 2190505 before the canopy came to the wall (82e2b0c), 566263 before the forest
-  silo_twins: 2473966, // 2498996 before lore fix 1 (-1.0 %); 2516168 before map-divide (-0.7 %), 2419868 before the canopy came to the wall (82e2b0c), 715042 before the forest
-  steeple_rock: 2421947, // 2417146 before lore fix 1 (+0.2 %); 2324782 before map-divide (+4.0 %), 2175232 before the canopy came to the wall (82e2b0c), 576694 before the forest
-  pylon_line: 2684233, // 2630997 before lore fix 1 (+2.0 %); 2574501 before map-divide (+2.2 %), 2436753 before the canopy came to the wall (82e2b0c), 718991 before the forest
-  scrapyard_bar: 2539975, // 2532841 before lore fix 1 (+0.3 %); 2493733 before map-divide (+1.6 %), 2366317 before the canopy came to the wall (82e2b0c), 423631 before the forest
-  truss_bridge: 2340737, // 2345207 before lore fix 1 (-0.2 %); 2272079 before map-divide (+3.2 %), 2125007 before the canopy came to the wall (82e2b0c), 662689 before the forest
-  dam_crest: 2297191, // 2336965 before lore fix 1 (-1.7 %); 2317933 before map-divide (+0.8 %), 2176021 before the canopy came to the wall (82e2b0c), 503647 before the forest
-  otter_rock: 2521805, // 2503881 before lore fix 1 (+0.7 %); the lore's place, first measured on lore-places
-  quarry_face: 2270962, // 2316216 before lore fix 1 (-2.0 %); 2292984 before map-divide (+1.0 %), 2157416 before the canopy came to the wall (82e2b0c), 612386 before the forest
-  fire_tower_ridge: 2401584, // 2391874 before lore fix 1 (+0.4 %); 2392582 before map-divide (-0.0 %), 2279422 before the canopy came to the wall (82e2b0c), 563844 before the forest
-  fogbound: 2592226, // 2620642 before lore fix 1 (-1.1 %); the lore's place, first measured on lore-places
-  wolf_sand: 2846839, // 2875255 before lore fix 1 (-1.0 %); the lore's place, first measured on lore-places
-  dads_lean_to: 2695633, // 2724049 before lore fix 1 (-1.0 %); the lore's place, first measured on lore-places
-  the_beacon: 2568361, // 2629367 before lore fix 1 (-2.3 %); 2724407 before map-divide (-3.5 %), 2670827 before the canopy came to the wall (82e2b0c), 469337 before the forest
-  whistle_rock: 2832277, // 2853589 before lore fix 1 (-0.7 %); the lore's place, first measured on lore-places
+  home_knoll: 2364899, // 2397679 before wave 7 (-1.4 %): base 5e23437 drew 2397319, wave 7's animals +6666, its world (side places, Trout Dam to c-19) -39086; 2396317 before lore fix 1 (+0.1 %); 2452801 before map-divide (-2.3 %), 2388973 before the canopy came to the wall (82e2b0c), 471067 before the forest
+  cabin_roofs: 2355014, // 2406136 before wave 7 (-2.1 %): base 5e23437 drew 2405776, wave 7's animals +0, its world (side places, Trout Dam to c-19) -50762; 2402047 before lore fix 1 (+0.2 %); 2468107 before map-divide (-2.7 %), 2406715 before the canopy came to the wall (82e2b0c), 380785 before the forest
+  birch_islet: 2561495, // 2578933 before wave 7 (-0.7 %): base 5e23437 drew 2578153, wave 7's animals +0, its world (side places, Trout Dam to c-19) -16658; 2577571 before lore fix 1 (+0.1 %); 2622631 before map-divide (-1.7 %), 2545027 before the canopy came to the wall (82e2b0c), 516157 before the forest
+  orchard_hill: 2458421, // 2462197 before wave 7 (-0.2 %): base 5e23437 drew 2461249, wave 7's animals +4224, its world (side places, Trout Dam to c-19) -7052; 2465107 before lore fix 1 (-0.1 %); 2464471 before map-divide (+0.0 %), 2353771 before the canopy came to the wall (82e2b0c), 644885 before the forest
+  the_boathouse: 2260399, // 2291229 before wave 7 (-1.3 %): base 5e23437 drew 2307633, wave 7's animals +0, its world (side places, Trout Dam to c-19) -47234; 2313025 before lore fix 1 (-0.9 %); 2239813 before map-divide (+3.3 %), 2087617 before the canopy came to the wall (82e2b0c), 602591 before the forest
+  supper_rock: 2284312, // wave 7's place, first measured on wave7-fix: the side place on its island in Pointer Lake (c-03); animals +6666 of it
+  heron_marsh: 2509383, // 2417619 before wave 7 (+3.8 %): base 5e23437 drew 2416839, wave 7's animals +720, its world (side places, Trout Dam to c-19) +91824; 2388529 before lore fix 1 (+1.2 %); 2335141 before map-divide (+2.3 %), 2190505 before the canopy came to the wall (82e2b0c), 566263 before the forest
+  silo_twins: 2424096, // 2473966 before wave 7 (-2.0 %): base 5e23437 drew 2471710, wave 7's animals +30678, its world (side places, Trout Dam to c-19) -78292; 2498996 before lore fix 1 (-1.0 %); 2516168 before map-divide (-0.7 %), 2419868 before the canopy came to the wall (82e2b0c), 715042 before the forest
+  blue_burn: 2497073, // wave 7's place, first measured on wave7-fix: the side place on Button Lake (c-20); animals +0 of it
+  steeple_rock: 2456547, // 2421947 before wave 7 (+1.4 %): base 5e23437 drew 2444735, wave 7's animals +4224, its world (side places, Trout Dam to c-19) +7588; 2417146 before lore fix 1 (+0.2 %); 2324782 before map-divide (+4.0 %), 2175232 before the canopy came to the wall (82e2b0c), 576694 before the forest
+  pylon_line: 2554071, // 2684233 before wave 7 (-4.8 %): base 5e23437 drew 2628763, wave 7's animals +2958, its world (side places, Trout Dam to c-19) -77650; 2630997 before lore fix 1 (+2.0 %); 2574501 before map-divide (+2.2 %), 2436753 before the canopy came to the wall (82e2b0c), 718991 before the forest
+  scrapyard_bar: 2490479, // 2539975 before wave 7 (-1.9 %): base 5e23437 drew 2559781, wave 7's animals +4554, its world (side places, Trout Dam to c-19) -73856; 2532841 before lore fix 1 (+0.3 %); 2493733 before map-divide (+1.6 %), 2366317 before the canopy came to the wall (82e2b0c), 423631 before the forest
+  truss_bridge: 2282049, // 2340737 before wave 7 (-2.5 %): base 5e23437 drew 2338565, wave 7's animals +2442, its world (side places, Trout Dam to c-19) -58958; 2345207 before lore fix 1 (-0.2 %); 2272079 before map-divide (+3.2 %), 2125007 before the canopy came to the wall (82e2b0c), 662689 before the forest
+  boom_bay: 2403161, // wave 7's place, first measured on wave7-fix: the side place on its side lake (c-22); animals +3282 of it
+  dam_crest: 2285229, // 2297191 before wave 7 (-0.5 %): base 5e23437 drew 2313493, wave 7's animals +324, its world (side places, Trout Dam to c-19) -28588; 2336965 before lore fix 1 (-1.7 %); 2317933 before map-divide (+0.8 %), 2176021 before the canopy came to the wall (82e2b0c), 503647 before the forest
+  otter_rock: 2514553, // 2521805 before wave 7 (-0.3 %): base 5e23437 drew 2519591, wave 7's animals +8148, its world (side places, Trout Dam to c-19) -13186; 2503881 before lore fix 1 (+0.7 %); the lore's place, first measured on lore-places
+  quarry_face: 2269130, // 2270962 before wave 7 (-0.1 %): base 5e23437 drew 2270224, wave 7's animals +0, its world (side places, Trout Dam to c-19) -1094; 2316216 before lore fix 1 (-2.0 %); 2292984 before map-divide (+1.0 %), 2157416 before the canopy came to the wall (82e2b0c), 612386 before the forest
+  fire_tower_ridge: 2397592, // 2401584 before wave 7 (-0.2 %): base 5e23437 drew 2417718, wave 7's animals +5070, its world (side places, Trout Dam to c-19) -25196; 2391874 before lore fix 1 (+0.4 %); 2392582 before map-divide (-0.0 %), 2279422 before the canopy came to the wall (82e2b0c), 563844 before the forest
+  plane_bay: 2371052, // wave 7's place, first measured on wave7-fix: the side place with the plane (c-21); animals +720 of it
+  fogbound: 2506470, // 2592226 before wave 7 (-3.3 %): base 5e23437 drew 2540296, wave 7's animals +0, its world (side places, Trout Dam to c-19) -33826; 2620642 before lore fix 1 (-1.1 %); the lore's place, first measured on lore-places
+  wolf_sand: 2736725, // 2846839 before wave 7 (-3.9 %): base 5e23437 drew 2757115, wave 7's animals +720, its world (side places, Trout Dam to c-19) -21110; 2875255 before lore fix 1 (-1.0 %); the lore's place, first measured on lore-places
+  leaning_pine: 2434166, // wave 7's place, first measured on wave7-fix: the side place on its tarn (c-23); animals +0 of it
+  dads_lean_to: 2587961, // 2695633 before wave 7 (-4.0 %): base 5e23437 drew 2619589, wave 7's animals +2442, its world (side places, Trout Dam to c-19) -34070; 2724049 before lore fix 1 (-1.0 %); the lore's place, first measured on lore-places
+  the_beacon: 2434985, // 2568361 before wave 7 (-5.2 %): base 5e23437 drew 2493037, wave 7's animals +0, its world (side places, Trout Dam to c-19) -58052; 2629367 before lore fix 1 (-2.3 %); 2724407 before map-divide (-3.5 %), 2670827 before the canopy came to the wall (82e2b0c), 469337 before the forest
+  whistle_rock: 2742971, // 2832277 before wave 7 (-3.2 %): base 5e23437 drew 2756233, wave 7's animals +29832, its world (side places, Trout Dam to c-19) -43094; 2853589 before lore fix 1 (-0.7 %); the lore's place, first measured on lore-places
 };
 /** PORTAGE_WORLD_BUDGET_BREAK=<place>: that place's budget is cut by a fifth, to prove the budget can fail. */
 const BUDGET_BREAK = process.env.PORTAGE_WORLD_BUDGET_BREAK ?? '';
@@ -170,7 +184,7 @@ async function differingPixels(page: Page, first: Buffer, second: Buffer): Promi
   }, [first.toString('base64'), second.toString('base64')]);
 }
 
-test('a view at each of the 20 places: clean console, everything at the rules\' place, within its triangle budget', async ({ page }) => {
+test('a view at each of the 25 places: clean console, everything at the rules\' place, within its triangle budget', async ({ page }) => {
   const problems = watchConsole(page);
   await open(page, false);
   // On the graphics card the forest is drawn, not the shore stands: only software drawing and the ladder's floor shed
