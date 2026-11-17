@@ -1,7 +1,69 @@
-import type { FlagId, ItemAmount, ItemId, NpcId, ObjectiveDefinition, QuestDefinition, QuestId } from './types.ts';
-import { NODE_IDS } from './nodes.ts';
+import type { FlagId, IslandId, ItemAmount, ItemId, NpcId, ObjectiveDefinition, QuestDefinition, QuestId } from './types.ts';
+import { NODES, NODE_IDS } from './nodes.ts';
 
 const amount = (itemId: ItemId, count: number): ItemAmount => ({ itemId, count });
+
+/**
+ * Call B of the lore (`scratch/portage/map/lore/LORE.md`, the top; the words are BUILD.md sections 4 and 5): a card
+ * names a place by Tom's description until that place's name is on the crew's paper map, then by its name. The map's
+ * own rule says when (`sim/charted.ts`): a landing, or sight with the map table aboard. So the card and the map never
+ * disagree.
+ *
+ * In a card's words a place is written `{place:<islandId>|<before>|<after>}`, and a water `{water:<water>|<before>|<after>}`.
+ * A water has no name of its own on the map, so it is named once any place on it is (`WATER_PLACES`). The quest's
+ * `description` and each objective's `text` hold the after form, so anything that reads them raw reads a whole
+ * sentence; `QUEST_WORDS` keeps the forms, and `questWords` in `sim/quests.ts` picks between them for a crew.
+ */
+const PLACE_WORD = /\{(place|water):([a-z_]+)\|([^|{}]*)\|([^|{}]*)\}/g;
+
+/** The waters a card can name, and the places on each whose name on the map names the water too. */
+export const WATER_PLACES = {
+  whitecap: ['steeple_rock', 'pylon_line', 'scrapyard_bar'],
+} as const satisfies Record<string, readonly IslandId[]>;
+
+export type WaterName = keyof typeof WATER_PLACES;
+
+/** Fill a card's place words: `named` says whether a place (or a water) has its name on the map. */
+export function fillPlaceWords(words: string, named: (kind: 'place' | 'water', id: string) => boolean): string {
+  return words.replace(PLACE_WORD, (_whole, kind: 'place' | 'water', id: string, before: string, after: string) =>
+    (named(kind, id) ? after : before));
+}
+
+/** Every place word in a card's words, in order. */
+export function placeWordsOf(words: string): { kind: 'place' | 'water'; id: string; before: string; after: string }[] {
+  return [...words.matchAll(PLACE_WORD)].map((match) => ({
+    kind: match[1] as 'place' | 'water', id: match[2]!, before: match[3]!, after: match[4]!,
+  }));
+}
+
+const afterForm = (words: string): string => fillPlaceWords(words, () => true);
+
+/** A quest's words with their place words kept: the description, then each objective's text, in order. */
+export interface QuestWords {
+  description: string;
+  objectives: string[];
+}
+
+export const QUEST_WORDS = {} as Record<QuestId, QuestWords>;
+
+/**
+ * A line a quest ends on, shown when it is handed in or done (BUILD.md section 10: "Dad's envelope" ends on "Thirty-one
+ * stones. Thirty-two next year."). Quests had no closing words before; the first to use one comes with the side lakes.
+ */
+export const QUEST_CLOSING_LINES: Partial<Record<QuestId, string>> = {};
+
+/** Keep a quest's forms and return its definition with the after forms, which is what reads raw. */
+function withWords(definition: QuestDefinition): QuestDefinition {
+  QUEST_WORDS[definition.id] = {
+    description: definition.description,
+    objectives: definition.objectives.map((objective) => objective.text),
+  };
+  return {
+    ...definition,
+    description: afterForm(definition.description),
+    objectives: definition.objectives.map((objective) => ({ ...objective, text: afterForm(objective.text) })),
+  };
+}
 
 function mainQuest(
   order: number,
@@ -12,11 +74,11 @@ function mainQuest(
   rewardItems: ItemAmount[] = [],
   rewardFlags: FlagId[] = [],
 ): QuestDefinition {
-  return {
+  return withWords({
     id, name, description, iconId: `quest_${id}`, kind: 'main', order, giver: null,
     requiresQuests: [], autoStart: true, autoComplete: true, hiddenUntilProgress: false,
     objectives, rewards: { items: rewardItems, flags: rewardFlags },
-  };
+  });
 }
 
 function sideQuest(
@@ -29,24 +91,24 @@ function sideQuest(
   requiresQuests: QuestId[] = [],
 ): QuestDefinition {
   const collection = giver === null;
-  return {
+  return withWords({
     id, name, description, iconId: `quest_${id}`, kind: 'side', order: 0, giver,
     requiresQuests, autoStart: collection, autoComplete: collection, hiddenUntilProgress: collection,
     objectives, rewards: { items: rewardItems, flags: [] },
-  };
+  });
 }
 
-/** The main line, in order. It is also the tutorial. */
+/** The main line, in order, south to north (BUILD.md section 4). It is also the tutorial. */
 export const MAIN_QUESTS: QuestDefinition[] = [
   mainQuest(1, 'bail_out', 'Bail out',
-    'The canoe is half full and still filling. Bail it, then get ashore.',
+    'Dad’s canoe has been dry ten years and it is filling. Bail, then get ashore at Tom’s first camp, {place:home_knoll|the lean-to across the bay, east of the put-in|First Fire}.',
     [
       { type: 'bail', waterAtMost: 10, text: 'Bail the canoe nearly dry' },
-      { type: 'land', islandId: 'home_knoll', text: 'Land at First Fire' },
+      { type: 'land', islandId: 'home_knoll', text: 'Land at {place:home_knoll|the lean-to east of the put-in|First Fire}' },
     ],
     [amount('berries', 4), amount('clean_water', 2)]),
-  mainQuest(2, 'first_haul', 'First haul',
-    'Everything starts with an edge. Gather what the knoll offers and make a knife.',
+  mainQuest(2, 'first_haul', 'An edge first',
+    'Tom’s first jar says it: everything starts with an edge. Gather what the camp offers and make a knife.',
     [
       { type: 'have_item', itemId: 'driftwood', count: 3, text: 'Gather driftwood' },
       { type: 'have_item', itemId: 'fiber', count: 4, text: 'Pull cattail fiber' },
@@ -54,19 +116,18 @@ export const MAIN_QUESTS: QuestDefinition[] = [
     ],
     [amount('rope', 1)]),
   mainQuest(3, 'stop_the_leak', 'Stop the leak',
-    // Words only (the master review of round 3, finding 5): any birch gives bark, First Fire's too, so the card names
-    // Birch Point as the place thick with birch and no longer as the only place. The places' names are the lore's
-    // (`scratch/portage/map/lore/BUILD.md`, section 4, the "after" forms); the rest of section 4 is a later leg.
-    'Gum from the spruce, bark from any birch. Birch Point is thick with them. Cook pitch and patch the seams.',
+    // Any birch gives bark, so the card names Birch Point as the place thick with birch, not as the only place. BUILD.md
+    // section 4 says First Fire has no birch; the data says it has a few (`tests/quest-words.test.ts` holds both facts).
+    'Gum from the spruce, bark from any birch. {place:birch_islet|The white point through the narrows|Birch Point} is thick with them. Cook pitch and patch the seams.',
     [
       { type: 'have_item', itemId: 'spruce_gum', count: 4, text: 'Scrape spruce gum' },
-      { type: 'have_item', itemId: 'birch_bark', count: 3, text: 'Peel birch bark, plenty on Birch Point' },
+      { type: 'have_item', itemId: 'birch_bark', count: 3, text: 'Peel birch bark, plenty on {place:birch_islet|the white point|Birch Point}' },
       { type: 'craft', itemIds: ['pitch'], count: 2, text: 'Cook pitch at the campfire' },
       { type: 'hull', tier: 1, text: 'Patch the hull' },
     ],
     [amount('cooked_fish', 1)]),
   mainQuest(4, 'something_to_eat', 'Something to eat',
-    'A dry boat is no use to a hungry paddler. Forage, boil water, cook, and sleep.',
+    'Tom ate his fish raw. Do better: forage, boil water, cook, and sleep.',
     [
       { type: 'have_item', itemId: 'cattail_root', count: 2, text: 'Forage cattail roots' },
       { type: 'craft', itemIds: ['clean_water'], count: 1, text: 'Boil water' },
@@ -74,67 +135,76 @@ export const MAIN_QUESTS: QuestDefinition[] = [
       { type: 'sleep', text: 'Sleep at the lean-to' },
     ]),
   mainQuest(5, 'a_proper_edge', 'A proper edge',
-    'Tom left a hatchet head in the chopping block at Chopping Block. Give it a handle.',
+    'Tom left a hatchet head in the chopping block at {place:cabin_roofs|the fallen-in hunt shack up the west shore|Chopping Block}. Give it a handle.',
     [
-      { type: 'have_item', itemId: 'hatchet_head', count: 1, madeInto: { toolId: 'hatchet' }, text: 'Find the hatchet head at Chopping Block' },
+      { type: 'have_item', itemId: 'hatchet_head', count: 1, madeInto: { toolId: 'hatchet' }, text: 'Find the hatchet head at {place:cabin_roofs|the hunt shack|Chopping Block}' },
       { type: 'have_tool', toolId: 'hatchet', text: 'Make the hatchet' },
     ]),
   mainQuest(6, 'ribs_and_rails', 'Ribs and rails',
-    'Pointer Landing has a pry bar and a saw blade. With planks, the canoe takes new ribs.',
+    '{place:the_boathouse|The old depot up the west fork|Pointer Landing} has a pry bar and a saw blade. With planks, the canoe takes new ribs.',
     [
-      { type: 'have_tool', toolId: 'pry_bar', text: 'Take the pry bar from Pointer Landing' },
+      { type: 'have_tool', toolId: 'pry_bar', text: 'Take the pry bar from {place:the_boathouse|the old depot|Pointer Landing}' },
       { type: 'have_tool', toolId: 'saw', text: 'Find the saw blade and build the saw' },
       { type: 'have_tool', toolId: 'hammer', text: 'Make a hammer' },
       { type: 'hull', tier: 2, text: 'Rib the hull' },
     ],
     [amount('nails', 4)]),
   mainQuest(7, 'steady_now', 'Steady now',
-    'Whitecap Lake will swamp a bare canoe. Tom crossed with no float. Do not.',
+    '{water:whitecap|The big lake past the bend|Whitecap Lake} will swamp a bare canoe. Tom crossed with no float. Do not.',
     [
       { type: 'attachment', attachmentId: 'outrigger_port', text: 'Build the port outrigger' },
-      { type: 'enter_region', regionId: 'reach', text: 'Cross into Whitecap Lake' },
+      { type: 'enter_region', regionId: 'reach', text: 'Cross into {water:whitecap|the big lake|Whitecap Lake}' },
     ]),
-  mainQuest(8, 'the_bellkeeper', 'The bellkeeper',
-    'Someone keeps a bell at Bell Dock. Whoever rings it saw your brother.',
+  mainQuest(8, 'the_bellkeeper', 'The bell',
+    'Someone keeps a bell at {place:steeple_rock|an outpost dock just west of the bend’s mouth|Bell Dock}. Whoever rings it saw your brother.',
     [
-      { type: 'land', islandId: 'steeple_rock', text: 'Land at Bell Dock' },
+      { type: 'land', islandId: 'steeple_rock', text: 'Land at {place:steeple_rock|the outpost dock|Bell Dock}' },
       { type: 'talk', npcId: 'wren', text: 'Meet Wren' },
       { type: 'have_item', itemId: 'sailcloth', count: 2, madeInto: { attachmentId: 'mast_sail' }, text: 'Sew sailcloth' },
     ]),
   mainQuest(9, 'catch_the_wind', 'Catch the wind',
-    'Step a mast, hang a rudder, and let the wind work.',
+    'Tom sailed the last mile on his tarp. Step a mast and hang a rudder.',
     [
       { type: 'attachment', attachmentId: 'mast_sail', text: 'Build the mast and sail' },
       { type: 'attachment', attachmentId: 'rudder', text: 'Build the rudder' },
     ]),
-  mainQuest(10, 'voices', 'Voices',
-    'Tink hears three clicks on her set some nights, from the north. A radio aboard would hold them. The only crystal is in Camp Nine\u2019s office.',
+  mainQuest(10, 'voices', 'Three clicks',
+    'Tink hears three clicks on her set some nights, from the north. A radio aboard would hold them. The only crystal is in {place:scrapyard_bar|the old logging camp’s office|Camp Nine’s office}.',
     [
-      { type: 'talk', npcId: 'tink', text: 'Meet Tink at Camp Nine' },
+      { type: 'talk', npcId: 'tink', text: 'Meet Tink {place:scrapyard_bar|at the logging camp on the west shore|at Camp Nine}' },
       { type: 'have_item', itemId: 'copper_coil', count: 1, madeInto: { attachmentId: 'radio' }, text: 'Strip a copper coil' },
       { type: 'have_item', itemId: 'battery', count: 1, madeInto: { attachmentId: 'radio' }, text: 'Find a battery' },
-      { type: 'have_item', itemId: 'radio_crystal', count: 1, madeInto: { attachmentId: 'radio' }, text: 'Find the radio crystal in Camp Nine\u2019s office' },
+      { type: 'have_item', itemId: 'radio_crystal', count: 1, madeInto: { attachmentId: 'radio' }, text: 'Find the radio crystal in {place:scrapyard_bar|the logging camp’s office|Camp Nine’s office}' },
       { type: 'hull', tier: 3, text: 'Build the long hull' },
       { type: 'attachment', attachmentId: 'radio', text: 'Build the radio' },
     ]),
-  mainQuest(11, 'through_the_narrows', 'Through the Narrows',
-    'Tom ran the fast water with one float. A second float for the standing waves, a lamp for the fog, and a bearing from Tower Landing.',
+  mainQuest(11, 'through_the_narrows', 'Fast water',
+    'Tom ran the fast water with one float. A second float for the standing waves, a lamp for the fog, and a bearing from {place:fire_tower_ridge|the fire tower on the fast lake’s east shore|Tower Landing}.',
     [
       { type: 'attachment', attachmentId: 'outrigger_starboard', text: 'Build the starboard outrigger' },
       { type: 'attachment', attachmentId: 'lantern_mast', text: 'Build the lantern mast' },
-      { type: 'land', islandId: 'fire_tower_ridge', text: 'Land at Tower Landing' },
+      { type: 'land', islandId: 'fire_tower_ridge', text: 'Land {place:fire_tower_ridge|below the fire tower|at Tower Landing}' },
       { type: 'have_item', itemId: 'beacon_bearing', count: 1, text: 'Take a bearing from the sighting table' },
     ]),
-  mainQuest(12, 'the_beacon', 'The Beacon',
-    'Stock the canoe, cross the fog to The Cairn, and light Dad\u2019s fire.',
+  // The clicks come from Whistle Rock, where Tom is (ending A). BUILD.md adds a `talk` to Tom after the landing; Tom is
+  // a later leg (his figure, his spot, his lines), so that step waits for him and the card reads true without it.
+  mainQuest(12, 'the_beacon', 'Bring him home',
+    'Tom is somewhere in the fog, keying three clicks at dusk. Stock the canoe, follow the clicks to {place:whistle_rock|the rock they come from|Whistle Rock}, and light Dad’s fire at {place:the_beacon|the cairn on the top shore|The Cairn}.',
     [
-      { type: 'stock', stockFood: 6, cleanWater: 6, text: 'Stock 6 stock food and 6 clean water in the cargo' },
-      { type: 'land', islandId: 'the_beacon', text: 'Cross the fog to The Cairn' },
-      { type: 'node', nodeId: NODE_IDS.beaconLamp, text: 'Light Dad\u2019s fire at The Cairn' },
+      { type: 'stock', stockFood: 6, cleanWater: 6, text: 'Stock 6 food that keeps and 6 clean water in the cargo' },
+      { type: 'land', islandId: 'whistle_rock', text: '{place:whistle_rock|Follow the clicks to their rock|Land on Whistle Rock}' },
+      { type: 'node', nodeId: NODE_IDS.beaconLamp, text: 'Light Dad’s fire at {place:the_beacon|the cairn|The Cairn}' },
     ],
     [], ['beacon_lit']),
 ];
 
+/** The jars standing in the country today: 22 until the side lakes' five are placed, then 27. */
+export const JARS_PLACED = NODES.filter((node) => node.typeId === 'message_bottle').length;
+
+const COUNT_WORDS: Record<number, string> = { 22: 'twenty-two', 23: 'twenty-three', 24: 'twenty-four', 25: 'twenty-five', 26: 'twenty-six', 27: 'twenty-seven' };
+const countWord = (count: number): string => COUNT_WORDS[count] ?? String(count);
+
+/** The nine side quests kept from before the lore (BUILD.md section 5, "The nine kept"). */
 export const SIDE_QUESTS: QuestDefinition[] = [
   sideQuest('odile_windfall', 'Windfall', 'odile',
     'Odile cannot reach the high branches any more. Bring her apples.',
@@ -163,20 +233,23 @@ export const SIDE_QUESTS: QuestDefinition[] = [
     'Tink wants to see a winch that works. Build one and haul something up.',
     [
       { type: 'attachment', attachmentId: 'winch', text: 'Build the winch' },
-      { type: 'caches', count: 1, text: 'Haul up a sunken cache' },
+      { type: 'caches', count: 1, text: 'Haul up a sunk load' },
     ],
     [amount('carved_figurehead', 1), amount('hardware', 2)], ['tink_hot_work']),
-  sideQuest('ten_bottles', 'Ten bottles', null,
-    'Someone has been corking notes and throwing them in. Find all ten.',
-    [{ type: 'bottles', count: 10, text: 'Find message bottles' }],
+  // "Find all twenty-seven", as the lore has it, once all 27 stand. Five of them are on the side lakes, which open with
+  // the carry (stage 6), so until they are placed the count is the jars there are: a quest that asks for 27 of 22 could
+  // never be done. The words follow the count and read twenty-seven by themselves once the five are in.
+  sideQuest('ten_bottles', 'Every jar', null,
+    `Tom leaves a jar at every fire. Find all ${countWord(JARS_PLACED)}.`,
+    [{ type: 'bottles', count: JARS_PLACED, text: 'Find Tom’s jars' }],
     [amount('smoked_fish', 4), amount('steel_cable', 1)]),
   sideQuest('full_rack', 'A full rack', null,
     'A smoker is only earning its keep when every hook is full.',
     [{ type: 'smoke', count: 8, text: 'Smoke 8 fish or apples' }],
     [amount('charcoal', 6), amount('glass_jar', 2)]),
-  sideQuest('every_last_one', 'Every last one', null,
-    'Four buoys mark four wrecks. Bring up all of them.',
-    [{ type: 'caches', count: 4, text: 'Haul up every sunken cache' }],
+  sideQuest('every_last_one', 'What the lake took', null,
+    'Four floats mark four sunk loads. Bring up all of them.',
+    [{ type: 'caches', count: 4, text: 'Haul up every sunk load' }],
     [amount('battery', 1), amount('copper_coil', 1), amount('hardware', 4)]),
 ];
 

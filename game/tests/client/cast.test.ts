@@ -591,7 +591,7 @@ describe('the screen in words', () => {
       for (const door of [{ kind: 'new_game', slot: 2 }, { kind: 'join' }] as const) {
         const panel = buildCastPanel({ door, marked });
         expect(panel.cards.map((entry) => entry.character)).toEqual([...CHARACTER_IDS]);
-        expect(panel.cards.map((entry) => [entry.name, entry.line])).toEqual(CHARACTER_IDS.map((id) => [CAST[id].name, CAST[id].line]));
+        expect(panel.cards.map((entry) => [entry.name, entry.line, entry.friend])).toEqual(CHARACTER_IDS.map((id) => [CAST[id].name, CAST[id].line, CAST[id].friend]));
         expect(panel.cards.map((entry) => entry.initial)).toEqual(['V', 'T', 'A', 'S']);
         expect(panel.cards.filter((entry) => entry.marked).map((entry) => entry.character)).toEqual([marked]);
         expect(panel.cards.map((entry) => entry.intent)).toEqual(CHARACTER_IDS.map((character) => ({ type: 'cast_mark', character })));

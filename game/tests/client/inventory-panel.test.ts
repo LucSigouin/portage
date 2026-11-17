@@ -107,7 +107,7 @@ describe('the inventory panel\'s model', () => {
     // The crew holds 106 driftwood and the quest asks for 3: the backpack's 12 are spare.
     expect(named(driftwood, 'Drop')).toMatchObject({ enabled: true, note: null });
     state.canoe.cargo.pop();
-    expect(named(buildInventoryPanel(state).backpack.slots[0], 'Drop')).toMatchObject({ enabled: false, note: 'Kept for First haul' });
+    expect(named(buildInventoryPanel(state).backpack.slots[0], 'Drop')).toMatchObject({ enabled: false, note: 'Kept for An edge first' });
   });
 
   it('numbers the belt by the tool keys as they are bound, and shows a spare slot only while a tool is on it', () => {

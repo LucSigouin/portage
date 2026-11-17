@@ -13,6 +13,7 @@ import {
 } from '../../data/index.ts';
 import type { ItemAmount, ItemCategory, ItemId, ObjectiveDefinition, ToolId } from '../../data/index.ts';
 import type { GameState } from '../../sim/index.ts';
+import { questWords } from '../../sim/index.ts';
 import type { InfoLineModel, ItemInfoModel } from './types.ts';
 
 /** The most names one line lists before it says how many more there are. */
@@ -134,9 +135,10 @@ export function questLines(state: GameState, itemId: ItemId): InfoLineModel[] {
   for (const quest of QUEST_LIST) {
     const status = state.quests[quest.id]?.status;
     if (status !== 'active' && status !== 'ready') continue;
-    for (const objective of quest.objectives) {
-      if (asks(objective, itemId)) lines.push(line('Quest', `${quest.name}. ${objective.text}`));
-    }
+    const words = questWords(state, quest.id).objectives;
+    quest.objectives.forEach((objective, index) => {
+      if (asks(objective, itemId)) lines.push(line('Quest', `${quest.name}. ${words[index] ?? objective.text}`));
+    });
   }
   return lines;
 }

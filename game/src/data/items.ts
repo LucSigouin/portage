@@ -22,21 +22,21 @@ const ITEM_LIST: ItemDefinition[] = [
   item('fiber', 'Cattail fiber', 'raw', 'Tough leaves that twist into cord.'),
   item('stone', 'Stone', 'raw', 'A fist of Shield granite with one good edge.'),
   item('clay', 'Clay', 'raw', 'Grey bank clay. Lines a firebox, seals a smoker.'),
-  item('scrap_metal', 'Scrap metal', 'raw', 'Bent roofing, hinges, pipe. The forge sorts it out.'),
+  item('scrap_metal', 'Scrap metal', 'raw', 'Stove plate, hinges, pipe. Whatever the camps left. The forge sorts it out.'),
   item('nails', 'Nails', 'raw', 'Pulled straight enough to use again.'),
   item('wire', 'Wire', 'raw', 'Copper strand in cracked insulation.'),
-  item('cloth', 'Cloth', 'raw', 'Curtains, sheets, a coat lining. Dry is what counts.'),
+  item('cloth', 'Cloth', 'raw', 'Tarp, flour sack, a coat lining. Dry is what counts.'),
   item('rope', 'Rope', 'raw', 'Three-strand cord. Lashes anything to anything.'),
   item('glass_jar', 'Glass jar', 'raw', 'A canning jar with its lid. Rarer than you would think.'),
   item('tin_can', 'Tin can', 'raw', 'Empty, clean enough, and it holds a flame.'),
   item('seeds', 'Seeds', 'raw', 'A paper twist of garden seed.'),
   item('copper_coil', 'Copper coil', 'raw', 'A motor winding, unwound just enough to tune.'),
-  item('battery', 'Battery', 'raw', 'Heavy, sealed, and still holding a charge.'),
-  item('steel_cable', 'Steel cable', 'raw', 'Braided line that will not stretch or snap.'),
+  item('battery', 'Battery', 'raw', 'Heavy and sealed. Tink keeps the old camps’ batteries charged, in case.'),
+  item('steel_cable', 'Steel cable', 'raw', 'Boom cable from the log drive. It will not stretch or snap.'),
   // unique finds
   item('hatchet_head', 'Hatchet head', 'unique', 'Rust on the cheeks, steel underneath. Needs a handle.'),
   item('saw_blade', 'Saw blade', 'unique', 'A rip-saw blade wrapped in oilcloth.'),
-  item('lens', 'Lens', 'unique', 'A surveyor’s glass, clear as lake ice.'),
+  item('lens', 'Lens', 'unique', 'A timber cruiser’s glass, clear as lake ice.'),
   item('lodestone', 'Lodestone', 'unique', 'A dark stone that tugs at nails. It knows north.'),
   item('radio_crystal', 'Radio crystal', 'unique', 'A sliver of galena in a brass cup.'),
   // raw food and water
@@ -45,7 +45,7 @@ const ITEM_LIST: ItemDefinition[] = [
   item('cattail_root', 'Cattail root', 'food', 'Starchy and stringy raw. Better roasted.', food(4)),
   item('mushroom', 'Mushroom', 'food', 'A brown cap from a rotting log. The safe kind.', food(5)),
   item('raw_fish', 'Raw fish', 'food', 'A perch, still cold. Cook it.', food(6, 0, -4)),
-  item('dirty_water', 'Dirty water', 'food', 'Flood water. Boil it, or pay for it later.', food(0, 15, -12), true),
+  item('dirty_water', 'Lake water', 'food', 'Straight from the lake. Boil it, or pay for it later.', food(0, 15, -12), true),
   // refined
   item('plank', 'Plank', 'refined', 'Sawn spruce board. Ribs, decks, rails.'),
   item('pitch', 'Pitch', 'refined', 'Cooked gum. Black, hot, and watertight when it sets.'),
@@ -71,9 +71,9 @@ const ITEM_LIST: ItemDefinition[] = [
   item('fishing_rod', 'Fishing rod', 'tool', 'A springy pole, a line and a bent-nail hook.'),
   item('wrench', 'Wrench', 'tool', 'Tink’s spare. Strips machinery down to the useful parts.'),
   // quest items
-  item('beacon_bearing', 'Beacon bearing', 'quest', 'The compass line from the fire tower to the Beacon.'),
+  item('beacon_bearing', 'Cairn bearing', 'quest', 'The compass line from the fire tower to the cairn.'),
   item('bellows', 'Bellows', 'quest', 'Tink’s old forge bellows, patched and tight.'),
-  item('signal_flag', 'Signal flag', 'quest', 'Wren’s red pennant, sewn from the steeple banner.'),
+  item('signal_flag', 'Signal flag', 'quest', 'Wren’s red pennant, the outpost’s old wind flag.'),
   item('carved_figurehead', 'Carved figurehead', 'quest', 'A loon with its neck stretched, cut from cedar by Tink.'),
 ];
 

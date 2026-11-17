@@ -48,10 +48,12 @@ describe('quest 3, Stop the leak', () => {
     expect(birches('home_knoll')).toBeGreaterThan(0);
   });
 
-  it('reads well as the note when the step is done', () => {
+  it('reads well as the note when the step is done, in the words of the card: Tom\'s description until the name is on the map', () => {
     const state = newGame();
     const index = quest.objectives.indexOf(step);
-    expect(toastForEvent({ type: 'quest_advanced', questId: 'stop_the_leak', objectiveIndex: index, progress: 3, required: 3 }, state))
-      .toEqual({ text: 'Done: Peel birch bark, plenty on Birch Point', tone: 'good' });
+    const done = () => toastForEvent({ type: 'quest_advanced', questId: 'stop_the_leak', objectiveIndex: index, progress: 3, required: 3 }, state);
+    expect(done()).toEqual({ text: 'Done: Peel birch bark, plenty on the white point', tone: 'good' });
+    state.discoveredIslands.push('birch_islet');
+    expect(done()).toEqual({ text: 'Done: Peel birch bark, plenty on Birch Point', tone: 'good' });
   });
 });

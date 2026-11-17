@@ -41,7 +41,7 @@ describe('talking to survivors', () => {
     expect(selectDialogue(state)).toBeNull();
     // Second visit opens on the hub: no second gift.
     dispatch(state, { type: 'talk', npcId: 'wren' });
-    expect(selectDialogue(state)!.text).toContain('Six bells');
+    expect(selectDialogue(state)!.text).toContain('Bell’s rung');
     expect(countIn(state.players[0].backpack, 'cloth')).toBe(4);
   });
 
@@ -62,15 +62,15 @@ describe('talking to survivors', () => {
     expect(countIn(state.players[0].backpack, 'apple')).toBe(4);
     dispatch(state, { type: 'choose_dialogue_option', optionIndex: 0 }); // to the hub
     const texts = (): string[] => selectDialogue(state)!.options.map((option) => option.text);
-    expect(texts()).toContain('Can I help with the orchard?');
+    expect(texts()).toContain('Can I help with the apples?');
     expect(texts()).not.toContain('I brought your apples.');
     expect(texts()).not.toContain('Those empty jars on the sill?'); // locked until Windfall is done
 
-    const offer = selectDialogue(state)!.options.find((option) => option.text === 'Can I help with the orchard?')!;
+    const offer = selectDialogue(state)!.options.find((option) => option.text === 'Can I help with the apples?')!;
     dispatch(state, { type: 'choose_dialogue_option', optionIndex: offer.index });
     dispatch(state, { type: 'choose_dialogue_option', optionIndex: 0 }); // accept
     expect(state.quests.odile_windfall.status).toBe('active');
-    expect(texts()).not.toContain('Can I help with the orchard?');
+    expect(texts()).not.toContain('Can I help with the apples?');
 
     give(state, 'apple', 2); // now six
     dispatch(state, { type: 'end_dialogue' });

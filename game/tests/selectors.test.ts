@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ISLANDS, TUNING } from '../src/data/index.ts';
+import { RADIO_MARK_LABEL } from '../src/sim/selectors.ts';
 import { placeGround } from '../src/sim/country.ts';
 import {
   selectCanoeStats, selectInventory, selectMap, selectMeters, selectRespawnPoint, selectWeather,
@@ -55,7 +56,7 @@ describe('map', () => {
     expect(selectMap(state).markers.find((marker) => marker.kind === 'canoe')).toMatchObject({ islandId: 'home_knoll' });
   });
 
-  it('shows quest markers on unfound places only with the radio, and bearings with the map table', () => {
+  it('shows quest markers on unfound places only where the radio hears the clicks, and bearings with the map table', () => {
     const state = newGame();
     state.quests.bail_out.status = 'completed';
     state.quests.the_bellkeeper.status = 'active';
@@ -63,7 +64,10 @@ describe('map', () => {
     const questMarkers = () => selectMap(state).markers.filter((marker) => marker.kind === 'quest').map((marker) => marker.islandId);
     expect(questMarkers()).not.toContain('steeple_rock');
     build(state, 'radio');
-    expect(questMarkers()).toContain('steeple_rock');
+    // Was: the radio marked every quest's place. It hears three clicks and marks where they come from: Whistle Rock,
+    // with its own mark while no quest is there yet (BUILD.md section 10).
+    expect(questMarkers()).toEqual(['whistle_rock']);
+    expect(selectMap(state).markers.find((marker) => marker.islandId === 'whistle_rock')).toMatchObject({ label: RADIO_MARK_LABEL, questId: null });
     expect(selectMap(state).markers.some((marker) => marker.kind === 'survivor')).toBe(false);
     build(state, 'map_table');
     // Was: the table charted every island at once and showed all three survivors. Luc's ruling (2026-11-15): it

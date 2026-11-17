@@ -1,9 +1,27 @@
-import type { ItemId, MadeInto, NodeId, NpcId, ObjectiveDefinition, QuestId } from '../data/types.ts';
+import type { IslandId, ItemId, MadeInto, NodeId, NpcId, ObjectiveDefinition, QuestId } from '../data/types.ts';
 import { STOCK_FOOD_IDS } from '../data/items.ts';
-import { MAIN_QUESTS, QUESTS, QUEST_LIST } from '../data/quests.ts';
+import { MAIN_QUESTS, QUESTS, QUEST_LIST, QUEST_WORDS, WATER_PLACES, fillPlaceWords } from '../data/quests.ts';
+import type { WaterName } from '../data/quests.ts';
+import { islandCharted } from './charted.ts';
 import { connectedPlayers, countHeld, countInStacks, emit, grantItems, removeFromStacks } from './inventory.ts';
 import { afterQuestAccepted, afterQuestCompleted } from './tracking.ts';
 import type { GameState, PlayerState, QuestState } from './types.ts';
+
+/**
+ * A quest's words as this crew reads them now (call B, `data/quests.ts`): a place is Tom's description of it until its
+ * name is on the crew's map, then its name. A water is named once any place on it is. The map is the crew's, so every
+ * crewmate reads the same card.
+ */
+export function questWords(state: GameState, questId: QuestId): { description: string; objectives: string[] } {
+  const words = QUEST_WORDS[questId];
+  const named = (kind: 'place' | 'water', id: string): boolean => (kind === 'place'
+    ? islandCharted(state, id as IslandId)
+    : (WATER_PLACES[id as WaterName] ?? []).some((islandId) => islandCharted(state, islandId)));
+  return {
+    description: fillPlaceWords(words.description, named),
+    objectives: words.objectives.map((text) => fillPlaceWords(text, named)),
+  };
+}
 
 /** The count at which an objective is done. */
 export function objectiveRequired(objective: ObjectiveDefinition): number {

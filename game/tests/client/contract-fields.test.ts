@@ -77,7 +77,7 @@ describe('where the tracked quest points', () => {
     expect(selectTrackedQuestTarget(state)).toBeNull();
   });
 
-  it('points at a node or a survivor exactly, and only once the island is charted or the radio marks it', () => {
+  it('points at a node or a survivor exactly, and only once the island is charted or the radio marks it (Whistle Rock alone)', () => {
     const state = newGame();
     for (const quest of Object.values(state.quests)) quest.status = 'completed';
     // The Beacon: its last step is the lamp, a node on an island far to the north.
@@ -87,11 +87,15 @@ describe('where the tracked quest points', () => {
     const lamp = Object.values(NODES_BY_ID).find((node) => node.typeId === 'beacon_lamp')!;
     expect(state.discoveredIslands).not.toContain(lamp.islandId);
     expect(selectTrackedQuestTarget(state)).toBeNull(); // not charted, no radio: no mark
+    // The radio marks only where the three clicks come from, Whistle Rock: not the cairn (it used to mark every place).
     build(state, 'radio');
-    expect(selectTrackedQuestTarget(state)).toMatchObject({ questId: 'the_beacon', islandId: lamp.islandId, position: { x: lamp.position.x, z: lamp.position.z } });
+    expect(selectTrackedQuestTarget(state)).toBeNull();
+    state.quests.the_beacon.progress = [12, 0, 0];
+    expect(selectTrackedQuestTarget(state)).toMatchObject({ questId: 'the_beacon', islandId: 'whistle_rock' });
+    state.quests.the_beacon.progress = [12, 1, 0];
     state.canoe.attachments = [];
     state.discoveredIslands.push(lamp.islandId);
-    expect(selectTrackedQuestTarget(state)?.islandId).toBe(lamp.islandId);
+    expect(selectTrackedQuestTarget(state)).toMatchObject({ questId: 'the_beacon', islandId: lamp.islandId, position: { x: lamp.position.x, z: lamp.position.z } });
     state.quests.the_beacon.status = 'completed';
     expect(selectTrackedQuestTarget(state)).toBeNull(); // nothing active
   });

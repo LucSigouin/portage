@@ -41,7 +41,8 @@ function cardView(card: CastCard): ViewNode {
   // Always there, so marking a card changes no size: shown on the marked card only.
   h('i.iw-i.cs-tick', { key: 'tick', html: ICON.check, 'aria-hidden': 'true' }),
   h('b.cs-name', { key: 'name' }, card.name),
-  h('span.cs-line', { key: 'line' }, card.line)), card.intent);
+  h('span.cs-line', { key: 'line' }, card.line),
+  h('span.cs-friend', { key: 'friend' }, card.friend)), card.intent);
 }
 
 export function castView(panel: CastPanel): ViewNode[] {

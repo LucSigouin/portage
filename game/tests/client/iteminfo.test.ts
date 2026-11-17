@@ -146,10 +146,10 @@ describe('what the crew\'s quests ask of it', () => {
     expect(state.quests.first_haul.status).not.toBe('active');
     expect(questLines(state, 'driftwood')).toEqual([]);
     state.quests.first_haul.status = 'active';
-    expect(questLines(state, 'driftwood')).toEqual([{ lead: 'Quest', text: 'First haul. Gather driftwood' }]);
-    expect(questLines(state, 'fiber')).toEqual([{ lead: 'Quest', text: 'First haul. Pull cattail fiber' }]);
+    expect(questLines(state, 'driftwood')).toEqual([{ lead: 'Quest', text: 'An edge first. Gather driftwood' }]);
+    expect(questLines(state, 'fiber')).toEqual([{ lead: 'Quest', text: 'An edge first. Pull cattail fiber' }]);
     // A tool a step asks for, and nothing for an item no step names.
-    expect(questLines(state, 'stone_knife')).toEqual([{ lead: 'Quest', text: 'First haul. Make a stone knife' }]);
+    expect(questLines(state, 'stone_knife')).toEqual([{ lead: 'Quest', text: 'An edge first. Make a stone knife' }]);
     expect(questLines(state, 'clay')).toEqual([]);
     state.quests.first_haul.status = 'completed';
     expect(questLines(state, 'driftwood')).toEqual([]);
@@ -162,7 +162,7 @@ describe('what the crew\'s quests ask of it', () => {
     give(state, 'driftwood', 2);
     give(state, 'clay', 2, 'cargo');
     const panel = buildInventoryPanel(state);
-    expect(panel.info.driftwood!.uses[0]).toEqual({ lead: 'Quest', text: 'First haul. Gather driftwood' });
+    expect(panel.info.driftwood!.uses[0]).toEqual({ lead: 'Quest', text: 'An edge first. Gather driftwood' });
     expect(panel.info.driftwood!.uses.slice(1)).toEqual(itemInfo('driftwood').uses);
     expect(panel.info.driftwood!.kind).toBe(itemInfo('driftwood').kind);
     // No open quest asks for clay: the panel's lines are the fixed ones, the very same object.

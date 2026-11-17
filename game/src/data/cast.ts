@@ -17,13 +17,22 @@ export interface CastEntry {
   name: string;
   /** One line under the name. */
   line: string;
+  /**
+   * Who they are to Tom when they are not the one who started the game (`scratch/portage/map/lore/BUILD.md`, section 8):
+   * whoever starts is his brother, in any coat; a friend who joins by the link is one of these. Words only.
+   */
+  friend: string;
 }
 
 export const CAST: Readonly<Record<CharacterId, CastEntry>> = {
-  voyageur: { id: 'voyageur', name: 'The Voyageur', line: 'Wool coat, toque and scarf. Paddles all day.' },
-  trapper: { id: 'trapper', name: 'The Trapper', line: 'Fur hat and a full beard. Knows the woods.' },
-  angler: { id: 'angler', name: 'The Angler', line: 'Oilskin and a rain hat. Never far from the water.' },
-  scout: { id: 'scout', name: 'The Scout', line: 'Hood, cape and a map case. First up every hill.' },
+  voyageur: { id: 'voyageur', name: 'The Voyageur', line: 'Wool coat, toque and scarf. Paddles all day.',
+    friend: 'Paddled bow for Tom the summer they were nineteen.' },
+  trapper: { id: 'trapper', name: 'The Trapper', line: 'Fur hat and a full beard. Knows the woods.',
+    friend: 'Tom’s neighbour up the road. Taught both brothers to read a track.' },
+  angler: { id: 'angler', name: 'The Angler', line: 'Oilskin and a rain hat. Never far from the water.',
+    friend: 'Fished with Dad for twenty years.' },
+  scout: { id: 'scout', name: 'The Scout', line: 'Hood, cape and a map case. First up every hill.',
+    friend: 'Tom’s apprentice on the framing crew. First to say “I’m coming.”' },
 };
 
 /** True for one of the four ids, and for nothing else (not `constructor`, not a number). */

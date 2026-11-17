@@ -25,7 +25,7 @@ const button = (label: string, intent: InterfaceIntent, enabled = true, note: st
 /** "Quest 5: A proper edge", or what a finished game says. */
 export function questText(mainQuestId: string | null): string {
   const quest = MAIN_QUESTS.find((definition) => definition.id === mainQuestId);
-  return quest ? `Quest ${quest.order}: ${quest.name}` : 'The Beacon is lit. Free play.';
+  return quest ? `Quest ${quest.order}: ${quest.name}` : 'The fire is lit. Free play.';
 }
 
 /** "just now", "4 min ago", "3 h ago", "2 days ago". */
@@ -75,7 +75,7 @@ export function buildLobbyModel(summaries: readonly SlotSummary[], latestSlot: n
   const latest = summaries.find((summary) => summary.slot === latestSlot);
   return {
     title: 'Portage',
-    tagline: 'The valley flooded and stayed flooded. You have a leaky canoe.',
+    tagline: 'Your brother is a week overdue. You have Dad’s leaky canoe.',
     buttons: [
       button('Continue', { type: 'continue_game' }, latest !== undefined,
         latest ? `Slot ${latest.slot + 1}: day ${latest.day}, ${questText(latest.mainQuestId)}` : nothingToContinueText(summaries)),
@@ -133,7 +133,7 @@ export function buildHowToPlayPanel(settings: Settings): PanelBody<'how_to_play'
         heading: 'The loop',
         lines: [
           'Paddle to a shore, land, scavenge on foot, haul it back, craft and cook, and bolt what you build onto the canoe.',
-          'Quests steer the order. The main line ends when you light the Beacon.',
+          'Quests steer the order. The main line ends when you light Dad’s fire.',
         ],
         controls: [],
       },
@@ -178,6 +178,8 @@ export function buildHowToPlayPanel(settings: Settings): PanelBody<'how_to_play'
           control('The canoe: its builder (beached), its stations (afloat too)', 'canoeBuilder'),
           control(`Quest log: track up to ${NUMBER_WORDS[MAXIMUM_TRACKED] ?? MAXIMUM_TRACKED} quests`, 'questLog'),
           control('Map: a click marks a spot for the crew', 'map'),
+          // The notebook was taught only by the keycap on a jar's card and in Settings (review-lore1, fix 12).
+          control('Notebook: the trip plan and every jar of Tom’s found', 'notebook'),
           control('Pause, or close a panel', 'pause'),
         ],
       },
@@ -201,15 +203,15 @@ export function buildCreditsPanel(completed: boolean): PanelBody<'credits'> {
     id: 'credits',
     completed,
     lines: [
-      ...(completed ? ['The Beacon is lit. Somewhere down the valley, someone will see it.', ''] : []),
+      ...(completed ? ['The fire is lit. The plane will see it.', ''] : []),
       'Portage',
-      'A flooded valley, a leaky canoe.',
+      'A chain of lakes, a leaky canoe, a brother overdue.',
       '',
       'Design: Luc Sigouin',
       'Rules, world, client, sound and art: drawn in code, no asset packs',
       'Built with Three.js, TypeScript and Vite',
       '',
-      ...(completed ? ['The valley is still yours. Close this to keep paddling.'] : []),
+      ...(completed ? ['The lakes are still yours. Close this to keep paddling.'] : []),
     ],
   };
 }
