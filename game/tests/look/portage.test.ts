@@ -26,6 +26,7 @@ import { TRAIL_WANDER } from '../../src/look/portage-trails.ts';
 import { buildGround, nearGroundAt } from '../../src/look/ground.ts';
 import { FINE_GROUND } from '../../src/look/world/distance.ts';
 import { alongTrail, carryAt } from '../../src/client/debug/portagestage.ts';
+import { stageShot } from '../../src/client/debug/staging.ts';
 import { characterOf } from '../../src/data/cast.ts';
 import { LINEUPS, castAs } from './cast-lineups.ts';
 import { trianglesOf } from './canoe-geometry.ts';
@@ -134,6 +135,25 @@ describe('who carries, and where they stand', () => {
             expect(Math.abs(along - PORTAGE_STATIONS[count][index] * dimensions.length), `${lineup.name} ${count}: ${index}`).toBeLessThan(0.8);
           });
         }
+      }
+    }
+  });
+});
+
+describe('?shot=portage', () => {
+  it('stages the crew carrying the canoe on the first trail, on its band, each under the drawn hull', () => {
+    // (The crew's size comes from the address, `&crew=`: here, the staging's own.)
+    {
+      const state = stageShot('portage', undefined, {}).state!;
+      expect(portageCrew(state).length).toBeGreaterThan(0);
+      expect(portageCrew(state)).toEqual(state.players.slice(0, 4).map((player) => player.id));
+      expect(trailDistance(COUNTRY, state.canoe.position.x, state.canoe.position.z)).toBeLessThan(TRAIL_HALF_WIDTH);
+      const view = new CanoeView();
+      run(view, state, 0.1);
+      const plan = view.carryPlan()!;
+      for (const place of plan.carriers) {
+        const player = state.players.find((candidate) => candidate.id === place.id)!;
+        expect(Math.hypot(player.position.x - place.x, player.position.z - place.z)).toBeLessThan(0.01);
       }
     }
   });
