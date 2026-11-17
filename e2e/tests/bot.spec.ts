@@ -88,6 +88,9 @@ test('the bot plays the live session to the Beacon', async ({ page }) => {
     await page.screenshot({ path: `${SHOTS}/bot-quest-${String(target).padStart(2, '0')}.png` });
   }
 
+  // The ending card waits for the last act: the fire catches, the plane passes over it and goes on (wave 7,
+  // `data/lastact.ts`: 54 s of game time after the fire is lit, at speed 1 once the driver has finished).
+  await expect.poll(async () => (await progress(page)).panels, { timeout: 120_000, intervals: [1000] }).toEqual(['credits']);
   const end = await progress(page);
   console.log(log.join('\n'));
   console.log(`replay speed x${SPEED}; fps samples ${rates.length}: lowest ${Math.min(...rates)}, `
@@ -98,7 +101,7 @@ test('the bot plays the live session to the Beacon', async ({ page }) => {
   expect(end.beaconLit).toBe(true);
   expect(end.fails).toBe(0);
   expect(end.hullTier).toBe(3);
-  expect(end.panels).toEqual(['credits']); // the credits came up when the Beacon was lit
+  expect(end.panels).toEqual(['credits']); // the ending card came up after the plane
   // The same floor as the unit test (game/tests/bot.test.ts): the main quest is more than an hour of play.
   // It was 80 when the canoe paddled at 2.2 m/s and this run took 110 minutes. At 3.2 m/s it takes 75.
   expect(end.playedMinutes).toBeGreaterThan(65);
