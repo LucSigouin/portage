@@ -576,8 +576,9 @@ test('a rain stroke stops at what stands in front of it: the canoe and its crew,
 
 /**
  * Marks in a capture. `warm`: the share of its pixels that are lamp light (lighter than night water, and redder than blue: night water is bluer than red).
- * `heaviest`: how thick the heaviest white marks are, in pixels: for every white pixel the shorter of the white runs
- * through it, across and down (a line's own width, whichever way it lies), and of those the one 98 in 100 are under.
+ * `heaviest`: how thick the heaviest white marks are, in pixels: for every white pixel the shortest white run through
+ * it over 16 bearings, every 11.25 degrees (the run across the stroke, its own width, whichever way it lies; rows and
+ * columns alone read a slanted stroke up to 1.4 times too thick), and of those the one 98 in 100 are under.
  */
 async function marksIn(page: Page, clip: { x: number; y: number; width: number; height: number }): Promise<{ warm: number; white: number; heaviest: number }> {
   const png = await page.screenshot({ clip });
@@ -595,27 +596,28 @@ async function marksIn(page: Page, clip: { x: number; y: number; width: number; 
       if (red > 110 && red - blue > 25) warm += 1;
       if (red > 185 && green > 185 && blue > 185) white[index] = 1;
     }
-    // The white run through each pixel, across and down.
-    const across = new Uint16Array(width * height);
-    const down = new Uint16Array(width * height);
+    // The white run through each pixel on each of 16 bearings, in pixels: the steps it takes each way to leave the
+    // white, plus the pixel itself. The shortest of them crosses the stroke.
+    const bearings = Array.from({ length: 16 }, (_, turn) => [Math.cos((turn * Math.PI) / 16), Math.sin((turn * Math.PI) / 16)]);
+    const isWhite = (x: number, y: number) => x >= 0 && y >= 0 && x < width && y < height && white[y * width + x] === 1;
+    const widths: number[] = [];
     for (let y = 0; y < height; y += 1) {
       for (let x = 0; x < width; x += 1) {
-        if (!white[y * width + x] || (x > 0 && white[y * width + x - 1])) continue;
-        let end = x;
-        while (end < width && white[y * width + end]) end += 1;
-        for (let fill = x; fill < end; fill += 1) across[y * width + fill] = end - x;
+        if (!white[y * width + x]) continue;
+        let shortest = Infinity;
+        for (const [stepX, stepY] of bearings) {
+          let run = 1;
+          for (const sign of [1, -1]) {
+            for (let step = 1; run < shortest; step += 1) {
+              if (!isWhite(Math.round(x + sign * step * stepX), Math.round(y + sign * step * stepY))) break;
+              run += 1;
+            }
+          }
+          shortest = Math.min(shortest, run);
+        }
+        widths.push(shortest);
       }
     }
-    for (let x = 0; x < width; x += 1) {
-      for (let y = 0; y < height; y += 1) {
-        if (!white[y * width + x] || (y > 0 && white[(y - 1) * width + x])) continue;
-        let end = y;
-        while (end < height && white[end * width + x]) end += 1;
-        for (let fill = y; fill < end; fill += 1) down[fill * width + x] = end - y;
-      }
-    }
-    const widths: number[] = [];
-    for (let index = 0; index < width * height; index += 1) if (white[index]) widths.push(Math.min(across[index], down[index]));
     widths.sort((first, second) => first - second);
     return { warm: warm / (width * height), white: widths.length / (width * height), heaviest: widths.length ? widths[Math.floor(widths.length * 0.98)] : 0 };
   }, png.toString('base64'));

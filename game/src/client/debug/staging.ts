@@ -363,6 +363,10 @@ export function stageShot(name: ShotName, seed: number = BOT_SEED, ask: ShotAsk 
       state.canoe.waterLevel = 20;
       setClock(state, 16);
       setWeather(state, 'storm');
+      // The wind is pinned, so the picture never follows the bot's road: it blows the way the canoe heads, a run
+      // before the wind, steady.
+      state.weather.windDirection = water.heading;
+      state.weather.windTurn = 0;
       dispatch(state, { type: 'set_sail', raised: true });
       settle(state, 3, { paddle: 1 });
       return game(state, null, { yawOffset: 0.5, pitch: 0.3, distance: 10 });
