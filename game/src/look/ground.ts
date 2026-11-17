@@ -14,8 +14,12 @@
 import * as THREE from 'three';
 import { COUNTRY_BOX } from '../sim/country.ts';
 import { terrainHeight } from '../sim/index.ts';
+import { ISLANDS } from '../data/index.ts';
+import { BARE_ROCK_LEVEL, bareRockReach } from './presets.ts';
 import { groundCover } from './terrain.ts';
 import { FINE_GROUND, eyeHook, within } from './world/distance.ts';
+import { buildPortageTrails, trailBoxDistance } from './portage-trails.ts';
+import type { Trail } from './portage-trails.ts';
 
 /**
  * Ground is drawn this far past the country's box on every side, metres: the hills behind a far shore.
@@ -122,6 +126,20 @@ type Height = (x: number, z: number) => number;
 export const latticeX = (column: number, cells: number, index: number): number => GROUND_BOX.westX + (column * cells + index) * (TILE_SIZE / cells);
 export const latticeZ = (row: number, cells: number, index: number): number => GROUND_BOX.northZ + (row * cells + index) * (TILE_SIZE / cells);
 
+/** The places drawn on bare granite (`bareRockReach` in presets.ts): their middles and how far round. */
+const BARE_ROCK = ISLANDS.map((island) => ({ x: island.center.x, z: island.center.z, reach: bareRockReach(island) })).filter((place) => place.reach > 0);
+
+/** The ground's level as drawn: as the cover gives it, or, round a place on bare granite, as steep as rock. */
+export function bareLevel(x: number, z: number, level: number): number {
+  for (const place of BARE_ROCK) {
+    const distance = Math.hypot(x - place.x, z - place.z);
+    if (distance >= place.reach) continue;
+    const share = Math.min(1, (place.reach - distance) / (place.reach / 3));
+    level = Math.min(level, level + (BARE_ROCK_LEVEL - level) * share * share * (3 - 2 * share));
+  }
+  return level;
+}
+
 /**
  * A tile's drawing at a cell size, or null if none of it shows (all of it deep, or none of it covered).
  * Normals come from the rules' heights one step each way, not from the tile's own triangles: two tiles
@@ -179,7 +197,7 @@ export function drawTile(column: number, row: number, cells: number, cover: Grou
       const sand = cover.sandAt(x, z);
       colours[vertex * 3] = sand > 0 ? sand : -(cover.canopyAt?.(x, z) ?? 0);
       colours[vertex * 3 + 1] = cover.marshAt?.(x, z) ?? 0;
-      colours[vertex * 3 + 2] = cover.levelAt?.(x, z) ?? 0;
+      colours[vertex * 3 + 2] = cover.levelAt ? bareLevel(x, z, cover.levelAt(x, z)) : 0;
     }
   }
   const position = new THREE.BufferAttribute(positions, 3);
@@ -196,6 +214,27 @@ export function drawTile(column: number, row: number, cells: number, cover: Grou
     parts.set(worn, geometry);
   }
   return { cells, positions, heights, position, parts };
+}
+
+/**
+ * The ground's height at a point as the near drawing has it: the rules' heights at the near lattice's points, read
+ * across its triangles the way `drawTile` splits each square (corner, below, right; right, below, across). What lies
+ * on the ground (the portage trails) sits on this, so the drawn ground never shows through it.
+ */
+export function nearGroundAt(x: number, z: number, height: Height = terrainHeight): number {
+  const step = TILE_SIZE / NEAR_CELLS;
+  const column = Math.floor((x - GROUND_BOX.westX) / step);
+  const row = Math.floor((z - GROUND_BOX.northZ) / step);
+  const left = GROUND_BOX.westX + column * step;
+  const top = GROUND_BOX.northZ + row * step;
+  const across = (x - left) / step;
+  const down = (z - top) / step;
+  const corner = height(left, top);
+  const right = height(left + step, top);
+  const below = height(left, top + step);
+  if (across + down <= 1) return corner + across * (right - corner) + down * (below - corner);
+  const far = height(left + step, top + step);
+  return far + (1 - across) * (below - far) + (1 - down) * (right - far);
 }
 
 /** The four sides of a tile: the lattice index of point `along` (0 to `cells`) on each. */
@@ -254,6 +293,8 @@ export interface Ground {
   dispose(): void;
   /** For tests and the probe. */
   count(): { tiles: number; near: number; kept: number; triangles: number };
+  /** The portage trails' meshes (`portage-trails.ts`), shown or not. */
+  trails(): THREE.Mesh[];
 }
 
 /** Metres on the flat from a point to a tile's square. 0 inside it. */
@@ -301,9 +342,22 @@ export function buildGround(cover: GroundCover = groundCover, height: Height = t
   };
   for (const tile of tiles) if (tile) show(tile, tile.far);
 
+  // The portage trails: one mesh a trail, lying on the near ground, drawn only while the eye is within its range.
+  const trails: { trail: Trail; shown: boolean }[] = buildPortageTrails((x, z) => nearGroundAt(x, z, height)).map((trail) => {
+    trail.mesh.visible = false;
+    // After the ground, which it lies on.
+    trail.mesh.renderOrder = 4;
+    group.add(trail.mesh);
+    return { trail, shown: false };
+  });
+
   let updates = 0;
   const update = (eye: { x: number; z: number }): void => {
     updates += 1;
+    for (const entry of trails) {
+      entry.shown = within(entry.shown, trailBoxDistance(entry.trail, eye.x, eye.z), FINE_GROUND);
+      entry.trail.mesh.visible = entry.shown;
+    }
     // Which tiles the eye is near, nearest first, no more than are shown (a cap that cuts nothing: `NEAR_TILES_SHOWN`).
     // The range's own gap keeps a tile at its edge from going near and far as the eye steps back and forth.
     const wanted: { tile: Tile; distance: number }[] = [];
@@ -374,8 +428,10 @@ export function buildGround(cover: GroundCover = groundCover, height: Height = t
         disposeDrawing(tile?.far);
         disposeDrawing(tile?.near);
       }
+      for (const { trail } of trails) trail.mesh.geometry.dispose();
       group.clear();
     },
+    trails: () => trails.map((entry) => entry.trail.mesh),
     count: () => {
       const built = tiles.filter((tile): tile is Tile => !!tile);
       return {

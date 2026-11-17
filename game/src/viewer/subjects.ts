@@ -108,6 +108,8 @@ export interface CanoeSpec {
   phase?: number;
   /** Ashore figures mid-stride. */
   walking?: boolean;
+  /** Player ids carrying the canoe over land, leader first: the hull over on their shoulders (`look/portage.ts`). */
+  carriedBy?: number[];
 }
 
 type FigureHandle = { stand(time: number, stride: number, moving: number, lying: number): void };
@@ -126,6 +128,8 @@ export function canoeSubject(spec: CanoeSpec): Subject {
     player.bailing = spec.bailing?.includes(player.id) ?? false;
     player.asleep = spec.asleep?.includes(player.id) ?? false;
   });
+  // The portage's field, set through the same narrow cast `look/portage.ts` reads it by (the rules' branch adds it).
+  if (spec.carriedBy) (state.canoe as { portagedBy?: number[] }).portagedBy = spec.carriedBy;
   const view = new CanoeView();
   const inside = view as unknown as CanoeViewInside;
   if (spec.phase !== undefined) inside.phase = spec.phase;
@@ -137,6 +141,9 @@ export function canoeSubject(spec: CanoeSpec): Subject {
   }
   const holder = new THREE.Group();
   holder.add(view.group, view.ashore);
+  // Carried, the carriers stand on the country's ground at the origin: their feet go to the viewer's floor.
+  const carry = view.carryPlan();
+  if (carry) holder.position.y = -carry.carriers[0].y;
   return finish(holder, { draft: HULL_TIERS[spec.tier].dimensions.draft, dispose: () => view.dispose() });
 }
 

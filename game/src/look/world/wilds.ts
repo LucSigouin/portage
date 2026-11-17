@@ -267,13 +267,20 @@ function shoreOf(site: ReturnType<typeof siteOf>): number {
   return 30;
 }
 
-/** A log-drive pointer: long, narrow, pointed at both ends, flat bottomed, her grey planks sprung and gapped. */
+/**
+ * A log-drive pointer: long, narrow, pointed at both ends, flat bottomed, her planks sprung and gapped. She was painted
+ * the drive's red once: faded to a dull brick, flaked back to grey wood in patches, so she reads from the water against
+ * the grey skids she lies on.
+ */
 function pointer(builder: Builder, length: number, detail: boolean, sunk = false): void {
   const beam = length * 0.22;
   const depth = length * 0.09;
-  const planks = [WILD.logGrey, '#9c9184', '#867b70', '#a69b8c'];
+  const red = ['#9a5a48', '#8c5243', '#a3654f', '#93573f'];
+  const grey = [WILD.logGrey, '#9c9184', '#867b70', '#a69b8c'];
+  const flaked = (along: number, around: number): boolean => (Math.floor(along * 13) * 5 + Math.floor(around * 9) * 3) % 7 === 0;
+  const plankAt = (along: number, around: number): string => (flaked(along, around) ? grey : red)[Math.floor(around * 8) % 4];
   const sprung = (along: number, around: number): boolean => detail && !sunk && ((Math.floor(along * 16) * 7 + Math.floor(around * 8) * 3) % 11 === 0) && along > 0.15 && along < 0.85;
-  const skin = hullSkin(builder, length, beam, depth, (along, around) => (sprung(along, around) ? null : sunk && around > 0.3 && around < 0.7 ? WILD.mud : planks[Math.floor(around * 8) % 4]), { flat: 0.75, sheer: depth * 1.1, steps: detail ? [16, 8] : [8, 4], kind: KIND.WOOD });
+  const skin = hullSkin(builder, length, beam, depth, (along, around) => (sprung(along, around) ? null : sunk && around > 0.3 && around < 0.7 ? WILD.mud : plankAt(along, around)), { flat: 0.75, sheer: depth * 1.1, steps: detail ? [16, 8] : [8, 4], kind: KIND.WOOD });
   for (const side of [-1, 1]) {
     const rail: Triple[] = [];
     for (let i = 0; i <= 8; i += 1) rail.push(skin.gunwale(i / 8, side));
@@ -410,19 +417,50 @@ export const WILDS: Partial<Record<LandmarkKind, LandmarkBuilder>> = {
     const shore = shoreOf(site);
     const end = Math.ceil(shore) + 10;
     const topAt = (z: number): number => Math.max(site.ground(0, z) + 0.32, site.water + 0.6);
-    const skidTone = [WILD.logGrey, '#9c9184'];
-    const step = detail ? 1 : 3;
+    const skidTone = ['#a59c90', '#b0a698', '#998f82'];
+    const random = seededRandom(4127);
+    // Each skid is hewn timbers laid end to end, each its own length and set by hand: a little off line, a little turned,
+    // one end lower, a gap or a lap at each joint, one gone here and there. Their inner faces stay 0.93 to 1.0 m out
+    // (where the rules' bank reads the deck). From the water a line of odd logs, not two rails (lore review 1, fix 8).
     for (const side of [-1, 1]) {
-      for (let z = -1.5, index = 0; z < end; z += step, index += 1) {
-        // A hewn skid timber, 0.26 m across: two faces, the inner one where the rules' test reads the deck's edge.
-        builder.plank([side * 0.96, topAt(z) - 0.05, z], [side * 0.96, topAt(z + step) - 0.05, z + step], 0.1, 0.2, skidTone[index % 2], { kind: KIND.DRIFT, axis: 2 });
-        builder.plank([side * 1.1, topAt(z) - 0.07, z], [side * 1.1, topAt(z + step) - 0.07, z + step], 0.18, 0.2, skidTone[(index + 1) % 2], { kind: KIND.DRIFT, axis: 2 });
+      let z = -1.5;
+      let index = 0;
+      while (z < end) {
+        const length = 2.3 + random() * 1.5;
+        const to = Math.min(end, z + length);
+        // One end on its line, the other swung in or out: each timber turned its own way.
+        const swung = 0.93 + (random() - 0.35) * 0.4;
+        const inner = random() < 0.5 ? [0.93 + random() * 0.07, swung] : [swung, 0.93 + random() * 0.07];
+        const width = 0.28 + random() * 0.09;
+        const sag = [random() * 0.05, random() * 0.07];
+        // Every seventh timber on one side has rotted away: the other side's carries the bank there.
+        // Laid straight, a timber bridges the hollows and rests on the humps between its ends.
+        let rise = 0;
+        for (let share = 0.1; share < 1; share += 0.1) {
+          const line = topAt(z) - sag[0] + (topAt(to) - sag[1] - topAt(z) + sag[0]) * share;
+          rise = Math.max(rise, topAt(z + (to - z) * share) - line);
+        }
+        if (!(index % 7 === 3 && side === (index % 2 ? 1 : -1))) {
+          builder.plank(
+            [side * (inner[0] + width / 2), topAt(z) - 0.05 - sag[0] + rise, z],
+            [side * (inner[1] + width / 2), topAt(to) - 0.05 - sag[1] + rise, to],
+            width, 0.14 + random() * 0.05, skidTone[(index + (side > 0 ? 1 : 0)) % 3], { kind: KIND.DRIFT, axis: 2 },
+          );
+        }
+        // A gap at most joints (the far drawing too: from the water, a broken line of logs, not a rail).
+        z = to + (random() < 0.6 ? 0.25 + random() * 0.5 : -0.1);
+        index += 1;
       }
     }
-    // Round sleepers under them, rough and uneven, a long step apart: a skidway, not a track.
-    for (let z = -1, index = 0; z < end; z += detail ? 2.4 + (index % 3) * 0.35 : 5, index += 1) {
-      const skew = ((index * 7) % 5 - 2) * 0.08;
-      builder.beam([-1.4, topAt(z) - 0.32, z - skew], [1.35, topAt(z) - 0.34, z + skew], 0.15, index % 2 ? WILD.log : WILD.logPale, { r2: 0.12, kind: KIND.BARK }, 6);
+    // Round sleepers under them, few and rough: each its own girth, run out further on one side, skewed, one half sunk
+    // in the bank. A skidway, not a track.
+    for (let z = -0.6, index = 0; z < end; z += detail ? 3.1 + random() * 1.6 : 5.5, index += 1) {
+      const skew = (random() - 0.5) * 0.7;
+      const girth = 0.1 + random() * 0.08;
+      const left = 1.2 + random() * 1.1;
+      const right = 1.2 + random() * 1.1;
+      const sunk = index % 4 === 2 ? 0.08 : 0;
+      builder.beam([-left, topAt(z) - 0.33 - sunk, z - skew * left], [right, topAt(z) - 0.36 - sunk, z + skew * right], girth, index % 2 ? WILD.log : WILD.logPale, { r2: girth * (0.7 + random() * 0.2), kind: KIND.BARK }, 6);
     }
     // Log cribs filled with stone, under the skids where they leave the bank.
     for (let z = Math.max(1, shore - 2); z <= end; z += 4) {
@@ -657,13 +695,15 @@ export const WILDS: Partial<Record<LandmarkKind, LandmarkBuilder>> = {
 
   /**
    * The Diggings: the prospector's pit cut back into the cliff in rough benches (the same eighteen blocks the rules
-   * stand on), a timber headframe over the shaft at its foot with the rusted hoist drum, a bucket on its cable,
-   * the tailings heap, a barrow and a pick.
+   * stand on, in one rock, their lips broken and spoil at their feet), a timber headframe over the shaft at its foot
+   * with a cribbed collar round the mouth and the rusted hoist drum, a bucket on its cable, the spoil heap, a barrow
+   * and a pick (lore review 1, fix 8: it read as sawn stone benches).
    */
   quarry_cut: (builder, detail) => {
     const site = siteOf('quarry_cut');
     const tones = [PAL.granite, '#aea59b', PAL.graniteDark, '#b9b0a5'];
     const depth = 6.5;
+    const faceTones = ['#a39a90', '#9b9288', '#a8a096'];
     const floor: number[][] = [];
     for (let bench = 0; bench < 3; bench += 1) {
       const front = -13 + bench * depth;
@@ -673,14 +713,33 @@ export const WILDS: Partial<Record<LandmarkKind, LandmarkBuilder>> = {
         const top = site.ground(x, front + depth) + 0.25;
         const foot = Math.min(site.ground(x - 4, front), site.ground(x + 4, front)) - 1.5;
         floor[bench].push(top);
-        builder.box(8.06, top - foot, depth + 0.06, tones[(bench * 2 + column) % 4], { pos: [x, (top + foot) / 2, front + depth / 2], kind: KIND.STONE });
+        // One rock all along a bench, a shade apart bench to bench: blocks of different tones read as sawn stone.
+        builder.box(8.06, top - foot, depth + 0.06, faceTones[(bench + (column % 3 === 1 ? 1 : 0)) % 3], { pos: [x, (top + foot) / 2, front + depth / 2], kind: KIND.STONE });
         if (!detail) continue;
         // The face is broken rock, not sawn: fallen slabs and seams at all angles.
         const random = seededRandom(bench * 7 + column);
         // Rubble fallen off the face along its foot, a cap of moss and a spruce seedling or two on its lip.
-        for (let rock = 0; rock < 4; rock += 1) {
-          const rx = x - 3.5 + random() * 7;
-          builder.sphere(0.4 + random() * 0.5, tones[(rock + column) % 4], { pos: [rx, site.ground(rx, front - 0.8) + 0.15, front - 0.6 - random() * 0.8], scale: [1.3, 0.7, 1.1], rot: [random(), random() * 3, 0], kind: KIND.STONE }, 5);
+        // Broken rock, angular: spoil heaped along the foot of the face, and slabs split off its lip, some leaning out.
+        for (let rock = 0; rock < 7; rock += 1) {
+          const rx = x - 3.8 + random() * 7.6;
+          const size = 0.35 + random() * 0.75;
+          const rz = front - 0.3 - random() * 1.4 * (1 - size * 0.4);
+          builder.box(size * (1 + random() * 0.6), size * (0.5 + random() * 0.4), size, tones[(rock + column) % 4], { pos: [rx, site.ground(rx, rz) + size * 0.2, rz], rot: [(random() - 0.5) * 0.9, random() * 3, (random() - 0.5) * 0.9], kind: KIND.STONE });
+        }
+        // The lip is ragged: broken rock along the whole edge, some hanging over. Boulders stand out of the face.
+        for (let along = -3.7; along < 3.8; along += 0.9 + random() * 0.6) {
+          const size = 0.3 + random() * 0.6;
+          builder.box(size * (1 + random() * 0.7), size * (0.6 + random() * 0.5), size, tones[Math.floor(random() * 4)], { pos: [x + along, top - size * 0.3, front + size * (0.1 + random() * 0.4)], rot: [(random() - 0.5) * 0.8, random() * 3, (random() - 0.5) * 0.8], kind: KIND.STONE });
+        }
+        for (let boulder = 0; boulder < 3; boulder += 1) {
+          const size = 0.9 + random() * 0.9;
+          const by = foot + 1.5 + random() * Math.max(0.2, top - foot - 2.4);
+          builder.box(size * (1.1 + random() * 0.5), size * (0.7 + random() * 0.4), size, tones[(boulder + column + bench) % 4], { pos: [x - 3 + boulder * 3 + (random() - 0.5), Math.min(by, top - size * 0.4), front - size * (0.15 + random() * 0.2)], rot: [(random() - 0.5) * 0.7, (random() - 0.5) * 0.9, (random() - 0.5) * 0.7], kind: KIND.STONE });
+        }
+        for (let slab = 0; slab < 3; slab += 1) {
+          const lx = x - 3.4 + slab * 2.6 + random() * 1.2;
+          const size = 0.6 + random() * 0.6;
+          builder.box(size * 1.4, size * 0.45, size, tones[(slab + bench) % 4], { pos: [lx, top - size * 0.12, front + size * 0.25 - random() * 0.2], rot: [-0.25 - random() * 0.35, random() - 0.5, (random() - 0.5) * 0.4], kind: KIND.STONE });
         }
         builder.box(8, 0.12, 1.2, PAL.mossDeep, { pos: [x, top + 0.02, front + 0.7], kind: KIND.SOIL });
         for (let line = 0; line < 3; line += 1) {
@@ -697,8 +756,18 @@ export const WILDS: Partial<Record<LandmarkKind, LandmarkBuilder>> = {
     for (const [dx, dz] of [[-1.2, -1.2], [1.2, -1.2], [-1.2, 1.2], [1.2, 1.2]]) builder.beam([sx + dx, ground - 0.3, sz + dz], [sx + dx * 0.45, top, sz + dz * 0.45], 0.12, PAL.woodDark, { kind: KIND.WOOD }, 6);
     builder.box(1.4, 0.22, 1.4, PAL.woodDark, { pos: [sx, top, sz], kind: KIND.WOOD });
     builder.torus(0.45, 0.06, PAL.rust, { pos: [sx, top + 0.5, sz], rot: [0, Math.PI / 2, 0], kind: KIND.METAL }, 14);
-    builder.box(1.6, 0.4, 1.6, WILD.log, { pos: [sx, ground + 0.1, sz], kind: KIND.WOOD });
-    builder.cyl(0.55, 0.55, 0.25, '#2b2a2c', { pos: [sx, ground + 0.32, sz], flat: true, kind: KIND.PLAIN }, 10);
+    // The shaft's mouth: a square collar of squared timbers, two courses laid log-cabin fashion with their ends run
+    // past the corners, the hole black inside, a ladder's rails standing out of it and two planks across one side.
+    builder.box(1.15, 0.1, 1.15, '#232224', { pos: [sx, ground + 0.12, sz], flat: true, kind: KIND.PLAIN });
+    for (let course = 0; course < 2; course += 1) {
+      const y = ground + 0.12 + course * 0.22;
+      for (const side of [-1, 1]) {
+        if (course % 2 === 0) builder.beam([sx - 1.05, y, sz + side * 0.7], [sx + 1.05, y + 0.02, sz + side * 0.7], 0.12, course ? WILD.log : WILD.logPale, { r2: 0.11, kind: KIND.BARK }, 6);
+        else builder.beam([sx + side * 0.7, y, sz - 1.05], [sx + side * 0.7, y - 0.02, sz + 1.05], 0.12, WILD.log, { r2: 0.11, kind: KIND.BARK }, 6);
+      }
+    }
+    for (const side of [-1, 1]) builder.beam([sx + side * 0.22, ground - 0.4, sz - 0.4], [sx + side * 0.22, ground + 1.05, sz - 0.48], 0.03, PAL.wood, { kind: KIND.WOOD }, 4);
+    for (const across of [0.2, 0.46]) builder.box(1.5, 0.05, 0.22, '#8f8478', { pos: [sx, ground + 0.48, sz + across], rot: [0, (across - 0.33) * 0.3, 0.03], kind: KIND.WOOD });
     const drum: Triple = [sx + 4.5, ground + 0.9, sz + 0.5];
     builder.box(2.2, 0.3, 1.2, WILD.log, { pos: [drum[0], ground + 0.15, drum[2]], kind: KIND.WOOD });
     for (const side of [-1, 1]) builder.box(0.14, 1.2, 0.9, PAL.iron, { pos: [drum[0] + side * 0.8, ground + 0.75, drum[2]], kind: KIND.METAL });
@@ -706,12 +775,20 @@ export const WILDS: Partial<Record<LandmarkKind, LandmarkBuilder>> = {
     builder.beam([drum[0], drum[1] + 0.35, drum[2]], [sx, top + 0.9, sz], 0.02, PAL.iron, PEN, 4);
     builder.beam([sx - 0.45, top + 0.5, sz], [sx - 0.45, ground + 1.6, sz], 0.02, PAL.iron, PEN, 4);
     builder.cyl(0.32, 0.26, 0.6, PAL.rust, { pos: [sx - 0.45, ground + 1.3, sz], kind: KIND.METAL }, 9);
-    // The tailings: a fan of broken rock from the shaft toward the water.
+    // The spoil from the shaft: a heap of crushed pale rock tipped from the collar toward the water, broken rock
+    // rolled to its foot.
     const random = seededRandom(91);
-    for (let rock = 0; rock < (detail ? 26 : 8); rock += 1) {
-      const rx = sx - 5 + random() * 7;
-      const rz = sz - 2 - random() * 5;
-      builder.sphere(0.35 + random() * 0.45, tones[rock % 4], { pos: [rx, site.ground(rx, rz) + 0.1, rz], scale: [1.3, 0.6, 1], rot: [random(), random() * 3, 0], kind: KIND.STONE }, 5);
+    const heapX = sx - 2.2;
+    const heapZ = sz - 4;
+    builder.sphere(3.2, '#b5ada2', { pos: [heapX, site.ground(heapX, heapZ) - 0.9, heapZ], scale: [1.25, 0.55, 1], rot: [0, 0.4, 0], kind: KIND.STONE }, detail ? 9 : 6);
+    for (let rock = 0; rock < (detail ? 30 : 8); rock += 1) {
+      const turn = random() * Math.PI * 2;
+      const out = 1.2 + random() * 3.4;
+      const rx = heapX + Math.cos(turn) * out * 1.25;
+      const rz = heapZ + Math.sin(turn) * out;
+      const size = 0.25 + random() * 0.5;
+      const onHeap = Math.max(0, 1 - (out / 4) ** 2) * 1.6;
+      builder.box(size * (1 + random() * 0.5), size * 0.6, size, tones[rock % 4], { pos: [rx, Math.max(site.ground(rx, rz), site.ground(heapX, heapZ) + onHeap - 0.9) + size * 0.15, rz], rot: [random() - 0.5, random() * 3, random() - 0.5], kind: KIND.STONE });
     }
     if (!detail) return;
     builder.beam([drum[0] + 0.85, drum[1], drum[2]], [drum[0] + 1.2, drum[1] + 0.5, drum[2] + 0.2], 0.03, PAL.iron, { kind: KIND.METAL }, 4);

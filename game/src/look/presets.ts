@@ -87,6 +87,18 @@ export const COUNTRY_TERRAIN: Partial<TerrainPreset> = { mossA: '#86a07a', mossB
 const has = (island: IslandDefinition, ...kinds: LandmarkKind[]): boolean =>
   island.landmarks.some((landmark) => kinds.includes(landmark.kind));
 
+/**
+ * Bare granite round a place, by what stands on it: Drying Rocks is "Bare granite and a drying rack" (BUILD.md,
+ * section 1), drawn like the Cairn's bare rock (lore review 1b, fix 6: its ground read as meadow). The ground there is
+ * drawn as if steep (`BARE_ROCK_LEVEL`, a normal's y: the shader puts moss only above about 0.9, broken by its noise),
+ * out to `bareRockReach` metres from the place's middle, fading over its last third. 0: none.
+ */
+export const BARE_ROCK_LEVEL = 0.62;
+
+export function bareRockReach(island: IslandDefinition): number {
+  return has(island, 'drying_rack') ? Math.max(island.radiusX, island.radiusZ) + 8 : 0;
+}
+
 /** The preset for an island, from its data alone. */
 export function presetIdFor(island: IslandDefinition): PresetId {
   if (has(island, 'reed_bed') || island.peakHeight < 2.6) return 'marsh';

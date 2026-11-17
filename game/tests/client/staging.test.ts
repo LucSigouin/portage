@@ -37,7 +37,7 @@ const ASHORE: [ShotName, IslandId][] = [
 
 describe('the staged shots stand on the lake country', () => {
   it('names every shot here: a new one is given its place', () => {
-    const known = [...AFLOAT.map(([name]) => name), ...ASHORE.map(([name]) => name), 'lobby', 'cast', 'settings', 'place', 'at'];
+    const known = [...AFLOAT.map(([name]) => name), ...ASHORE.map(([name]) => name), 'lobby', 'cast', 'settings', 'place', 'at', 'portage'];
     expect([...SHOT_NAMES].sort()).toEqual(known.sort());
   });
 

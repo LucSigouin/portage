@@ -198,6 +198,26 @@ describe('landmarks', () => {
     for (const top of afloat) expect(top.y).toBeGreaterThan(0.5), expect(top.y).toBeLessThan(1.7);
   });
 
+  it('lays the depot\'s skids as odd hewn timbers, each turned its own way, with gaps: no two rails (lore 1, fix 8)', () => {
+    const island = ISLANDS_BY_ID.the_boathouse;
+    const dock = island.landmarks.find((landmark) => landmark.kind === 'dock')!;
+    // Ashore (no cribs under them), on the right-hand side, clear of the pointer's rail.
+    const points = placed(island, dock).filter(({ local, world }) => local.x > 0.86 && local.x < 1.5 && local.z > -1.4 && terrainHeight(world.x, world.z) > 0.5);
+    // The timbers' top edges: a sleeper's top lies 0.15 m and more under them.
+    const top = (z: number): number => Math.max(...points.filter(({ local }) => Math.abs(local.z - z) < 0.6).map(({ local }) => local.y));
+    const timber = points.filter(({ local }) => local.y > top(local.z) - 0.1);
+    // Their inner face, end by end: off the line in many places, where two rails would hold one.
+    const ends = new Map<number, number>();
+    for (const { local } of timber) ends.set(Math.round(local.z / 0.05), Math.min(ends.get(Math.round(local.z / 0.05)) ?? Infinity, local.x));
+    // (Past 1.12 m is a timber's outer face or a sleeper's end, where no inner edge is in reach.)
+    const off = [...ends.values()].filter((face) => face < 1.12 && Math.abs(face - 0.965) > 0.05);
+    expect(off.length).toBeGreaterThanOrEqual(4);
+    // And the run is broken: one timber's end and the next one's start apart (a gap or a lap), not butted as rails are.
+    const along = [...ends.keys()].sort((one, other) => one - other).map((key) => key * 0.05);
+    const joints = along.slice(1).filter((z, index) => z - along[index] > 0.12 && z - along[index] < 0.8);
+    expect(joints.length).toBeGreaterThanOrEqual(3);
+  });
+
   it('tells a one-of-a-kind landmark the ground it will stand on', () => {
     for (const kind of ['dock', 'quarry_cut', 'orchard_rows', 'birch_grove'] as const) {
       const island = ISLANDS.find((entry) => entry.landmarks.some((landmark) => landmark.kind === kind))!;
@@ -254,8 +274,10 @@ describe('dressing', () => {
     expect(counts.heron_marsh.heron).toBeGreaterThanOrEqual(3);
     expect(counts.heron_marsh.snag).toBeGreaterThan(6);
     // 34 banks until the shore banks were kept off Whistle Rock, the islet (it sat inside three): 26 measured, and 26
-    // since lore fix 1 kept them off every place of the Fog, its landing and its camera.
-    expect(counts.the_beacon.fog_heap).toBeGreaterThan(LEAST_BANKS);
+    // since lore fix 1 kept them off every place of the Fog, its landing and its camera. Since lore 1b fix 3 the region's
+    // places share them out, each bank drawn by one place: the 26 are the sum.
+    const fogPlaces = ISLANDS.filter((island) => island.regionId === 'fog');
+    expect(fogPlaces.reduce((sum, island) => sum + (counts[island.id].fog_heap ?? 0), 0)).toBeGreaterThan(LEAST_BANKS);
     for (const island of ISLANDS) {
       // A float marks a load sunk out of sight (BUILD.md 2b, lore fix 1): no tug, launch or houseboat breaks the water
       // beside it any more. This held one wreck to each buoy until then.
@@ -371,21 +393,29 @@ describe('the docks', () => {
   });
 });
 
+/** The fog banks one place's dressing draws, read back from its instances: none when it draws none. */
+function fogDrawn(island: IslandDefinition): { x: number; y: number; z: number; scale: number }[] {
+  const dressed = dressIsland(island);
+  if (!dressed.counts.fog_heap) return [];
+  const mesh = dressed.always.children.find((child) => child.name === 'fog_heap') as THREE.InstancedMesh;
+  expect(mesh.count).toBe(dressed.counts.fog_heap);
+  return Array.from({ length: mesh.count }, (_, index) => {
+    const matrix = new THREE.Matrix4();
+    mesh.getMatrixAt(index, matrix);
+    const [place, turn, size] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3()];
+    matrix.decompose(place, turn, size);
+    return { x: place.x, y: place.y, z: place.z, scale: size.x };
+  });
+}
+
 describe('the fog wall', () => {
   const beacon = ISLANDS_BY_ID.the_beacon;
   const tower = spotPosition(beacon, beacon.landmarks.find((landmark) => landmark.kind === 'radio_tower')!.spot);
   const foot = terrainHeight(tower.x, tower.z);
   const head = foot + LANDMARK_HEIGHT.radio_tower!;
-  // The banks as the Beacon's dressing really lays them: read back from the instances it made. Each heap is an ellipsoid.
-  const dressing = dressIsland(beacon);
-  const drawn = dressing.always.children.find((child) => (child as THREE.InstancedMesh).isInstancedMesh && (child as THREE.InstancedMesh).count === dressing.counts.fog_heap) as THREE.InstancedMesh;
-  const banks = Array.from({ length: drawn.count }, (_, index) => {
-    const matrix = new THREE.Matrix4();
-    drawn.getMatrixAt(index, matrix);
-    const [place, turn, size] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3()];
-    matrix.decompose(place, turn, size);
-    return { x: place.x, y: place.y, z: place.z, scale: size.x };
-  });
+  // The banks as the Fog's places' dressings really lay them, each its share: read back from the instances they made.
+  // Each heap is an ellipsoid.
+  const banks = ISLANDS.filter((island) => island.regionId === 'fog').flatMap((island) => fogDrawn(island));
   /** True when nothing of the fog lies on the line from `eye` to `mark`. */
   const clear = (eye: THREE.Vector3, mark: THREE.Vector3): boolean => {
     for (const bank of banks) {
@@ -434,22 +464,26 @@ describe('the fog wall', () => {
     expect(sides.size).toBeGreaterThanOrEqual(3);
   });
 
+  it('draws each bank once: the Fog\'s places share the region\'s banks out, none drawn twice and none left out', () => {
+    const places = ISLANDS.filter((island) => island.regionId === 'fog');
+    const drawn = places.flatMap((island) => fogDrawn(island));
+    const all = fogBanks('fog', seededRandom(hashText('fog')));
+    expect(drawn).toHaveLength(all.length);
+    // Each of the region's banks is drawn by exactly one place (the instances keep 32-bit places: within a centimetre).
+    for (const bank of all) {
+      const copies = drawn.filter((other) => Math.hypot(other.x - bank.x, other.z - bank.z) < 0.01);
+      expect(copies, `bank at ${bank.x.toFixed(1)}, ${bank.z.toFixed(1)}`).toHaveLength(1);
+    }
+    // Shared out: no one place draws them all.
+    for (const island of places) expect(fogDrawn(island).length, island.id).toBeLessThan(all.length);
+  });
+
   it('lies over no place of the Fog, its landing, or the play camera there, in any place\'s drawing of it', () => {
     // Every fogged place draws the region's banks: read each one's back (each once drew its own jitter of them). A heap is an
     // ellipsoid, three to a bank (FOG_HEAPS); the side heaps reach 2.5 times the bank's scale from its middle.
     const places = ISLANDS.filter((island) => island.regionId === 'fog');
     expect(places.map((island) => island.id).sort()).toEqual(['dads_lean_to', 'fogbound', 'the_beacon', 'whistle_rock', 'wolf_sand']);
-    const drawnBanks = places.flatMap((island) => {
-      const dressed = dressIsland(island);
-      const mesh = dressed.always.children.find((child) => (child as THREE.InstancedMesh).isInstancedMesh && (child as THREE.InstancedMesh).count === dressed.counts.fog_heap) as THREE.InstancedMesh;
-      return Array.from({ length: mesh.count }, (_, index) => {
-        const matrix = new THREE.Matrix4();
-        mesh.getMatrixAt(index, matrix);
-        const [place, turn, size] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3()];
-        matrix.decompose(place, turn, size);
-        return { from: island.id, x: place.x, y: place.y, z: place.z, scale: size.x };
-      });
-    });
+    const drawnBanks = places.flatMap((island) => fogDrawn(island).map((bank) => ({ from: island.id, ...bank })));
     const fogAt = (x: number, y: number, z: number): string | null => {
       for (const bank of drawnBanks) {
         for (const heap of FOG_HEAPS) {

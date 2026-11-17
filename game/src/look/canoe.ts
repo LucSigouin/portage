@@ -17,7 +17,7 @@
 import * as THREE from 'three';
 import { HULL_TIERS, TUNING, characterOf } from '../data/index.ts';
 import type { CharacterId, ToolId } from '../data/index.ts';
-import { FIXED_STEP, airborne, attachmentTransformForHull, leapHeight, seatTransformForHull } from '../sim/index.ts';
+import { FIXED_STEP, airborne, attachmentTransformForHull, groundHeight, leapHeight, seatTransformForHull } from '../sim/index.ts';
 import { outfitOf } from './crew.ts';
 import type { Crew } from './crew.ts';
 import type { GameState } from '../sim/index.ts';
@@ -31,6 +31,8 @@ import { deckInner, deckSpan, sparsAlong } from './canoe/deck-parts.ts';
 import { buildMends, buildSheets } from './canoe/mends.ts';
 import { TOOL_CARRY, buildHandTool } from './hand-tools.ts';
 import { jumpPose } from './jump-pose.ts';
+import { CARRY_STRIDE, Yokes, carriedMatrix, gripAhead, gripAt, planCarry, portageCrew, poseCarrier } from './portage.ts';
+import type { CarryPlan } from './portage.ts';
 
 interface TierMeshes {
   shape: HullShape;
@@ -117,6 +119,9 @@ const ASTERN_SPEED = 0.05;
 const DRIVE_TURNS = 0.25;
 const DRIVE_RANGE = 5;
 const DRIVE_RATE = 12;
+/** A fitting standing this far over the gunwale, or this far out past the rails, is unshipped while the canoe is carried over (`portage.ts`). */
+const UNSHIPPED_ABOVE = 0.08;
+const UNSHIPPED_OUT = 0.04;
 /** Below this the stroke's last trace is let go: the paddle lies at rest, exactly. */
 const EFFORT_REST = 0.004;
 /** From rest the stroke is taken up here: in the recovery, the blade lifted and swinging to its first catch. */
@@ -170,6 +175,8 @@ interface Member {
   holding: ToolId | null;
   /** Metres the figure is drawn above the ground it is over: a jump. 0 aboard. */
   lift: number;
+  /** True while this one has a hold on the carried canoe (`portage.ts`). */
+  carrying: boolean;
 }
 
 /** What `figures()` says of one crew figure: what is drawn, not what the state asked for. */
@@ -200,6 +207,8 @@ export interface FigureReport {
   paddle: 'hands' | 'canoe' | null;
   /** Metres its feet are drawn above the ground: a jump. 0 on the ground and aboard. */
   lift: number;
+  /** True while it carries the canoe over land, under its own yoke. */
+  carrying: boolean;
 }
 
 const colourOf = (mesh: THREE.Mesh): string => {
@@ -219,7 +228,7 @@ export class CanoeView {
   private readonly members = new Map<number, Member>();
   private pieces: AttachmentPiece[] = [];
   /** Where each attachment with a flame has it, in canoe space. */
-  private flames: { lantern: THREE.Vector3 | null; firebox: THREE.Vector3 | null } = { lantern: null, firebox: null };
+  private flames: { lantern: { spot: THREE.Vector3; holder: THREE.Object3D } | null; firebox: { spot: THREE.Vector3; holder: THREE.Object3D } | null } = { lantern: null, firebox: null };
   private readonly flamePoint = new THREE.Vector3();
   private attachmentsKey = '';
   private tier = -1;
@@ -250,12 +259,17 @@ export class CanoeView {
   private readonly toCanoe = new THREE.Matrix4();
   private readonly pieceMatrix = new THREE.Matrix4();
   private readonly pieceBox = new THREE.Box3();
+  /** The carry over land (`portage.ts`): the yokes the hull rests on, what is unshipped while it is over, the last plan. */
+  private readonly yokes = new Yokes();
+  private unshipped: boolean[] = [];
+  private carried: CarryPlan | null = null;
+  private readonly carriedWorld = new THREE.Matrix4();
 
   constructor() {
     // B2's hull points +z with its keel at y = 0. Turn it to the game's bow.
     this.hullSpace.rotation.y = Math.PI;
     this.group.rotation.order = 'YXZ';
-    this.group.add(this.hullSpace, this.attachments);
+    this.group.add(this.hullSpace, this.attachments, this.yokes.group);
     // Player 0 is made first, as the lone paddler always was: the figure's pen seeds follow the order of making.
     this.member(0);
   }
@@ -277,7 +291,7 @@ export class CanoeView {
       figure.root.rotation.order = 'YXZ';
       member = before ? { ...before, figure, character: who, seated: false, tools: new Map(), holding: null } : {
         figure, character: who, seat: null, effort: 0, bailing: 0, asleep: 0, moving: 0, bailPhase: 0.6, side: 1, cross: 1, carry: CARRY_LOWEST, stride: 0, lastX: 0, lastZ: 0, afoot: false, seated: false,
-        lastSeat: null, restSide: 1, berth: new THREE.Group(), tools: new Map(), holding: null, lift: 0,
+        lastSeat: null, restSide: 1, berth: new THREE.Group(), tools: new Map(), holding: null, lift: 0, carrying: false,
       };
       member.berth.rotation.order = 'YXZ';
       this.members.set(playerId, member);
@@ -349,9 +363,10 @@ export class CanoeView {
       this.attachments.add(holder);
       return piece;
     });
-    const flame = (attachmentId: string): THREE.Vector3 | null => {
-      const spot = this.pieces[(state.canoe.attachments as string[]).indexOf(attachmentId)]?.lamp;
-      return spot ? new THREE.Vector3(...spot) : null;
+    const flame = (attachmentId: string): { spot: THREE.Vector3; holder: THREE.Object3D } | null => {
+      const index = (state.canoe.attachments as string[]).indexOf(attachmentId);
+      const spot = this.pieces[index]?.lamp;
+      return spot ? { spot: new THREE.Vector3(...spot), holder: this.attachments.children[index] } : null;
     };
     this.flames = { lantern: flame('lantern_mast'), firebox: flame('firebox') };
     // What a paddle carried across the bow has to clear. The hull's own space runs the other way from the canoe's.
@@ -359,6 +374,30 @@ export class CanoeView {
     this.group.updateMatrixWorld(true);
     measureTops(this.attachments, this.toCanoe.copy(this.hullSpace.matrixWorld).invert(), this.fittingTops);
     this.roomFittings = '';
+    this.unshipped = this.measureUnshipped(shape, dimensions.draft);
+  }
+
+  /**
+   * Which fittings are unshipped while the canoe is carried over, by where they are drawn: one that stands above the
+   * gunwale or out past the rails would hang down through the carriers once the hull is upside down (a mast, a sail, a
+   * canopy, a lantern pole, an outrigger, a rudder, a figurehead). What lies inside the hull stays drawn.
+   */
+  private measureUnshipped(shape: HullShape, draft: number): boolean[] {
+    this.group.updateMatrixWorld(true);
+    this.toCanoe.copy(this.group.matrixWorld).invert();
+    return this.attachments.children.map((holder) => {
+      const box = new THREE.Box3();
+      holder.traverse((object) => {
+        if (!(object instanceof THREE.Mesh)) return;
+        object.geometry.computeBoundingBox();
+        if (object.geometry.boundingBox) box.union(this.pieceBox.copy(object.geometry.boundingBox).applyMatrix4(this.pieceMatrix.multiplyMatrices(this.toCanoe, object.matrixWorld)));
+      });
+      if (box.isEmpty()) return false;
+      const middle = (box.min.z + box.max.z) / 2;
+      const rail = Math.max(shape.halfBeamAt(box.min.z), shape.halfBeamAt(box.max.z), shape.halfBeamAt(middle));
+      const top = Math.min(shape.sheerAt(box.min.z), shape.sheerAt(box.max.z), shape.sheerAt(middle)) - draft;
+      return box.max.y > top + UNSHIPPED_ABOVE || Math.max(-box.min.x, box.max.x) > rail + UNSHIPPED_OUT || Math.max(-box.min.z, box.max.z) > shape.HL;
+    });
   }
 
   /**
@@ -401,8 +440,9 @@ export class CanoeView {
   /** Where the lantern's flame and the firebox's are drawn, in the world, as of the last `sync`. Null where the canoe has none. */
   lights(): { lantern: [number, number, number] | null; firebox: [number, number, number] | null } {
     this.group.updateMatrixWorld();
-    const world = (spot: THREE.Vector3 | null): [number, number, number] | null =>
-      spot && (this.flamePoint.copy(spot).applyMatrix4(this.group.matrixWorld).toArray() as [number, number, number]);
+    // A flame on a fitting unshipped for the carry is out of sight, and gives no light.
+    const world = (flame: { spot: THREE.Vector3; holder: THREE.Object3D } | null): [number, number, number] | null =>
+      flame && flame.holder.visible ? (this.flamePoint.copy(flame.spot).applyMatrix4(this.group.matrixWorld).toArray() as [number, number, number]) : null;
     return { lantern: world(this.flames.lantern), firebox: world(this.flames.firebox) };
   }
 
@@ -432,6 +472,22 @@ export class CanoeView {
     for (const piece of this.pieces) piece.update?.(canoe, time);
 
     const players = [everyone.local, ...everyone.others];
+    // Carried over land (`portage.ts`): the hull goes over, onto its carriers' shoulders, and they go under it.
+    const holds = portageCrew(state)
+      .map((id) => players.find((player) => player.id === id))
+      .filter((player): player is CrewMember => player !== undefined);
+    this.carried = holds.length > 0
+      ? planCarry(canoe.position, canoe.heading, canoe.hullTier, shape, holds.map((player) => ({ id: player.id, character: characterOf(player) })), groundHeight)
+      : null;
+    const carried = this.carried;
+    if (carried) {
+      this.group.position.copy(carried.position);
+      this.group.rotation.set(carried.pitch, -carried.heading, Math.PI);
+    }
+    this.attachments.children.forEach((holder, index) => {
+      holder.visible = !carried || !this.unshipped[index];
+    });
+    this.yokes.sync(carried, shape, this.tier, inkMaterial);
     this.localId = everyone.local.id;
     // The crew moves by the rules' own clock. The paint time handed in is cut to the frame's length, and the rules
     // step sixty times a second: on a screen drawn faster than that (a frame cap of 90 or more, or none) a frame with
@@ -452,10 +508,10 @@ export class CanoeView {
       tier.kitCrewed = buildStarterKit(shape, true);
       tier.group.add(tier.kitCrewed);
     }
-    tier.kit.visible = canoe.hullTier < 2 && !kneelers;
-    if (tier.kitCrewed) tier.kitCrewed.visible = canoe.hullTier < 2 && kneelers;
-    // The leak: bilge water that rises with the water level.
-    bilge.visible = canoe.waterLevel > 1;
+    tier.kit.visible = canoe.hullTier < 2 && !kneelers && !carried;
+    if (tier.kitCrewed) tier.kitCrewed.visible = canoe.hullTier < 2 && kneelers && !carried;
+    // The leak: bilge water that rises with the water level. None in a hull carried upside down.
+    bilge.visible = canoe.waterLevel > 1 && !carried;
     const flooded = canoe.waterLevel / 100;
     bilge.position.y = shape.HULL.floor + 0.012 + flooded * (shape.HULL.D - shape.HULL.floor - 0.07);
     bilge.scale.set(1 + flooded * 0.55, 1, 1 + flooded * 0.5);
@@ -547,6 +603,12 @@ export class CanoeView {
       const { figure } = member;
       const root = figure.root;
       root.visible = showPlayer;
+      const place = carried?.carriers.find((carrier) => carrier.id === player.id);
+      member.carrying = place !== undefined;
+      if (place && carried) {
+        this.carry(member, place, carried, shape, time, beat, snap);
+        continue;
+      }
       if (member.seat !== null) {
         if (root.parent !== this.hullSpace) this.hullSpace.add(root);
         const seat = seatTransformForHull(this.tier, member.seat);
@@ -640,7 +702,8 @@ export class CanoeView {
       const member = this.member(player.id);
       const berth = member.berth;
       const seat = member.seat === null ? member.lastSeat ?? Math.min(3, player.id) : null;
-      if (seat === null || taken.has(seat)) {
+      // A hull carried over holds no paddle across its gunwales: it would fall out.
+      if (seat === null || taken.has(seat) || carried) {
         berth.visible = false;
         continue;
       }
@@ -661,6 +724,47 @@ export class CanoeView {
       }
     }
     return events;
+  }
+
+  /**
+   * One carrier under the hull: on their own station's ground, facing the way the canoe points, their hands on the
+   * gunwales and the hull's yoke on their shoulders. Their stride is their own change in place, as ashore.
+   */
+  private carry(member: Member, place: CarryPlan['carriers'][number], plan: CarryPlan, shape: HullShape, time: number, beat: number, snap: boolean): void {
+    const root = member.figure.root;
+    if (root.parent !== this.ashore) this.ashore.add(root);
+    root.position.set(place.x, place.y, place.z);
+    root.rotation.set(0, Math.PI - plan.heading, 0);
+    const walked = member.afoot && !snap ? Math.hypot(place.x - member.lastX, place.z - member.lastZ) : 0;
+    if (snap) member.moving = 0;
+    else if (beat > 0) member.moving += ((walked > 0.002 ? 1 : 0) - member.moving) * Math.min(1, beat * 8);
+    if (walked > 0 && walked < 5) member.stride += (walked / CARRY_STRIDE) * Math.PI * 2;
+    // The hands, from the hull's rails (canoe space) to the figure's own space. The left hand (+x in the figure's
+    // space) takes whichever rail is on its side.
+    carriedMatrix(plan.position, plan.pitch, plan.heading, this.carriedWorld);
+    root.updateMatrix();
+    this.toCanoe.copy(root.matrix).invert();
+    const railAt = (at: number, handLeft: THREE.Vector3, handRight: THREE.Vector3): void => {
+      const [one, other] = gripAt(shape, this.tier, at);
+      one.applyMatrix4(this.carriedWorld).applyMatrix4(this.toCanoe);
+      other.applyMatrix4(this.carriedWorld).applyMatrix4(this.toCanoe);
+      handLeft.copy(one.x >= other.x ? one : other);
+      handRight.copy(one.x >= other.x ? other : one);
+    };
+    poseCarrier(member.figure, time, member.stride, member.moving, railAt, gripAhead(place.along, plan.carriers.length === 1), place.along - 0.06);
+    this.hold(member, null, place.id);
+    member.seat = null;
+    member.effort = 0;
+    member.bailing = 0;
+    member.lift = 0;
+    member.afoot = true;
+    member.lastX = place.x;
+    member.lastZ = place.z;
+  }
+
+  /** The carry as drawn at the last `sync`: the hull's place and each carrier's, or null when the canoe is not carried. */
+  carryPlan(): CarryPlan | null {
+    return this.carried;
   }
 
   /**
@@ -750,6 +854,7 @@ export class CanoeView {
           holding: member.holding,
           paddle: member.seat !== null ? 'hands' : member.berth.visible && member.berth.parent !== null ? 'canoe' : null,
           lift: member.lift,
+          carrying: member.carrying,
         };
       });
   }
@@ -775,6 +880,7 @@ export class CanoeView {
   }
 
   dispose(): void {
+    this.yokes.dispose();
     this.group.traverse((object) => {
       if (object instanceof THREE.Mesh) object.geometry.dispose();
     });
