@@ -16,6 +16,8 @@ import { noteFrequency } from './graph.ts';
 import {
   bowed, bubble, creak, glass, gravel, hullThump, metalPing, pad, pluck, rustle, waterSplash, woodKnock,
 } from './instruments.ts';
+import { COUNTRY_CUES } from './country.ts';
+import type { CountryCueName } from './country.ts';
 import type { VoiceBuilder } from './voices.ts';
 
 export type Material = 'wood' | 'metal' | 'stone' | 'plant' | 'water';
@@ -33,12 +35,14 @@ export type CueName =
   | 'storm_warning' | 'rough_water' | 'swamping_warning'
   | 'capsized' | 'exhausted' | 'washed_ashore'
   | 'beached' | 'launched' | 'boarded' | 'landed' | 'slept'
+  | 'portage_lift' | 'portage_hold' | 'portage_let_go' | 'portage_set_down' | 'portage_set_down_afloat'
   | 'region_entered' | 'island_discovered' | 'fog_turned_back'
   | 'meter_hunger' | 'meter_thirst' | 'meter_energy'
   | 'dialogue_opened' | 'dialogue_closed'
   | 'lantern_lit' | 'lantern_out' | 'sail_raised' | 'sail_lowered'
   | 'rain_collected' | 'fish_caught' | 'planter_harvested'
-  | 'beacon_lit';
+  | 'beacon_lit' | 'plane_passed' | 'tom_met'
+  | CountryCueName;
 
 /** What to play, and how to colour it. */
 export interface CueRequest {
@@ -47,6 +51,8 @@ export interface CueRequest {
   material?: Material;
   /** Region whose tonic the cue should lean on. */
   regionId?: RegionId;
+  /** Metres to a sound of the country (`country.ts`): a far call is darker. */
+  distance?: number;
 }
 
 export interface CueDefinition {
@@ -400,21 +406,27 @@ export const CUES: Record<CueName, CueDefinition> = {
   },
 
   // --- Finds ---------------------------------------------------------------------
+  // The jar under its flat stone: the stone lifted off grit, the tin lid turned three times, the seal letting go,
+  // the paper unfolded, and the small sparkle of a find.
   bottle_found: {
-    priority: 3, minimumInterval: 0.6, reverb: 0.4, duck: { depth: 0.3, seconds: 1.4 },
+    priority: 3, minimumInterval: 0.6, reverb: 0.4, duck: { depth: 0.3, seconds: 1.6 },
     play(voice) {
-      // Cork, two clinks of glass, the note unrolling, a small sparkle.
-      voice.tone({ frequency: 400, glideTo: 900, glideSeconds: 0.015, gain: 0.26, attack: 0.001, decay: 0.05 });
-      voice.noise({
-        gain: 0.14, attack: 0.0005, decay: 0.02,
-        filter: { type: 'bandpass', frequency: 1800, quality: 1 },
-      });
-      for (const [at, frequency] of [[0.12, 2200], [0.26, 2480]] as const) {
-        glass(voice, { at, frequency, gain: 0.13, decay: 0.4 });
+      gravel(voice, { gain: 0.16, seconds: 0.18, stones: 3 });
+      woodKnock(voice, { at: 0.2, frequency: 1150, gain: 0.12, decay: 0.05 });
+      hullThump(voice, { at: 0.2, frequency: 210, gain: 0.12, decay: 0.06 });
+      for (const at of [0.42, 0.56, 0.7]) {
+        voice.noise({
+          at: at + voice.random() * 0.02, gain: 0.11, attack: 0.01, hold: 0.04, decay: 0.05,
+          filter: { type: 'bandpass', frequency: 2600 + voice.random() * 500, quality: 2.2 },
+        });
+        metalPing(voice, { at, frequency: 2350 * vary(voice, 0.03), gain: 0.025, decay: 0.08 });
       }
-      rustle(voice, { at: 0.4, gain: 0.07, seconds: 0.25 });
-      glass(voice, { at: 0.55, frequency: pitch('A6'), gain: 0.05, decay: 1.4 });
-      glass(voice, { at: 0.68, frequency: pitch('E6'), gain: 0.05, decay: 1.6 });
+      // The seal: a small hollow pop as the lid comes free.
+      voice.tone({ at: 0.86, frequency: 520, glideTo: 980, glideSeconds: 0.02, gain: 0.2, attack: 0.001, decay: 0.05 });
+      glass(voice, { at: 0.88, frequency: 1850, gain: 0.05, decay: 0.3 });
+      rustle(voice, { at: 1.02, gain: 0.08, seconds: 0.3 });
+      glass(voice, { at: 1.2, frequency: pitch('A6'), gain: 0.05, decay: 1.4 });
+      glass(voice, { at: 1.33, frequency: pitch('E6'), gain: 0.05, decay: 1.6 });
     },
   },
   cache_hauled: {
@@ -592,6 +604,67 @@ export const CUES: Record<CueName, CueDefinition> = {
         voice.tone({ at: index * 0.5, frequency: noteFrequency(note) * 2, gain: 0.03, attack: 0.08, decay: 0.9 });
       });
       pad(voice, { at: 1, frequency: pitch('D3'), gain: 0.1, attack: 0.8, hold: 0.6, release: 2.6 });
+    },
+  },
+
+  // --- The portage -------------------------------------------------------------------
+  // Lifting the canoe: the cedar hull rolls up with a creak of its ribs, a few drops run off it, and it settles on
+  // the shoulders with a hollow boom.
+  portage_lift: {
+    priority: 3, minimumInterval: 0.8, reverb: 0.2,
+    play(voice) {
+      gravel(voice, { gain: 0.14, seconds: 0.2, stones: 2 });
+      creak(voice, { at: 0.08, pitch: 46, resonance: 650, seconds: 0.36, gain: 0.12 });
+      for (let index = 0; index < 4; index += 1) {
+        bubble(voice, { at: 0.2 + index * 0.09 + voice.random() * 0.04, frequency: 380 + voice.random() * 260, gain: 0.05 });
+      }
+      hullThump(voice, { at: 0.5, frequency: 82, gain: 0.34, decay: 0.42 });
+      woodKnock(voice, { at: 0.5, frequency: 260, gain: 0.12, decay: 0.12 });
+    },
+  },
+  // Taking hold beside a crewmate: a palm on the gunwale.
+  portage_hold: {
+    priority: 2, minimumInterval: 0.4,
+    play(voice) {
+      voice.noise({
+        gain: 0.16, attack: 0.001, decay: 0.03,
+        filter: { type: 'bandpass', frequency: 1400, quality: 0.9 },
+      });
+      woodKnock(voice, { frequency: 430 * vary(voice, 0.05), gain: 0.14, decay: 0.08 });
+      hullThump(voice, { at: 0.01, frequency: 120, gain: 0.1, decay: 0.12 });
+    },
+  },
+  // Letting go and stepping out from under it: the weight shifts to the others with a light creak.
+  portage_let_go: {
+    priority: 2, minimumInterval: 0.4,
+    play(voice) {
+      creak(voice, { pitch: 58, resonance: 800, seconds: 0.16, gain: 0.07 });
+      woodKnock(voice, { at: 0.12, frequency: 340, gain: 0.11, decay: 0.09 });
+    },
+  },
+  // Setting it down on the ground: the stern, then the bow, on gravel.
+  portage_set_down: {
+    priority: 3, minimumInterval: 0.8, reverb: 0.15,
+    play(voice) {
+      hullThump(voice, { frequency: 104, gain: 0.3, decay: 0.24 });
+      gravel(voice, { at: 0.02, gain: 0.18, seconds: 0.2, stones: 3 });
+      hullThump(voice, { at: 0.26, frequency: 96, gain: 0.26, decay: 0.3 });
+      woodKnock(voice, { at: 0.26, frequency: 300, gain: 0.1, decay: 0.08 });
+    },
+  },
+  // Setting it down on the water: a slap of the hull, the lake taking it, a ring of small waves.
+  portage_set_down_afloat: {
+    priority: 3, minimumInterval: 0.8, reverb: 0.25,
+    play(voice) {
+      waterSplash(voice, { gain: 0.26, size: 0.35 });
+      hullThump(voice, { frequency: 118, gain: 0.28, decay: 0.3 });
+      bubble(voice, { at: 0.18, frequency: 260, gain: 0.12 });
+      for (const at of [0.35, 0.6, 0.85]) {
+        voice.noise({
+          at, gain: 0.07, attack: 0.04, decay: 0.2,
+          filter: { type: 'bandpass', frequency: 700, sweepTo: 450, quality: 1.1 },
+        });
+      }
     },
   },
 
@@ -789,34 +862,104 @@ export const CUES: Record<CueName, CueDefinition> = {
     },
   },
 
-  // --- The Beacon --------------------------------------------------------------------
+  // --- The last act ----------------------------------------------------------------
+  // Dad's fire catching (the code name `beacon_lit` stays). The flame put to dry spruce, a soft whump as it takes,
+  // the roar climbing through the stack while the crackle runs faster, the green boughs hissing white smoke, and the
+  // music's open fifth blooming under it. The finale (`music.ts`) follows it.
   beacon_lit: {
     priority: 5, minimumInterval: 5, reverb: 0.5,
     play(voice) {
-      // The breaker, the generator climbing, static clearing, the lamp catching.
-      hullThump(voice, { frequency: 140, gain: 0.4, decay: 0.2 });
-      metalPing(voice, { frequency: 700, gain: 0.2, decay: 0.3 });
-      voice.tone({
-        at: 0.2, type: 'sawtooth', frequency: 41, glideTo: 61.7, glideSeconds: 1.8, gain: 0.4, attack: 1.2,
-        hold: 1.2, decay: 2.5,
-        filter: { type: 'lowpass', frequency: 180, sweepTo: 420, quality: 1 },
-      });
-      voice.noise({
-        at: 0.4, gain: 0.1, attack: 0.3, decay: 1.6,
-        filter: { type: 'bandpass', frequency: 2400, sweepTo: 5000, quality: 3 },
-      });
-      voice.noise({
-        at: 1.6, color: 'pink', gain: 0.3, attack: 0.2, decay: 1.2,
-        filter: { type: 'bandpass', frequency: 400, sweepTo: 1800, quality: 0.7 },
-      });
-      [NOTE.D3, NOTE.A3, NOTE.D4, NOTE['F#4']].forEach((note, index) => {
-        voice.bell({
-          at: 1.8 + index * 0.06, frequency: noteFrequency(note), ratio: 2, index: 1.5, gain: 0.1, attack: 0.01,
-          decay: 6, indexDecay: 2.5,
+      for (const at of [0, 0.07]) {
+        voice.noise({
+          at, gain: 0.18, attack: 0.0005, decay: 0.015,
+          filter: { type: 'bandpass', frequency: 3600, quality: 1.5 },
         });
+      }
+      voice.noise({
+        at: 0.25, color: 'brown', gain: 0.55, attack: 0.08, decay: 1,
+        filter: { type: 'lowpass', frequency: 220, sweepTo: 520, sweepSeconds: 0.5 },
       });
+      voice.tone({ at: 0.25, frequency: 55, glideTo: 73.4, glideSeconds: 0.6, gain: 0.2, attack: 0.06, decay: 1 });
+      voice.noise({
+        at: 0.4, color: 'pink', gain: 0.3, attack: 2.4, hold: 2.2, decay: 3.5,
+        filter: { type: 'bandpass', frequency: 260, sweepTo: 820, sweepSeconds: 4, quality: 0.7 },
+      });
+      voice.noise({
+        at: 0.6, color: 'brown', gain: 0.32, attack: 2.6, hold: 2, decay: 3.5,
+        filter: { type: 'lowpass', frequency: 180, sweepTo: 340, sweepSeconds: 4 },
+      });
+      // Crackle, thin at first and quicker as the stack takes.
+      for (let index = 0; index < 46; index += 1) {
+        const at = 0.4 + 6.2 * Math.sqrt(voice.random());
+        const size = voice.random() ** 3;
+        voice.noise({
+          at, gain: 0.06 + 0.22 * size, attack: 0.0005, decay: 0.008 + 0.02 * size,
+          filter: { type: 'bandpass', frequency: 1800 + voice.random() * 3500, quality: 1.5 },
+        });
+      }
+      // Green boughs on the flame: a long white hiss of steam and smoke.
+      voice.noise({
+        at: 3, gain: 0.07, attack: 1.4, hold: 1.2, decay: 2.6,
+        filter: { type: 'highpass', frequency: 3200 },
+        secondFilter: { type: 'lowpass', frequency: 9000 },
+      });
+      bowed(voice, { at: 2.2, frequency: pitch('D3'), gain: 0.11, attack: 1.6, hold: 1.4, release: 3 });
+      bowed(voice, { at: 2.4, frequency: pitch('A3'), gain: 0.08, attack: 1.6, hold: 1.2, release: 3 });
+      pluck(voice, { at: 3.6, frequency: pitch('D5'), gain: 0.12, decay: 2.2 });
+      pluck(voice, { at: 3.85, frequency: pitch('A5'), gain: 0.1, decay: 2.6 });
     },
   },
+  // The bush plane answering the fire: a radial engine from far off, low overhead, the drop in pitch as it passes, a
+  // blip of the throttle for "seen you", and away. Two halves cross-fade from one side to the other.
+  plane_passed: {
+    priority: 4, minimumInterval: 20, reverb: 0.35, duck: { depth: 0.45, seconds: 11 },
+    play(voice) {
+      const engine = (at: number, from: number, to: number, attack: number, hold: number, decay: number, pan: number, level: number): void => {
+        for (const [frequency, detune, type, gain] of [
+          [from, 0, 'sawtooth', 0.11], [from * 1.02, 8, 'sawtooth', 0.08], [from * 2, 0, 'triangle', 0.06],
+        ] as const) {
+          voice.tone({
+            at, type, frequency, glideTo: frequency * (to / from), glideSeconds: attack + hold + decay * 0.4, detune,
+            gain: gain * level, attack, hold, decay, pan,
+            filter: { type: 'lowpass', frequency: 420, sweepTo: 760, sweepSeconds: attack, quality: 0.8 },
+          });
+        }
+        voice.noise({
+          at, color: 'pink', gain: 0.14 * level, attack, hold, decay, pan,
+          filter: { type: 'bandpass', frequency: 500, sweepTo: 900, sweepSeconds: attack, quality: 0.6 },
+        });
+      };
+      // Coming: a steady drone a little sharp of D2, growing for six seconds.
+      engine(0, 76, 77, 6, 0.6, 2.2, -0.5, 1);
+      // Over and going: the note falls by about a tone and fades for seven seconds.
+      engine(5.6, 77, 67, 1.2, 0.8, 7, 0.5, 1);
+      // The throttle blip, as the plane rocks its wings.
+      voice.tone({
+        at: 7.6, type: 'sawtooth', frequency: 70, gain: 0.08, attack: 0.25, hold: 0.4, decay: 0.8, pan: 0.5,
+        contour: [{ time: 0.3, frequency: 84 }, { time: 0.9, frequency: 70 }],
+        filter: { type: 'lowpass', frequency: 700, quality: 0.7 },
+      });
+      pad(voice, { at: 8.5, frequency: pitch('D3'), gain: 0.08, attack: 1.2, hold: 1, release: 3 });
+      pluck(voice, { at: 9, frequency: pitch('F#4'), gain: 0.1, decay: 2 });
+      pluck(voice, { at: 9.25, frequency: pitch('A4'), gain: 0.1, decay: 2.4 });
+    },
+  },
+  // Finding Tom on Whistle Rock: quiet, close, a little phrase that comes home to D, and a held fifth under it.
+  tom_met: {
+    priority: 4, minimumInterval: 5, reverb: 0.45, duck: { depth: 0.55, seconds: 4 },
+    play(voice) {
+      [NOTE.A4, NOTE.B4, NOTE.D5, NOTE['F#5']].forEach((note, index) => {
+        pluck(voice, { at: index * 0.24, frequency: noteFrequency(note), gain: 0.15, decay: 1.4 + index * 0.4, brightness: 0.7 });
+      });
+      pluck(voice, { at: 1.15, frequency: pitch('D5'), gain: 0.16, decay: 2.6, brightness: 0.6 });
+      pad(voice, { at: 0.2, frequency: pitch('D3'), gain: 0.11, attack: 0.8, hold: 1.2, release: 2.6 });
+      pad(voice, { at: 0.2, frequency: pitch('A3'), gain: 0.08, attack: 0.8, hold: 1.2, release: 2.6 });
+      glass(voice, { at: 1.3, frequency: pitch('A5'), gain: 0.04, decay: 2.4 });
+    },
+  },
+
+  // --- The country (`country.ts`): played from the clock and the place, here so the lab can play each one ------
+  ...COUNTRY_CUES,
 };
 
 /** The shared ending of every crafting cue: two taps and a rising third. */
@@ -896,10 +1039,22 @@ export interface CueLookup {
 type CueResolver<Type extends GameEventType> = (event: EventOf<Type>, lookup: CueLookup) => CueRequest | null;
 
 /**
+ * Events another part of wave 7 adds on its own branch (the tom part: the plane crossing, finding Tom). Their cues
+ * are written here first, under the event's own name, so the merge needs no change in this file: before it the names
+ * only widen the table, after it they are ordinary events.
+ */
+export const SEAM_EVENTS = ['plane_passed', 'tom_met'] as const;
+export type SeamEventType = (typeof SEAM_EVENTS)[number];
+
+type EventCueTable = {
+  [Type in GameEventType | SeamEventType]: Type extends GameEventType ? CueName | CueResolver<Type> | null : CueName;
+};
+
+/**
  * Every game event, and the sound it makes. A cue name, a function that picks
  * one from the event, or `null` for an event that is silent on purpose.
  */
-export const EVENT_CUES: { [Type in GameEventType]: CueName | CueResolver<Type> | null } = {
+export const EVENT_CUES: EventCueTable = {
   item_gained: (event) => ({
     cue: event.container === 'belt' || event.container === 'key_items' ? 'item_gained_special' : 'item_gained',
   }),
@@ -930,11 +1085,11 @@ export const EVENT_CUES: { [Type in GameEventType]: CueName | CueResolver<Type> 
   washed_ashore: 'washed_ashore',
   canoe_beached: 'beached',
   canoe_launched: 'launched',
-  // The portage has no sounds of its own yet (sounds are a later leg).
-  portage_lifted: null,
-  portage_held: null,
-  portage_let_go: null,
-  portage_set_down: null,
+  // The portage (`sim/portage.ts`): own events only, so a crewmate's lift is told by its note, not heard twice.
+  portage_lifted: 'portage_lift',
+  portage_held: 'portage_hold',
+  portage_let_go: 'portage_let_go',
+  portage_set_down: (event) => ({ cue: event.afloat ? 'portage_set_down_afloat' : 'portage_set_down' }),
   boarded: 'boarded',
   landed: 'landed',
   slept: 'slept',
@@ -959,6 +1114,9 @@ export const EVENT_CUES: { [Type in GameEventType]: CueName | CueResolver<Type> 
   autosave_requested: null,
   game_completed: 'beacon_lit',
   crew_changed: null,
+  // The tom part's two (wave 7 seams): the plane answering Dad's fire, and finding Tom on Whistle Rock.
+  plane_passed: 'plane_passed',
+  tom_met: 'tom_met',
   // A crewmate's mark on the map is told by a note, with no sound (the master review, finding 4).
   spot_marked: null,
   // The end of a vote that built nothing is told by a note, with no sound.
@@ -967,12 +1125,12 @@ export const EVENT_CUES: { [Type in GameEventType]: CueName | CueResolver<Type> 
 
 /** Event types that are silent on purpose. */
 export const SILENT_EVENTS: readonly GameEventType[] = (Object.keys(EVENT_CUES) as GameEventType[])
-  .filter((type) => EVENT_CUES[type] === null);
+  .filter((type) => (EVENT_CUES as Record<string, unknown>)[type] === null);
 
 /** The cue an event plays, or null when it is silent. */
 export function resolveEventCue(event: GameEvent, lookup: CueLookup): CueRequest | null {
   // The table is keyed by the event's own type, so the entry always matches the event.
-  const entry = EVENT_CUES[event.type] as CueName | CueResolver<GameEventType> | null;
-  if (entry === null) return null;
+  const entry = (EVENT_CUES as Record<string, CueName | CueResolver<GameEventType> | null | undefined>)[event.type];
+  if (entry === null || entry === undefined) return null;
   return typeof entry === 'string' ? { cue: entry } : entry(event, lookup);
 }

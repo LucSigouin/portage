@@ -3,20 +3,22 @@ import { NODE_TYPES, STATIONS } from '../../src/data/index.ts';
 import type { NodeTypeId, StationId } from '../../src/data/index.ts';
 import type { GameEvent, GameEventType } from '../../src/sim/index.ts';
 import {
-  CUES, CUE_NAMES, EVENT_CUES, SCAVENGE_STYLE, SILENT_EVENTS, resolveEventCue, scavengeRequest,
+  CUES, CUE_NAMES, EVENT_CUES, SCAVENGE_STYLE, SEAM_EVENTS, SILENT_EVENTS, resolveEventCue, scavengeRequest,
 } from '../../src/audio/cues.ts';
 import type { CueName } from '../../src/audio/cues.ts';
 import { inputsOf } from './fake-audio-context.ts';
-import { ALL_EVENTS, SAMPLE_EVENTS, createRig, newGame, nodeOfType } from './support.ts';
+import { ALL_EVENTS, SAMPLE_EVENTS, SEAM_SAMPLES, createRig, newGame, nodeOfType } from './support.ts';
 
 const EVENT_TYPES = Object.keys(SAMPLE_EVENTS) as GameEventType[];
+const SEAM_TYPES = SEAM_SAMPLES.map((event) => event.type as string);
 const cueOf = (event: GameEvent): CueName | null => resolveEventCue(event, { state: null })?.cue ?? null;
 
 describe('event cues', () => {
   it('maps every event type, and nothing else', () => {
     // SAMPLE_EVENTS is compiler-checked against the event union; the table must match it key for key.
-    expect(Object.keys(EVENT_CUES).sort()).toEqual([...EVENT_TYPES].sort());
-    // 51 since the portage's four (`sim/portage.ts`): it was 47.
+    expect(Object.keys(EVENT_CUES).sort()).toEqual([...EVENT_TYPES, ...SEAM_TYPES].sort());
+    expect([...SEAM_TYPES].sort()).toEqual([...SEAM_EVENTS].sort());
+    // 51 since the portage's four (`sim/portage.ts`): it was 47. The two seams of wave 7 are counted apart.
     expect(EVENT_TYPES.length).toBe(51);
   });
 
@@ -28,18 +30,30 @@ describe('event cues', () => {
     }
   });
 
-  it('keeps silent only the four bookkeeping events, the arrival card, a crewmate\'s mark on the map, and the portage\'s four (no sounds yet)', () => {
+  it('keeps silent only the four bookkeeping events, the arrival card and a crewmate\'s mark on the map', () => {
     // `spot_marked`: told by a note and nothing else (the master review of round 3, finding 4: "with no sound").
-    // The portage's four have no sounds yet: sounds are a later leg (`audio/cues.ts`).
-    expect([...SILENT_EVENTS].sort()).toEqual(['autosave_requested', 'crew_changed', 'place_reached', 'portage_held', 'portage_let_go', 'portage_lifted', 'portage_set_down', 'rewards_pending', 'spot_marked', 'vote_ended', 'weather_changed']);
+    // The portage's four sound since wave 7 (the sounds part).
+    expect([...SILENT_EVENTS].sort()).toEqual(['autosave_requested', 'crew_changed', 'place_reached', 'rewards_pending', 'spot_marked', 'vote_ended', 'weather_changed']);
+  });
+
+  it('gives the portage, the plane and Tom their own cues', () => {
+    expect(cueOf({ type: 'portage_lifted' })).toBe('portage_lift');
+    expect(cueOf({ type: 'portage_held' })).toBe('portage_hold');
+    expect(cueOf({ type: 'portage_let_go' })).toBe('portage_let_go');
+    expect(cueOf({ type: 'portage_set_down', afloat: false })).toBe('portage_set_down');
+    expect(cueOf({ type: 'portage_set_down', afloat: true })).toBe('portage_set_down_afloat');
+    expect(SEAM_SAMPLES.map(cueOf)).toEqual(['plane_passed', 'tom_met']);
+    // Dad's fire keeps its code name: it plays when the game is completed.
+    expect(cueOf({ type: 'game_completed' })).toBe('beacon_lit');
   });
 
   it('plays a voice on the effects bus for every event that has a cue', async () => {
     const { context, engine, nodes } = await createRig();
     for (const event of ALL_EVENTS) {
       const cue = cueOf(event);
-      // Long enough for the previous cue to ring out and for any minimum interval to pass.
-      context.advance(12);
+      // Long enough for the previous cue to ring out and for any minimum interval to pass. 20 s since wave 7: the
+      // plane crossing rings 14.6 s (it was 12 while the longest cue was under 9).
+      context.advance(20);
       engine.inspector.tick();
       expect(inputsOf(nodes.inputs.effects)).toHaveLength(0);
       const before = cue ? engine.inspector.voicesStarted(cue) : 0;
