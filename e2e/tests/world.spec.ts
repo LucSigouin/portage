@@ -78,7 +78,24 @@ test.setTimeout(300_000);
  * (`dev-map` 5e23437) drew, the animals' share (the same view with `&animals=0`), and the rest (the moved world: the
  * forest round the new seats). The largest rises: Trout Dam +3.8 % (its new marsh and lake), Steeple Rock +1.4 %;
  * the gull colonies add about 30 000 at Gull Rock (silo_twins) and Whistle Rock. Most views draw less in the rest
- * (the new world, `lakes-c-3`); which trees went was not traced, one by one.
+ * (the new world, `lakes-c-3`).
+ *
+ * Checked again 2026-11-17 (wave 8 budgets, scratch/portage/map/wave8/budgets/NOTES.md, item 3): all 25 counts measured
+ * again on `cebe811`, equal to the triangle, so no number changes. Why the rest fell, traced tree by tree (forestTrees
+ * of 5e23437 against cebe811): the forest lost 2 203 trees of 106 184. The five side places each bring their own
+ * walkable ground round their plan, which the thick bush keeps off (`bushAt`: the nearest place's rim), so 2 036
+ * canopy trees round them are walkable ground now, 838 more stood inside their plans, 62 band trees fell inside the
+ * bush and 26 by the new bush plug; 759 came back (most round Trout Dam's old seat, now Supper Rock's smaller plan).
+ * Every far spire is one instanced mesh (a near tile's are folded, still counted): -2 203 x 3 triangles x 2 passes =
+ * -13 218 at every view. The near trees: each view's change is its near tiles' tree change x 28 x 3 passes, to the
+ * triangle at all 20 old views (pylon_line: -855 trees, -71 820). The side lakes lie off the main chain within the
+ * 650 m of most views' near tiles, so most views lost trees. Not a fault: less bush, where the side places' ground is.
+ *
+ * What changed at pylon_line in the lore leg (review-lore1b, later fix 1: "+2.0 % with no reason"): not lore fix 1
+ * (468f2bf drew 864 fewer than its base) but `6d225dd` (+65 932), which seated four of the lore's places in the Fog,
+ * each drawing its own copy of the Fog's banks (24 480 a copy in this frame); the budget was not re-set until fix 1.
+ * Lore 1b fix 3 (`81b36db`) drew the banks once: -74 880 here. The eye is the place data's, not the bot's road: the
+ * same counts from the staged games of seeds 1 and 7, so no view needs pinning.
  */
 const TRIANGLES: Record<string, number> = {
   home_knoll: 2364899, // 2397679 before wave 7 (-1.4 %): base 5e23437 drew 2397319, wave 7's animals +6666, its world (side places, Trout Dam to c-19) -39086; 2396317 before lore fix 1 (+0.1 %); 2452801 before map-divide (-2.3 %), 2388973 before the canopy came to the wall (82e2b0c), 471067 before the forest
