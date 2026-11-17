@@ -19,8 +19,14 @@ export interface Room {
 const LIVE_GAME: string | undefined = import.meta.env.VITE_PORTAGE_GAME;
 const GAME = LIVE_GAME ?? '/';
 
-/** The rooms of the workshop. This page is the first. */
-export const ROOMS: Room[] = [{ id: 'assets', label: 'Assets', href: LIVE_GAME === undefined ? '/viewer.html' : './', note: 'Every drawn thing in the game, alone' }];
+/**
+ * The rooms of the workshop. This page is the first. The country room (`country.ts`) is the dev server's alone until
+ * Luc says otherwise: a published copy has no row for it and never loads it.
+ */
+export const ROOMS: Room[] = [
+  { id: 'assets', label: 'Assets', href: LIVE_GAME === undefined ? '/viewer.html' : './', note: 'Every drawn thing in the game, alone' },
+  ...(LIVE_GAME === undefined ? [{ id: 'country', label: 'Country', href: '/viewer.html?room=country', note: 'The whole lake country as the game draws it: fly round it and pin spots' }] : []),
+];
 
 /** The room this page is. */
 export const THIS_ROOM = 'assets';

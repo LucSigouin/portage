@@ -1,5 +1,7 @@
 import { loadEnv } from 'vite';
 import { defineConfig } from 'vitest/config';
+import { PIN_ROUTE, answerPins } from './src/viewer/pinbook.ts';
+import type { PinStore } from './src/viewer/pinbook.ts';
 
 // No Node typings are installed in this project, so the one Node module needed is asked for by a plain string.
 const { execFileSync } = (await import('node:child_process' as string)) as {
@@ -61,12 +63,89 @@ function buildStamp(command: string): string {
 const LOCAL_RELAY = 'ws://localhost:8791';
 const relayProxy = { '/relay': { target: LOCAL_RELAY, ws: true, rewrite: (path: string): string => path.replace(/^\/relay/, '') } };
 
+/**
+ * The country room's pins (`src/viewer/pinbook.ts`): `/__pins` on the dev server only (`apply: 'serve'`), writing
+ * `pins.json` and one picture a pin into the pins folder, so the orchestrator can read them. A build has none of it.
+ * PORTAGE_PINS names another folder.
+ */
+const PINS_FOLDER = '/Users/ls/Claude-Workspace/personal/scratch/portage/map/pins';
+interface PinFiles {
+  existsSync(path: string): boolean;
+  readFileSync(path: string): Uint8Array;
+  writeFileSync(path: string, data: Uint8Array): void;
+  renameSync(from: string, to: string): void;
+  mkdirSync(path: string, options: { recursive: boolean }): void;
+}
+interface PinIncoming {
+  method?: string;
+  url?: string;
+  on(event: 'data', listener: (chunk: Uint8Array) => void): void;
+  on(event: 'end' | 'error', listener: () => void): void;
+}
+interface PinOutgoing {
+  statusCode: number;
+  setHeader(name: string, value: string): void;
+  end(body: Uint8Array): void;
+}
+function pinsPlugin(folder: string) {
+  return {
+    name: 'portage-pins',
+    apply: 'serve' as const,
+    async configureServer(server: { middlewares: { use(handler: (request: PinIncoming, response: PinOutgoing, next: () => void) => void): void } }) {
+      const files = (await import('node:fs' as string)) as PinFiles;
+      const inside = (path: string): string => {
+        if (path.split('/').some((part) => part === '..' || part === '')) throw new Error(`not a pin path: ${path}`);
+        return `${folder}/${path}`;
+      };
+      const parentOf = (path: string): string => path.slice(0, path.lastIndexOf('/'));
+      const store: PinStore = {
+        read: (path) => (files.existsSync(inside(path)) ? new Uint8Array(files.readFileSync(inside(path))) : null),
+        write: (path, data) => {
+          files.mkdirSync(parentOf(inside(path)), { recursive: true });
+          // Written beside and renamed over: a reader never sees half a file.
+          files.writeFileSync(`${inside(path)}.writing`, data);
+          files.renameSync(`${inside(path)}.writing`, inside(path));
+        },
+        move: (from, to) => {
+          if (!files.existsSync(inside(from))) return;
+          files.mkdirSync(parentOf(inside(to)), { recursive: true });
+          files.renameSync(inside(from), inside(to));
+        },
+      };
+      server.middlewares.use((request, response, next) => {
+        const url = request.url ?? '';
+        if (url !== PIN_ROUTE && !url.startsWith(`${PIN_ROUTE}/`) && !url.startsWith(`${PIN_ROUTE}?`)) return next();
+        const chunks: Uint8Array[] = [];
+        request.on('data', (chunk) => chunks.push(chunk));
+        request.on('end', () => {
+          const body = new Uint8Array(chunks.reduce((sum, chunk) => sum + chunk.length, 0));
+          let at = 0;
+          for (const chunk of chunks) {
+            body.set(chunk, at);
+            at += chunk.length;
+          }
+          let reply;
+          try {
+            reply = answerPins({ method: request.method ?? 'GET', url, body }, store, new Date());
+          } catch (error) {
+            reply = { status: 500, type: 'application/json', body: new TextEncoder().encode(JSON.stringify({ error: String(error) })) };
+          }
+          response.statusCode = reply.status;
+          response.setHeader('Content-Type', reply.type);
+          response.setHeader('Cache-Control', 'no-store');
+          response.end(reply.body);
+        });
+      });
+    },
+  };
+}
+
 export default defineConfig(({ command, mode }) => {
   // (Read from the environment. The folder named here is this one, so no `.env` file elsewhere is ever opened.)
   const settings = loadEnv(mode, decodeURIComponent(new URL('.', import.meta.url).pathname), 'PORTAGE_');
   const channel = buildChannel(settings.PORTAGE_CHANNEL);
   return {
-  plugins: channel === 'beta' ? [betaTitle] : [],
+  plugins: [...(channel === 'beta' ? [betaTitle] : []), pinsPlugin(settings.PORTAGE_PINS || PINS_FOLDER)],
   define: {
     __PORTAGE_BUILD__: JSON.stringify(buildStamp(command)),
     __PORTAGE_VERSION__: JSON.stringify(buildVersion(channel === 'beta')),
