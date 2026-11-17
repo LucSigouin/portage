@@ -179,7 +179,7 @@ test('the bag and a boat of 40 stacks fit the sheet at 1920x1080 and 1366x768, a
     });
     expect(top, where).toEqual({
       beltAboveBoat: true, beltRightOfButtons: true, buttonsAboveBag: true,
-      labels: ['Stow all in the canoe', 'Scoop water. Dirty water. Boil it at a fire before drinking.'],
+      labels: ['Stow all in the canoe', 'Scoop water. Lake water. Boil it at a fire before drinking.'],
     });
   }
   // The hover label of a drawn button: written whole while the pointer is on it, gone when it leaves.

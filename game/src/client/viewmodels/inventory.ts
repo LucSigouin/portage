@@ -184,7 +184,7 @@ export function buildInventoryPanel(state: GameState, playerId: PlayerId = 0, bi
     ),
     fillWater: button(
       'Scoop water', command({ type: 'fill_water', count: 1 }), inventory.tools.includes('bailing_can'),
-      'Dirty water. Boil it at a fire before drinking.',
+      'Lake water. Boil it at a fire before drinking.',
     ),
     pendingRewards: rewards.length === 0 ? null : {
       text: `Waiting for room: ${rewards.map((stack) => countedName(stack.itemId, stack.count)).join(', ')}`,
