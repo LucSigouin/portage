@@ -139,7 +139,7 @@ function attachments(): Entry[] {
 }
 
 const POSES = [
-  choice('stand', 'Standing ashore'), choice('walk', 'Walking ashore'), choice('sleep', 'Asleep ashore'),
+  choice('stand', 'Standing ashore'), choice('walk', 'Walking ashore'), choice('sleep', 'Asleep ashore'), choice('carry', 'Carrying the canoe over land'),
   choice('sit', 'Resting aboard'), choice('pull', 'Paddling: the pull'), choice('recover', 'Paddling: the recovery'), choice('bail', 'Bailing'),
 ];
 
@@ -168,6 +168,7 @@ function crew(): Entry[] {
           asleep: pose === 'sleep' ? [index] : [],
           phase: pose === 'recover' ? 0.8 : 0.25,
           walking: pose === 'walk',
+          carriedBy: pose === 'carry' ? [index] : undefined,
         });
       },
     };
