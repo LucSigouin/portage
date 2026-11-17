@@ -24,7 +24,7 @@ export const ANIMAL_KINDS = ['loon', 'heron', 'beaver', 'otter', 'moose', 'gull'
 export type AnimalKind = typeof ANIMAL_KINDS[number];
 
 /** The drawn models: one or two a kind (a loon chick, a young gull). */
-export const MODEL_NAMES = ['loon', 'loonChick', 'heron', 'beaver', 'otter', 'moose', 'gull', 'gullYoung', 'jay', 'raven'] as const;
+export const MODEL_NAMES = ['loon', 'loonChick', 'heron', 'beaver', 'otter', 'moose', 'gull', 'gullYoung', 'jay', 'raven', 'loonNest', 'beaverStumps', 'otterSlide', 'mooseTracks', 'whiteRock'] as const;
 export type ModelName = typeof MODEL_NAMES[number];
 
 /** Someone the animals mind: a crew member ashore, or the canoe and those aboard. */
@@ -192,6 +192,11 @@ export abstract class Habit {
 
   /** Work out where it is and what it does now. False when it is not out (asleep, away, under the water). */
   abstract update(world: World): boolean;
+
+  /** True for the sign an animal leaves (a nest, a slide), not the animal. */
+  get sign(): boolean {
+    return false;
+  }
 
   /** Its own seconds: the clock plus a seeded offset, so two of a kind never move as one. */
   protected own(world: World): number {
@@ -789,6 +794,34 @@ class RavenHabit extends Habit {
   }
 }
 
+// --- Sign -----------------------------------------------------------------------------------------------------------
+
+/** The sign an animal leaves: still, always there, lying on the ground and turned down the bank. */
+class SignHabit extends Habit {
+  constructor(id: string, kind: AnimalKind, model: ModelName, x: number, z: number, heading: number) {
+    super(id, kind, model, { x, z }, 3, 90, seedOf(id));
+    const height = ground(x, z);
+    // Down the bank: the ground's fall along the heading, a metre each way.
+    const ahead = ground(x + Math.sin(heading), z - Math.cos(heading));
+    const behind = ground(x - Math.sin(heading), z + Math.cos(heading));
+    Object.assign(this.at, { x, y: Math.max(height, -0.05) + 0.01, z, heading, pitch: Math.atan2(behind - ahead, 2), roll: 0, scale: 1 });
+  }
+
+  override get sign(): boolean {
+    return true;
+  }
+
+  update(): boolean {
+    return true;
+  }
+}
+
+/** The bearing from a point on land down to the nearest water. */
+function downToWater(x: number, z: number): number {
+  const water = findGround(x, z, -30, -0.05, 1, 30, 1);
+  return water ? bearing(x, z, water.x, water.z) : 0;
+}
+
 // --- The country's animals -------------------------------------------------------------------------------------------
 
 const place = (id: string): IslandDefinition | null => (ISLANDS_BY_ID as Record<string, IslandDefinition | undefined>)[id] ?? null;
@@ -829,6 +862,14 @@ export function populate(): Habit[] {
   };
   for (const water of COUNTRY.mainLine) pair(water, water === 'c-foot');
   pair('c-s2', false);
+  for (const islet of ['c-i3', 'c-i6']) {
+    const shape = COUNTRY.islands.find((island) => island.id === islet);
+    if (!shape) continue;
+    const [x, z] = shape.pieces[0];
+    // On the islet's south shore, at the waterline.
+    const edge = findGround(x, z, -0.1, 0.45, Math.round(shape.pieces[0][2] * 0.4), Math.round(shape.pieces[0][2] * 1.8), 1);
+    if (edge) animals.push(new SignHabit(`sign.nest.${islet}`, 'loon', 'loonNest', edge.x, edge.z, downToWater(edge.x, edge.z)));
+  }
   const whistle = place('whistle_rock');
   if (whistle) {
     const water = roomyWater(whistle.center.x, whistle.center.z, 16, 90);
@@ -847,7 +888,11 @@ export function populate(): Habit[] {
   const beaver = (id: string, x: number, z: number, length: number): void => {
     const start = findGround(x, z, -30, -0.6, 0, 40, 2);
     const end = start && waterRun(start.x, start.z, length, 0.6, 14);
-    if (start && end) animals.push(new BeaverHabit(id, start, end, seedOf(id)));
+    if (start && end) {
+      animals.push(new BeaverHabit(id, start, end, seedOf(id)));
+      const bank = findGround(end.x, end.z, 0.2, 4, 2, 45, 1);
+      if (bank) animals.push(new SignHabit(`sign.stumps.${id}`, 'beaver', 'beaverStumps', bank.x, bank.z, downToWater(bank.x, bank.z)));
+    }
   };
   const marsh = place('heron_marsh');
   const lodge = marsh?.landmarks.find((landmark) => landmark.kind === 'beaver_lodge');
@@ -874,6 +919,8 @@ export function populate(): Habit[] {
     if (!water) return;
     const rockPoint = findGround(landing.x, landing.z, 0.15, 1.2, 0, 16, 1);
     const rock = rockPoint ? { x: rockPoint.x, y: ground(rockPoint.x, rockPoint.z), z: rockPoint.z } : null;
+    const bank = findGround(water.x, water.z, 0.1, 1.5, 2, 30, 1);
+    if (bank) animals.push(new SignHabit(`sign.slide.${placeId}`, 'otter', 'otterSlide', bank.x, bank.z, downToWater(bank.x, bank.z)));
     for (let index = 0; index < count; index += 1) animals.push(new OtterHabit(`otter.${placeId}.${index}`, water, rock, index, seedOf(`otter.${placeId}`) + index * 101));
   };
   otters('otter_rock', 4);
@@ -890,6 +937,7 @@ export function populate(): Habit[] {
     const away = Math.atan2(shore.z - water.z, shore.x - water.x);
     const bush = { x: shore.x + Math.cos(away) * 14, z: shore.z + Math.sin(away) * 14 };
     animals.push(new MooseHabit(`moose.${placeId}`, water, bush, hours, seedOf(`moose.${placeId}`)));
+    animals.push(new SignHabit(`sign.tracks.${placeId}`, 'moose', 'mooseTracks', shore.x, shore.z, bearing(shore.x, shore.z, water.x, water.z)));
   };
   moose('heron_marsh', [[4.5, 9]]);
   moose('plane_bay', [[4.5, 9], [18, 21]]);
@@ -914,6 +962,7 @@ export function populate(): Habit[] {
     for (let index = 0; index < 3; index += 1) {
       animals.push(new GullHabit(`gull.${placeId}.air${index}`, 'gull', shared, { x: shared.x, y: 0, z: shared.z }, true, 10 + index, seedOf(`gull.${placeId}`) + 500 + index));
     }
+    for (const perch of perches.slice(0, 3)) animals.push(new SignHabit(`sign.white.${placeId}.${perches.indexOf(perch)}`, 'gull', 'whiteRock', perch.x, perch.z, hash01(perches.indexOf(perch), 17) * TAU));
     colonies.push({ placeId, shared, radius: Math.max(home.radiusX, home.radiusZ) });
   };
   const colonies: { placeId: string; shared: { x: number; z: number; disturbed: { at: number; clear: number } }; radius: number }[] = [];
@@ -971,7 +1020,7 @@ export function disturb(world: World): void {
 /** Kinds by place, for the notes and the sounds part: who is where. */
 export function census(animals: readonly Habit[]): Record<AnimalKind, number> {
   const counts = Object.fromEntries(ANIMAL_KINDS.map((kind) => [kind, 0])) as Record<AnimalKind, number>;
-  for (const animal of animals) counts[animal.kind] += 1;
+  for (const animal of animals) if (!animal.sign) counts[animal.kind] += 1;
   return counts;
 }
 

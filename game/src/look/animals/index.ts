@@ -22,6 +22,7 @@ import { ANIMAL_BUDGET } from '../budget.ts';
 import { beaverModel, mooseModel, otterModel, poseBeaver, poseMoose, poseOtter } from './beasts.ts';
 import { gullModel, gullYoungModel, heronModel, jayModel, loonChickModel, loonModel, poseGull, poseHeron, poseJay, poseLoon, poseRaven, ravenModel } from './birds.ts';
 import { disturb, populate } from './habits.ts';
+import { SIGN_MODELS } from './sign.ts';
 import type { AnimalKind, Habit, ModelName, Person, World } from './habits.ts';
 import { inkMaterial } from '../b2/palette.js';
 import { BONE_ROWS, animalMaterial, boneTexture } from './material.ts';
@@ -30,6 +31,11 @@ import type { Act, Model } from './rig.ts';
 
 /** Triangles of one pass the animals may draw: the budget's room, 60 animals of 400. */
 export const ANIMAL_TRIANGLES = ANIMAL_BUDGET.animals * ANIMAL_BUDGET.trianglesEach;
+
+/** Sign lies still. */
+function still(pose: Pose): void {
+  pose.reset();
+}
 
 /** The models and the pose each takes. */
 export const MODELS: Record<ModelName, { build: () => Model; pose: (pose: Pose, act: Act) => void }> = {
@@ -43,6 +49,11 @@ export const MODELS: Record<ModelName, { build: () => Model; pose: (pose: Pose, 
   gullYoung: { build: gullYoungModel, pose: poseGull },
   jay: { build: jayModel, pose: poseJay },
   raven: { build: ravenModel, pose: poseRaven },
+  loonNest: { build: SIGN_MODELS.loonNest, pose: still },
+  beaverStumps: { build: SIGN_MODELS.beaverStumps, pose: still },
+  otterSlide: { build: SIGN_MODELS.otterSlide, pose: still },
+  mooseTracks: { build: SIGN_MODELS.mooseTracks, pose: still },
+  whiteRock: { build: SIGN_MODELS.whiteRock, pose: still },
 };
 
 /** How much of its reach an animal is drawn at, by the ladder's rung: the low rungs draw them nearer, so fewer. */
@@ -66,6 +77,8 @@ export interface AnimalsReport {
   /** Drawn: out, near enough, in front of the eye, within the budget. */
   drawn: number;
   triangles: number;
+  /** Milliseconds the script spent on them last frame: habits, pick, pack and poses. */
+  milliseconds: number;
   /** Each drawn one: its id, kind, place and metres from the eye. */
   list: { id: string; kind: AnimalKind; x: number; y: number; z: number; distance: number }[];
 }
@@ -95,7 +108,9 @@ export class Animals {
   private packed: number[] = [];
   private readonly shown = new Set<number>();
   private lastKey = '';
-  private report: AnimalsReport = { living: 0, out: 0, drawn: 0, triangles: 0, list: [] };
+  private report: AnimalsReport = { living: 0, out: 0, drawn: 0, triangles: 0, milliseconds: 0, list: [] };
+  /** False: no work and nothing drawn (to measure what they cost, inside one page). */
+  enabled = true;
   private readonly frustum = new THREE.Frustum();
   private readonly viewProjection = new THREE.Matrix4();
   private readonly sphere = new THREE.Sphere();
@@ -142,14 +157,17 @@ export class Animals {
   /** The frame, from the host: once a frame, however many passes look at the mesh. */
   private frame(): void {
     const host = this.host;
-    if (!host) return;
+    this.mesh.visible = this.enabled;
+    if (!host || !this.enabled) return;
     const state = host.state();
     if (!state) return;
     const elements = host.camera.matrixWorld.elements;
     const key = `${state.time}|${elements[12]}|${elements[13]}|${elements[14]}|${elements[8]}|${elements[10]}|${host.rung()}`;
     if (key === this.lastKey) return;
     this.lastKey = key;
+    const from = performance.now();
     this.update(state, host.camera, host.rung());
+    this.report.milliseconds = performance.now() - from;
   }
 
   /** Work out every animal, pick the ones to draw, pack them if the pick changed, and write their parts' matrices. */
@@ -220,6 +238,7 @@ export class Animals {
       out,
       drawn: this.packed.length,
       triangles,
+      milliseconds: 0,
       list: this.packed.map((index) => {
         const animal = this.animals[index];
         return { id: animal.id, kind: animal.kind, x: animal.at.x, y: animal.at.y, z: animal.at.z, distance: Math.hypot(animal.at.x - this.eye.x, animal.at.y - this.eye.y, animal.at.z - this.eye.z) };

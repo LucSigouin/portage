@@ -10,6 +10,7 @@ import { LANDMARK_KINDS, landmarkGeometry } from '../../src/look/landmarks.ts';
 import { nodeGeometry } from '../../src/look/nodes.ts';
 import { finePropLibrary } from '../../src/look/props.ts';
 import { canonicalBuild } from '../../src/viewer/canonical.ts';
+import { MODELS } from '../../src/look/animals/index.ts';
 import { NODE_TYPE_IDS } from '../../src/look/nodes.ts';
 import { VARIANTS } from '../../src/look/scatter.ts';
 import { GROUPS, LANDMARK_NAMES, catalogue, cleanOptions, defaultsOf, entryById, resetCatalogue } from '../../src/viewer/catalogue.ts';
@@ -59,7 +60,7 @@ describe('the list matches the game', () => {
 
   it('adds up, with unique addresses, every one in a named group', () => {
     const entries = catalogue();
-    const total = HULL_TIERS.length + ATTACHMENT_IDS.length + CREW_MARKS.length + NPC_IDS.length + LANDMARK_KINDS.length + NODE_TYPE_IDS.length + ISLANDS.length + propsExpected + ITEM_IDS.length;
+    const total = HULL_TIERS.length + ATTACHMENT_IDS.length + CREW_MARKS.length + NPC_IDS.length + LANDMARK_KINDS.length + NODE_TYPE_IDS.length + ISLANDS.length + propsExpected + ITEM_IDS.length + Object.keys(MODELS).length;
     expect(entries.length).toBe(total);
     expect(new Set(entries.map((entry) => entry.id)).size).toBe(entries.length);
     for (const entry of entries) {

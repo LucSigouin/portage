@@ -28,6 +28,7 @@ import { measure } from './measure.ts';
 import type { Entry, Options, Subject } from './types.ts';
 import { ANIMAL_POSES, MODELS, animalMesh, posesOf } from '../look/animals/index.ts';
 import type { ModelName } from '../look/animals/habits.ts';
+import { SIGN_MODELS } from '../look/animals/sign.ts';
 
 /** The camera the game gives the canoe: where it looks (metres above the waterline) and how far out it stands. */
 const PADDLE_FOCUS_HEIGHT = 1.1;
@@ -293,6 +294,11 @@ const ANIMAL_NAMES: Record<ModelName, [string, string]> = {
   gullYoung: ['Young gull', 'This summer\u2019s, brown, as big as its parents: begs from them.'],
   jay: ['Whisky jack', 'Two at every camp by day: in close to anyone sitting there.'],
   raven: ['Raven', 'On the ground by every other camp, and a pair riding the air over every main lake by day.'],
+  loonNest: ['Loon\u2019s nest', 'Sign: reeds and mud at the waterline on the islets of Kettle and Button Lakes, empty by late August.'],
+  beaverStumps: ['Beaver stumps', 'Sign: pencil-point stumps, peeled sticks and chips on the bank at the far end of each beaver\u2019s line.'],
+  otterSlide: ['Otter slide', 'Sign: a lane of wet mud down the bank by each otter family, fish heads and crayfish shells beside it.'],
+  mooseTracks: ['Moose tracks', 'Sign: split hearts in the mud where each moose walks up out of the water.'],
+  whiteRock: ['White rock', 'Sign: the gulls\u2019 whitewash on Gull Rock and Whistle Rock.'],
 };
 
 export function animalSubject(name: ModelName, pose: string): Subject {
@@ -309,7 +315,7 @@ export function animalEntries(): Entry[] {
       group: 'animal' as const,
       name: ANIMAL_NAMES[name][0],
       description: ANIMAL_NAMES[name][1],
-      source: [name === 'beaver' || name === 'otter' || name === 'moose' ? 'src/look/animals/beasts.ts' : 'src/look/animals/birds.ts', 'src/look/animals/habits.ts (where and when)', 'src/look/animals/index.ts (one mesh for all)'],
+      source: [name in SIGN_MODELS ? 'src/look/animals/sign.ts' : name === 'beaver' || name === 'otter' || name === 'moose' ? 'src/look/animals/beasts.ts' : 'src/look/animals/birds.ts', 'src/look/animals/habits.ts (where and when)', 'src/look/animals/index.ts (one mesh for all)'],
       controls,
       flat: false,
       build: (options: Options) => animalSubject(name, options.pose ?? choices[0].value),

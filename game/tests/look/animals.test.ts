@@ -36,6 +36,14 @@ describe('the eight kinds', () => {
     for (const kind of ANIMAL_KINDS) expect(counts[kind], kind).toBeGreaterThan(0);
     // A pair on each of the five main lakes and on Button Lake, the chick on Kettle, one at Whistle Rock.
     expect(counts.loon).toBe(5 * 2 + 2 + 1 + 1);
+    // And their sign: the two nests, stumps by every beaver, a slide by every otter family, tracks by every moose, the white rocks.
+    const sign = animals.animals.filter((animal) => animal.sign);
+    console.log('sign', sign.map((animal) => animal.id).join(' '));
+    expect(sign.filter((animal) => animal.model === 'loonNest')).toHaveLength(2);
+    expect(sign.filter((animal) => animal.model === 'beaverStumps')).toHaveLength(counts.beaver);
+    expect(sign.filter((animal) => animal.model === 'mooseTracks')).toHaveLength(counts.moose);
+    expect(sign.filter((animal) => animal.model === 'otterSlide').length).toBeGreaterThanOrEqual(2);
+    expect(sign.filter((animal) => animal.model === 'whiteRock').length).toBeGreaterThanOrEqual(2);
     // A heron at every fishing spot.
     expect(animals.animals.filter((animal) => animal.kind === 'heron').length).toBe(animals.animals.filter((animal) => animal instanceof HeronHabit).length);
     expect(new Set(animals.animals.map((animal) => animal.id)).size).toBe(animals.animals.length);
@@ -46,12 +54,13 @@ describe('the eight kinds', () => {
     const size: Record<ModelName, [number, number]> = {
       loon: [0.45, 0.8], loonChick: [0.2, 0.4], heron: [1.1, 1.4], beaver: [0.5, 1.8], otter: [0.7, 1.3], moose: [2, 3],
       gull: [0.55, 0.9], gullYoung: [0.55, 0.9], jay: [0.15, 0.35], raven: [0.55, 0.9],
+      loonNest: [0.3, 0.6], beaverStumps: [0.8, 1.6], otterSlide: [2.2, 3.4], mooseTracks: [1.4, 2.5], whiteRock: [1, 5],
     };
     for (const name of Object.keys(MODELS) as ModelName[]) {
       const model = animals.model(name);
       expect(model.radius, name).toBeGreaterThan(size[name][0]);
       expect(model.radius, name).toBeLessThan(size[name][1]);
-      expect(model.parents.length, name).toBeGreaterThan(2);
+      if (!['loonNest', 'beaverStumps', 'otterSlide', 'mooseTracks', 'whiteRock'].includes(name)) expect(model.parents.length, name).toBeGreaterThan(2);
       // A model alone never takes a quarter of the room.
       expect(model.triangles, name).toBeLessThan(ANIMAL_TRIANGLES / 4);
     }
@@ -134,7 +143,7 @@ describe('habits by the hour and the place', () => {
   const out = (kind: string, hour: number): Habit[] => {
     const state = createGame(7);
     state.time = at(hour);
-    return animals.animals.filter((animal) => animal.kind === kind && animal.update(world(state)));
+    return animals.animals.filter((animal) => animal.kind === kind && !animal.sign && animal.update(world(state)));
   };
 
   it('keeps each kind to its hours', () => {
@@ -148,7 +157,7 @@ describe('habits by the hour and the place', () => {
     // Beavers at dusk and dawn: across the hour each is out some of the time.
     const seen = new Set<string>();
     for (let minute = 0; minute < 180; minute += 1) for (const beaver of out('beaver', 19 + minute / 60)) seen.add(beaver.id);
-    expect(seen.size).toBe(animals.animals.filter((animal) => animal.kind === 'beaver').length);
+    expect(seen.size).toBe(animals.animals.filter((animal) => animal.kind === 'beaver' && !animal.sign).length);
   });
 
   it('keeps swimmers on the water and the rest on the ground, round the clock', () => {
@@ -157,6 +166,11 @@ describe('habits by the hour and the place', () => {
       state.time = at(minute / 60);
       for (const animal of animals.animals) {
         if (!animal.update(world(state))) continue;
+        if (animal.sign) {
+          // Sign lies on the ground, or at the waterline.
+          expect(Math.abs(animal.at.y - Math.max(terrainHeight(animal.at.x, animal.at.z), -0.05)), animal.id).toBeLessThan(0.05);
+          continue;
+        }
         const ground = terrainHeight(animal.at.x, animal.at.z);
         if (animal.kind === 'loon' || animal.kind === 'beaver' || (animal.kind === 'otter' && animal.act.extra === 0)) {
           expect(ground, `${animal.id} at ${minute} min`).toBeLessThan(-0.3);
