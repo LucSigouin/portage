@@ -450,3 +450,78 @@ test('a normal game load fetches no viewer code, and the viewer asks no other si
   expect(stored).toEqual({ local: 0, session: 0, cookie: '' });
   await viewerPage.close();
 });
+
+test('the country room: fly with the keys, go to a place, drop a pin that lands on disk with its picture, edit it, delete it', async ({ page, request }) => {
+  type Flight = { x: number; y: number; z: number; yaw: number; pitch: number };
+  type Room = { probe(): { frames: number; failure: string; flight: Flight; marks: string[]; lastPick: { x: number; z: number } | null } };
+  type PinPanel = { probe(): { loaded: boolean; pins: { id: string; note: string; x: number; z: number; picture: string }[]; editing: boolean; pictureReady: boolean } };
+  const room = (): Promise<ReturnType<Room['probe']>> => page.evaluate(() => (window as unknown as { country: Room }).country.probe());
+  const panel = (): Promise<ReturnType<PinPanel['probe']>> => page.evaluate(() => (window as unknown as { pins: PinPanel }).pins.probe());
+  const problems = watchConsole(page);
+  // The test's own book (pins/e2e/), never Luc's pins. Start it empty.
+  const book = `${BASE}/__pins?book=e2e`;
+  for (const pin of ((await (await request.get(book)).json()) as { pins: { id: string }[] }).pins) await request.delete(`${BASE}/__pins/${pin.id}?book=e2e`);
+
+  await page.goto(`${BASE}/viewer.html?room=country&book=e2e`, { waitUntil: 'load' });
+  await page.waitForFunction(() => ((window as unknown as { country?: Room }).country?.probe().frames ?? 0) > 0 && (window as unknown as { pins?: PinPanel }).pins?.probe().loaded === true, null, { timeout: 60_000 });
+  expect((await room()).failure).toBe('');
+  // every key is said on screen
+  for (const key of ['W A S D', 'E Q', 'Shift', 'Alt', 'Wheel', 'Right drag', 'Esc']) await expect(page.locator('.cr-keys')).toContainText(key);
+  // go to a place: the camera cuts to it, a short way off
+  await page.locator('.cr-mark[data-id="place/home_knoll"]').click();
+  const atPlace = (await room()).flight;
+  expect(Math.hypot(atPlace.x + 280.16, atPlace.z - 1369.7)).toBeLessThan(200);
+  // W flies north, E climbs, and nothing moves once the keys are let go
+  await page.locator('.cr-stage').focus();
+  await page.keyboard.down('KeyW');
+  await page.waitForTimeout(700);
+  await page.keyboard.up('KeyW');
+  const flown = (await room()).flight;
+  expect(flown.z).toBeLessThan(atPlace.z - 5);
+  await page.keyboard.down('KeyE');
+  await page.waitForTimeout(400);
+  await page.keyboard.up('KeyE');
+  const climbed = (await room()).flight;
+  expect(climbed.y).toBeGreaterThan(flown.y);
+  await page.waitForTimeout(400);
+  expect((await room()).flight).toEqual(climbed);
+  // back to the place, and a click on the middle of the picture drops a pin there
+  await page.locator('.cr-mark[data-id="place/home_knoll"]').click();
+  const stage = await page.locator('.cr-stage').boundingBox();
+  if (!stage) throw new Error('no stage');
+  await page.mouse.click(stage.x + stage.width / 2, stage.y + stage.height / 2);
+  await expect(page.locator('.cr-editor')).toBeVisible();
+  await page.waitForFunction(() => (window as unknown as { pins: PinPanel }).pins.probe().pictureReady, null, { timeout: 30_000 });
+  const pick = (await room()).lastPick as { x: number; z: number };
+  await page.locator('.cr-editor textarea').fill('e2e: a gap in the bush');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.cr-pin-row')).toHaveCount(1);
+  // on disk: the book lists it at the spot clicked, and its picture is a PNG of the view
+  const saved = ((await (await request.get(book)).json()) as { pins: { id: string; note: string; x: number; z: number; picture: string; placeId: string; camera: { y: number } }[] }).pins;
+  expect(saved).toHaveLength(1);
+  expect(saved[0].note).toBe('e2e: a gap in the bush');
+  expect(saved[0].x).toBeCloseTo(pick.x, 2);
+  expect(saved[0].z).toBeCloseTo(pick.z, 2);
+  expect(saved[0].placeId).toBe('home_knoll');
+  const picture = await request.get(`${BASE}/__pins/${saved[0].picture}?book=e2e`);
+  expect(picture.headers()['content-type']).toBe('image/png');
+  const bytes = await picture.body();
+  expect(bytes.length).toBeGreaterThan(50_000);
+  expect([...bytes.subarray(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47]);
+  // the list flies back to the pin's camera from anywhere
+  await page.keyboard.press('KeyO');
+  await page.locator('.cr-pin-go').click();
+  expect((await room()).flight.y).toBeCloseTo(saved[0].camera.y, 2);
+  // edit the note, then delete (asked twice)
+  await page.getByRole('button', { name: 'Edit' }).click();
+  await page.locator('.cr-editor textarea').fill('e2e: changed');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.cr-pin-words strong')).toContainText('e2e: changed');
+  expect(((await (await request.get(book)).json()) as { pins: { note: string }[] }).pins[0].note).toBe('e2e: changed');
+  await page.locator('.cr-pin-delete').click();
+  await page.locator('.cr-pin-delete').click();
+  await expect(page.locator('.cr-pin-row')).toHaveCount(0);
+  expect(((await (await request.get(book)).json()) as { pins: unknown[] }).pins).toEqual([]);
+  expect((await panel()).pins).toEqual([]);
+  expect(problems).toEqual([]);
+});

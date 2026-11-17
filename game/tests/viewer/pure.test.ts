@@ -85,7 +85,9 @@ describe('the live game carries none of it', () => {
       .filter((path) => /from\s+['"][^'"]*viewer[^'"]*['"]|import\(\s*['"][^'"]*viewer/.test(readFileSync(path, 'utf8')));
     expect(offenders).toEqual([]);
     expect(readFileSync(join(root, 'index.html'), 'utf8')).not.toMatch(/viewer/i);
-    expect(readFileSync(join(root, 'vite.config.ts'), 'utf8')).not.toMatch(/viewer/i);
+    // The one exception: the dev server's pin endpoint reads the country room's pin book (a plugin with apply: 'serve').
+    const config = readFileSync(join(root, 'vite.config.ts'), 'utf8').split('\n').filter((line: string) => !line.includes('src/viewer/pinbook.ts')).join('\n');
+    expect(config).not.toMatch(/viewer/i);
   });
 
   it('the viewer is its own page, and the audio lab is kept apart the same way (neither is a build input)', () => {
