@@ -226,6 +226,19 @@ export function releasePortage(state: GameState, playerId: PlayerId): void {
   if (state.canoe.portagedBy?.includes(playerId)) putDown(state);
 }
 
+/**
+ * A player who joins while the canoe is carried: nobody sits in a carried canoe, so they stand on foot beside the
+ * leader instead of in a seat.
+ */
+export function standBesideCarry(state: GameState, player: PlayerState): void {
+  const leader = portageLeader(state);
+  if (!leader || player.mode !== 'canoe') return;
+  player.seat = null;
+  player.position = { ...leader.position };
+  player.heading = leader.heading;
+  stepOut(state, player, { x: leader.position.x, z: leader.position.z });
+}
+
 /** The commands a carrier may not send: the hands are on the canoe. */
 const HANDS_ON_THE_CANOE: readonly string[] = [
   'scavenge', 'sleep', 'board', 'disembark', 'talk', 'craft', 'fill_water', 'give', 'upgrade_hull', 'build_attachment',

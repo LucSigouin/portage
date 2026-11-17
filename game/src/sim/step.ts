@@ -21,7 +21,7 @@ import { defaultTracking } from './tracking.ts';
 import { placeAt } from './country.ts';
 import { placesNamedNow } from './charted.ts';
 import { landingBerth, regionAt, waterRoughnessAt, waveHeight } from './world.ts';
-import { drainPortageEnergy, releasePortage, stepPortage } from './portage.ts';
+import { drainPortageEnergy, releasePortage, standBesideCarry, stepPortage } from './portage.ts';
 
 /** The fixed simulation step, seconds. */
 export const FIXED_STEP: number = TUNING.fixedStep;
@@ -67,6 +67,8 @@ export function addPlayer(state: GameState): PlayerState | null {
   };
   state.players.push(player);
   state.players.sort((first, second) => first.id - second.id);
+  // Joining while the canoe is carried: beside the leader, on foot (`portage.ts`).
+  standBesideCarry(state, player);
   return player;
 }
 
