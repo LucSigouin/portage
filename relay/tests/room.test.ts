@@ -109,13 +109,22 @@ describe('the caps', () => {
     assert.equal(host.frames.filter((frame) => (frame as { relay?: string }).relay === 'joined').length, 3);
   });
 
-  it('has one host: a second is turned away, whatever key it holds', () => {
-    const { room } = openRoom();
-    for (const key of [OTHER_KEY, HOST_KEY]) {
-      const second = fakeWire();
-      assert.equal(room.connect(second, 'host', key, 0), null);
-      assert.deepEqual(second.closed, { code: CLOSE.taken, reason: 'taken' });
-    }
+  it('has one host: a second with another key is turned away, and the same key takes the seat from its own old socket', () => {
+    const { room, host } = openRoom(1);
+    const second = fakeWire();
+    assert.equal(room.connect(second, 'host', OTHER_KEY, 0), null);
+    assert.deepEqual(second.closed, { code: CLOSE.taken, reason: 'taken' });
+    assert.equal(host.closed, null, 'a stranger moves nobody');
+    const back = fakeWire();
+    assert.notEqual(room.connect(back, 'host', HOST_KEY, 1), null);
+    assert.equal(back.closed, null);
+    assert.deepEqual(host.closed, { code: CLOSE.replaced, reason: 'replaced' });
+    assert.equal(room.size, 2, 'still one host and one guest');
+    // And a stranger is still turned away once the host is back.
+    const third = fakeWire();
+    assert.equal(room.connect(third, 'host', OTHER_KEY, 2), null);
+    assert.deepEqual(third.closed, { code: CLOSE.taken, reason: 'taken' });
+    assert.equal(back.closed, null);
   });
 
   it('has no room for a guest until a host opens one', () => {
@@ -188,6 +197,45 @@ describe('coming and going', () => {
     for (const guest of guests) assert.deepEqual(guest.frames.at(-1), { relay: 'host', here: true });
     room.message(guests[1]!, '[7]', 4);
     assert.deepEqual(back.frames.at(-1), [2, [7]]);
+  });
+
+  it('takes a host back at once when its line died without a word: the old socket is let go, the guests keep their seats', () => {
+    const { room, host, guests } = openRoom(2);
+    for (const wire of [host, ...guests]) wire.frames.length = 0;
+    // The host's line died and no close reached the relay: its old socket is still seated. The game dials again.
+    const back = fakeWire();
+    const record = room.connect(back, 'host', HOST_KEY, 5);
+    assert.equal(record?.role, 'host');
+    assert.equal(record?.peer, 0);
+    assert.deepEqual(back.frames, [{ relay: 'hello', role: 'host', peers: [1, 2] }]);
+    // The old socket hears why it goes, then is closed with the same code.
+    assert.deepEqual(host.frames, [{ relay: 'bye', code: CLOSE.replaced, reason: 'replaced' }]);
+    assert.deepEqual(host.closed, { code: CLOSE.replaced, reason: 'replaced' });
+    // The guests see what they see when a host drops and comes back, and keep their seats.
+    for (const guest of guests) {
+      assert.deepEqual(guest.frames, [{ relay: 'host', here: false }, { relay: 'host', here: true }]);
+      assert.equal(guest.closed, null);
+    }
+    assert.equal(room.size, 3);
+    // The way through is the new socket's, both ways. The old one hears nothing more.
+    room.message(guests[0]!, '[3]', 6);
+    assert.deepEqual(back.frames.at(-1), [1, [3]]);
+    room.message(back, JSON.stringify([['*', [{ n: 1 }]]]), 7);
+    for (const guest of guests) assert.deepEqual(guest.frames.at(-1), [{ n: 1 }]);
+    assert.equal(host.frames.length, 1);
+
+    // The old socket's own close arrives late. It moves nothing.
+    room.disconnect(host);
+    assert.equal(room.size, 3);
+    for (const guest of guests) assert.deepEqual(guest.frames.at(-1), [{ n: 1 }], 'nobody is told the host left');
+    room.message(guests[1]!, '[4]', 8);
+    assert.deepEqual(back.frames.at(-1), [2, [4]]);
+    const next = fakeWire();
+    assert.notEqual(room.connect(next, 'guest', null, 9), null);
+    assert.deepEqual(back.frames.at(-1), { relay: 'joined', peer: 3 }, 'the room is not full of the old host');
+    // A message from the old socket, if one were still on its way, goes nowhere.
+    room.message(host, JSON.stringify([['*', [{ from: 'old' }]]]), 10);
+    for (const guest of guests) assert.deepEqual(guest.frames.at(-1), [{ n: 1 }]);
   });
 
   it('lets a guest in while the host is away, and says the host is not here', () => {

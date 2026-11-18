@@ -70,6 +70,11 @@ export const CLOSE = {
   taken: 4409,
   /** The host closed the room. */
   hostLeft: 4410,
+  /**
+   * The host dialled again with the room's key, and its new socket took the seat: this, the old one, is let go.
+   * It goes to a socket whose line has most likely died already, so nobody may ever read it.
+   */
+  replaced: 4411,
   tooBig: 4413,
   tooFast: 4429,
 } as const;
@@ -175,8 +180,19 @@ export class RoomLogic {
   connect(wire: Wire, role: string | null, key: string | null, now: number): SeatRecord | null {
     if (role === 'host') {
       if (key === null || !HOST_KEY_PATTERN.test(key)) return this.refuse(wire, CLOSE.badRequest, 'bad-key');
-      // One host a room. Guests waiting for theirs to come back are not handed to a stranger.
-      if (this.host !== null || (this.hostKey !== null && this.hostKey !== key)) return this.refuse(wire, CLOSE.taken, 'taken');
+      // One host a room, and only the key that opened it. Guests waiting for theirs are not handed to a stranger.
+      if (this.hostKey !== null && this.hostKey !== key) return this.refuse(wire, CLOSE.taken, 'taken');
+      // The room's own key, while a host socket is still seated: the host is back on a new line, and the old
+      // socket is one whose line died without a close (Wi-Fi, sleep, a new path). The relay cannot tell a dead
+      // line from a live one, but only the host holds the key, so the new socket is the one it is using now.
+      // The old one is let go at once. Waiting for it to time out by itself took longer than the game redials.
+      const old = this.host;
+      if (old !== null) {
+        this.seats.delete(old.wire);
+        // The guests see what they see when a host drops and comes back: away, then here.
+        for (const guest of this.guests) guest.wire.send(control('host', { here: false }));
+        this.letGo(old.wire, CLOSE.replaced, 'replaced');
+      }
       this.hostKey = key;
       const record: SeatRecord = { role: 'host', peer: 0, hostKey: key };
       this.seat(wire, record, now);

@@ -139,6 +139,13 @@ export class Room extends DurableObject<Env> {
         },
         close: (code, reason) => {
           this.wires.delete(socket);
+          // The socket is no longer in the room. Its record goes first: a socket whose line is dead never
+          // answers the close and may still be handed back when the room wakes, and must not come back seated.
+          try {
+            socket.serializeAttachment(null);
+          } catch {
+            // Already closed.
+          }
           try {
             socket.close(code, reason);
           } catch {

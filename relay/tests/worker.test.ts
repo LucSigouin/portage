@@ -10,7 +10,7 @@ import type { AddressInfo } from 'node:net';
 import { after, before, describe, it } from 'node:test';
 import { DIALS_PER_MINUTE, DIAL_WINDOW_SECONDS, TOO_MANY_DIALS } from '../src/dial.ts';
 import { CLOSE, LIMITS, RELAY_PROTOCOL } from '../src/room.ts';
-import { awayFromTheMinuteTurn, dial, freshAddress, freshCode, freshLine, knock, pause, startRelay } from './support.ts';
+import { awayFromTheMinuteTurn, dial, freshAddress, freshCode, freshLine, holdLine, knock, pause, startRelay } from './support.ts';
 import type { Dialed, Knock, LocalRelay } from './support.ts';
 
 const PORT = 8793;
@@ -381,6 +381,81 @@ describe('a room on the real Worker', () => {
     assert.equal((await back.letGo()).code, CLOSE.hostLeft);
     const late = dial(PORT, code, 'guest');
     assert.deepEqual(await late.letGo(), { code: CLOSE.noRoom, reason: 'no-room' });
+  });
+
+  it('takes a host back at once when its line died without a word, keeps the guests, and is not undone by the old line\'s end', async () => {
+    const code = freshCode();
+    // The host's first line: it will go dead with no close, so the relay still holds it as the host.
+    const old = holdLine(PORT, code, 'host', { key: HOST_KEY });
+    await old.opened;
+    await old.until('"relay":"hello"');
+    const guest = dial(PORT, code, 'guest');
+    await guest.until(1);
+    assert.deepEqual(guest.frames, [{ relay: 'hello', role: 'guest', peer: 1, host: true }]);
+
+    // The game dials again with its key, as it does at once when its line drops.
+    const dialled = Date.now();
+    const back = dial(PORT, code, 'host', { key: HOST_KEY });
+    await back.until(1);
+    assert.deepEqual(back.frames, [{ relay: 'hello', role: 'host', peers: [1] }], 'the host is back in the room, with its guest');
+    assert.ok(Date.now() - dialled < 3000, `back in ${Date.now() - dialled} ms`);
+    await guest.until(3);
+    assert.deepEqual(guest.frames.slice(1), [{ relay: 'host', here: false }, { relay: 'host', here: true }]);
+    await old.until('"reason":"replaced"');
+    assert.ok(old.received().includes(`"code":${CLOSE.replaced}`), 'the old line was told why it goes');
+
+    // Another key is still turned away, and moves nobody.
+    const stranger = dial(PORT, code, 'host', { key: OTHER_KEY });
+    assert.deepEqual(await stranger.letGo(), { code: CLOSE.taken, reason: 'taken' });
+    guest.send([{ after: 'redial' }]);
+    await back.until(2);
+    assert.deepEqual(back.frames.at(-1), [1, [{ after: 'redial' }]]);
+
+    // The old line ends at last, with no close. It unseats nobody.
+    old.cut();
+    await pause(1500);
+    guest.send([{ after: 'old line ended' }]);
+    await back.until(3);
+    assert.deepEqual(back.frames.at(-1), [1, [{ after: 'old line ended' }]]);
+    assert.equal(guest.frames.length, 3, `the guest heard nothing more: ${JSON.stringify(guest.frames.slice(3))}`);
+    back.send([['*', [{ still: 'host' }]]]);
+    await guest.until(4);
+    assert.deepEqual(guest.frames.at(-1), [{ still: 'host' }]);
+    for (const socket of [back, guest]) socket.socket.close();
+  });
+
+  it('keeps the host that came back through the room\'s sleep: the old line that never answered is not taken for it', async () => {
+    const code = freshCode();
+    const old = holdLine(PORT, code, 'host', { key: HOST_KEY });
+    await old.opened;
+    await old.until('"relay":"hello"');
+    const guest = dial(PORT, code, 'guest');
+    await guest.until(1);
+    const back = dial(PORT, code, 'host', { key: HOST_KEY });
+    await back.until(1);
+    assert.deepEqual(back.frames, [{ relay: 'hello', role: 'host', peers: [1] }]);
+    await old.until('"reason":"replaced"');
+    // The old line stays up and never answers its close. Longer than the ten seconds after which a quiet room sleeps.
+    await pause(12_500);
+    guest.send([{ after: 'sleep' }]);
+    await back.until(2);
+    assert.deepEqual(back.frames.at(-1), [1, [{ after: 'sleep' }]]);
+    const second = dial(PORT, code, 'guest');
+    await second.until(1);
+    assert.deepEqual(second.frames, [{ relay: 'hello', role: 'guest', peer: 2, host: true }]);
+    await back.until(3);
+    assert.deepEqual(back.frames.at(-1), { relay: 'joined', peer: 2 });
+    const stranger = dial(PORT, code, 'host', { key: OTHER_KEY });
+    assert.deepEqual(await stranger.letGo(), { code: CLOSE.taken, reason: 'taken' });
+    // The room woke with the old line still open. Now it ends, with no close: it must not unseat the host.
+    const heard = guest.frames.length;
+    old.cut();
+    await pause(1500);
+    assert.deepEqual(guest.frames.slice(heard), [], 'the guest is not told the host left');
+    guest.send([{ after: 'old line ended' }]);
+    await back.until(back.frames.length + 1);
+    assert.deepEqual(back.frames.at(-1), [1, [{ after: 'old line ended' }]]);
+    for (const socket of [back, guest, second]) socket.socket.close();
   });
 
   it('sleeps when nobody talks and wakes with the room whole: the numbers, the host\'s key, the way through', async () => {
