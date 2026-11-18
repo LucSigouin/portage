@@ -108,6 +108,11 @@ export interface LoftOptions {
    * the pen sees no crease where the parts join. Changes `normal` in place.
    */
   bend?: (point: Triple, normal: THREE.Vector3) => void;
+  /**
+   * The fur's frame where the loft's own will not do (a closed end, where rings round the spine would draw rings of
+   * hair): given the point, how far along (0 to 1) and the loft's own frame, the frame to use instead.
+   */
+  frame?: (point: Triple, along: number, own: [number, number]) => [number, number];
   /** Close the open ends with a cap (default true: a key ring of size 0 needs none). */
   caps?: boolean;
 }
@@ -273,12 +278,17 @@ export function loft(builder: Builder, keys: readonly Ring[], paint: (spot: Spot
     const top = frame[Math.round(around / 4)][1];
     const slantOption = options.slant ?? 0;
     const slant = typeof slantOption === 'number' ? slantOption : slantOption(i / (rings.length - 1));
-    for (const spot of frame) {
+    frame.forEach((spot, j) => {
       const off = Math.abs(spot[1] - top);
       const down = Math.min(off, total - off);
       spot[0] = travelled * Math.cos(slant) + down * Math.sin(slant);
       spot[1] = down * Math.cos(slant) - travelled * Math.sin(slant);
-    }
+      if (options.frame) {
+        const [u, v] = options.frame([row[j].x, row[j].y, row[j].z], i / (rings.length - 1), [spot[0], spot[1]]);
+        spot[0] = u;
+        spot[1] = v;
+      }
+    });
     P.push(row);
     T.push(frame);
   }

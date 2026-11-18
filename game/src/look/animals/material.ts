@@ -73,12 +73,12 @@ vec3 paintedDetail(bool horn, vec3 base, vec3 L, vec3 Lx, vec3 Ly, float s, floa
   float m2 = vnoise(vec2(L.x * 5.3, L.y * 4.1) + s * 5. + 3.);
   c *= .9 + .2 * m1;
   c = mix(c, c * vec3(1.1, 1., .86), smoothstep(.5, .85, m2) * .55);
-  float coarseD = grainLines(L, Lx, Ly, s, .045, .1, .45, .008, .09);
-  float coarseL = grainLines(L, Lx, Ly, s + .37, .06, .09, .35, .007, .09);
+  float coarseD = grainLines(L, Lx, Ly, s, .04, .07, .4, .007, .12);
+  float coarseL = grainLines(L, Lx, Ly, s + .37, .055, .06, .3, .0065, .12);
   float fineD = grainLines(L, Lx, Ly, s + .19, .014, .04, .55, .0024, .03);
   float fineL = grainLines(L, Lx, Ly, s + .61, .02, .036, .4, .0022, .03);
-  float dark = max(coarseD * .38, fineD * .36) * fine;
-  float light = max(coarseL * .32, fineL * .3) * fine;
+  float dark = max(coarseD * .32, fineD * .36) * fine;
+  float light = max(coarseL * .26, fineL * .28) * fine;
   c = mix(c, c * .62, dark);
   c = mix(c, c * 1.32 + vec3(.03, .02, 0.), light);
   return c;

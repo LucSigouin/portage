@@ -62,10 +62,11 @@ const TORSO: Ring[] = [
   { at: [0, 1.46, -0.18], rx: 0.4, ry: 0.46, keel: 0.1, ridge: 0.4, power: 2.3 },
   { at: [0, 1.42, 0.15], rx: 0.42, ry: 0.39, ridge: 0.2, power: 2.3 },
   { at: [0, 1.43, 0.45], rx: 0.39, ry: 0.33, ridge: 0.15, power: 2.3 },
-  { at: [0, 1.44, 0.7], rx: 0.36, ry: 0.295, ridge: 0.2, power: 2.2 },
-  { at: [0, 1.45, 0.9], rx: 0.28, ry: 0.25, ridge: 0.15 },
-  { at: [0, 1.46, 1.02], rx: 0.16, ry: 0.15 },
-  { at: [0, 1.48, 1.07], rx: 0, ry: 0 },
+  { at: [0, 1.41, 0.7], rx: 0.36, ry: 0.33, ridge: 0.2, keel: 0.1, power: 2.2 },
+  { at: [0, 1.37, 0.89], rx: 0.3, ry: 0.34, ridge: 0.25, keel: 0.3 },
+  { at: [0, 1.38, 1.0], rx: 0.2, ry: 0.27, ridge: 0.2, keel: 0.3 },
+  { at: [0, 1.42, 1.065], rx: 0.1, ry: 0.14 },
+  { at: [0, 1.46, 1.09], rx: 0, ry: 0 },
 ];
 
 function paintBody(spot: Spot): Rgb {
@@ -118,9 +119,10 @@ function legRings(side: number, front: boolean): { upper: Ring[]; lower: Ring[];
   if (front) {
     return {
       upper: [
-        { at: [x * 0.92, 1.36, -0.58], rx: 0.1, ry: 0.14 },
-        { at: [x, 1.08, -0.6], rx: 0.105, ry: 0.145 },
-        { at: [x, 0.88, -0.625], rx: 0.08, ry: 0.1 },
+        { at: [x * 0.9, 1.36, -0.58], rx: 0.06, ry: 0.08 },
+        { at: [x, 1.16, -0.6], rx: 0.1, ry: 0.15 },
+        { at: [x, 1.02, -0.61], rx: 0.1, ry: 0.135 },
+        { at: [x, 0.86, -0.625], rx: 0.078, ry: 0.098 },
         { at: [x, 0.67, -0.64], rx: 0.058, ry: 0.072 },
         { at: [x, 0.57, -0.64], rx: 0.052, ry: 0.064 },
       ],
@@ -138,8 +140,8 @@ function legRings(side: number, front: boolean): { upper: Ring[]; lower: Ring[];
   }
   return {
     upper: [
-      { at: [x * 0.86, 1.42, 0.62], rx: 0.12, ry: 0.24 },
-      { at: [x * 0.92, 1.16, 0.7], rx: 0.125, ry: 0.22 },
+      { at: [x * 0.86, 1.44, 0.62], rx: 0.08, ry: 0.14 },
+      { at: [x * 0.92, 1.2, 0.69], rx: 0.125, ry: 0.22 },
       { at: [x * 0.97, 0.92, 0.82], rx: 0.09, ry: 0.13 },
       { at: [x, 0.72, 0.9], rx: 0.062, ry: 0.085 },
       { at: [x, 0.62, 0.915], rx: 0.052, ry: 0.068 },
@@ -259,7 +261,7 @@ function antler(builder: Builder, side: number, id: number): number {
       const point = origin.clone().addScaledVector(direction, r);
       // dished: the far edge rises, the back of the main palm most; tines turn up past the palm's edge
       point.y += 0.36 * r * r + 0.08 * r * Math.max(0, -Math.cos(theta)) + 0.6 * beyond;
-      point.z += 0.05 * r * Math.max(0, -Math.cos(theta));
+      point.z += 0.05 * r * Math.max(0, -Math.cos(theta)) + 0.14 * r;
       line.push(point);
       const ends = Math.min(1, (theta - from) / 0.2, (to - theta) / 0.2);
       widths.push(0.046 * Math.sqrt(Math.max(0, 1 - Math.pow(r / edge, 2.4))) * Math.sqrt(Math.max(0, ends)) + 0.004);
@@ -326,13 +328,20 @@ export function mooseModel(): Model {
   // One ink id for the whole coat, so the pen draws its outline and its real creases, not every join of the parts.
   const coat = nextId();
   parts.add('body', null, [0, 1.35, 0], (builder) => {
-    loft(builder, TORSO, paintBody, { id: coat, kind: PAINTED.FUR, seed: 0.11, steps: 3, around: 18, slant: (along) => 0.5 + 1.05 * Math.max(ease(0.72, 0.95, along), ease(0.16, 0.03, along)) });
+    loft(builder, TORSO, paintBody, {
+      id: coat, kind: PAINTED.FUR, seed: 0.11, steps: 3, around: 18, slant: 0.5,
+      // over the chest and the rump the hair hangs straight down, in rows across
+      frame: (point, along, own) => {
+        const share = Math.max(ease(0.76, 0.93, along), ease(0.2, 0.06, along));
+        return share > 0 ? [own[0] + (-point[1] - own[0]) * share, own[1] + (Math.abs(point[0]) * 1.4 - own[1]) * share] : own;
+      },
+    });
     // the short tail, tucked down over the rump
     loft(builder, [
-      { at: [0, 1.6, 0.98], rx: 0.05, ry: 0.045 },
-      { at: [0, 1.55, 1.07], rx: 0.04, ry: 0.038 },
-      { at: [0, 1.47, 1.1], rx: 0.022, ry: 0.022 },
-      { at: [0, 1.44, 1.1], rx: 0, ry: 0 },
+      { at: [0, 1.6, 0.97], rx: 0.05, ry: 0.045 },
+      { at: [0, 1.56, 1.06], rx: 0.042, ry: 0.04 },
+      { at: [0, 1.47, 1.1], rx: 0.024, ry: 0.024 },
+      { at: [0, 1.43, 1.1], rx: 0, ry: 0 },
     ], (spot) => wander(COAT.back, spot.point, 6, 0.2, 13), { id: coat, kind: PAINTED.FUR, seed: 0.13, steps: 2, around: 8 });
   });
   parts.add('neck', 'body', [0, 1.6, -0.78], (builder) => {
