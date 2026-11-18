@@ -7,7 +7,7 @@ import { join, relative } from 'node:path';
 
 export const PIN_WORDS = [
   '__pins', 'Save pin', 'Delete for good', 'mountPins', 'answerPins', 'pictureReady', 'trash/',
-  'Pins dropped in the Portage', 'What to fix or add here', 'New pin', 'drop a pin', 'let go of a pin', 'to pin it',
+  'Pins dropped in the Portage', 'What to fix or add here', 'New pin', 'drop a pin', 'let go of a pin', 'the ground to pin it',
   'Pins are dropped', 'Pins are on the dev server',
 ];
 
