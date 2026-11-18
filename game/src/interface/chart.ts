@@ -673,8 +673,7 @@ export class MapChart {
       this.setZoom(wholeSheet(sheetBox()));
       return true;
     }
-    const width = canvas.clientWidth;
-    const height = canvas.clientHeight;
+    const { width, height } = canvas.getBoundingClientRect();
     this.setZoom(zoomAt(sheetBox(), width, height, this.currentZoom(), key === 'in' ? MAP_ZOOM_KEY_STEP : 1 / MAP_ZOOM_KEY_STEP, width / 2, height / 2));
     return true;
   }
@@ -729,7 +728,9 @@ export class MapChart {
     const { card, canvas } = this;
     if (!card || !canvas) return;
     const style = card.style;
-    if (!this.zoom || !(canvas.clientWidth > 0) || !(canvas.clientHeight > 0)) {
+    // The canvas's box to the fraction of a pixel, as a click measures it, so a name and a click agree.
+    const { width, height } = this.zoom ? canvas.getBoundingClientRect() : { width: 0, height: 0 };
+    if (!this.zoom || !(width > 0) || !(height > 0)) {
       if (!this.laid) return;
       for (const name of ['--sheet-left', '--sheet-top', '--sheet-width', '--sheet-height']) style.removeProperty(name);
       card.removeAttribute('data-zoomed');
@@ -737,8 +738,6 @@ export class MapChart {
       return;
     }
     const box = sheetBox();
-    const width = canvas.clientWidth;
-    const height = canvas.clientHeight;
     const view = zoomedChartView(box, width, height, 1, clampZoom(box, width, height, this.zoom));
     const [left, top] = toCanvas(view, width, box.westX, box.northZ, height);
     style.setProperty('--sheet-left', `${left.toFixed(2)}px`);

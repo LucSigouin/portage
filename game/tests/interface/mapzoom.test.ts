@@ -13,7 +13,7 @@ import type { InterfaceIntent } from '../../src/client/contracts.ts';
 import type { ChartPingModel } from '../../src/client/viewmodels/chart.ts';
 import { LAKE_BOX } from '../../src/data/lakes.ts';
 import {
-  MAP_ZOOM_MOST, chartClick, clampZoom, mapChartView, panBy, spotUnder, toCanvas, wheelFactor, wholeSheet,
+  MAP_ZOOM_MOST, MapChart, chartClick, clampZoom, mapChartView, panBy, spotUnder, toCanvas, wheelFactor, wholeSheet,
   zoomAt, zoomedChartView,
 } from '../../src/interface/chart.ts';
 import type { MapZoom } from '../../src/interface/chart.ts';
@@ -155,5 +155,41 @@ describe('a click at a zoom', () => {
     expect(commandOf(chartClick(box, [mark], width, height, zx + 3, zy - 2, undefined, zoom))).toEqual({ type: 'clear_ping', playerId: 2 });
     const [wx, wy] = toCanvas(mapChartView(box, width, height, 1), width, mark.x, mark.z, height);
     expect(commandOf(chartClick(box, [mark], width, height, wx, wy, undefined, zoom))?.type).toBe('ping');
+  });
+});
+
+describe('the zoom is this screen\'s own, for the game', () => {
+  /** An open map's panel, as the chart sees it: a canvas of the 1366 by 768 size, on no card. */
+  const openMap = () => {
+    const canvas = {
+      clientWidth: 378, clientHeight: 516, width: 0, height: 0, parentElement: null, getContext: () => null,
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 378, height: 516 }),
+    };
+    return { querySelector: () => canvas, querySelectorAll: () => [] } as unknown as HTMLElement;
+  };
+  const chart = { pings: [], named: [] };
+
+  it('opens on the whole sheet, keeps its zoom shut and opened again, and forgets it when the game ends', () => {
+    const map = new MapChart();
+    map.follow(openMap(), chart);
+    expect(map.zoomNow()).toEqual(wholeSheet(box));
+    expect(map.zoomKey('in')).toBe(true);
+    expect(map.zoomNow().zoom).toBeCloseTo(1.5, 9);
+    // Shut, then opened again in the same game.
+    map.follow(null, chart);
+    expect(map.zoomKey('in')).toBe(false);
+    map.follow(openMap(), chart);
+    expect(map.zoomNow().zoom).toBeCloseTo(1.5, 9);
+    // The game over (no chart: the menu), and a new one: the whole sheet.
+    map.follow(null, null);
+    map.follow(openMap(), chart);
+    expect(map.zoomNow()).toEqual(wholeSheet(box));
+    // 0 shows the whole sheet; - at the whole sheet stays there.
+    map.zoomKey('in');
+    map.zoomKey('whole');
+    expect(map.zoomNow()).toEqual(wholeSheet(box));
+    map.zoomKey('out');
+    expect(map.zoomNow()).toEqual(wholeSheet(box));
+    map.dispose();
   });
 });
