@@ -422,12 +422,13 @@ describe('a room on the real Worker', () => {
     await guest.until(4);
     assert.deepEqual(guest.frames.at(-1), [{ still: 'host' }]);
     // A guest whose line dies: no close frame reaches the relay.
+    const heardBefore = back.frames.length;
     const ghost = holdLine(PORT, code, 'guest');
     await ghost.opened;
     await ghost.until('"relay":"hello"');
     ghost.cut();
-    await back.until(back.frames.length + 2);
-    assert.deepEqual(back.frames.at(-1), { relay: 'left', peer: 2 });
+    await back.until(heardBefore + 2);
+    assert.deepEqual(back.frames.slice(heardBefore), [{ relay: 'joined', peer: 2 }, { relay: 'left', peer: 2 }]);
     for (const socket of [back, guest]) socket.socket.close();
 
     // The relay's log says what happened, and holds no key and no room code. (Locally wrangler prints each line
