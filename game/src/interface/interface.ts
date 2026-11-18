@@ -27,6 +27,14 @@ import './edgecards.css';
 import { edgeCardsFor, setEdgeCardsHidden } from './edgecards.ts';
 import type { EdgeCards } from './edgecards.ts';
 import { MapChart, preparePaperSheet } from './chart.ts';
+
+/**
+ * The map's zoom keys, by the key's code (or, for a keyboard laid out otherwise, the sign it types): none of them
+ * is bound in the game's keys (settings: the tools are 1 to 5), and they are the map's only while it is open.
+ */
+const MAP_ZOOM_KEYS: Readonly<Record<string, 'in' | 'out' | 'whole'>> = {
+  Equal: 'in', NumpadAdd: 'in', 'key:+': 'in', Minus: 'out', NumpadSubtract: 'out', 'key:-': 'out', Digit0: 'whole', Numpad0: 'whole',
+};
 import { feedbackInputIntent, focusFeedbackNote } from './feedback.ts';
 import { castKeyDown, focusMarkedCard } from './cast.ts';
 import { FILTER_DEFINITIONS, ICON, toqueIcon } from './icons.ts';
@@ -458,6 +466,13 @@ export class InkInterface implements GameInterface {
     // A box of several lines (the Feedback card's) keeps its arrows, its Enter and its Space, as a line does.
     const inField = target instanceof HTMLInputElement || target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement;
     const onControl = target !== null && surface.contains(target) && (inField || target instanceof HTMLButtonElement);
+    // The map's zoom (chart.ts): + and - zoom on the middle, 0 shows the whole sheet. The game never sees them here.
+    const zoomKey = this.surface === 'panel:map' && !inField ? MAP_ZOOM_KEYS[event.code] ?? MAP_ZOOM_KEYS[`key:${event.key}`] : undefined;
+    if (zoomKey && this.mapChart.zoomKey(zoomKey)) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      return;
+    }
     switch (event.code) {
       case DROP_KEY_CODE: {
         // The drop key with the pointer on an inventory tile drops that stack, and the game never sees the key.

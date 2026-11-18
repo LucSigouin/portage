@@ -8,6 +8,19 @@
   line-height: 1.25;
   color: var(--iw-ink-soft);
 }
+/* The zoom's keys, under the marks' line, a little smaller. */
+.iw-map-hints {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+.iw-map-keys {
+  font-family: var(--iw-hand);
+  font-size: 0.78rem;
+  line-height: 1.2;
+  color: var(--iw-ink-soft);
+}
 /* A mark's legend row: the glint is taller than it is wide, and keeps its shape in the row. */
 .iw-legend .iw-legend-mark .iw-glint {
   width: 0.87rem;
