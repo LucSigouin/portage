@@ -19,13 +19,13 @@ import * as THREE from 'three';
 import { TUNING } from '../../data/index.ts';
 import type { GameState } from '../../sim/index.ts';
 import { ANIMAL_BUDGET } from '../budget.ts';
-import { beaverModel, mooseModel, otterModel, poseBeaver, poseMoose, poseOtter } from './beasts.ts';
+import { beaverModel, otterModel, poseBeaver, poseOtter } from './beasts.ts';
+import { mooseModel, poseMoose } from './moose.ts';
 import { gullModel, gullYoungModel, heronModel, jayModel, loonChickModel, loonModel, poseGull, poseHeron, poseJay, poseLoon, poseRaven, ravenModel } from './birds.ts';
 import { disturb, populate } from './habits.ts';
 import { SIGN_MODELS } from './sign.ts';
 import type { AnimalKind, Habit, ModelName, Person, World } from './habits.ts';
-import { inkMaterial } from '../b2/palette.js';
-import { BONE_ROWS, animalMaterial, boneTexture } from './material.ts';
+import { BONE_ROWS, animalMaterial, boneTexture, stillAnimalMaterial } from './material.ts';
 import { Pose, writePose } from './rig.ts';
 import type { Act, Model } from './rig.ts';
 
@@ -369,7 +369,7 @@ export function animalMesh(name: ModelName, poseName: string): { mesh: THREE.Mes
   geometry.setAttribute('aInfo', new THREE.BufferAttribute(info, 4));
   geometry.setAttribute('aTex', new THREE.BufferAttribute(tex, 4));
   geometry.computeBoundingSphere();
-  const mesh = new THREE.Mesh(geometry, inkMaterial);
+  const mesh = new THREE.Mesh(geometry, stillAnimalMaterial());
   return { mesh, dispose: () => geometry.dispose() };
 }
 

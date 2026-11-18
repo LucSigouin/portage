@@ -1,7 +1,7 @@
 /**
- * The three beasts of the first eight (LORE.md, section 6): the beaver, the river otter and the moose. True size, in
- * the animal's frame (metres, facing -z): the beaver's origin is the waterline it swims at, the otter's and the
- * moose's the ground under their feet.
+ * Two of the three beasts of the first eight (LORE.md, section 6): the beaver and the river otter (the moose, painted,
+ * is `moose.ts`). True size, in the animal's frame (metres, facing -z): the beaver's origin is the waterline it swims
+ * at, the otter's the ground under its feet.
  */
 import { nextId } from '../b2/geo.js';
 import { KIND } from '../b2/detail.js';
@@ -129,95 +129,4 @@ export function poseOtter(pose: Pose, act: Act): void {
   pose.set('legFR', -0.7 * roll - legs, 0, 0).set('legFL', -0.7 * roll - legs, 0, 0);
   pose.set('legRR', 0.7 * roll + legs, 0, 0).set('legRL', 0.7 * roll + legs, 0, 0);
   pose.scale('wake', act.extra > 0.5 ? 0.001 : Math.max(0.001, act.gait * (1 - act.lift)));
-}
-
-// --- The moose -------------------------------------------------------------------------------------------------------
-
-/**
- * A bull moose at the end of August: 1.9 m at the shoulder, near black, a hump over the shoulders, pale legs, the
- * bell under the throat, the long overhung muzzle, and broad palmed antlers newly out of velvet.
- */
-export function mooseModel(): Model {
-  const parts = new Parts();
-  const body = nextId();
-  parts.add('body', null, [0, 1.35, 0], (builder) => {
-    oval(builder, [0, 1.35, 0.1], [0.42, 0.47, 1.0], FUR.moose, { id: body, kind: KIND.PAINT, axis: 2 }, 10);
-    oval(builder, [0, 1.66, -0.42], [0.3, 0.34, 0.5], FUR.mooseHump, { id: body, rot: [0.25, 0, 0], kind: KIND.PAINT, axis: 2 }, 7);
-    oval(builder, [0, 1.34, 0.78], [0.37, 0.42, 0.36], FUR.moose, { id: body, kind: KIND.PAINT, axis: 2 }, 7);
-    builder.cone(0.06, 0.14, FUR.mooseHump, { pos: [0, 1.5, 1.13], rot: [Math.PI / 2 + 0.9, 0, 0], id: body, kind: KIND.PLAIN }, 5);
-  });
-  parts.add('neck', 'body', [0, 1.6, -0.78], (builder) => {
-    builder.beam([0, 1.55, -0.72], [0, 1.68, -1.12], 0.27, FUR.mooseHump, { r2: 0.2, kind: KIND.PAINT, axis: 1 }, 8);
-  });
-  parts.add('head', 'neck', [0, 1.7, -1.12], (builder) => {
-    const id = nextId();
-    oval(builder, [0, 1.66, -1.3], [0.16, 0.2, 0.3], FUR.moose, { id, rot: [0.5, 0, 0], kind: KIND.PAINT, axis: 2 }, 7);
-    oval(builder, [0, 1.52, -1.5], [0.135, 0.16, 0.3], FUR.mooseMuzzle, { id, rot: [0.58, 0, 0], kind: KIND.PAINT, axis: 2 }, 8);
-    for (const side of [1, -1]) {
-      builder.box(0.03, 0.05, 0.04, PAL.ink, { pos: [side * 0.07, 1.38, -1.68], rot: [0.6, 0, 0], id, flat: true, kind: KIND.PLAIN });
-      builder.box(0.012, 0.025, 0.025, PAL.ink, { pos: [side * 0.13, 1.74, -1.3], id, flat: true, kind: KIND.PLAIN });
-      oval(builder, [side * 0.2, 1.88, -1.12], [0.05, 0.13, 0.04], FUR.moose, { rot: [0, 0, side * -0.9], kind: KIND.PAINT }, 6);
-    }
-    // the bell, a flap of hide under the throat
-    builder.beam([0, 1.46, -1.2], [0, 1.08, -1.18], 0.06, FUR.mooseHump, { r2: 0.03, scale: [0.5, 1, 1], kind: KIND.PAINT, axis: 1 }, 4);
-    // the antlers: a beam out each side to a broad palm, its tines along the far edge
-    for (const side of [1, -1] as const) {
-      const antler = nextId();
-      builder.beam([side * 0.1, 1.86, -1.18], [side * 0.42, 1.93, -1.2], 0.045, FUR.antlerDark, { id: antler, r2: 0.035, kind: KIND.DRIFT }, 5);
-      oval(builder, [side * 0.66, 2.04, -1.12], [0.3, 0.035, 0.2], FUR.antler, { id: antler, rot: [0.15, side * 0.2, side * 0.45], kind: KIND.DRIFT, axis: 0 }, 7);
-      // the brow palm, forward and low
-      oval(builder, [side * 0.42, 1.94, -1.4], [0.09, 0.025, 0.16], FUR.antler, { id: antler, rot: [0.2, side * -0.4, side * 0.2], kind: KIND.DRIFT }, 6);
-      for (let tine = 0; tine < 5; tine += 1) {
-        const share = tine / 4;
-        const root: Triple = [side * (0.5 + share * 0.38), 2.1 + share * 0.18 - share * share * 0.12, -1.28 + share * 0.34];
-        builder.cone(0.025, 0.16, FUR.antler, { pos: [root[0] + side * 0.05, root[1] + 0.06, root[2] - 0.02], rot: [-0.25, 0, side * -(0.5 + share * 0.5)], id: antler, kind: KIND.DRIFT }, 4);
-      }
-    }
-  });
-  parts.add('drips', 'head', [0, 1.38, -1.62], (builder) => {
-    const id = nextId();
-    for (let drop = 0; drop < 6; drop += 1) {
-      builder.box(0.018, 0.05, 0.018, FUR.water, { pos: [(drop % 3 - 1) * 0.06, 1.3 - (drop % 2) * 0.22 - drop * 0.05, -1.6 + (drop % 2) * 0.05], id, glow: 0.5, flat: true, kind: KIND.PLAIN });
-    }
-  });
-  const legs: [string, Triple, number, number][] = [
-    ['FR', [0.24, 1.18, -0.62], 0.62, -0.64], ['FL', [-0.24, 1.18, -0.62], 0.62, -0.64],
-    ['RR', [0.25, 1.18, 0.78], 0.58, 0.9], ['RL', [-0.25, 1.18, 0.78], 0.58, 0.9],
-  ];
-  for (const [suffix, hip, kneeY, kneeZ] of legs) {
-    const knee: Triple = [hip[0], kneeY, kneeZ];
-    parts.add(`thigh${suffix}`, 'body', hip, (builder) => {
-      builder.beam(hip, knee, 0.12, FUR.moose, { r2: 0.07, kind: KIND.PAINT, axis: 1 }, 5);
-    });
-    parts.add(`shin${suffix}`, `thigh${suffix}`, knee, (builder) => {
-      const id = nextId();
-      builder.beam(knee, [hip[0], 0.06, hip[2] + (suffix.startsWith('F') ? 0.02 : -0.03)], 0.055, FUR.mooseLegs, { id, r2: 0.042, kind: KIND.PAINT, axis: 1 }, 5);
-      builder.cone(0.06, 0.1, PAL.ink, { pos: [hip[0], 0.05, hip[2] + (suffix.startsWith('F') ? 0.0 : -0.05)], rot: [0.3, 0, 0], id, kind: KIND.PLAIN }, 5);
-    });
-  }
-  return buildModel('moose', 81, parts.specs);
-}
-
-/**
- * Standing, feeding with the head under (`feed`), lifting it streaming (`extra`: the drips run while it is over
- * 0), walking (`gait`), looking (`look`, `lift`).
- */
-export function poseMoose(pose: Pose, act: Act): void {
-  pose.reset();
-  const down = act.feed;
-  pose.set('neck', -1.05 * down + 0.2 * act.lift + Math.sin(act.t * 0.7) * 0.03, act.look * 0.35, 0);
-  pose.set('head', -0.55 * down - 0.15 * act.lift, act.look * 0.45, Math.sin(act.t * 0.45) * 0.04);
-  // The gait: a walk, diagonal pairs a half beat apart.
-  const phase = act.t * 3.4;
-  for (const [suffix, offset] of [['FR', 0], ['RL', 0.5], ['FL', 1], ['RR', 1.5]] as const) {
-    const swing = Math.sin(phase + offset * Math.PI) * 0.32 * act.gait;
-    const lift = Math.max(0, Math.cos(phase + offset * Math.PI)) * 0.55 * act.gait;
-    const front = suffix.startsWith('F');
-    pose.set(`thigh${suffix}`, swing, 0, 0);
-    pose.set(`shin${suffix}`, front ? -lift : lift, 0, 0);
-  }
-  // Drops run off the muzzle for a few seconds after the head comes up: they fall and start again.
-  const drip = act.extra;
-  pose.scale('drips', drip > 0.01 ? 1 : 0);
-  pose.move('drips', 0, -((act.t * 1.9) % 1) * 0.5 * drip, 0);
 }

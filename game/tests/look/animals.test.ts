@@ -61,8 +61,10 @@ describe('the eight kinds', () => {
       expect(model.radius, name).toBeGreaterThan(size[name][0]);
       expect(model.radius, name).toBeLessThan(size[name][1]);
       if (!['loonNest', 'beaverStumps', 'otterSlide', 'mooseTracks', 'whiteRock'].includes(name)) expect(model.parents.length, name).toBeGreaterThan(2);
-      // A model alone never takes a quarter of the room.
-      expect(model.triangles, name).toBeLessThan(ANIMAL_TRIANGLES / 4);
+      // A model alone never takes a quarter of the room. The moose alone may take a third: it is the painted one
+      // (moose.ts, sculpted and furred), and its brief (2026-11-17) gave it up to 8000 triangles, the game's biggest
+      // animal drawn to the concept Luc picked. It is out only at first light, one to a marsh.
+      expect(model.triangles, name).toBeLessThan(name === 'moose' ? 8000 : ANIMAL_TRIANGLES / 4);
     }
   });
 

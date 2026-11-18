@@ -328,7 +328,7 @@ export function animalEntries(): Entry[] {
       group: 'animal' as const,
       name: ANIMAL_NAMES[name][0],
       description: ANIMAL_NAMES[name][1],
-      source: [name in SIGN_MODELS ? 'src/look/animals/sign.ts' : name === 'beaver' || name === 'otter' || name === 'moose' ? 'src/look/animals/beasts.ts' : 'src/look/animals/birds.ts', 'src/look/animals/habits.ts (where and when)', 'src/look/animals/index.ts (one mesh for all)'],
+      source: [name in SIGN_MODELS ? 'src/look/animals/sign.ts' : name === 'moose' ? 'src/look/animals/moose.ts' : name === 'beaver' || name === 'otter' ? 'src/look/animals/beasts.ts' : 'src/look/animals/birds.ts', 'src/look/animals/habits.ts (where and when)', 'src/look/animals/index.ts (one mesh for all)'],
       controls,
       flat: false,
       build: (options: Options) => animalSubject(name, options.pose ?? choices[0].value),
