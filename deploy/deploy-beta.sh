@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Publishes the beta: the game at https://sigouin.net/portage-beta/ and its own workbench page at
-# https://sigouin.net/portage-beta/workbench. The live game at /portage/ is NOT built and NOT changed by this:
+# Publishes the beta: the game at https://sigouin.net/portage-beta/, its own workbench page at
+# https://sigouin.net/portage-beta/workbench and its map viewer (the country room, read-only, no pins) at
+# https://sigouin.net/portage-beta/viewer. The live game at /portage/ is NOT built and NOT changed by this:
 # only the folder site/portage-beta/ is replaced.
 #
 # It builds the branch dev-map as the beta (PORTAGE_CHANNEL=beta: its own storage names, its own co-op version,
@@ -50,7 +51,7 @@ site_pending() { git -C "$SITE" status --porcelain -- site ':!site/portage-beta'
 if [ "$MODE" = "--yes" ]; then
   [ -z "$(site_pending)" ] || fail 'sigouin-net/site has other uncommitted changes.'
 fi
-for block in "$BASE" "${BASE}assets/*" "${BASE}workbench"; do
+for block in "$BASE" "${BASE}assets/*" "${BASE}workbench" "${BASE}viewer"; do
   grep -qxF "$block" "$SITE/site/_headers" || fail "sigouin-net/site/_headers has no $block block."
 done
 # The one folder of the site this script ever writes. A dry run must leave it exactly as it found it.
@@ -76,12 +77,22 @@ grep -q "\"${BASE}assets/" "$DIST/index.html" || fail "The built page does not l
 # The beta's own workbench page goes into the same folder, so it is tested, uploaded and hash-checked with the game.
 node "$ROOT/hub/workbench.mjs" --words "$WORDS" --out "$DIST" --public >> "$LOG" 2>&1 || fail 'The workbench page did not build.'
 if grep -q '^\[workbench\] WARNING' "$LOG"; then fail 'The workbench page built with a warning.'; fi
-printf '2/6 built commit %s as the beta, and its workbench page (%s)\n' "$(git -C "$ROOT" rev-parse --short HEAD)" "$(grep -E 'workbench\.html [0-9]+ steps' "$LOG" | tail -n 1 | sed -E 's/^.*workbench\.html (.*): .*$/\1/')"
+# The beta's map viewer goes into the same folder last: viewer.html (served at /portage-beta/viewer) and its files
+# under assets/. It never replaces a file the game or the workbench made, so the game's page must be the same after.
+game_page="$(shasum -a 256 < "$DIST/index.html" | cut -d' ' -f1)"
+node "$ROOT/deploy/build-beta-viewer.mjs" "$DIST" "$WORK/viewer" >> "$LOG" 2>&1 || fail 'The map viewer did not build.'
+[ "$game_page" = "$(shasum -a 256 < "$DIST/index.html" | cut -d' ' -f1)" ] || fail "The map viewer's build changed the game's page."
+# The pins are the dev server's alone: no built file may hold a word of the pin panel or its endpoint.
+node "$ROOT/deploy/check-pin-words.mjs" "$DIST" >> "$LOG" 2>&1 || fail 'A built file holds pin code (see the pin words in the log).'
+printf '2/6 built commit %s as the beta, its workbench page (%s) and its map viewer (%s)\n' "$(git -C "$ROOT" rev-parse --short HEAD)" "$(grep -E 'workbench\.html [0-9]+ steps' "$LOG" | tail -n 1 | sed -E 's/^.*workbench\.html (.*): .*$/\1/')" "$(grep -E '^built the beta.s map viewer:' "$LOG" | tail -n 1 | sed -E 's/^built the beta.s map viewer: (viewer\.html and [0-9]+ more files).*$/\1/')"
+printf '     and no built file holds pin code (%s)\n' "$(grep -E '^pin words:' "$LOG" | tail -n 1)"
 
 SMOKE_BASE="$BASE" SMOKE_KEYS=portage-beta. SMOKE_TITLE='Portage beta' node "$ROOT/deploy/smoke.mjs" local "$DIST" "$SITE/site/_headers" >> "$LOG" 2>&1 || fail "The build does not run under sigouin.net's security policy."
 SMOKE_BASE="$BASE" SMOKE_WORDS="$WORDS" node "$ROOT/deploy/smoke-workbench.mjs" local "$DIST" "$SITE/site/_headers" >> "$LOG" 2>&1 || fail "The workbench page fails under sigouin.net's security policy."
 printf "3/6 the build runs under sigouin.net's security policy (%s)\n" "$(grep -E '^local:' "$LOG" | tail -n 1)"
 printf '     and its workbench page reads on a phone-sized screen (%s)\n' "$(grep -E '^local workbench:' "$LOG" | tail -n 1)"
+node "$ROOT/deploy/smoke-beta-viewer.mjs" local "$DIST" "$SITE/site/_headers" >> "$LOG" 2>&1 || fail "The map viewer fails under sigouin.net's security policy."
+printf '     and its map viewer draws the country and flies, read-only (%s)\n' "$(grep -E '^local viewer:' "$LOG" | tail -n 1)"
 
 if [ "$MODE" = "--dry" ]; then
   [ "$site_before" = "$(beta_folder)" ] || fail 'sigouin-net/site/portage-beta changed during a dry run. It must not.'
@@ -132,6 +143,8 @@ SMOKE_WORDS="$WORDS" node "$ROOT/deploy/smoke-workbench.mjs" live "$LIVE" >> "$L
 printf '     and its live workbench page reads on a phone-sized screen (%s)\n' "$(grep -E '^live workbench:' "$LOG" | tail -n 1)"
 node "$ROOT/deploy/smoke-crew.mjs" "$LIVE" >> "$LOG" 2>&1 || fail 'Two browsers could not share a canoe on the live beta.'
 printf '     and two browsers share a canoe by an invite link (%s)\n' "$(grep -E '^crew:' "$LOG" | tail -n 1)"
-printf 'LIVE: %s and %sworkbench\n' "$LIVE" "$LIVE"
+node "$ROOT/deploy/smoke-beta-viewer.mjs" live "$LIVE" >> "$LOG" 2>&1 || fail "The live beta's map viewer failed its smoke test."
+printf '     and its live map viewer draws the country and flies, read-only (%s)\n' "$(grep -E '^live viewer:' "$LOG" | tail -n 1)"
+printf 'LIVE: %s, %sworkbench and %sviewer\n' "$LIVE" "$LIVE" "$LIVE"
 # The live game's deploy.sh counts site/portage-beta as someone else's pending change and stops until this is done.
 printf 'Now commit sigouin-net: git -C %s add site/portage-beta, then commit.\n' "$SITE"
