@@ -4,7 +4,7 @@ import { describe, it } from 'node:test';
 import {
   CLOSE, LIMITS, MAXIMUM_GUESTS, ROOM_CODE_ALPHABET, ROOM_CODE_PATTERN, RoomLogic, makeRoomCode, originAllowed, readRoomCode,
 } from '../src/room.ts';
-import type { IdleCount, SeatRecord, Wire } from '../src/room.ts';
+import type { IdleCount, RelayLogLine, SeatRecord, Wire } from '../src/room.ts';
 
 interface FakeWire extends Wire {
   frames: unknown[];
@@ -314,6 +314,63 @@ describe('coming and going', () => {
     assert.deepEqual(third.frames, [{ relay: 'hello', role: 'guest', peer: 3, host: true }]);
     woken.message(wires[1]!, '[5]', 104);
     assert.deepEqual(host.frames.at(-1), [2, [5]]);
+  });
+});
+
+describe('the log', () => {
+  it('writes one line per socket the relay lets go or loses, and one per dial it refuses: the cause, never a key', () => {
+    const lines: RelayLogLine[] = [];
+    const room = new RoomLogic({ log: (line) => void lines.push(line) });
+    const host = fakeWire();
+    room.connect(host, 'host', HOST_KEY, 1_000);
+    const guests = [fakeWire(), fakeWire()];
+    for (const guest of guests) room.connect(guest, 'guest', null, 2_000);
+    room.message(host, JSON.stringify([['*', [{ secret: 'typed by a player' }]]]), 3_000);
+    room.message(host, '[]', 4_000);
+    room.message(guests[0]!, '[1]', 5_000);
+    assert.deepEqual(lines, [], 'nothing is written while the room just works');
+
+    // A stranger's dial, refused.
+    room.connect(fakeWire(), 'host', OTHER_KEY, 6_000);
+    // The host's line died; it dials back and its old socket is let go.
+    const back = fakeWire();
+    room.connect(back, 'host', HOST_KEY, 64_000);
+    // A guest's line dies, with no close frame (1006); the other's page closes it cleanly (1005).
+    room.disconnect(guests[0]!, { code: 1006, by: 'line', now: 70_000 });
+    room.disconnect(guests[1]!, { code: 1005, by: 'browser', now: 71_000 }, 'a reason from the browser');
+    // The old host socket's late close is not a second line.
+    room.disconnect(host, { code: 1006, by: 'line', now: 72_000 });
+    // The host closes the room.
+    room.message(back, JSON.stringify({ relay: 'bye' }), 80_000);
+
+    assert.deepEqual(lines, [
+      { relay: 'refused', role: 'host', code: CLOSE.taken, reason: 'taken' },
+      { relay: 'socket-end', role: 'host', code: CLOSE.replaced, reason: 'replaced', by: 'relay', open_s: 63, quiet_s: 60, frames: 2, counted: 'all', guests: 2 },
+      { relay: 'socket-end', role: 'guest', code: 1006, reason: '', by: 'line', open_s: 68, quiet_s: 65, frames: 1, counted: 'all', guests: 1 },
+      { relay: 'socket-end', role: 'guest', code: 1005, reason: '', by: 'browser', open_s: 69, quiet_s: null, frames: 0, counted: 'all', guests: 0 },
+      { relay: 'socket-end', role: 'host', code: CLOSE.hostLeft, reason: 'host-left', by: 'relay', open_s: 16, quiet_s: 0, frames: 1, counted: 'all', guests: 0 },
+    ]);
+    const written = JSON.stringify(lines);
+    for (const secret of [HOST_KEY, OTHER_KEY, 'typed by a player', 'a reason from the browser']) assert.ok(!written.includes(secret), `the log holds ${secret}`);
+  });
+
+  it('names the caps and the refusals each by their reason, and says when the count began at a waking', () => {
+    const lines: RelayLogLine[] = [];
+    const room = new RoomLogic({ log: (line) => void lines.push(line) });
+    room.connect(fakeWire(), 'guest', null, 0);
+    room.connect(fakeWire(), 'admin', HOST_KEY, 0);
+    room.connect(fakeWire(), 'host', 'short', 0);
+    const woken = new RoomLogic({ log: (line) => void lines.push(line) });
+    const guest = fakeWire();
+    woken.restore(fakeWire(), { role: 'host', peer: 0, hostKey: HOST_KEY, since: 0 }, 100_000);
+    woken.restore(guest, { role: 'guest', peer: 1, hostKey: HOST_KEY }, 100_000);
+    woken.message(guest, JSON.stringify(['x'.repeat(LIMITS.guestFrameCharacters)]), 101_000);
+    assert.deepEqual(lines, [
+      { relay: 'refused', role: 'guest', code: CLOSE.noRoom, reason: 'no-room' },
+      { relay: 'refused', role: 'other', code: CLOSE.badRequest, reason: 'bad-role' },
+      { relay: 'refused', role: 'host', code: CLOSE.badRequest, reason: 'bad-key' },
+      { relay: 'socket-end', role: 'guest', code: CLOSE.tooBig, reason: 'too-big', by: 'relay', open_s: null, quiet_s: 0, frames: 1, counted: 'since-wake', guests: 0 },
+    ]);
   });
 });
 

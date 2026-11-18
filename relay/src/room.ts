@@ -95,13 +95,53 @@ export interface SeatRecord {
   peer: number;
   /** The key that opened the room. Never sent to anyone. */
   hostKey: string;
+  /** When the socket was seated (milliseconds), for the log. Missing on a record kept by an older build. */
+  since?: number;
 }
 
 interface Seat extends SeatRecord {
   wire: Wire;
   tokens: number;
   refilledAt: number;
+  /** Frames this socket sent, counted since it was seated or since the room last woke (`restored`). */
+  frames: number;
+  /** When it last sent one, or null when not since the room woke. */
+  lastFrameAt: number | null;
+  restored: boolean;
 }
+
+/**
+ * Who ended a socket, for the log: the relay itself, the browser with a close of its own (a page closed,
+ * reloaded, or the game hanging up), the line (closed with no close frame, 1006: Wi-Fi, sleep, a path that
+ * died), or an error on the socket.
+ */
+export type EndedBy = 'relay' | 'browser' | 'line' | 'error';
+
+/** How a socket ended, as the Durable Object saw it. */
+export interface SocketEnd {
+  code: number;
+  by: EndedBy;
+  now: number;
+}
+
+/**
+ * One line of the relay's log. Only the relay's own words and numbers: never an address, a room code, a key,
+ * a browser's close reason or anything inside a frame.
+ */
+export type RelayLogLine =
+  | { relay: 'refused'; role: 'host' | 'guest' | 'other'; code: number; reason: string }
+  | {
+    relay: 'socket-end'; role: 'host' | 'guest'; code: number; reason: string; by: EndedBy;
+    /** Seconds the socket was seated, or null when its record did not say. */
+    open_s: number | null;
+    /** Seconds since its last frame, or null when it sent none since the room woke. */
+    quiet_s: number | null;
+    frames: number;
+    /** `all`, or `since-wake` when the room slept while the socket was in it (the count starts again then). */
+    counted: 'all' | 'since-wake';
+    /** Guests still seated once this socket is gone. */
+    guests: number;
+  };
 
 /** How the idle cap stands. Two small values, and all a room ever asks to have kept for it. */
 export interface IdleCount {
@@ -121,11 +161,17 @@ const control = (relay: string, more: Record<string, unknown> = {}): string => J
 
 export class RoomLogic {
   readonly stats: RoomStats = { relayed: 0, dropped: 0 };
+  /** Where the log lines go. Nowhere unless the Durable Object gives a place. */
+  private readonly log: (line: RelayLogLine) => void;
   private readonly seats = new Map<Wire, Seat>();
   private hostKey: string | null = null;
   private nextPeer = 1;
   private sawFrame = false;
   private quietSweeps = 0;
+
+  constructor(options: { log?: (line: RelayLogLine) => void } = {}) {
+    this.log = options.log ?? (() => {});
+  }
 
   get empty(): boolean {
     return this.seats.size === 0;
@@ -145,9 +191,9 @@ export class RoomLogic {
     return [...this.seats.values()].filter((seat) => seat.role === 'guest');
   }
 
-  private seat(wire: Wire, record: SeatRecord, now: number): Seat {
+  private seat(wire: Wire, record: SeatRecord, now: number, restored = false): Seat {
     const rate = record.role === 'host' ? LIMITS.hostFramesPerSecond : LIMITS.guestFramesPerSecond;
-    const seat: Seat = { ...record, wire, tokens: rate * LIMITS.burstSeconds, refilledAt: now };
+    const seat: Seat = { ...record, wire, tokens: rate * LIMITS.burstSeconds, refilledAt: now, frames: 0, lastFrameAt: null, restored };
     this.seats.set(wire, seat);
     this.nextPeer = Math.max(this.nextPeer, record.peer + 1);
     return seat;
@@ -170,7 +216,20 @@ export class RoomLogic {
   /** Put back a socket the room held before it slept. */
   restore(wire: Wire, record: SeatRecord, now: number): void {
     this.hostKey = record.hostKey;
-    this.seat(wire, record, now);
+    this.seat(wire, record, now, true);
+  }
+
+  /** Write the line for a seated socket that is gone. Called once it is out of the seats. */
+  private logEnd(seat: Seat, code: number, reason: string, by: EndedBy, now: number): void {
+    const seconds = (from: number): number => Math.max(0, Math.round((now - from) / 1000));
+    this.log({
+      relay: 'socket-end', role: seat.role, code, reason, by,
+      open_s: typeof seat.since === 'number' ? seconds(seat.since) : null,
+      quiet_s: seat.lastFrameAt === null ? null : seconds(seat.lastFrameAt),
+      frames: seat.frames,
+      counted: seat.restored ? 'since-wake' : 'all',
+      guests: this.guests.length,
+    });
   }
 
   /**
@@ -179,9 +238,9 @@ export class RoomLogic {
    */
   connect(wire: Wire, role: string | null, key: string | null, now: number): SeatRecord | null {
     if (role === 'host') {
-      if (key === null || !HOST_KEY_PATTERN.test(key)) return this.refuse(wire, CLOSE.badRequest, 'bad-key');
+      if (key === null || !HOST_KEY_PATTERN.test(key)) return this.refuse(wire, 'host', CLOSE.badRequest, 'bad-key');
       // One host a room, and only the key that opened it. Guests waiting for theirs are not handed to a stranger.
-      if (this.hostKey !== null && this.hostKey !== key) return this.refuse(wire, CLOSE.taken, 'taken');
+      if (this.hostKey !== null && this.hostKey !== key) return this.refuse(wire, 'host', CLOSE.taken, 'taken');
       // The room's own key, while a host socket is still seated: the host is back on a new line, and the old
       // socket is one whose line died without a close (Wi-Fi, sleep, a new path). The relay cannot tell a dead
       // line from a live one, but only the host holds the key, so the new socket is the one it is using now.
@@ -191,25 +250,26 @@ export class RoomLogic {
         this.seats.delete(old.wire);
         // The guests see what they see when a host drops and comes back: away, then here.
         for (const guest of this.guests) guest.wire.send(control('host', { here: false }));
+        this.logEnd(old, CLOSE.replaced, 'replaced', 'relay', now);
         this.letGo(old.wire, CLOSE.replaced, 'replaced');
       }
       this.hostKey = key;
-      const record: SeatRecord = { role: 'host', peer: 0, hostKey: key };
+      const record: SeatRecord = { role: 'host', peer: 0, hostKey: key, since: now };
       this.seat(wire, record, now);
       wire.send(control('hello', { role: 'host', peers: this.guests.map((guest) => guest.peer) }));
       for (const guest of this.guests) guest.wire.send(control('host', { here: true }));
       return record;
     }
     if (role === 'guest') {
-      if (this.hostKey === null) return this.refuse(wire, CLOSE.noRoom, 'no-room');
-      if (this.guests.length >= MAXIMUM_GUESTS) return this.refuse(wire, CLOSE.full, 'full');
-      const record: SeatRecord = { role: 'guest', peer: this.nextPeer, hostKey: this.hostKey };
+      if (this.hostKey === null) return this.refuse(wire, 'guest', CLOSE.noRoom, 'no-room');
+      if (this.guests.length >= MAXIMUM_GUESTS) return this.refuse(wire, 'guest', CLOSE.full, 'full');
+      const record: SeatRecord = { role: 'guest', peer: this.nextPeer, hostKey: this.hostKey, since: now };
       this.seat(wire, record, now);
       wire.send(control('hello', { role: 'guest', peer: record.peer, host: this.host !== null }));
       this.host?.wire.send(control('joined', { peer: record.peer }));
       return record;
     }
-    return this.refuse(wire, CLOSE.badRequest, 'bad-role');
+    return this.refuse(wire, 'other', CLOSE.badRequest, 'bad-role');
   }
 
   /**
@@ -221,7 +281,8 @@ export class RoomLogic {
     wire.close(code, reason);
   }
 
-  private refuse(wire: Wire, code: number, reason: string): null {
+  private refuse(wire: Wire, role: 'host' | 'guest' | 'other', code: number, reason: string): null {
+    this.log({ relay: 'refused', role, code, reason });
     this.letGo(wire, code, reason);
     return null;
   }
@@ -230,16 +291,18 @@ export class RoomLogic {
   message(wire: Wire, text: string, now: number): void {
     const seat = this.seats.get(wire);
     if (!seat) return;
+    seat.frames += 1;
+    seat.lastFrameAt = now;
     const isHost = seat.role === 'host';
     if (text.length > (isHost ? LIMITS.hostFrameCharacters : LIMITS.guestFrameCharacters)) {
-      this.drop(seat, CLOSE.tooBig, 'too-big');
+      this.drop(seat, CLOSE.tooBig, 'too-big', now);
       return;
     }
     const rate = isHost ? LIMITS.hostFramesPerSecond : LIMITS.guestFramesPerSecond;
     seat.tokens = Math.min(rate * LIMITS.burstSeconds, seat.tokens + Math.max(0, now - seat.refilledAt) / 1000 * rate);
     seat.refilledAt = now;
     if (seat.tokens < 1) {
-      this.drop(seat, CLOSE.tooFast, 'too-fast');
+      this.drop(seat, CLOSE.tooFast, 'too-fast', now);
       return;
     }
     seat.tokens -= 1;
@@ -252,7 +315,7 @@ export class RoomLogic {
       this.stats.dropped += 1;
       return;
     }
-    if (isHost) this.fromHost(frame);
+    if (isHost) this.fromHost(frame, now);
     else this.fromGuest(seat, frame);
   }
 
@@ -267,12 +330,12 @@ export class RoomLogic {
     this.stats.relayed += 1;
   }
 
-  private fromHost(frame: unknown): void {
+  private fromHost(frame: unknown, now: number): void {
     if (typeof frame === 'object' && frame !== null && !Array.isArray(frame)) {
       const order = frame as { relay?: unknown; peer?: unknown };
       const guest = order.relay === 'drop' ? this.guests.find((seat) => seat.peer === order.peer) : undefined;
-      if (order.relay === 'bye') this.closeAll(CLOSE.hostLeft, 'host-left');
-      else if (guest) this.drop(guest, CLOSE.dropped, 'dropped');
+      if (order.relay === 'bye') this.closeAll(CLOSE.hostLeft, 'host-left', now);
+      else if (guest) this.drop(guest, CLOSE.dropped, 'dropped', now);
       else this.stats.dropped += 1;
       return;
     }
@@ -299,16 +362,20 @@ export class RoomLogic {
   }
 
   /** Close one socket for breaking a cap, and tell the others it went. */
-  private drop(seat: Seat, code: number, reason: string): void {
-    this.disconnect(seat.wire);
+  private drop(seat: Seat, code: number, reason: string, now: number): void {
+    this.disconnect(seat.wire, { code, by: 'relay', now }, reason);
     this.letGo(seat.wire, code, reason);
   }
 
-  /** A socket closed, by itself or by the relay. */
-  disconnect(wire: Wire): void {
+  /**
+   * A socket closed, by itself or by the relay. `end` says how, for the log; without it nothing is logged.
+   * The reason is the relay's own word, and only when the relay ended it: a browser's reason is never kept.
+   */
+  disconnect(wire: Wire, end?: SocketEnd, reason = ''): void {
     const seat = this.seats.get(wire);
     if (!seat) return;
     this.seats.delete(wire);
+    if (end) this.logEnd(seat, end.code, end.by === 'relay' ? reason : '', end.by, end.now);
     if (seat.role === 'host') {
       for (const guest of this.guests) guest.wire.send(control('host', { here: false }));
     } else {
@@ -317,11 +384,14 @@ export class RoomLogic {
     if (this.seats.size === 0) this.forget();
   }
 
-  private closeAll(code: number, reason: string): void {
+  private closeAll(code: number, reason: string, now: number): void {
     const seats = [...this.seats.values()];
     this.seats.clear();
     this.forget();
-    for (const seat of seats) this.letGo(seat.wire, code, reason);
+    for (const seat of seats) {
+      this.logEnd(seat, code, reason, 'relay', now);
+      this.letGo(seat.wire, code, reason);
+    }
   }
 
   private forget(): void {
@@ -336,7 +406,7 @@ export class RoomLogic {
    * for `LIMITS.quietSweeps` looks in a row is closed. Returns true while the
    * room should be looked at again.
    */
-  sweep(): boolean {
+  sweep(now: number = Date.now()): boolean {
     if (this.seats.size === 0) return false;
     if (this.sawFrame) {
       this.sawFrame = false;
@@ -345,7 +415,7 @@ export class RoomLogic {
     }
     this.quietSweeps += 1;
     if (this.quietSweeps < LIMITS.quietSweeps) return true;
-    this.closeAll(CLOSE.idle, 'idle');
+    this.closeAll(CLOSE.idle, 'idle', now);
     return false;
   }
 }

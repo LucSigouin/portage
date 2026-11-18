@@ -421,7 +421,23 @@ describe('a room on the real Worker', () => {
     back.send([['*', [{ still: 'host' }]]]);
     await guest.until(4);
     assert.deepEqual(guest.frames.at(-1), [{ still: 'host' }]);
+    // A guest whose line dies: no close frame reaches the relay.
+    const ghost = holdLine(PORT, code, 'guest');
+    await ghost.opened;
+    await ghost.until('"relay":"hello"');
+    ghost.cut();
+    await back.until(back.frames.length + 2);
+    assert.deepEqual(back.frames.at(-1), { relay: 'left', peer: 2 });
     for (const socket of [back, guest]) socket.socket.close();
+
+    // The relay's log says what happened, and holds no key and no room code. (Locally wrangler prints each line
+    // over several lines, and its own request lines carry the address: only the relay's own lines are read.)
+    await pause(1000);
+    const said = (relay.output().replace(/\n\s*/g, ' ').match(/\{ relay: '[^}]*\}/g) ?? []).join('\n');
+    assert.match(said, /\{ relay: 'socket-end', role: 'host', code: 4411, reason: 'replaced', by: 'relay', open_s: \d+, quiet_s: \S+, frames: \d+, counted: 'all', guests: 1 \}/, said.slice(-2000));
+    assert.match(said, /\{ relay: 'refused', role: 'host', code: 4409, reason: 'taken' \}/);
+    assert.match(said, /\{ relay: 'socket-end', role: 'guest', code: 1006, reason: '', by: 'line', open_s: \d+, quiet_s: null, frames: 0, counted: 'all', guests: 1 \}/);
+    for (const secret of [HOST_KEY, OTHER_KEY, code]) assert.ok(!said.includes(secret), `the log holds ${secret}`);
   });
 
   it('keeps the host that came back through the room\'s sleep: the old line that never answered is not taken for it', async () => {

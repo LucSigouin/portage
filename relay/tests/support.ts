@@ -10,6 +10,8 @@ const RELAY_FOLDER = `${import.meta.dirname}/../`;
 export interface LocalRelay {
   port: number;
   stop(): Promise<void>;
+  /** Everything the local Worker has written so far, its log lines among them. */
+  output(): string;
 }
 
 /** Start `wrangler dev` on a port of its own. Not detached: it dies with the test run. */
@@ -38,7 +40,7 @@ export async function startRelay(port: number, vars: Record<string, string> = {}
     if (child.exitCode !== null) throw new Error(`wrangler dev stopped early:\n${output}`);
     try {
       const answer = await fetch(`http://localhost:${port}/health`);
-      if (answer.ok) return { port, stop };
+      if (answer.ok) return { port, stop, output: () => output };
     } catch {
       // Not up yet.
     }
