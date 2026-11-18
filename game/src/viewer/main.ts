@@ -632,8 +632,9 @@ declare global {
   }
 }
 
-// The country room (`country.ts`) is the dev server's alone until Luc says: a published copy (VITE_PORTAGE_GAME set) never loads it.
-if (import.meta.env.VITE_PORTAGE_GAME === undefined && new URLSearchParams(window.location.search).get('room') === 'country') {
+// The country room (`country.ts`): on the dev server at `?room=country`, and the whole page in the beta's country-only
+// copy (VITE_PORTAGE_COUNTRY=only, read-only). The live asset viewer's published copy (VITE_PORTAGE_GAME set) never loads it.
+if (import.meta.env.VITE_PORTAGE_COUNTRY === 'only' || (import.meta.env.VITE_PORTAGE_GAME === undefined && new URLSearchParams(window.location.search).get('room') === 'country')) {
   void import('./country.ts').then(({ openCountryRoom }) => openCountryRoom(query(document, '#app')));
 } else {
   window.viewer = new Viewer(query(document, '#app'));

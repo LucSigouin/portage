@@ -20,13 +20,22 @@ const LIVE_GAME: string | undefined = import.meta.env.VITE_PORTAGE_GAME;
 const GAME = LIVE_GAME ?? '/';
 
 /**
- * The rooms of the workshop. This page is the first. The country room (`country.ts`) is the dev server's alone until
- * Luc says otherwise: a published copy has no row for it and never loads it.
+ * The beta's copy (deploy/build-beta-viewer.mjs, for https://sigouin.net/portage-beta/viewer) is built with
+ * VITE_PORTAGE_COUNTRY=only as well: that copy is the country room alone, read-only, with a link back to the beta
+ * game. It has no assets room and no tools of the dev server.
  */
-export const ROOMS: Room[] = [
-  { id: 'assets', label: 'Assets', href: LIVE_GAME === undefined ? '/viewer.html' : './', note: 'Every drawn thing in the game, alone' },
-  ...(LIVE_GAME === undefined ? [{ id: 'country', label: 'Country', href: '/viewer.html?room=country', note: 'The whole lake country as the game draws it: fly round it and pin spots' }] : []),
-];
+export const COUNTRY_ONLY: boolean = import.meta.env.VITE_PORTAGE_COUNTRY === 'only';
+
+/**
+ * The rooms of the workshop. This page is the first. The country room (`country.ts`) is the dev server's, and the
+ * beta's country-only copy's: the live asset viewer's published copy has no row for it and never loads it.
+ */
+export const ROOMS: Room[] = COUNTRY_ONLY
+  ? [{ id: 'country', label: 'Country', href: 'viewer', note: 'The whole lake country as the beta draws it: fly round it' }]
+  : [
+    { id: 'assets', label: 'Assets', href: LIVE_GAME === undefined ? '/viewer.html' : './', note: 'Every drawn thing in the game, alone' },
+    ...(LIVE_GAME === undefined ? [{ id: 'country', label: 'Country', href: '/viewer.html?room=country', note: 'The whole lake country as the game draws it: fly round it and pin spots' }] : []),
+  ];
 
 /** The room this page is. */
 export const THIS_ROOM = 'assets';
@@ -37,7 +46,7 @@ export interface Tool {
   note: string;
 }
 
-export const TOOLS: Tool[] = LIVE_GAME !== undefined ? [] : [
+export const TOOLS: Tool[] = COUNTRY_ONLY ? [{ label: 'Play the beta', href: GAME, note: 'The beta game itself' }] : LIVE_GAME !== undefined ? [] : [
   { label: 'Sound lab', href: '/audio-lab.html', note: 'Hear every sound the game makes' },
   { label: 'Performance', href: '/?perf=1', note: 'The game with its frame-time readout' },
 ];

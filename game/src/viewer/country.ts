@@ -11,7 +11,8 @@
  * the water's sheet grow with the camera's height, and the mist thins with height (the game's own at the ground).
  * Near the ground every one of them is the game's. The crew and the canoe are not drawn.
  *
- * The pins (`pins.ts`) load only on the dev server (`import.meta.env.DEV`): a build has no pin code.
+ * The pins (`pins.ts`) load only on the dev server (`import.meta.env.DEV`): a build has no pin code, and its on-screen
+ * words name no pins. The beta's published copy (`rooms.ts`, COUNTRY_ONLY) is such a build: the country, read-only.
  */
 import * as THREE from 'three';
 import '../interface/fonts.css';
@@ -28,7 +29,7 @@ import { mistDensity } from '../look/daylight.ts';
 import { THINNEST_MIST } from '../look/weather.ts';
 import { createDefaultSettings } from '../settings/index.ts';
 import { paperTexture } from '../interface/paper.ts';
-import { ROOMS, TOOLS } from './rooms.ts';
+import { COUNTRY_ONLY, ROOMS, TOOLS } from './rooms.ts';
 import { FIELD_OF_VIEW, FRAMINGS, clampFlight, crossLevel, dragLook, fly, flightFromText, flightText, frameSpot, pickSurface, poseOf, wheelToward } from './flight.ts';
 import type { Flight, FlightInput, Framing } from './flight.ts';
 import { MARK_GROUPS, countryMarks, spotFacts, surfaceAt } from './marks.ts';
@@ -84,6 +85,9 @@ const KEYS = {
   turnLeft: ['ArrowLeft'], turnRight: ['ArrowRight'], lookUp: ['ArrowUp'], lookDown: ['ArrowDown'],
 } as const;
 
+/** Pins are the dev server's alone. In a build this is false, so every pin word below falls out of the built files. */
+const PINS: boolean = import.meta.env.DEV;
+
 /** What the key strip under the picture says: every key the room answers. */
 export const KEY_HELP: [string, string][] = [
   ['W A S D', 'fly'],
@@ -94,12 +98,12 @@ export const KEY_HELP: [string, string][] = [
   ['Drag', 'look round'],
   ['Right drag', 'move the map'],
   ['Wheel', 'toward the pointer, or back'],
-  ['Click', 'drop a pin (dev server)'],
+  ['Click', PINS ? 'drop a pin (dev server)' : 'name the spot'],
   ['O', 'overview'],
   ['N', 'names'],
   ['M', 'mist'],
   ['/', 'find a spot'],
-  ['Esc', 'let go of a pin'],
+  ...(PINS ? [['Esc', 'let go of a pin'] as [string, string]] : []),
 ];
 
 const DUE = 1 / 60;
@@ -207,7 +211,7 @@ class Country implements CountryRoom {
     const keys = KEY_HELP.map(([key, does]) => `<li><kbd>${key}</kbd> ${does}</li>`).join('');
     return `
       <header class="vw-bar">
-        <div class="vw-brand"><span class="vw-logo">Portage</span><span class="vw-sub">workshop</span></div>
+        <div class="vw-brand"><span class="vw-logo">Portage</span><span class="vw-sub">${COUNTRY_ONLY ? 'beta map' : 'workshop'}</span></div>
         <nav class="vw-rooms" aria-label="Rooms">${rooms}</nav>
         <nav class="vw-tools" aria-label="Tools">${tools}</nav>
       </header>
@@ -219,7 +223,7 @@ class Country implements CountryRoom {
           <div class="cr-marks" role="group" aria-label="Places, landings, trail ends, the spawn and the goal"></div>
         </section>
         <section class="cr-centre" aria-label="The country">
-          <div class="cr-stage" tabindex="0" role="application" aria-label="The lake country. Fly with W A S D, E and Q; drag to look; click the ground to pin it.">
+          <div class="cr-stage" tabindex="0" role="application" aria-label="The lake country. Fly with W A S D, E and Q; drag to look; ${PINS ? 'click the ground to pin it' : 'click the ground to name the spot'}.">
             <div class="cr-canvas"></div>
             <div class="cr-overlay" aria-hidden="true"></div>
           </div>
@@ -228,7 +232,7 @@ class Country implements CountryRoom {
           <ul class="cr-keys" aria-label="Keys">${keys}</ul>
           <p class="cr-caption" aria-live="polite"></p>
         </section>
-        <aside class="cr-side iw-paper" aria-label="Pins"><i class="iw-tape iw-b"></i></aside>
+        <aside class="cr-side iw-paper" aria-label="${PINS ? 'Pins' : 'About this map'}"><i class="iw-tape iw-b"></i></aside>
       </main>`;
   }
 
@@ -610,7 +614,7 @@ class Country implements CountryRoom {
     const facts = spotFacts(spot.x, spot.z);
     this.lastPick = { ...spot, facts };
     if (this.onPick) this.onPick(spot, facts);
-    else this.say(`x ${spot.x.toFixed(2)}, z ${spot.z.toFixed(2)}, near ${facts.placeName}. Pins are on the dev server only.`);
+    else this.say(`x ${spot.x.toFixed(2)}, z ${spot.z.toFixed(2)}, near ${facts.placeName}.`);
   }
 
   jump(flight: Flight): void {
@@ -635,7 +639,8 @@ class Country implements CountryRoom {
     window.clearTimeout(this.addressTimer);
     this.addressTimer = window.setTimeout(() => {
       const search = new URLSearchParams(window.location.search);
-      search.set('room', 'country');
+      // The beta's copy is the country room alone: its address needs no room.
+      if (!COUNTRY_ONLY) search.set('room', 'country');
       search.set('at', flightText(this.flightNow));
       const next = `?${search.toString().replace(/%2C/g, ',')}`;
       if (next !== window.location.search) window.history.replaceState(null, '', next);
@@ -702,13 +707,17 @@ declare global {
   }
 }
 
-/** Open the room in `root`, and the pin panel on the dev server. */
+/** Open the room in `root`, and the pin panel on the dev server. A build shows a few words about the map instead. */
 export function openCountryRoom(root: HTMLElement): void {
   const room = new Country(root);
   window.country = room;
   if (import.meta.env.DEV) {
     void import('./pins.ts').then(({ mountPins }) => mountPins(room));
   } else {
-    room.side.append(make('h2', '', 'Pins'), make('p', 'vw-note', 'Pins are dropped on the dev server only: this copy shows the country and nothing more.'));
+    room.side.append(
+      make('h2', '', 'About this map'),
+      make('p', 'vw-note', 'The lake country as the game draws it, held still at noon on a clear day. Fly round it as you like: nothing here changes the game or a save.'),
+      make('p', 'vw-note', 'A click on the ground or the water names the spot under it.'),
+    );
   }
 }
