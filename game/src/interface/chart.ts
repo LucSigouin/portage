@@ -284,18 +284,106 @@ export function mapChartView(box: SheetBox, width: number, height: number, pixel
   };
 }
 
+// --- Zoom (Luc, 2026-11-17: "we need to be able to zoom on the map") ---------------------------
+
+/** The closest the map panel zooms: the whole sheet times this. */
+export const MAP_ZOOM_MOST = 6;
+/** One step of `+` or `-`. */
+export const MAP_ZOOM_KEY_STEP = 1.5;
+/** A press that moves more than this, in CSS pixels, is a drag: it marks nothing. */
+export const MAP_DRAG_SLOP = 5;
+
+/**
+ * How the map panel is zoomed: 1 is the whole sheet, `MAP_ZOOM_MOST` the closest; and the world spot at the panel's
+ * middle. In world metres, not pixels, so a window of another size keeps the same place in the middle.
+ * Each screen's own: never in the save, never on the crew's wire.
+ */
+export interface MapZoom { zoom: number; middleX: number; middleZ: number }
+
+/** The whole sheet: how the map opens the first time in a game. */
+export function wholeSheet(box: SheetBox): MapZoom {
+  return { zoom: 1, middleX: (box.westX + box.eastX) / 2, middleZ: (box.northZ + box.southZ) / 2 };
+}
+
+/** A metre is how many pixels on a panel `width` by `height`, at the whole sheet. */
+const fitPixelsPerMetre = (box: SheetBox, width: number, height: number): number =>
+  Math.min(width / (box.eastX - box.westX), height / (box.southZ - box.northZ));
+
+/** One middle, kept so the panel never shows past the sheet's edge: centred on the sheet when the panel is wider. */
+function clampMiddle(middle: number, low: number, high: number, half: number): number {
+  if (half * 2 >= high - low - 1e-6) return (low + high) / 2;
+  return Math.min(high - half, Math.max(low + half, middle));
+}
+
+/**
+ * A zoom made lawful: between the whole sheet and the closest, and its middle moved just enough that the panel
+ * shows only sheet (no empty paper past the edge). A zoom within a hair of 1 is the whole sheet.
+ */
+export function clampZoom(box: SheetBox, width: number, height: number, wanted: MapZoom): MapZoom {
+  let zoom = Math.min(MAP_ZOOM_MOST, Math.max(1, Number.isFinite(wanted.zoom) ? wanted.zoom : 1));
+  if (zoom < 1.001) zoom = 1;
+  if (!(width > 0) || !(height > 0)) return { zoom, middleX: wanted.middleX, middleZ: wanted.middleZ };
+  const pixelsPerMetre = fitPixelsPerMetre(box, width, height) * zoom;
+  return {
+    zoom,
+    middleX: clampMiddle(wanted.middleX, box.westX, box.eastX, width / 2 / pixelsPerMetre),
+    middleZ: clampMiddle(wanted.middleZ, box.northZ, box.southZ, height / 2 / pixelsPerMetre),
+  };
+}
+
+/** The map panel's view at a zoom, on a canvas `width` by `height`. At zoom 1 it is `mapChartView`, exactly. */
+export function zoomedChartView(box: SheetBox, width: number, height: number, pixelRatio: number, zoom: MapZoom): ChartView {
+  if (zoom.zoom === 1) return mapChartView(box, width, height, pixelRatio);
+  return { middleX: zoom.middleX, middleZ: zoom.middleZ, pixelsPerMetre: fitPixelsPerMetre(box, width, height) * zoom.zoom, pixelRatio };
+}
+
+/** The world spot under a pixel of a canvas `width` by `height`, in metres (not rounded). */
+export function spotUnder(view: ChartView, width: number, height: number, x: number, y: number): { x: number; z: number } {
+  return { x: view.middleX + (x - width / 2) / view.pixelsPerMetre, z: view.middleZ + (y - height / 2) / view.pixelsPerMetre };
+}
+
+/**
+ * Zoom by `factor` (over 1 is closer) toward the pixel `x`, `y` of a panel `width` by `height`: the spot under that
+ * pixel stays under it, unless the sheet's edge or the zoom's ends stop it.
+ */
+export function zoomAt(box: SheetBox, width: number, height: number, from: MapZoom, factor: number, x: number, y: number): MapZoom {
+  const start = clampZoom(box, width, height, from);
+  const before = zoomedChartView(box, width, height, 1, start);
+  const spot = spotUnder(before, width, height, x, y);
+  const zoom = Math.min(MAP_ZOOM_MOST, Math.max(1, start.zoom * factor));
+  const pixelsPerMetre = fitPixelsPerMetre(box, width, height) * zoom;
+  return clampZoom(box, width, height, {
+    zoom, middleX: spot.x - (x - width / 2) / pixelsPerMetre, middleZ: spot.z - (y - height / 2) / pixelsPerMetre,
+  });
+}
+
+/** Move the sheet by a drag of `dx`, `dy` pixels: the paper follows the pointer, and stops at its edge. */
+export function panBy(box: SheetBox, width: number, height: number, from: MapZoom, dx: number, dy: number): MapZoom {
+  const start = clampZoom(box, width, height, from);
+  const pixelsPerMetre = fitPixelsPerMetre(box, width, height) * start.zoom;
+  return clampZoom(box, width, height, { zoom: start.zoom, middleX: start.middleX - dx / pixelsPerMetre, middleZ: start.middleZ - dy / pixelsPerMetre });
+}
+
+/** The zoom a wheel's turn gives: a notch (100) is about a quarter closer or farther; down is farther. */
+export function wheelFactor(deltaY: number, deltaMode = 0): number {
+  const pixels = deltaMode === 1 ? deltaY * 33 : deltaMode === 2 ? deltaY * 400 : deltaY;
+  return Math.exp(-Math.max(-300, Math.min(300, pixels)) * 0.0022);
+}
+
 /**
  * What a click on the map panel's sheet asks for. `x`, `y` are from the sheet's top left corner and `width`,
- * `height` its size, all in the same pixels; `grab` is how near a mark counts as on it.
+ * `height` its size, all in the same pixels; `grab` is how near a mark counts as on it; `zoom` how the panel is
+ * zoomed (the whole sheet when not given).
  * - Off the sheet: nothing.
  * - On a ping's mark (the nearest, when two are close): take that ping down.
  * - Anywhere else: mark that very spot, to the metre. Places pull nothing toward them.
  */
 export function chartClick(
   box: SheetBox, pings: readonly ChartPingModel[], width: number, height: number, x: number, y: number, grab = PING_GRAB,
+  zoom: MapZoom = wholeSheet(box),
 ): InterfaceIntent | null {
   if (!(width > 0) || !(height > 0) || x < 0 || y < 0 || x > width || y > height) return null;
-  const view = mapChartView(box, width, height, 1);
+  const view = zoomedChartView(box, width, height, 1, clampZoom(box, width, height, zoom));
   let nearest: ChartPingModel | null = null;
   let nearestDistance = grab;
   for (const ping of pings) {
