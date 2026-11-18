@@ -119,6 +119,19 @@ export class Animals {
   hourOverride: number | null = null;
   /** `&animalcalm=1`: nobody frightens them, for a close picture. Never in play. */
   calm = false;
+  /**
+   * Kinds drawn by something else (`?moose=model`, the Tripo trial: `look/model/game.ts`): still worked out, picked
+   * and listed as before, but not copied into the mesh. Empty in play. Changed by `replace`.
+   */
+  readonly replaced = new Set<ModelName>();
+
+  /** Draw a kind elsewhere (true) or in the mesh again (false): the mesh is packed afresh on the next frame. */
+  replace(name: ModelName, elsewhere: boolean): void {
+    if (elsewhere) this.replaced.add(name);
+    else this.replaced.delete(name);
+    this.packed = [];
+    this.lastKey = '';
+  }
 
   private readonly host: AnimalsHost | null;
   constructor(host: AnimalsHost | null = null) {
@@ -259,6 +272,11 @@ export class Animals {
     for (const index of chosen) {
       const animal = this.animals[index];
       const model = this.models.get(animal.model)!;
+      if (this.replaced.has(animal.model)) {
+        // drawn by something else: its rows are kept (the poses are written in the same order), no triangles
+        row += model.parents.length;
+        continue;
+      }
       arrays.position.set(model.position, vertex * 3);
       arrays.normal.set(model.normal, vertex * 3);
       arrays.aColor.set(model.color, vertex * 3);
@@ -288,6 +306,11 @@ export class Animals {
     this.packed = chosen.slice();
   }
 
+  /** Where each drawn animal of a kind stands now: for a kind drawn by something else (`replaced`). */
+  placements(name: ModelName): Habit['at'][] {
+    return this.packed.filter((index) => this.animals[index].model === name).map((index) => this.animals[index].at);
+  }
+
   /** What was drawn last frame. */
   probe(): AnimalsReport {
     return this.report;
@@ -306,6 +329,14 @@ export function createAnimals(host: AnimalsHost): THREE.Object3D {
   if (switches.has('animalhour') && Number.isFinite(hour)) animals.hourOverride = ((hour % 24) + 24) % 24;
   animals.calm = switches.get('animalcalm') === '1';
   (globalThis as { portageAnimals?: Animals }).portageAnimals = animals;
+  // `?moose=model`: the moose from a model file, in place of the coded one (the Tripo trial, look/model/game.ts).
+  if (switches.get('moose') === 'model') {
+    const group = new THREE.Group();
+    group.name = 'animals-and-model';
+    group.add(animals.mesh);
+    void import('../model/game.ts').then(({ modelMooseHolder }) => group.add(modelMooseHolder(animals, switches)));
+    return group;
+  }
   return animals.mesh;
 }
 

@@ -20,6 +20,7 @@ import type { ViewName, ViewerState } from './state.ts';
 import type { GuideSection } from './guide.ts';
 import type { Control, Entry, Options, Subject } from './types.ts';
 import { MAXIMUM_PITCH, MINIMUM_PITCH, distanceLimits, viewFor } from './views.ts';
+import { preloadModels } from './models.ts';
 
 const query = <T extends Element>(root: ParentNode, selector: string): T => {
   const found = root.querySelector<T>(selector);
@@ -637,5 +638,8 @@ declare global {
 if (import.meta.env.VITE_PORTAGE_COUNTRY === 'only' || (import.meta.env.VITE_PORTAGE_GAME === undefined && new URLSearchParams(window.location.search).get('room') === 'country')) {
   void import('./country.ts').then(({ openCountryRoom }) => openCountryRoom(query(document, '#app')));
 } else {
-  window.viewer = new Viewer(query(document, '#app'));
+  // The model files of the Tripo trial are read first, on the dev server only (viewer/models.ts): then the list.
+  void preloadModels().finally(() => {
+    window.viewer = new Viewer(query(document, '#app'));
+  });
 }

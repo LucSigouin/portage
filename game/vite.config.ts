@@ -140,12 +140,60 @@ function pinsPlugin(folder: string) {
   };
 }
 
+/**
+ * Model files for the Tripo trial (branch `asset-model`, `src/look/model/`): `/__models/` on the dev server only
+ * (`apply: 'serve'`). `index.json` lists the `.glb` files in the models folder, `<name>.glb` is one of them, and
+ * `draco/<file>` is the Draco decoder that ships inside the three package. Nothing is fetched from the internet, and a
+ * build has none of it. The folder is outside the repository, so no model file is ever committed. PORTAGE_MODELS
+ * names another folder.
+ */
+const MODELS_FOLDER = '/Users/ls/Claude-Workspace/personal/scratch/portage/assets/tripo/models';
+const DRACO_FOLDER = decodeURIComponent(new URL('./node_modules/three/examples/jsm/libs/draco/gltf/', import.meta.url).pathname);
+interface ModelFiles {
+  existsSync(path: string): boolean;
+  readFileSync(path: string): Uint8Array;
+  readdirSync(path: string): string[];
+  statSync(path: string): { size: number; mtimeMs: number };
+}
+function modelsPlugin(folder: string) {
+  return {
+    name: 'portage-models',
+    apply: 'serve' as const,
+    async configureServer(server: { middlewares: { use(handler: (request: PinIncoming, response: PinOutgoing, next: () => void) => void): void } }) {
+      const files = (await import('node:fs' as string)) as ModelFiles;
+      const types: Record<string, string> = { glb: 'model/gltf-binary', js: 'text/javascript', wasm: 'application/wasm', json: 'application/json' };
+      server.middlewares.use((request, response, next) => {
+        const url = (request.url ?? '').split('?')[0];
+        if (!url.startsWith('/__models/')) return next();
+        const rest = url.slice('/__models/'.length);
+        const send = (status: number, type: string, body: Uint8Array): void => {
+          response.statusCode = status;
+          response.setHeader('Content-Type', type);
+          response.setHeader('Cache-Control', 'no-store');
+          response.end(body);
+        };
+        const text = (status: number, body: string): void => send(status, 'text/plain', new TextEncoder().encode(body));
+        if (rest === 'index.json') {
+          const list = files.existsSync(folder) ? files.readdirSync(folder).filter((name) => name.endsWith('.glb')).sort() : [];
+          const rows = list.map((name) => ({ name, bytes: files.statSync(`${folder}/${name}`).size }));
+          return send(200, types.json, new TextEncoder().encode(JSON.stringify(rows)));
+        }
+        const draco = /^draco\/(draco_decoder\.js|draco_decoder\.wasm|draco_wasm_wrapper\.js)$/.exec(rest);
+        const path = draco ? `${DRACO_FOLDER}${draco[1]}` : /^[\w.-]+\.glb$/.test(rest) ? `${folder}/${rest}` : null;
+        if (!path) return text(400, `not a model path: ${rest}`);
+        if (!files.existsSync(path)) return text(404, `no such file: ${rest}`);
+        return send(200, types[path.split('.').pop() ?? ''] ?? 'application/octet-stream', new Uint8Array(files.readFileSync(path)));
+      });
+    },
+  };
+}
+
 export default defineConfig(({ command, mode }) => {
   // (Read from the environment. The folder named here is this one, so no `.env` file elsewhere is ever opened.)
   const settings = loadEnv(mode, decodeURIComponent(new URL('.', import.meta.url).pathname), 'PORTAGE_');
   const channel = buildChannel(settings.PORTAGE_CHANNEL);
   return {
-  plugins: [...(channel === 'beta' ? [betaTitle] : []), pinsPlugin(settings.PORTAGE_PINS || PINS_FOLDER)],
+  plugins: [...(channel === 'beta' ? [betaTitle] : []), pinsPlugin(settings.PORTAGE_PINS || PINS_FOLDER), modelsPlugin(settings.PORTAGE_MODELS || MODELS_FOLDER)],
   define: {
     __PORTAGE_BUILD__: JSON.stringify(buildStamp(command)),
     __PORTAGE_VERSION__: JSON.stringify(buildVersion(channel === 'beta')),

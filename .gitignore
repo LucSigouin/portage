@@ -6,3 +6,7 @@ art-r1/shots/
 art-r1/review/shots/
 hub/site/
 e2e/test-results/
+
+# Model files of the Tripo trial (branch asset-model) are never committed: they live outside the repository.
+*.glb
+*.gltf

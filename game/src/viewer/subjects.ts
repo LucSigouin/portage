@@ -319,6 +319,17 @@ export function animalSubject(name: ModelName, pose: string): Subject {
   return finish(group, { dispose: () => { dispose(); stone.geometry.dispose(); }, notes: [...notes, 'The granite ledge is the viewer\u2019s own, to show the whitewash as it lies in the game: the game draws only the splashes, on the islet\u2019s own rock.'] });
 }
 
+/** A model file, fitted (the Tripo trial, `viewer/models.ts`): stood on the ground, its own materials freed after. */
+export function modelSubject(object: THREE.Object3D, notes: string[]): Subject {
+  return finish(object, {
+    notes,
+    dispose: () => object.traverse((child) => {
+      const material = (child as THREE.Mesh).material as THREE.Material | undefined;
+      if ((child as THREE.Mesh).isMesh && material) material.dispose();
+    }),
+  });
+}
+
 export function animalEntries(): Entry[] {
   return (Object.keys(MODELS) as ModelName[]).map((name) => {
     const choices = posesOf(name).map((pose) => ({ value: pose, label: ANIMAL_POSES[pose].label }));
