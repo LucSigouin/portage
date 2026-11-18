@@ -31,7 +31,7 @@ const COAT = {
   neck: rgb('#3f2d21'),
   face: rgb('#6a4a33'),
   brow: rgb('#4f3828'),
-  muzzle: rgb('#3d2c21'),
+  muzzle: rgb('#453225'),
   lip: rgb('#6e5746'),
   bell: rgb('#2c2018'),
   legDark: rgb('#3b2a1e'),
@@ -363,6 +363,11 @@ export function mooseModel(): Model {
   parts.add('head', 'neck', [0, 1.78, -1.15], (builder) => {
     loft(builder, HEAD, paintHead, {
       id: coat, kind: PAINTED.FUR, seed: 0.41, steps: 3, around: 16, slant: 0.2,
+      // over the end of the nose the short hair runs down, in rows across, not round in rings
+      frame: (point, along, own) => {
+        const share = ease(0.78, 0.95, along);
+        return share > 0 ? [own[0] + (-point[1] * 1.2 - own[0]) * share, own[1] + (Math.abs(point[0]) * 1.6 - own[1]) * share] : own;
+      },
       bend: (point, normal) => {
         const share = ease(-1.24, -1.1, point[2]) * 0.8;
         if (share > 0) normal.lerp(new THREE.Vector3(point[0], point[1] - 1.74, 0.25).normalize(), share).normalize();
@@ -383,7 +388,7 @@ export function mooseModel(): Model {
       oval(builder, [side * 0.13, 1.845, -1.27], [0.021, 0.026, 0.031], '#1b1613', { id: nextId(), kind: KIND.PLAIN, flat: true }, 7);
       oval(builder, [side * 0.145, 1.854, -1.282], [0.007, 0.007, 0.007], '#efe6d2', { id: THIN, kind: KIND.PLAIN, flat: true, glow: 0.6 }, 5);
       // the nostril, a long dark slot on the side of the nose
-      oval(builder, [side * 0.074, 1.505, -1.7], [0.02, 0.04, 0.022], '#16110e', { id: THIN, kind: KIND.PLAIN, rot: [0.5, side * 0.35, 0], flat: true }, 6);
+      oval(builder, [side * 0.062, 1.475, -1.712], [0.025, 0.05, 0.024], '#16110e', { id: THIN, kind: KIND.PLAIN, rot: [0.35, side * 0.55, side * -0.25], flat: true }, 6);
     }
     for (const side of [1, -1]) antler(builder, side, nextId());
   });
