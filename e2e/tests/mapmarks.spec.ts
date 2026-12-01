@@ -324,3 +324,119 @@ test('a name earned while the map is shut is written on the next time it opens, 
   expect(await page.evaluate(() => document.getAnimations().filter((animation) => animation.playState === 'running').length)).toBe(0);
   expect(problems).toEqual([]);
 });
+
+// --- Zoom (Luc, 2026-11-17: "we need to be able to zoom on the map") --------------------------------------------
+
+/** The sheet's place on the card at the zoom now: its west edge's left, its north edge's top, and pixels a metre. */
+async function sheetLaid(page: Page): Promise<{ zoomed: boolean; left: number; top: number; scale: number }> {
+  return page.evaluate(() => {
+    const card = document.querySelector<HTMLElement>('.iw-panel-map .iw-chart')!;
+    const canvas = card.querySelector<HTMLCanvasElement>('.iw-chart-canvas')!.getBoundingClientRect();
+    const read = (name: string): number => parseFloat(card.style.getPropertyValue(name));
+    if (!card.hasAttribute('data-zoomed')) {
+      const scale = Math.min(canvas.width / 2200, canvas.height / 3000);
+      return { zoomed: false, left: canvas.left + canvas.width / 2 - 1100 * scale, top: canvas.top + canvas.height / 2 - 1500 * scale, scale };
+    }
+    return { zoomed: true, left: canvas.left + read('--sheet-left'), top: canvas.top + read('--sheet-top'), scale: read('--sheet-width') / 2200 };
+  });
+}
+
+/** The world spot (x east, z south, metres; the sheet is 2200 by 3000 m round 0, 0) under a page pixel. */
+const spotAt = (laid: { left: number; top: number; scale: number }, x: number, y: number): { x: number; z: number } =>
+  ({ x: -1100 + (x - laid.left) / laid.scale, z: -1500 + (y - laid.top) / laid.scale });
+
+test('zoom: the wheel zooms toward the pointer, a drag moves the sheet and marks nothing, a click marks the true spot', async ({ page }) => {
+  const problems = watch(page);
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await openPaperMap(page, 'all');
+  await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== 'running'));
+  const chart = (await page.locator('.iw-panel-map .iw-chart-canvas').boundingBox())!;
+  /** Every name: where its place is (its share of the sheet), and its box on the screen. */
+  const names = (): Promise<{ id: string; share: [number, number]; box: { x: number; y: number; height: number } }[]> => page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>('.iw-panel-map .iw-place-name')].map((element) => {
+      const box = element.getBoundingClientRect();
+      return {
+        id: element.dataset['place'] ?? '', share: [parseFloat(element.style.left) / 100, parseFloat(element.style.top) / 100] as [number, number],
+        box: { x: box.left + box.width / 2, y: box.top + box.height / 2, height: box.height },
+      };
+    }));
+  const namesBefore = await names();
+  // The pointer on a whole pixel, a little up and left of the sheet's middle.
+  const pointer = { x: Math.round(chart.x + chart.width * 0.42), y: Math.round(chart.y + chart.height * 0.47) };
+  const whole = await sheetLaid(page);
+  expect(whole.zoomed).toBe(false);
+  const under = spotAt(whole, pointer.x, pointer.y);
+  await page.mouse.move(pointer.x, pointer.y);
+  for (let notch = 0; notch < 12; notch += 1) {
+    await page.mouse.wheel(0, -100);
+    await frames(page, 1);
+  }
+  await frames(page, 2);
+  const close = await sheetLaid(page);
+  // As close as it goes (6 times the whole sheet), and the spot under the pointer is still under it, to a metre.
+  expect(close.zoomed).toBe(true);
+  expect(close.scale / whole.scale).toBeCloseTo(6, 3);
+  const stillUnder = spotAt(close, pointer.x, pointer.y);
+  expect(Math.hypot(stillUnder.x - under.x, stillUnder.z - under.z)).toBeLessThan(1);
+  // Every name followed its place and kept its size on the screen. At least one is in sight.
+  let inSight = 0;
+  for (const now of await names()) {
+    const before = namesBefore.find((each) => each.id === now.id)!;
+    expect(Math.abs(now.box.height - before.box.height), now.id).toBeLessThan(0.5);
+    const meant = { x: close.left + now.share[0] * 2200 * close.scale, y: close.top + now.share[1] * 3000 * close.scale };
+    expect(Math.hypot(now.box.x - meant.x, now.box.y - meant.y), now.id).toBeLessThan(1.5);
+    if (meant.x > chart.x && meant.x < chart.x + chart.width && meant.y > chart.y && meant.y < chart.y + chart.height) inSight += 1;
+  }
+  expect(inSight).toBeGreaterThan(0);
+  // Nothing past the card's edge shows: the card cuts it.
+  expect(await page.locator('.iw-panel-map .iw-chart').evaluate((card) => getComputedStyle(card).overflow)).toBe('hidden');
+
+  // A drag: the paper follows the pointer, and no mark is made.
+  const marks = (): Promise<number> => page.evaluate(() => ((window as any).portage.session.game.pings ?? []).filter((ping: { standing: boolean }) => ping.standing).length);
+  await page.mouse.down();
+  await page.mouse.move(pointer.x - 90, pointer.y + 60, { steps: 10 });
+  await page.mouse.up();
+  await frames(page, 3);
+  await page.waitForTimeout(300);
+  expect(await marks()).toBe(0);
+  const dragged = await sheetLaid(page);
+  const followed = spotAt(dragged, pointer.x - 90, pointer.y + 60);
+  expect(Math.hypot(followed.x - under.x, followed.z - under.z)).toBeLessThan(1);
+
+  // A click, zoomed and dragged: the mark stands on the very metre under the pointer.
+  await page.evaluate(() => {
+    document.addEventListener('click', (event) => { (window as any).__lastClick = { x: event.clientX, y: event.clientY }; }, { capture: true, once: true });
+  });
+  const spot = { x: Math.round(chart.x + chart.width * 0.63), y: Math.round(chart.y + chart.height * 0.31) };
+  await page.mouse.click(spot.x, spot.y);
+  await page.waitForFunction(() => ((window as any).portage.session.game.pings ?? []).some((ping: { standing: boolean }) => ping.standing), null, { timeout: 15_000 });
+  const ping = await page.evaluate(() => (window as any).portage.session.game.pings.find((each: { standing: boolean }) => each.standing));
+  const landed = await page.evaluate(() => (window as any).__lastClick as { x: number; y: number });
+  const meant = spotAt(dragged, landed.x, landed.y);
+  expect({ x: ping.x, z: ping.z }).toEqual({ x: Math.round(meant.x), z: Math.round(meant.z) });
+  await page.waitForFunction(() => document.querySelectorAll('.iw-panel-map .iw-legend-mark').length === 1);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/map-zoomed-mark-1366x768.png` });
+
+  // Shut and opened again in the same game: the same zoom, the same place.
+  await page.keyboard.press('KeyM');
+  await page.waitForSelector('.iw-panel-map', { state: 'detached' });
+  await page.keyboard.press('KeyM');
+  await page.waitForSelector('.iw-panel-map .iw-chart-canvas');
+  await frames(page, 3);
+  const reopened = await sheetLaid(page);
+  expect(reopened.zoomed).toBe(true);
+  expect(Math.abs(reopened.left - dragged.left) + Math.abs(reopened.top - dragged.top) + Math.abs(reopened.scale - dragged.scale)).toBeLessThan(0.05);
+  // 0 shows the whole sheet, + zooms in on the middle, - back out.
+  await page.keyboard.press('Digit0');
+  await frames(page, 2);
+  expect((await sheetLaid(page)).zoomed).toBe(false);
+  await page.keyboard.press('Equal');
+  await frames(page, 2);
+  const keyed = await sheetLaid(page);
+  expect(keyed.zoomed).toBe(true);
+  expect(keyed.scale / whole.scale).toBeCloseTo(1.5, 3);
+  await page.keyboard.press('Minus');
+  await frames(page, 2);
+  expect((await sheetLaid(page)).zoomed).toBe(false);
+  expect(problems).toEqual([]);
+});

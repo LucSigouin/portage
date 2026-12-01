@@ -30,6 +30,11 @@ export function markLegendRows(panel: MapModel): ViewNode[] {
     h('i.iw-i', { html: glintIcon(mark.color), 'aria-hidden': 'true' }), h('span', null, mark.label)));
 }
 
-/** The line in the map's footer, beside the way out. Null when the model has none. */
+/** The zoom's keys, said under the marks' line (chart.ts, `MapChart`; the keys are the interface's). */
+export const MAP_ZOOM_HINT = 'Wheel or + and \u2212 to zoom. Drag to move. 0 shows it all.';
+
+/** The lines in the map's footer, beside the way out: how to mark a spot, and how to zoom. */
 export const mapHintView = (panel: MapModel): ViewNode | null =>
-  (panel.markHint ? h('small.iw-map-hint', { key: 'hint' }, panel.markHint) : null);
+  h('span.iw-map-hints', { key: 'hints' },
+    panel.markHint ? h('small.iw-map-hint', { key: 'hint' }, panel.markHint) : null,
+    h('small.iw-map-keys', { key: 'keys' }, MAP_ZOOM_HINT));

@@ -17,6 +17,27 @@
   }
 }
 
+/* Zoom (chart.ts, MapChart): the names and the marks lie on a layer the size of the sheet at the map's zoom, so they
+   follow the paper and keep their own size. At the whole sheet the layer is the card, as before zoom. Zoomed in, the
+   card cuts what lies past its edge, and a drag shows the closed hand. */
+.iw-chart-layer {
+  position: absolute;
+  left: var(--sheet-left, 0px);
+  top: var(--sheet-top, 0px);
+  width: var(--sheet-width, 100%);
+  height: var(--sheet-height, 100%);
+}
+/* At the whole sheet the layer makes no box of its own: the names and marks lie on the card, to the pixel as before. */
+.iw-chart:not([data-zoomed]) .iw-chart-layer {
+  display: contents;
+}
+.iw-chart[data-zoomed] {
+  overflow: hidden;
+}
+.iw-chart[data-dragging] {
+  cursor: grabbing;
+}
+
 .iw-place-name {
   position: absolute;
   z-index: 1;

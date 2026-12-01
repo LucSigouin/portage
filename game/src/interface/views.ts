@@ -496,17 +496,19 @@ function placeNameView(island: MapIslandModel): ViewNode {
 /**
  * The map: the paper map of the whole country, portrait, north up (painted on the canvas by `MapChart`: the lakes,
  * the forest, the hills, the trails and camps, no word on it), and over it the names of the places the crew has
- * found, scribbled on, and the marks.
+ * found, scribbled on, and the marks. The names and the marks lie on a layer the size of the sheet, which `MapChart`
+ * lays at the map's zoom: they follow the paper and keep their own size (papermap.css).
  */
 function mapView(panel: Extract<PanelModel, { id: 'map' }>): ViewNode[] {
   const chart = h('div.iw-chart', { class: panel.fullChart ? 'iw-full-chart' : '' },
     h('canvas.iw-chart-canvas', { key: 'canvas', 'aria-hidden': 'true' }),
-    panel.islands.map(placeNameView),
-    panel.markers.map((marker, index) => h('span.iw-marker', {
-      key: `marker-${index}`, class: `iw-marker-${marker.kind}`, title: marker.label,
-      // Crewmates who share a spot fan out sideways by their place in the crew, so none hides another.
-      style: `left:${percent(marker.left)};top:${percent(marker.top)}${marker.kind === 'crew' ? `;--n:${marker.crewIndex ?? 0}` : ''}`,
-    }, markerIcon(marker))));
+    h('div.iw-chart-layer', { key: 'layer' },
+      panel.islands.map(placeNameView),
+      panel.markers.map((marker, index) => h('span.iw-marker', {
+        key: `marker-${index}`, class: `iw-marker-${marker.kind}`, title: marker.label,
+        // Crewmates who share a spot fan out sideways by their place in the crew, so none hides another.
+        style: `left:${percent(marker.left)};top:${percent(marker.top)}${marker.kind === 'crew' ? `;--n:${marker.crewIndex ?? 0}` : ''}`,
+      }, markerIcon(marker)))));
   const legend = h('ul.iw-legend', null, panel.markers.map((marker, index) =>
     h('li', { key: index, class: marker.kind === 'crew' ? 'iw-legend-crew' : '' }, markerIcon(marker), h('span', null, marker.label))),
     // The marks standing, each with its player's name and colour (mapmarks.ts).
