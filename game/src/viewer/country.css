@@ -1,0 +1,330 @@
+/* The country room (country.ts, pins.ts). The workshop's paper and pen (viewer.css, theme.css); nothing moves by itself. */
+.cr-main {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(13rem, 16rem) minmax(0, 1fr) minmax(15rem, 20rem);
+  gap: 1.2rem;
+  padding: 1rem 1.2rem 0.9rem;
+  height: calc(100vh - 3.6rem);
+}
+.cr-main > * {
+  min-width: 0;
+  min-height: 0;
+}
+.cr-goto,
+.cr-side {
+  --tilt: -0.2deg;
+  display: flex;
+  flex-direction: column;
+  padding: 1rem 1.05rem 0.9rem;
+}
+.cr-side {
+  --tilt: 0.25deg;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.cr-goto > h2,
+.cr-side > h2 {
+  font-style: italic;
+  font-size: 1.6rem;
+  line-height: 1;
+  margin-bottom: 0.5rem;
+}
+.cr-search {
+  font: inherit;
+  font-size: 1.02rem;
+  color: var(--iw-ink);
+  background: var(--iw-paper-bright);
+  border: 0.1rem solid var(--iw-ink);
+  border-radius: 0.5rem 0.3rem 0.55rem 0.3rem;
+  padding: 0.28rem 0.55rem 0.22rem;
+  width: 100%;
+  min-width: 0;
+}
+.cr-marks {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  margin-top: 0.4rem;
+  padding-right: 0.3rem;
+}
+.cr-group h3 {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin: 0.8rem 0 0.2rem;
+  padding-bottom: 0.15rem;
+  font-size: 0.74rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--iw-ink-soft);
+  border-bottom: 0.09rem solid var(--iw-ink-faint);
+}
+.cr-group[hidden],
+.vw .cr-mark[hidden] {
+  display: none;
+}
+.vw .cr-mark {
+  display: grid;
+  width: 100%;
+  padding: 0.18rem 0.45rem 0.14rem 0.65rem;
+  text-align: left;
+  line-height: 1.2;
+  border-radius: 0.3rem;
+}
+.vw .cr-mark:hover,
+.vw .cr-mark[aria-current='true'] {
+  background: var(--iw-paper-bright);
+}
+.vw .cr-mark[aria-current='true'] {
+  box-shadow: inset 0.22rem 0 0 var(--iw-rust);
+}
+.cr-mark-name {
+  font-size: 1rem;
+}
+.cr-mark-note {
+  font-family: var(--iw-hand);
+  font-size: 0.78rem;
+  color: var(--iw-ink-soft);
+}
+
+/* ---------- the picture ---------- */
+.cr-centre {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.cr-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  border: 0.14rem solid var(--iw-ink);
+  border-radius: 0.5rem 0.3rem 0.6rem 0.3rem;
+  box-shadow: 0.1rem 0.2rem 0 rgba(42, 43, 51, 0.2);
+  background: var(--iw-paper);
+  cursor: crosshair;
+  touch-action: none;
+}
+.cr-canvas,
+.cr-overlay {
+  position: absolute;
+  inset: 0;
+}
+.cr-canvas canvas {
+  display: block;
+}
+.cr-overlay {
+  pointer-events: none;
+  overflow: hidden;
+}
+.cr-name,
+.cr-pin {
+  position: absolute;
+  left: 0;
+  top: 0;
+  white-space: nowrap;
+  will-change: transform;
+}
+.cr-name[hidden],
+.cr-pin[hidden] {
+  display: none;
+}
+.cr-name {
+  margin: -0.7rem 0 0 0;
+  padding: 0 0.35rem;
+  font-size: 0.86rem;
+  font-style: italic;
+  color: var(--iw-ink);
+  background: rgba(251, 245, 230, 0.82);
+  border-radius: 0.25rem;
+  translate: -50% 0;
+}
+.cr-name-spawn,
+.cr-name-goal {
+  font-style: normal;
+  font-family: var(--iw-hand);
+  color: var(--iw-rust-deep);
+}
+.cr-pin {
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: -0.75rem 0 0 -0.75rem;
+  display: grid;
+  place-items: center;
+  font-family: var(--iw-hand);
+  font-size: 0.85rem;
+  line-height: 1;
+  color: var(--iw-paper-bright);
+  background: var(--iw-rust-fill);
+  border: 0.14rem solid var(--iw-paper-bright);
+  border-radius: 50%;
+  box-shadow: 0 0 0 0.1rem var(--iw-ink);
+}
+.cr-pin-draft {
+  background: var(--iw-ochre-deep);
+  font-size: 1.05rem;
+}
+.cr-readout,
+.cr-under,
+.cr-caption {
+  margin: 0;
+  min-height: 1.2em;
+  font-family: var(--iw-hand);
+  font-size: 0.86rem;
+  color: var(--iw-ink-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cr-caption {
+  color: var(--iw-rust-deep);
+}
+.cr-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.95rem;
+  margin: 0.1rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.82rem;
+  color: var(--iw-ink-soft);
+}
+.cr-keys kbd {
+  font-family: var(--iw-serif);
+  font-size: 0.8rem;
+  color: var(--iw-ink);
+  padding: 0 0.3rem;
+  border: 0.08rem solid var(--iw-ink-soft);
+  border-radius: 0.25rem;
+  background: var(--iw-paper-bright);
+}
+
+/* ---------- the pins ---------- */
+.cr-pin-where {
+  font-size: 0.8rem;
+}
+.cr-editor {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0.3rem 0 0.6rem;
+  padding: 0.6rem 0.7rem;
+  background: var(--iw-paper-bright);
+  border: 0.1rem solid var(--iw-ink);
+  border-radius: 0.45rem 0.3rem 0.5rem 0.3rem;
+}
+.cr-editor[hidden] {
+  display: none;
+}
+.cr-editor h3 {
+  font-style: italic;
+  font-size: 1.15rem;
+}
+.cr-pin-facts {
+  display: grid;
+  gap: 0.1rem;
+  margin: 0;
+  font-size: 0.84rem;
+}
+.cr-pin-facts div {
+  display: grid;
+  grid-template-columns: 4.2rem 1fr;
+  gap: 0.4rem;
+}
+.cr-pin-facts dt {
+  color: var(--iw-ink-soft);
+}
+.cr-pin-facts dd {
+  margin: 0;
+}
+.cr-note {
+  display: grid;
+  gap: 0.2rem;
+  font-family: var(--iw-hand);
+  font-size: 0.86rem;
+  color: var(--iw-ink-soft);
+}
+.cr-note textarea {
+  font: inherit;
+  font-family: var(--iw-serif);
+  font-size: 0.98rem;
+  color: var(--iw-ink);
+  background: var(--iw-paper);
+  border: 0.1rem solid var(--iw-ink);
+  border-radius: 0.35rem;
+  padding: 0.3rem 0.45rem;
+  resize: vertical;
+}
+.cr-editor-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.6rem;
+}
+.cr-pins {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cr-pin-row {
+  display: grid;
+  gap: 0.25rem;
+  padding-bottom: 0.45rem;
+  border-bottom: 0.08rem solid var(--iw-ink-faint);
+}
+.vw .cr-pin-go {
+  display: grid;
+  grid-template-columns: 5.2rem 1fr;
+  gap: 0.5rem;
+  align-items: start;
+  width: 100%;
+  padding: 0.2rem;
+  text-align: left;
+  border-radius: 0.3rem;
+}
+.vw .cr-pin-go:hover {
+  background: var(--iw-paper-bright);
+}
+.cr-pin-picture {
+  width: 5.2rem;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border: 0.08rem solid var(--iw-ink);
+  border-radius: 0.2rem;
+  background: var(--iw-paper-deep);
+}
+.cr-pin-words {
+  display: grid;
+  gap: 0.1rem;
+  font-size: 0.9rem;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.cr-pin-words small {
+  font-family: var(--iw-hand);
+  font-size: 0.76rem;
+  color: var(--iw-ink-soft);
+}
+.cr-pin-tools {
+  display: flex;
+  gap: 0.35rem;
+  justify-content: flex-end;
+}
+.vw .cr-pin-delete[data-sure='yes'] {
+  background: var(--iw-rust-fill);
+  color: var(--iw-paper-bright);
+}
+
+@media (max-width: 1000px) {
+  .cr-main {
+    grid-template-columns: 1fr;
+    height: auto;
+  }
+  .cr-stage {
+    height: 60vh;
+  }
+}

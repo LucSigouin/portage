@@ -1,0 +1,38 @@
+{
+  "_how": [
+    "The words and every note of the feedback page. Build: node hub/feedback.mjs --out <folder>.",
+    "A new note: add it to \"notes\" (any order, the build sorts newest first). Copy the text as typed, typos and all.",
+    "kind: bug, idea or other. state: open, handled, or check (the relay deploy's own notes, never counted).",
+    "A note that is fixed and live: state \"handled\" and \"fixed\" the version that fixed it, like 1.0.410. The page crosses it out.",
+    "tag: one short line under the note, or \"\". related: the numbers of notes about the same thing.",
+    "shortened: true when the reader cut the note off. The page ends it with an ellipsis.",
+    "plan: what we would do about the open notes. Its jobs are shown grouped by size, in the order small, medium, big, answered.",
+    "A job: id (lower case letters, used once), title, notes (the numbers of the open notes it answers), asked, fix, size, waits.",
+    "size: small, medium, big or answered. sizes holds the name of each and size_words the one line under it.",
+    "Every open note must be in at least one job, and a job may name open notes only: the build stops otherwise.",
+    "When a note is fixed and live: mark it handled, then take it out of its job, and drop a job left with no notes.",
+    "Every count on the page is worked out from this list. Type none. Then set \"updated\"."
+  ],
+  "title": "Portage",
+  "subtitle": "Playtester feedback",
+  "updated": "From November 19, 2026",
+  "intro": "Send a note through the Feedback menu in Portage. Completed items appear crossed out.",
+  "plan": {
+    "heading": "The plan",
+    "intro": "Open notes are grouped by the work involved.",
+    "sizes": {
+      "small": "Small",
+      "medium": "Medium",
+      "big": "Big",
+      "answered": "Answered"
+    },
+    "size_words": {
+      "small": "One number or one rule. Several fit in one round.",
+      "medium": "A new piece of the game. One builder, one round.",
+      "big": "Changes the world or the design. A round of its own.",
+      "answered": "Nothing left to build."
+    },
+    "jobs": []
+  },
+  "notes": []
+}
