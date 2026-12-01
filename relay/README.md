@@ -80,7 +80,7 @@ Now a host that dials with the room's own key takes the seat back at once:
 Only the game holds the key, and only in memory: each room opened makes a new one. So two tabs never share a key,
 and a stolen seat cannot bounce between them.
 
-What a guest whose line dies does, and what it would take to fix: `scratch/portage/map/relay-drop/NOTES.md`. Short:
+What a guest whose line dies does, and what it would take to fix: `scratch/map/relay-drop/NOTES.md`. Short:
 its old seat is held until Cloudflare notices the dead line, so a full room can look full of its own old socket.
 
 ## The log

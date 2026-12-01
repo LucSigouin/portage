@@ -6,7 +6,7 @@
 // country, and the cabins stand elsewhere, on one level terrace. This one is made by the rules, not by the bot: a new
 // game (seed 7), the canoe beached at Cabin Roofs' landing, the player stood by the east cabin's roof where its
 // outline makes an inside corner and walked into it for two seconds with the keys held (`PUSH`). Where they stop is
-// the save. The corner was found by `scratch/portage/map/s3e/tools/wedge3.ts` (24 such corners round the three roofs);
+// the save. The corner was found by `scratch/map/s3e/tools/wedge3.ts` (24 such corners round the three roofs);
 // the tests hold that it still holds a walker. Make it again when the roofs move or their outline is printed again.
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

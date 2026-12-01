@@ -6,9 +6,9 @@
 // "dev-links" leaves that out, for break-testing the smoke test: the page then keeps its dev-server links.
 import { existsSync, renameSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { build } from '/Users/ls/Claude-Workspace/personal/portage/game/node_modules/vite/dist/node/index.js';
+import { build } from '/Users/ls/Claude-Workspace/portage/game/node_modules/vite/dist/node/index.js';
 
-const GAME = '/Users/ls/Claude-Workspace/personal/portage/game';
+const GAME = '/Users/ls/Claude-Workspace/portage/game';
 if (!process.argv[2]) {
   console.error('Say where to build: node deploy/build-assets.mjs <out folder>');
   process.exit(1);

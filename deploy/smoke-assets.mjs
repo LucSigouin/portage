@@ -5,7 +5,7 @@
 // "break" forbids every script in the local policy: the test must then fail.
 import { readFileSync, existsSync } from 'node:fs';
 import { extname, join } from 'node:path';
-import { chromium } from '/Users/ls/Claude-Workspace/personal/portage/e2e/node_modules/@playwright/test/index.mjs';
+import { chromium } from '/Users/ls/Claude-Workspace/portage/e2e/node_modules/@playwright/test/index.mjs';
 const [mode, target, headersFile, breakIt] = process.argv.slice(2);
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.png': 'image/png', '.svg': 'image/svg+xml' };
 

@@ -2,7 +2,7 @@
  * What a frame may draw (stage 4, builder 4c), in counts the graphics card cannot argue with: instances, triangles
  * and draw calls a pass. `tests/look/budget.test.ts` holds the forest and the room left for animals to it.
  *
- * Where the numbers come from (scratch/portage/map/s4look/NOTES.md):
+ * Where the numbers come from (scratch/map/s4look/NOTES.md):
  * - Before stage 4, the dearest eye's colour pass drew 307 014 triangles in 188 calls (the hill top, 49 shore stands
  *   in it), and the whole frame took 12.5 ms on this Mac with its display on (rung 0, 1920 x 1080): 4.2 ms of room.
  * - The cuts of stage 4 (the mirror's reach, the pen in the fog) take pixels, not triangles: they leave the counts

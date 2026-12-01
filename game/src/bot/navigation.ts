@@ -379,7 +379,7 @@ const BUSH_FINE_STEPS = 25;
  * True when the bush stops a walker somewhere on a step of up to half a metre. Far from the bush's edge the two ends
  * say it all; near it the step is walked at 2 cm, as a walker walks it. Sampled at the half metre alone, a line along
  * a trail's edge could clip a sliver of bush 10 cm wide that the walker then wedged on (the careless bot, seed 2, at
- * The Diggings: lore fix 1, scratch/portage/map/lore-build/fix1/NOTES.md).
+ * The Diggings: lore fix 1, scratch/map/lore-build/fix1/NOTES.md).
  */
 function bushCrossed(fromX: number, fromZ: number, toX: number, toZ: number): boolean {
   if (bushEdge(fromX, fromZ) < BUSH_NEAR && bushEdge(toX, toZ) < BUSH_NEAR) return false;

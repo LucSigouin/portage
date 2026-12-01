@@ -1,5 +1,5 @@
 /**
- * Tools of the Tripo trial, run in a browser by the picture scripts (`scratch/portage/assets/tripo/tools/`), never by
+ * Tools of the Tripo trial, run in a browser by the picture scripts (`scratch/assets/tripo/tools/`), never by
  * the game: make a stand-in model file from the coded moose, and make lighter copies of a file with three's own
  * `SimplifyModifier`. Each answers the bytes of a `.glb`.
  */

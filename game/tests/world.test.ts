@@ -203,7 +203,7 @@ describe('terrain', () => {
   });
 
   it('has twenty-five places, none overlapping, all inside the country', () => {
-    // Fifteen until the lore's places (`scratch/portage/map/lore/BUILD.md`, section 1), twenty with them, twenty-five
+    // Fifteen until the lore's places (`scratch/map/lore/BUILD.md`, section 1), twenty with them, twenty-five
     // since the side lakes (wave 7).
     expect(ISLANDS).toHaveLength(25);
     for (const island of ISLANDS) {

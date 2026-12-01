@@ -1,5 +1,5 @@
 /**
- * The lore's words, wave 6 (`scratch/portage/map/lore/BUILD.md` sections 4, 5, 6, 8, 9 and 10):
+ * The lore's words, wave 6 (`scratch/map/lore/BUILD.md` sections 4, 5, 6, 8, 9 and 10):
  *
  * - every main card in both forms, as written, and each place word true to its place;
  * - a card reads Tom's description of a place until the crew's map names it, then its name (call B), so the card and

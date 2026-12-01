@@ -13,7 +13,7 @@
 // `pin` (a pin word put on the page). SMOKE_SHOT=<file.png> also saves a picture of the page at the end.
 import { readFileSync, existsSync } from 'node:fs';
 import { extname, join } from 'node:path';
-import { chromium } from '/Users/ls/Claude-Workspace/personal/portage/e2e/node_modules/@playwright/test/index.mjs';
+import { chromium } from '/Users/ls/Claude-Workspace/portage/e2e/node_modules/@playwright/test/index.mjs';
 
 const [mode, target, headersFile, breakIt] = process.argv.slice(2);
 const BASE = '/portage-beta/';

@@ -141,7 +141,7 @@ describe('a carry is a few minutes\' walk, not a wall (wave 8: the bot portages)
   /**
    * The bot's own side trips to the two calm side lakes, up to the fifth main quest (\`tests/bot.test.ts\` plays every
    * spot): four carries, in and out of Hourglass Pond (a 245 m trail) and Button Lake (179 m), on the first hull.
-   * Measured on wave 8 (\`scratch/portage/map/wave8/bot/logs/carry-cost.txt\`): 3.2, 3.2, 2.6 and 2.4 minutes under the
+   * Measured on wave 8 (\`scratch/map/wave8/bot/logs/carry-cost.txt\`): 3.2, 3.2, 2.6 and 2.4 minutes under the
    * canoe, 25 to 44 energy each, and never under 36 at the end of one, because the bot rests before it lifts.
    */
   it('takes two to four minutes under the canoe and no more than half a full meter of energy, ending above the warning', () => {

@@ -10,7 +10,7 @@ import { FIXED_STEP, createGame, drainEvents, step } from '../src/sim/index.ts';
 const SEED = BOT_SEED;
 
 /**
- * The careful bot's minutes of play, measured on wave 8 (`scratch/portage/map/wave8/bot/NOTES.md`, the six seeds with
+ * The careful bot's minutes of play, measured on wave 8 (`scratch/map/wave8/bot/NOTES.md`, the six seeds with
  * the side-quest switch off and on). The runs are deterministic: the same tree plays the same game to the step. A
  * pin is the measured number with room for what moves it when the game is retuned: the weather. A single run swings
  * by a quarter of an hour either way when anything shifts the clock (the line this file always held), so the main

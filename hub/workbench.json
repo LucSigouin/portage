@@ -149,7 +149,7 @@
       ],
       "pictures": [
         {
-          "src": "../scratch/portage/step1/merged/lobby.png",
+          "src": "../scratch/step1/merged/lobby.png",
           "alt": "The lobby"
         }
       ],
@@ -174,7 +174,7 @@
       ],
       "pictures": [
         {
-          "src": "../scratch/portage/crewfit/far-figure-5120x2160-rung8-x3.png",
+          "src": "../scratch/crewfit/far-figure-5120x2160-rung8-x3.png",
           "alt": "A far-away player, before and after"
         }
       ],
@@ -200,7 +200,7 @@
       ],
       "pictures": [
         {
-          "src": "../scratch/portage/step1/merged/crew-of-four-real.png",
+          "src": "../scratch/step1/merged/crew-of-four-real.png",
           "alt": "Four in the canoe"
         }
       ],
@@ -223,7 +223,7 @@
       ],
       "pictures": [
         {
-          "src": "../scratch/portage/icons/contact-sheet.png",
+          "src": "../scratch/icons/contact-sheet.png",
           "alt": "All 54 icons"
         }
       ],
@@ -245,7 +245,7 @@
       "snags": [],
       "pictures": [
         {
-          "src": "../scratch/portage/crewfit/extra-two-bailing-two-asleep.png",
+          "src": "../scratch/crewfit/extra-two-bailing-two-asleep.png",
           "alt": "Two bailing, two asleep"
         }
       ],
@@ -272,11 +272,11 @@
       ],
       "pictures": [
         {
-          "src": "../scratch/portage/canoe/1-hull-tiers.png",
+          "src": "../scratch/canoe/1-hull-tiers.png",
           "alt": "The four hull tiers"
         },
         {
-          "src": "../scratch/portage/step1/merged/live-upgraded-crew4.png",
+          "src": "../scratch/step1/merged/live-upgraded-crew4.png",
           "alt": "The fully fitted canoe, live"
         }
       ],
@@ -302,7 +302,7 @@
       ],
       "pictures": [
         {
-          "src": "../scratch/portage/world/after/islands-after.png",
+          "src": "../scratch/world/after/islands-after.png",
           "alt": "All 15 islands"
         }
       ],
@@ -326,7 +326,7 @@
       ],
       "pictures": [
         {
-          "src": "../scratch/portage/crewhud/crew4-split-compass.png",
+          "src": "../scratch/crewhud/crew4-split-compass.png",
           "alt": "The crew list"
         }
       ],
@@ -381,11 +381,11 @@
       ],
       "pictures": [
         {
-          "src": "../scratch/portage/weather/sheet-same-view.png",
+          "src": "../scratch/weather/sheet-same-view.png",
           "alt": "One view, six skies"
         },
         {
-          "src": "../scratch/portage/weather/sheet-lantern.png",
+          "src": "../scratch/weather/sheet-lantern.png",
           "alt": "Night, the lantern dark and lit"
         }
       ],
@@ -414,7 +414,7 @@
       ],
       "pictures": [
         {
-          "src": "../scratch/portage/step1/merged/crew-guest.png",
+          "src": "../scratch/step1/merged/crew-guest.png",
           "alt": "The guest's window: Luc hosts, Sam plays"
         }
       ],
@@ -439,7 +439,7 @@
       ],
       "pictures": [
         {
-          "src": "../scratch/portage/perf-readout/shots/finished-1366x768.png",
+          "src": "../scratch/perf-readout/shots/finished-1366x768.png",
           "alt": "The one-link report, finished"
         }
       ],
@@ -493,11 +493,11 @@
       ],
       "pictures": [
         {
-          "src": "../scratch/portage/loose-vw/1-rain-side-by-side.png",
+          "src": "../scratch/loose-vw/1-rain-side-by-side.png",
           "alt": "Rain, before and after"
         },
         {
-          "src": "../scratch/portage/loose-canoe/sheets/item5-before-after.png",
+          "src": "../scratch/loose-canoe/sheets/item5-before-after.png",
           "alt": "Leaky against patched, before and after"
         }
       ],
@@ -531,7 +531,7 @@
       "built": [
         "163 drawn things, each alone, on a grid",
         "Turn, zoom, save a see-through picture",
-        "Live at sigouin.net/portage-assets"
+        "Live at sigouin.net/portage/viewer"
       ],
       "proof": [
         "Counts read from the game's own tables",
@@ -543,7 +543,7 @@
       ],
       "pictures": [
         {
-          "src": "../scratch/portage/viewer/pics/hull-long-all-1920.png",
+          "src": "../scratch/viewer/pics/hull-long-all-1920.png",
           "alt": "The long canoe in the viewer"
         }
       ],
@@ -590,7 +590,7 @@
       ],
       "pictures": [
         {
-          "src": "../scratch/portage/relay/final/shots/3-host-room-open.png",
+          "src": "../scratch/relay/final/shots/3-host-room-open.png",
           "alt": "Host a crew: the code and the invite link"
         }
       ],
@@ -617,7 +617,7 @@
       ],
       "pictures": [
         {
-          "src": "../scratch/portage/review/shots/sheet-full.jpg",
+          "src": "../scratch/review/shots/sheet-full.jpg",
           "alt": "The fully fitted canoe, from the review"
         }
       ],
@@ -721,7 +721,7 @@
       ],
       "pictures": [
         {
-          "src": "../scratch/portage/rescore/shots/65-lean-to-after-19.jpg",
+          "src": "../scratch/rescore/shots/65-lean-to-after-19.jpg",
           "alt": "The lean-to at night now offers the bed"
         }
       ],
@@ -790,7 +790,7 @@
       ],
       "pictures": [
         {
-          "src": "../scratch/portage/fix-map/pics-2/map-mid-1920.png",
+          "src": "../scratch/fix-map/pics-2/map-mid-1920.png",
           "alt": "The round map with fog of war, and the minimap top right"
         }
       ],
@@ -833,11 +833,11 @@
       ],
       "pictures": [
         {
-          "src": "../scratch/portage/r3-stations/pictures/after/b-four-afloat-workbench-1920.png",
+          "src": "../scratch/r3-stations/pictures/after/b-four-afloat-workbench-1920.png",
           "alt": "B on the water: an icon for each station, the workbench menu open"
         },
         {
-          "src": "../scratch/portage/r3-arrival/shots/strip-1920-5-hold.png",
+          "src": "../scratch/r3-arrival/shots/strip-1920-5-hold.png",
           "alt": "The arrival card at Steeple Rock"
         }
       ],
@@ -943,23 +943,23 @@
       ],
       "pictures": [
         {
-          "src": "../scratch/portage/review-r5/shots/crop-paddle-today-ashore.png",
+          "src": "../scratch/review-r5/shots/crop-paddle-today-ashore.png",
           "alt": "Before: the old pen, the paddle brown with a fine edge"
         },
         {
-          "src": "../scratch/portage/review-r5/shots/crop-paddle-c-ashore.png",
+          "src": "../scratch/review-r5/shots/crop-paddle-c-ashore.png",
           "alt": "Round 5: outline C, the paddle wood again, not a black stick"
         },
         {
-          "src": "../scratch/portage/review-r5/shots/l2-craft-fire-1366.png",
+          "src": "../scratch/review-r5/shots/l2-craft-fire-1366.png",
           "alt": "The campfire: each row names its thing once, Boil water says Clean water"
         },
         {
-          "src": "../scratch/portage/review-r5/shots/l2-crew-inv-1366.png",
+          "src": "../scratch/review-r5/shots/l2-crew-inv-1366.png",
           "alt": "In a crew, the slim health row bottom left beside the open inventory"
         },
         {
-          "src": "../scratch/portage/review-r5/shots/crop-island-c-trees.png",
+          "src": "../scratch/review-r5/shots/crop-island-c-trees.png",
           "alt": "Your call: under C a figure's limbs take the thin line, the head the bold one"
         }
       ],
@@ -995,11 +995,11 @@
       ],
       "pictures": [
         {
-          "src": "../scratch/portage/r7-vote/shots/l3-voter-builder.png",
+          "src": "../scratch/r7-vote/shots/l3-voter-builder.png",
           "alt": "A crew vote: the card beside the canoe builder, Yes on Y and No on N"
         },
         {
-          "src": "../scratch/portage/r7-pins/shots/builder-1366.png",
+          "src": "../scratch/r7-pins/shots/builder-1366.png",
           "alt": "A pin on each canoe piece in the builder"
         }
       ],
@@ -1024,7 +1024,7 @@
     "Keep it local until I test",
     "Headless tests, one at a time",
     "Sonnet for the asset viewer",
-    "The viewer is public at /portage-assets",
+    "The viewer is public at /portage/viewer",
     "Nothing into main without my yes",
     "Test once, at the end",
     "As many builders as have separate files",
@@ -1136,7 +1136,7 @@
     },
     {
       "title": "The asset viewer",
-      "href": "https://sigouin.net/portage-assets/"
+      "href": "https://sigouin.net/portage/viewer"
     },
     {
       "title": "A crew of four",

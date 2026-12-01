@@ -1,5 +1,5 @@
 /**
- * The side lakes (wave 7, `scratch/portage/map/lore/BUILD.md` sections 1, 2, 5, 6, 7): five places over five carries,
+ * The side lakes (wave 7, `scratch/map/lore/BUILD.md` sections 1, 2, 5, 6, 7): five places over five carries,
  * Dad's five spots and his envelope, five keepsakes, five jars.
  *
  * - Every side quest can be finished by play: the canoe is carried over its portage by the rules (lift, walk the trail,

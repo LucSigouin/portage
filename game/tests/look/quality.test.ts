@@ -461,7 +461,7 @@ describe('the chip test: start on the rung that fits', () => {
   });
 
   /**
-   * A chip at load, as measured on this Mac while it was busy (`scratch/portage/fix-chip/probe-1.log`): the first
+   * A chip at load, as measured on this Mac while it was busy (`scratch/fix-chip/probe-1.log`): the first
    * frame compiles every shader, the one after it still runs long, and from the third a frame takes what it takes.
    * `draw` queues a frame, `finish` waits for the chip, `said` is everything that happened, in order.
    */

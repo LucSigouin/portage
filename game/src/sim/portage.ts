@@ -14,7 +14,7 @@
  *   and the carry goes on without them. Nobody is locked in.
  * - A carrier who drops out (away, taken out, or worn out) sets it down at once, where it is. It runs on the host.
  *
- * The seam with the look (frozen, `scratch/portage/map/brief-wave6.md`): `PlayerState.mode` is 'portage' for each
+ * The seam with the look (frozen, `scratch/map/brief-wave6.md`): `PlayerState.mode` is 'portage' for each
  * carrier, `CanoeState.portagedBy` lists them with `[0]` leading, and while carried `canoe.position` is the hull's
  * centre on the ground under the carriers, `canoe.heading` the way it points and `canoe.beached` false.
  */

@@ -13,7 +13,7 @@
  *   the one who did not build too, with the builder's name on the slip; a key ends it for them alone and their panel comes back.
  *
  * Needs the dev server (PORTAGE_URL, default http://localhost:5221).
- * To prove a check can fail, break the line it guards: the list is in scratch/portage/fix-canoe/tools/break-sets.py.
+ * To prove a check can fail, break the line it guards: the list is in scratch/fix-canoe/tools/break-sets.py.
  */
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';

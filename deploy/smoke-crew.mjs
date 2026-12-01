@@ -5,7 +5,7 @@
 // One browser hosts a crew and copies the invite link. A second, with nothing in common with the first, opens
 // the link and types a name. Each must then see the other paddle. Both are headless and small, and both are
 // closed at the end: the room is gone with them, and no save of Luc's is touched (each profile is new).
-import { chromium } from '/Users/ls/Claude-Workspace/personal/portage/e2e/node_modules/@playwright/test/index.mjs';
+import { chromium } from '/Users/ls/Claude-Workspace/portage/e2e/node_modules/@playwright/test/index.mjs';
 
 const [base] = process.argv.slice(2);
 if (!base || !/^https?:\/\/.+\/$/.test(base)) {

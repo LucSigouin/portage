@@ -208,7 +208,7 @@ export type IslandId =
   | 'steeple_rock' | 'silo_twins' | 'pylon_line' | 'scrapyard_bar' | 'heron_marsh'
   | 'truss_bridge' | 'quarry_face' | 'fire_tower_ridge' | 'dam_crest'
   | 'the_beacon'
-  // The lore's new places on the main chain (`scratch/portage/map/lore/BUILD.md`, section 1).
+  // The lore's new places on the main chain (`scratch/map/lore/BUILD.md`, section 1).
   | 'otter_rock' | 'fogbound' | 'wolf_sand' | 'dads_lean_to' | 'whistle_rock'
   // The five that waited for the carries (wave 7): Supper Rock on the seat Trout Dam left, four on side lakes.
   | 'supper_rock' | 'blue_burn' | 'boom_bay' | 'plane_bay' | 'leaning_pine';

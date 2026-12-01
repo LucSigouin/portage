@@ -71,7 +71,7 @@ export type RelayFailure = 'unreachable' | 'no-room' | 'full' | 'taken' | 'host-
 export type RelayPhase = 'connecting' | 'open' | 'reconnecting' | 'closed';
 
 const CLOSE_REASONS: Readonly<Record<number, RelayFailure>> = {
-  4400: 'refused', 4401: 'refused', 4403: 'full', 4404: 'no-room', 4408: 'idle', 4409: 'taken', 4410: 'host-left', 4413: 'refused', 4429: 'refused',
+  4400: 'refused', 4401: 'refused', 4403: 'full', 4404: 'no-room', 4408: 'idle', 4409: 'taken', 4410: 'host-left', 4411: 'refused', 4413: 'refused', 4429: 'refused',
 };
 /** Said once, these are the end: dialling again would not help. */
 const FINAL: readonly RelayFailure[] = ['host-left', 'idle'];

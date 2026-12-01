@@ -68,7 +68,7 @@ const relayProxy = { '/relay': { target: LOCAL_RELAY, ws: true, rewrite: (path: 
  * `pins.json` and one picture a pin into the pins folder, so the orchestrator can read them. A build has none of it.
  * PORTAGE_PINS names another folder.
  */
-const PINS_FOLDER = '/Users/ls/Claude-Workspace/personal/scratch/portage/map/pins';
+const PINS_FOLDER = '/Users/ls/Claude-Workspace/portage/scratch/map/pins';
 interface PinFiles {
   existsSync(path: string): boolean;
   readFileSync(path: string): Uint8Array;
@@ -147,7 +147,7 @@ function pinsPlugin(folder: string) {
  * build has none of it. The folder is outside the repository, so no model file is ever committed. PORTAGE_MODELS
  * names another folder.
  */
-const MODELS_FOLDER = '/Users/ls/Claude-Workspace/personal/scratch/portage/assets/tripo/models';
+const MODELS_FOLDER = '/Users/ls/Claude-Workspace/portage/scratch/assets/tripo/models';
 const DRACO_FOLDER = decodeURIComponent(new URL('./node_modules/three/examples/jsm/libs/draco/gltf/', import.meta.url).pathname);
 interface ModelFiles {
   existsSync(path: string): boolean;

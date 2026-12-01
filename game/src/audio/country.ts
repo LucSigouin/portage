@@ -1,5 +1,5 @@
 /**
- * The country heard by time and place (`scratch/portage/map/lore/BUILD.md`, section 10, "Sound by time and place";
+ * The country heard by time and place (`scratch/map/lore/BUILD.md`, section 10, "Sound by time and place";
  * `LORE.md`, section 6, "A country full of life").
  *
  * Nothing here comes from the animals on screen: every call is worked out from the world clock and where the

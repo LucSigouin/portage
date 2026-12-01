@@ -1,6 +1,6 @@
 /**
  * The paper map's ink and wash: the list (`papermap.ts`) turned into layers of paths with their colours, in the look
- * of Luc's pick (`scratch/portage/paper-map/out/ink-wash.png`). Two painters draw the same layers: the game on a
+ * of Luc's pick (`scratch/paper-map/out/ink-wash.png`). Two painters draw the same layers: the game on a
  * hidden canvas (`chart.ts`, `new Path2D(d)` for each), and `tools/lake-preview.mjs` as SVG `<path>`s.
  *
  * Bottom to top: the land's wash, green in the low ground going to bare cream on the hilltops; a pale beach rim; the

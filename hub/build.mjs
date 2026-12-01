@@ -1,12 +1,12 @@
 // Portage hub: one static site with everything in the project, for opening from another computer.
 //
 // HOW TO
-//   Rebuild:  node /Users/ls/Claude-Workspace/personal/portage/hub/build.mjs
-//   Words:    node /Users/ls/Claude-Workspace/personal/portage/hub/build.mjs --words
+//   Rebuild:  node /Users/ls/Claude-Workspace/portage/hub/build.mjs
+//   Words:    node /Users/ls/Claude-Workspace/portage/hub/build.mjs --words
 //             (after a change to hub.json, workbench.json, a report or a report page: it leaves the vite apps, the
 //             thumbnails and the comparison page as they are, so it takes seconds and needs no test lock)
-//   Check:    node /Users/ls/Claude-Workspace/personal/portage/hub/check.mjs     (exit 1 = something is broken)
-//   Serve:    python3 /Users/ls/Claude-Workspace/personal/portage/hub/serve.py   (not `python3 -m http.server`: it drops requests under load)
+//   Check:    node /Users/ls/Claude-Workspace/portage/hub/check.mjs     (exit 1 = something is broken)
+//   Serve:    python3 /Users/ls/Claude-Workspace/portage/hub/serve.py   (not `python3 -m http.server`: it drops requests under load)
 //             (start it from a CNVS shell node, page 3, never as a background process)
 //   Open:     http://100.110.210.9:5230/ (Tailscale, never changes) or the Mac's current network address on port 5230
 //             (that one changes when the Mac moves: update "addresses" in hub.json)
@@ -17,7 +17,7 @@
 //
 // WHAT THE BUILD DOES (everything it writes lands in hub/site/, nothing else is touched)
 //   looks/a|b|b2|c/ each art look, built with its own vite, relative base so it works under a sub-path
-//   compare-b.html look B against B2: src/compare-b.html filled with the screenshots and numbers in scratch/portage/b2/
+//   compare-b.html look B against B2: src/compare-b.html filled with the screenshots and numbers in scratch/b2/
 //   game/          the game, with index.html and audio-lab.html as entry pages
 //   review.html    copy of art-r1/review.html, its three localhost addresses turned into links to looks/
 //   shots/         thumbnails, downscaled to JPEG with sips
@@ -39,7 +39,7 @@ import { buildFeedback } from './feedback.mjs';
 const HUB = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HUB, '..');
 const SITE = join(HUB, 'site');
-const SCRATCH = resolve(ROOT, '../scratch/portage');
+const SCRATCH = resolve(ROOT, 'scratch');
 
 /** The vite projects to build. `pages` are the entry pages, relative to the project folder. */
 const APPS = [
@@ -66,9 +66,9 @@ const THUMBNAIL_LONG_SIDE = 480;
 const DEV_PORTS = { 5220: 'game/', 5211: 'looks/a/', 5212: 'looks/b/', 5213: 'looks/c/', 5214: 'looks/b2/' };
 
 /**
- * The "look B against B2" page. Its pictures are cut from the screenshots in scratch/portage/b2/
+ * The "look B against B2" page. Its pictures are cut from the screenshots in scratch/b2/
  * (<look>-<shot>-1080.png, and -1440.png for the 2560x1440 pair); its numbers come from metrics.json there
- * (written by scratch/portage/b2/measure.mjs). Crop x and y are the top-left corner in the screenshot, in pixels.
+ * (written by scratch/b2/measure.mjs). Crop x and y are the top-left corner in the screenshot, in pixels.
  */
 const COMPARE = {
   folder: join(SCRATCH, 'b2'),
@@ -188,7 +188,7 @@ function makeThumbnails() {
 
 /** One JPEG from a PNG with sips, cropped if asked. */
 function jpeg(source, target, quality, crop) {
-  if (!existsSync(source)) throw new Error(`compare page: ${source} is missing. Take the screenshots first (see scratch/portage/b2/).`);
+  if (!existsSync(source)) throw new Error(`compare page: ${source} is missing. Take the screenshots first (see scratch/b2/).`);
   const args = ['-s', 'format', 'jpeg', '-s', 'formatOptions', String(quality)];
   if (crop) {
     // sips reads an offset of 0 as "not given" and cuts from the centre instead
@@ -208,7 +208,7 @@ function sideHtml(look, caption, liveHref, inner) {
 
 function buildCompare(css) {
   const metricsPath = join(COMPARE.folder, 'metrics.json');
-  if (!existsSync(metricsPath)) throw new Error(`compare page: ${metricsPath} is missing. Run scratch/portage/b2/measure.mjs first.`);
+  if (!existsSync(metricsPath)) throw new Error(`compare page: ${metricsPath} is missing. Run scratch/b2/measure.mjs first.`);
   const metrics = JSON.parse(read(metricsPath));
   const { width, height } = COMPARE.crop;
   let pictures = 0;

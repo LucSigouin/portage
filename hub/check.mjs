@@ -1,6 +1,6 @@
 // Portage hub check. Exits 1, with every fault listed, if the built site would fail from another computer.
 //
-//   node /Users/ls/Claude-Workspace/personal/portage/hub/check.mjs [--site <folder>]
+//   node /Users/ls/Claude-Workspace/portage/hub/check.mjs [--site <folder>]
 //
 // It fails when:
 //   1. a link or thumbnail in hub.json points at something missing from hub/site/, or is not a relative path

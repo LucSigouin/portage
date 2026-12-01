@@ -8,7 +8,7 @@
 // inside the page has somewhere to land, also when the filter has put its note away.
 import { readFileSync, existsSync } from 'node:fs';
 import { extname, join } from 'node:path';
-import { chromium } from '/Users/ls/Claude-Workspace/personal/portage/e2e/node_modules/@playwright/test/index.mjs';
+import { chromium } from '/Users/ls/Claude-Workspace/portage/e2e/node_modules/@playwright/test/index.mjs';
 const [mode, target, headersFile, breakIt] = process.argv.slice(2);
 const stop = (why) => { console.error(`smoke-feedback: ${why}`); console.log('FEEDBACK FAIL'); process.exit(1); };
 if ((mode !== 'local' && mode !== 'live') || !target || (mode === 'local' && !headersFile)) {

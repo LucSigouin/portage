@@ -7,13 +7,13 @@
 // SMOKE_WORDS=<file> the words it was built from. Without them: /portage/ and the live page's words.
 import { readFileSync, existsSync } from 'node:fs';
 import { extname, join } from 'node:path';
-import { chromium } from '/Users/ls/Claude-Workspace/personal/portage/e2e/node_modules/@playwright/test/index.mjs';
+import { chromium } from '/Users/ls/Claude-Workspace/portage/e2e/node_modules/@playwright/test/index.mjs';
 const [mode, target, headersFile, breakIt] = process.argv.slice(2);
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.jpg': 'image/jpeg' };
 // The page must show every step and every picture the words name: a picture left off stops the deploy.
 const BASE = process.env.SMOKE_BASE ?? '/portage/';
 if (!/^\/[a-z0-9-]+\/$/.test(BASE)) { console.error(`SMOKE_BASE is "${BASE}". It is a folder of the site, like /portage/.`); process.exit(1); }
-const words = JSON.parse(readFileSync(process.env.SMOKE_WORDS ?? '/Users/ls/Claude-Workspace/personal/portage/hub/workbench.json', 'utf8'));
+const words = JSON.parse(readFileSync(process.env.SMOKE_WORDS ?? '/Users/ls/Claude-Workspace/portage/hub/workbench.json', 'utf8'));
 const wantSteps = words.steps.length;
 const wantPictures = words.steps.reduce((sum, step) => sum + step.pictures.length, 0);
 

@@ -18,7 +18,7 @@ export interface CastEntry {
   /** One line under the name. */
   line: string;
   /**
-   * Who they are to Tom when they are not the one who started the game (`scratch/portage/map/lore/BUILD.md`, section 8):
+   * Who they are to Tom when they are not the one who started the game (`scratch/map/lore/BUILD.md`, section 8):
    * whoever starts is his brother, in any coat; a friend who joins by the link is one of these. Words only.
    */
   friend: string;

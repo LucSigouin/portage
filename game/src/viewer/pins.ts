@@ -53,7 +53,7 @@ class Pins {
     this.room = room;
     const side = room.side;
     side.append(make('h2', '', 'Pins'));
-    const where = make('p', 'vw-note cr-pin-where', room.book ? `Book "${room.book}": scratch/portage/map/pins/${room.book}/` : 'Saved to scratch/portage/map/pins/pins.json, a picture each.');
+    const where = make('p', 'vw-note cr-pin-where', room.book ? `Book "${room.book}": scratch/map/pins/${room.book}/` : 'Saved to scratch/map/pins/pins.json, a picture each.');
     this.count = make('p', 'vw-count', 'Loading…');
     this.editor = make('form', 'cr-editor');
     this.editor.hidden = true;

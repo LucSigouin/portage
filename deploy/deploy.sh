@@ -15,7 +15,7 @@
 # and run sigouin-net/deploy/deploy.sh, or pick the previous deployment in the Cloudflare Pages dashboard.
 set -euo pipefail
 
-ROOT=/Users/ls/Claude-Workspace/personal/portage
+ROOT=/Users/ls/Claude-Workspace/portage
 SITE=/Users/ls/Claude-Workspace/personal/sigouin-net
 LIVE=https://sigouin.net/portage/
 # Where the game finds the relay: a path on the site's own host, so the site's security policy stays as it is.

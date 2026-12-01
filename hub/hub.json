@@ -38,7 +38,7 @@
       "Smooth on slower computers: the game times the chip at load, two lower quality steps, even drawing on 75, 90 and 144 Hz screens.",
       "Loose ends fixed in the valley, the weather and the canoe. A balance pass. A quest that could strand you is fixed for all 21 quests.",
       "Friends join by a link: a relay, Host a crew and Join a crew in the lobby, and a guest whose walking answers at once. Proven on this Mac only. Not deployed.",
-      "The asset viewer: every drawn thing alone, on a grid. Live at https://sigouin.net/portage-assets/ .",
+      "The asset viewer: every drawn thing alone, on a grid. Live at https://sigouin.net/portage/viewer .",
       "A fresh scored review: look 8, speed 8, friends 8, first minutes 7, canoe 7, solid 6. 1098 tests pass, plus 118 browser tests.",
       "The fix round: ten fixes from the review, each with a test seen red. 1129 tests pass, plus 119 browser tests. Old saves from the live game are tested on every build.",
       "Live on Nov 12: everything built that day, at https://sigouin.net/portage/ .",
@@ -84,7 +84,7 @@
       "url": "http://192.168.14.88:5230/"
     }
   ],
-  "rebuild": "node /Users/ls/Claude-Workspace/personal/portage/hub/build.mjs && node /Users/ls/Claude-Workspace/personal/portage/hub/check.mjs",
+  "rebuild": "node /Users/ls/Claude-Workspace/portage/hub/build.mjs && node /Users/ls/Claude-Workspace/portage/hub/check.mjs",
   "sections": [
     {
       "title": "Play",
@@ -655,31 +655,31 @@
               "title": "Report: rules engine",
               "href": "docs/report-rules-engine.html",
               "see": "What was built, the test counts, and the bot's run to the Beacon.",
-              "from": "../scratch/portage/skye-report.md"
+              "from": "../scratch/skye-report.md"
             },
             {
               "title": "Report: client core and greybox",
               "href": "docs/report-client-greybox.html",
               "see": "The playable game in placeholder graphics: input, camera, panels, saves.",
-              "from": "../scratch/portage/rocky-report.md"
+              "from": "../scratch/rocky-report.md"
             },
             {
               "title": "Report: audio engine",
               "href": "docs/report-audio-engine.html",
               "see": "How the sound is made in code, and what is still unheard.",
-              "from": "../scratch/portage/zuma-report.md"
+              "from": "../scratch/zuma-report.md"
             },
             {
               "title": "Report: step 1, the look",
               "href": "docs/report-step1-look.html",
               "see": "B2 moved into the real game: what was checked, what each check caught when broken, and what is still a stand-in.",
-              "from": "../scratch/portage/step1-look-report.md"
+              "from": "../scratch/step1-look-report.md"
             },
             {
               "title": "Report: step 1, menus and HUD",
               "href": "docs/report-step1-ui.html",
               "see": "The Ink & Wash interface on real game data: every screen, keyboard use, contrast, and the gaps left for later.",
-              "from": "../scratch/portage/step1-ui-report.md"
+              "from": "../scratch/step1-ui-report.md"
             },
             {
               "title": "Guide: how the look is built",
@@ -691,61 +691,61 @@
               "title": "Report: the sharp player",
               "href": "docs/report-sharp.html",
               "see": "Why the player went blurry when zooming out, the fix, and what it did not fix (speed).",
-              "from": "../scratch/portage/sharp-report.md"
+              "from": "../scratch/sharp-report.md"
             },
             {
               "title": "Report: rules for a crew of four",
               "href": "docs/report-crew.html",
               "see": "Up to 4 players in one canoe, the F key, one-press scavenging, and the proof that solo did not change.",
-              "from": "../scratch/portage/crew-report.md"
+              "from": "../scratch/crew-report.md"
             },
             {
               "title": "Report: tools belong to the crew",
               "href": "docs/report-tools.html",
               "see": "Luc's call that a found tool works for everyone, and how it was checked.",
-              "from": "../scratch/portage/tools-report.md"
+              "from": "../scratch/tools-report.md"
             },
             {
               "title": "Report: item icons",
               "href": "docs/report-icons.html",
               "see": "The 54 icons, where they show, and the ones the worker doubts.",
-              "from": "../scratch/portage/icons-report.md"
+              "from": "../scratch/icons-report.md"
             },
             {
               "title": "Report: the crew drawn properly",
               "href": "docs/report-crewfit.html",
               "see": "Seats, colours, paddling, bailing, sleeping, walking, and the finer pen on a far-away player.",
-              "from": "../scratch/portage/crewfit-report.md"
+              "from": "../scratch/crewfit-report.md"
             },
             {
               "title": "Report: the canoe",
               "href": "docs/report-canoe.html",
               "see": "Four hull tiers, 19 attachments, three survivors, and the collisions left with a crew of four.",
-              "from": "../scratch/portage/canoe-report.md"
+              "from": "../scratch/canoe-report.md"
             },
             {
               "title": "Report: the crew HUD",
               "href": "docs/report-crewhud.html",
               "see": "The crew list, crew marks on compass and map, crew notes, and what networking will need from the HUD.",
-              "from": "../scratch/portage/crewhud-report.md"
+              "from": "../scratch/crewhud-report.md"
             },
             {
               "title": "Report: weather and night",
               "href": "docs/report-weather.html",
               "see": "Rain, storm, fog, night and lamp light: what was built, what was left out so nothing flashes, and what each costs.",
-              "from": "../scratch/portage/weather-report.md"
+              "from": "../scratch/weather-report.md"
             },
             {
               "title": "Report: co-op groundwork",
               "href": "docs/report-crewnet.html",
               "see": "Players who come and go, host and guest in step, two tabs playing together, and what the relay job needs.",
-              "from": "../scratch/portage/crewnet-report.md"
+              "from": "../scratch/crewnet-report.md"
             },
             {
               "title": "Report: the valley",
               "href": "docs/report-world.html",
               "see": "Every landmark and scavenge node, 15 islands told apart, and what each view costs to draw.",
-              "from": "../scratch/portage/world-report.md"
+              "from": "../scratch/world-report.md"
             },
             {
               "title": "Guide: how the canoe is drawn",
@@ -763,133 +763,133 @@
               "title": "Report: why it was choppy",
               "href": "docs/report-perf-why.html",
               "see": "This Mac made slower and measured: the cause, the suspects ruled out, and a ranked list of fixes.",
-              "from": "../scratch/portage/perf-why-report.md"
+              "from": "../scratch/perf-why-report.md"
             },
             {
               "title": "Report: the one-link performance readout",
               "href": "docs/report-perf-readout.html",
               "see": "What ?perf=1 measures, a full sample, and how it was checked.",
-              "from": "../scratch/portage/perf-readout-report.md"
+              "from": "../scratch/perf-readout-report.md"
             },
             {
               "title": "Report: even drawing on every screen",
               "href": "docs/report-perf-pacing.html",
               "see": "The frame loop on 30 to 165 Hz screens, and the freeze on the first key press.",
-              "from": "../scratch/portage/perf-pacing-report.md"
+              "from": "../scratch/perf-pacing-report.md"
             },
             {
               "title": "Report: the quality stepper",
               "href": "docs/report-perf-ladder.html",
               "see": "The chip test at load, two lower steps, quick steps down, and what a slow chip gets now.",
-              "from": "../scratch/portage/perf-ladder-report.md"
+              "from": "../scratch/perf-ladder-report.md"
             },
             {
               "title": "Report: valley and weather loose ends",
               "href": "docs/report-loose-vw.html",
               "see": "Seven flaws fixed, with before and after pictures and the cost of each.",
-              "from": "../scratch/portage/loose-vw-report.md"
+              "from": "../scratch/loose-vw-report.md"
             },
             {
               "title": "Report: canoe loose ends",
               "href": "docs/report-loose-canoe.html",
               "see": "What was fixed on the canoe, and what needs a rules change.",
-              "from": "../scratch/portage/loose-canoe-report.md"
+              "from": "../scratch/loose-canoe-report.md"
             },
             {
               "title": "Report: balance",
               "href": "docs/report-balance.html",
               "see": "The wind, the quarry, and the two numbers that changed, with the measurements behind them.",
-              "from": "../scratch/portage/balance-report.md"
+              "from": "../scratch/balance-report.md"
             },
             {
               "title": "Report: the quest soft lock",
               "href": "docs/report-softlock.html",
               "see": "The cause, the rule, and a table of all 21 quests and their 50 steps.",
-              "from": "../scratch/portage/softlock-report.md"
+              "from": "../scratch/softlock-report.md"
             },
             {
               "title": "Report: the relay",
               "href": "docs/report-relay.html",
               "see": "Friends join by a link: what was built, where it would live, what it costs, and the seven deploy steps.",
-              "from": "../scratch/portage/relay-report.md"
+              "from": "../scratch/relay-report.md"
             },
             {
               "title": "Report: a guest's walking",
               "href": "docs/report-walk.html",
               "see": "How a guest's own steps answer at once, and what was added to the wire.",
-              "from": "../scratch/portage/walk-report.md"
+              "from": "../scratch/walk-report.md"
             },
             {
               "title": "Report: the asset viewer",
               "href": "docs/report-viewer.html",
               "see": "163 things in one page: how the look is reused and how it was checked.",
-              "from": "../scratch/portage/viewer-report.md"
+              "from": "../scratch/viewer-report.md"
             },
             {
               "title": "Report: the scored review",
               "href": "docs/report-review.html",
               "see": "Six scores, sixteen fixes worst first, what is good as it is, and what nobody looked at.",
-              "from": "../scratch/portage/review-report.md"
+              "from": "../scratch/review-report.md"
             },
             {
               "title": "Report: the fix round",
               "href": "docs/report-fixes.html",
               "see": "Ten fixes, the test and the break for each, and the calls made for you.",
-              "from": "../scratch/portage/fixes-report.md"
+              "from": "../scratch/fixes-report.md"
             },
             {
               "title": "Report: the re-score",
               "href": "docs/report-rescore.html",
               "see": "Three points scored again, each built fix tried in real play, nine findings.",
-              "from": "../scratch/portage/rescore-report.md"
+              "from": "../scratch/rescore-report.md"
             },
             {
               "title": "Report: the seat fix",
               "href": "docs/report-seats.html",
               "see": "The rule, three stories before and after, and seven choices made for you.",
-              "from": "../scratch/portage/fix-seats-report.md"
+              "from": "../scratch/fix-seats-report.md"
             },
             {
               "title": "Report: the chip test",
               "href": "docs/report-chip.html",
               "see": "The first timing, before and after, and why slow chips started low.",
-              "from": "../scratch/portage/fix-chip-report.md"
+              "from": "../scratch/fix-chip-report.md"
             },
             {
               "title": "Report: the doubling test",
               "href": "docs/report-doubling.html",
               "see": "Why it was shaky: the screen shares the chip. What the test reads now.",
-              "from": "../scratch/portage/fix-doubling-report.md"
+              "from": "../scratch/fix-doubling-report.md"
             },
             {
               "title": "Report: the autosave note",
               "href": "docs/report-savenote.html",
               "see": "A refused save: 3,601 tries became 1, and the player is told.",
-              "from": "../scratch/portage/fix-savenote-report.md"
+              "from": "../scratch/fix-savenote-report.md"
             },
             {
               "title": "Review page: your whole bugfix list, scored twice",
               "href": "pages/review-r3/review.html",
               "see": "Put it live or not, six scores first and second, the pictures that matter, and your calls.",
-              "page": "../scratch/portage/review-r3/review.html"
+              "page": "../scratch/review-r3/review.html"
             },
             {
               "title": "Report: the master review of the bugfix list",
               "href": "docs/report-review-r3.html",
               "see": "All 34 lines of your list judged in the game, six scores, eleven findings worst first.",
-              "from": "../scratch/portage/review-r3-report.md"
+              "from": "../scratch/review-r3-report.md"
             },
             {
               "title": "Report: the fix round after the master review",
               "href": "docs/report-fix-review.html",
               "see": "Each finding closed with its test, the take-back on Z, and where the review was wrong.",
-              "from": "../scratch/portage/fix-review-report.md"
+              "from": "../scratch/fix-review-report.md"
             },
             {
               "title": "Report: the second score",
               "href": "docs/report-rescore-r3.html",
               "see": "A fresh reviewer: every finding closed or not, the take-back attacked, two things still open.",
-              "from": "../scratch/portage/rescore-r3-report.md"
+              "from": "../scratch/rescore-r3-report.md"
             }
           ]
         }

@@ -66,7 +66,7 @@ export interface PaperMap {
 
 /**
  * Metres between two contour lines. Two, so a hill of 30 m carries fifteen rings, as the hills of Luc's pick do
- * (`scratch/portage/paper-map/out/ink-wash.png`). Was 5 (six rings to the highest hill).
+ * (`scratch/paper-map/out/ink-wash.png`). Was 5 (six rings to the highest hill).
  */
 export const CONTOUR_STEP = 2;
 /** The contour levels drawn, metres above the water: every `CONTOUR_STEP` to the country's highest ground (34 m). */

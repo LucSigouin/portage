@@ -266,7 +266,7 @@ const bottle = (islandId: IslandId, along: number, across: number, bottleId: Bot
   place(islandId, 'message_bottle', along, across, { id, bottleId });
 
 // --- Calm water: Kettle Lake and Wishbone Lake --------------------------------------
-// Each place as `scratch/portage/map/lore/BUILD.md`, section 2, has it. The jars are after the places.
+// Each place as `scratch/map/lore/BUILD.md`, section 2, has it. The jars are after the places.
 
 // First Fire
 place('home_knoll', 'driftwood_pile', -0.5, -0.55);

@@ -5,7 +5,7 @@
  * This file imports nothing of the game, so the dev server's config can load it. Only the dev server and the
  * country room's dev-only pin panel (`pins.ts`) use it: a production build holds none of it.
  *
- * On disk, under the pins folder (`scratch/portage/map/pins/` unless PORTAGE_PINS says):
+ * On disk, under the pins folder (`scratch/map/pins/` unless PORTAGE_PINS says):
  *
  * - `pins.json`: `{ "about": ..., "pins": [Pin, ...] }`, oldest first, written whole after every change;
  * - `<id>.png`: the view the pin was dropped from, with the spot marked;
