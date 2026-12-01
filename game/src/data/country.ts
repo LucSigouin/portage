@@ -55,9 +55,9 @@ const degrees = (angle: number): number => (angle * Math.PI) / 180;
  * The 25 places on layout C, each with the room it needs: a place on the mainland has land behind it, so its middle
  * stands `inland` of its slot, far enough for a plan of its old size (cut to `room`) to lie whole on dry ground with a
  * straight dry way up from its landing. The numbers come from a survey of the ground
- * (`scratch/portage/map/s3b/tools/survey.ts`); `tests/seats.test.ts` holds every one of them to the ground.
+ * (`scratch/map/s3b/tools/survey.ts`); `tests/seats.test.ts` holds every one of them to the ground.
  *
- * The lore's seats (`scratch/portage/map/lore/LORE.md`, section 7; `BUILD.md`, section 1): 25 places. Five stand on
+ * The lore's seats (`scratch/map/lore/LORE.md`, section 7; `BUILD.md`, section 1): 25 places. Five stand on
  * side lakes, reached over a carry (wave 7): Trout Dam, The Blue Burn, Plane Bay, Boom Bay and Leaning Pine.
  */
 export const SEATS: Readonly<Record<IslandId, Seat>> = {
@@ -114,7 +114,7 @@ export const SEATS: Readonly<Record<IslandId, Seat>> = {
   // Whistle Rock. The islet c-i5 is 14.5 to 21.5 m from its middle to the waterline: a plan of 14, the smallest place.
   whistle_rock: { slot: 'c-16', inland: 2, inlandTurn: degrees(-75), room: 14, alone: 24 },
   // The side lakes (wave 7), each reached over its carry (`c-p1` to `c-p5` in `data/lakespots.ts`), each surveyed
-  // (`scratch/portage/map/wave7/side-lakes/tools/survey.ts`; the numbers in `NOTES.md` there).
+  // (`scratch/map/wave7/side-lakes/tools/survey.ts`; the numbers in `NOTES.md` there).
   // Trout Dam, on Hourglass Pond (`c-s1`) for good: 54 m in, a round 60 (dry from 0.7 to 13.8 m).
   heron_marsh: { slot: 'c-19', inland: 54, room: 60 },
   // The Blue Burn, on Button Lake (`c-s2`): the burn climbs to the south-east of the slot, 50 by 40.

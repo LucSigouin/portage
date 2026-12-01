@@ -34,7 +34,7 @@ export const LANDMARK_ARRIVAL_METRES = 14;
 
 /**
  * The landmarks with a card of their own: three bush folk's homes, the fire tower the bearing is taken from, and Dad's
- * fire by the cairn (`scratch/portage/map/lore/BUILD.md`, section 9). The cairn is the `radio_tower` kind, redrawn.
+ * fire by the cairn (`scratch/map/lore/BUILD.md`, section 9). The cairn is the `radio_tower` kind, redrawn.
  */
 const LANDMARK_WORDS: readonly { islandId: IslandId; kind: LandmarkKind; name: string; line: string }[] = [
   { islandId: 'orchard_hill', kind: 'farmhouse', name: 'Odile’s Cabin', line: 'Fifty years on this trapline. She knew your father.' },

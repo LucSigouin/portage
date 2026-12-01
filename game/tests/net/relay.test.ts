@@ -36,7 +36,7 @@ describe('the game and the relay', () => {
     // Every reason the relay can close a socket with, and what a guest dialling for the first time makes of it.
     const expected: Record<keyof typeof relayRoom.CLOSE, RelayFailure> = {
       badRequest: 'refused', dropped: 'refused', full: 'full', noRoom: 'no-room', idle: 'idle', taken: 'taken', hostLeft: 'host-left',
-      tooBig: 'refused', tooFast: 'refused',
+      replaced: 'refused', tooBig: 'refused', tooFast: 'refused',
     };
     for (const [name, code] of Object.entries(relayRoom.CLOSE)) {
       const wire = new RelayGuestWire({

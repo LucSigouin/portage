@@ -1,5 +1,5 @@
 /**
- * The paper map, painted (stage 7a, Luc's pick: `scratch/portage/paper-map/out/ink-wash.png`): the whole country on
+ * The paper map, painted (stage 7a, Luc's pick: `scratch/paper-map/out/ink-wash.png`): the whole country on
  * one hidden sheet, painted once from the list (`interface/papermap.ts`) in its ink layers (`interface/paperink.ts`),
  * with paths only. No word is painted, ever: a place's name is written over the map by the panel, in the page, and
  * only once it is earned. There is no minimap (Luc, 2026-11-16: "you can remove the minimap feature"): the sheet on M

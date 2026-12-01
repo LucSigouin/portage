@@ -44,34 +44,34 @@ test.setTimeout(300_000);
  * page with the forest on and off: +1.9 ms off Home Knoll, +2 to +4 elsewhere (look/budget.ts). The calls fell.
  *
  * What these counts cost, measured the same day on this Mac (Apple M5, ANGLE Metal, rung 0 held, 1920 by 1080, the
- * game's own frame timer, three rounds; scratch/portage/map/s3browser/NOTES.md, leg 2, section A): the whole frame's
+ * game's own frame timer, three rounds; scratch/map/s3browser/NOTES.md, leg 2, section A): the whole frame's
  * middle reading from this eye is 8.2 ms at Orchard Hill (rounds 8.1, 8.2, 11.8), 8.0 ms at Home Knoll (7.7, 8.0,
  * 12.1) and 8.4 ms at Truss Bridge (8.1, 8.4, 13.8), against 16.7 ms for 60 frames a second; the launch view
  * (`?shot=play`) read 9.1, 10.8, 11.6. The cost follows pixels before triangles. The numbers before this date were
  * the island valley's, taken from an eye that on the lake country stood inside the ground: no player has that view.
  *
- * Set again 2026-11-16 (wave4fix2, scratch/portage/map/wave4fix2/world-797260a.log): `797260a` moved the canopy to the
+ * Set again 2026-11-16 (wave4fix2, scratch/map/wave4fix2/world-797260a.log): `797260a` moved the canopy to the
  * bush's own wall (review-wave4 fix 1: about 8 900 more canopy trees, 4 900 fewer band trees, 109 201 in all), so every
  * view draws 2 to 7.3 % more (the Boathouse most). Measured on `797260a` and on `6d5ab4f` (the software switch, which
  * draws nothing different on a graphics card): the same count to the triangle at all 15. The number before
  * it stands beside each.
  *
- * Set again 2026-11-16 (map-divide, scratch/portage/map/divide/specs-1.log): the canopy comes down to the waterline
+ * Set again 2026-11-16 (map-divide, scratch/map/divide/specs-1.log): the canopy comes down to the waterline
  * where the bush does, a fringe of young spruce rims the bush's first 8 m from the water (+2 942 trees), and each tile
  * keeps its own cells (the 23rd cell doubled a 7 m seam every 200 m: 7 216 trees fewer). 105 975 trees in all, from
  * 109 201. A view where a divide's bush shore faces the eye draws up to 4 % more (Steeple Rock), one that looks over
  * the hills draws up to 3.5 % less (the Beacon). The number before it stands first beside each.
  *
- * The lore's five new places (2026-11-16, lore-places, scratch/portage/map/lore-build/places/NOTES.md) are their
+ * The lore's five new places (2026-11-16, lore-places, scratch/map/lore-build/places/NOTES.md) are their
  * first measured counts. Wolf Sand (2 875 255) and Whistle Rock (2 853 589) look over the most forest of any view,
  * 9 % over the old highest (Pylon Line). The fifteen kept their numbers: each measured within 2.4 % of it.
  *
- * Set again 2026-11-16 (lore fix 1, scratch/portage/map/lore-build/fix1/browser-4specs-1.log): every view changed a
+ * Set again 2026-11-16 (lore fix 1, scratch/map/lore-build/fix1/browser-4specs-1.log): every view changed a
  * little. Tom's 22 jars stand at their places (12 more than the 10 before), no tug, launch or houseboat breaks the water
  * beside the four floats, Drying Rocks grows no trees, and the Fog's banks keep off every place and its landing
  * (every place draws the region's one set of banks). Each measured within 2.4 % of the number before, which stands first.
  *
- * Set again 2026-11-17 (wave7-fix, scratch/portage/map/wave7/fix/logs/world-measure-*.log): wave 7 seats five side
+ * Set again 2026-11-17 (wave7-fix, scratch/map/wave7/fix/logs/world-measure-*.log): wave 7 seats five side
  * places (Supper Rock, The Blue Burn, Boom Bay, Plane Bay, Leaning Pine, in `ISLANDS` order), moves Trout Dam
  * (heron_marsh) to its side lake c-19, plugs a gap in the bush, and puts animals on the water and at every camp. Each
  * count is the measured one, the same to the triangle over two runs. Beside each: the number before, what the base
@@ -80,7 +80,7 @@ test.setTimeout(300_000);
  * the gull colonies add about 30 000 at Gull Rock (silo_twins) and Whistle Rock. Most views draw less in the rest
  * (the new world, `lakes-c-3`).
  *
- * Checked again 2026-11-17 (wave 8 budgets, scratch/portage/map/wave8/budgets/NOTES.md, item 3): all 25 counts measured
+ * Checked again 2026-11-17 (wave 8 budgets, scratch/map/wave8/budgets/NOTES.md, item 3): all 25 counts measured
  * again on `cebe811`, equal to the triangle, so no number changes. Why the rest fell, traced tree by tree (forestTrees
  * of 5e23437 against cebe811): the forest lost 2 203 trees of 106 184. The five side places each bring their own
  * walkable ground round their plan, which the thick bush keeps off (`bushAt`: the nearest place's rim), so 2 036
@@ -170,7 +170,7 @@ async function open(page: Page, live: boolean, switches = ''): Promise<void> {
      * A place from the water: the eye stands 2.4 m over the rules' own approach point of its landing (`islandLanding`:
      * "deep water straight off the beach"), looking at the place's middle. Until 2026-11-15 the eye stood off the
      * middle by the island's radii: on the lake country that put it inside the ground at 5 of the 15 places and
-     * ashore at 6 more (scratch/portage/map/s3browser/NOTES.md, leg 2).
+     * ashore at 6 more (scratch/map/s3browser/NOTES.md, leg 2).
      */
     world.islandView = (id: string) => {
       const island = data.ISLANDS_BY_ID[id];
@@ -267,7 +267,7 @@ for (const live of [false, true]) {
     // Knoll's camp in 400 ms while playing), and Luc lifted the rule that nothing moves by itself (2026-11-17: "i want
     // you to be as free as possible building the game"). What this test keeps is the land's own drawing holding still:
     // no boil and no shimmer in the ground, the trees, the rocks. So the movers are left out of its pictures. Checked
-    // 2026-11-17 (scratch/portage/map/wave7/fix/logs/still-*.log): with animals off, all six views change 0 pixels, so
+    // 2026-11-17 (scratch/map/wave7/fix/logs/still-*.log): with animals off, all six views change 0 pixels, so
     // nothing else new moves here (the camp's smoke and the plane included).
     await open(page, live, '&animals=0');
     expect(await page.evaluate(() => (window as any).portage.worldView.probe().lineBoil)).toBe(BREAK.includes('boil') ? 1 : 0);
@@ -386,7 +386,7 @@ test('the staged view of the Beacon has the lit tower in it: the lamp shows, wel
   // The lore build (look part, 2026-11-16): the radio tower is the Cairn, man-high, and the light is the signal
   // fire's, 3.1 m over the wood on its spot (LANDMARK_HEIGHT.radio_tower 1.9 + 1.2). From this staged float north of
   // the fog wall the spruce on the Cairn's hill stand in front of it: measured 143 red at its middle, not 215
-  // (scratch/portage/map/lore-build/look/shots/place-beacon-staged.png). Showing the fire from the water is the
+  // (scratch/map/lore-build/look/shots/place-beacon-staged.png). Showing the fire from the water is the
   // ending's own work (BUILD.md section 10, Tom's leg: "the signal fire catching"), with a view staged on the Cairn.
   // Until then the lamp is held lit, ahead and inside the frame (above), and the bright, warm pixel is not asked.
   test.info().annotations.push({ type: 'lore', description: `signal fire behind spruce: ${colour.map((value) => value.toFixed(0)).join(' ')}` });

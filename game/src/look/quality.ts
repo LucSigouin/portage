@@ -81,7 +81,7 @@ export type ForestForm = 'full' | 'stands';
 /**
  * Which trees to draw. A browser drawing in software (`isSoftwareRenderer`) gets the stands, always: there the forest
  * made every frame about 3.4 s against 0.5 s, and the menu came in 22 s against 11 (headless SwiftShader, 2026-11-16,
- * scratch/portage/map/wave4fix2/NOTES.md). So does the ladder's floor (`quality.forest` 0). A real graphics card, or a
+ * scratch/map/wave4fix2/NOTES.md). So does the ladder's floor (`quality.forest` 0). A real graphics card, or a
  * browser that does not say who draws, keeps the forest. `?forest=stands` and `?forest=full` decide it by hand.
  */
 export function forestForm(rendererName: string | null | undefined, forestQuality: number, forced: string | null = null): ForestForm {

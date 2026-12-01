@@ -24,7 +24,7 @@
 # Then take PORTAGE_RELAY out of deploy/deploy.sh and deploy the game: the lobby goes back to five entries.
 set -euo pipefail
 
-ROOT=/Users/ls/Claude-Workspace/personal/portage
+ROOT=/Users/ls/Claude-Workspace/portage
 ENV_FILE=/Users/ls/Claude-Workspace/personal/.env
 ROUTE='sigouin.net/portage/relay/*'
 RELAY=wss://sigouin.net/portage/relay

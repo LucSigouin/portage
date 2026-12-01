@@ -38,7 +38,7 @@
       "url": "http://192.168.14.88:5230/"
     }
   ],
-  "rebuild": "node /Users/ls/Claude-Workspace/personal/portage/hub/build.mjs && node /Users/ls/Claude-Workspace/personal/portage/hub/check.mjs",
+  "rebuild": "node /Users/ls/Claude-Workspace/portage/hub/build.mjs && node /Users/ls/Claude-Workspace/portage/hub/check.mjs",
   "sections": [
     {
       "title": "Play",

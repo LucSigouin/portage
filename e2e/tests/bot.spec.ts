@@ -10,7 +10,7 @@ import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 
 const BASE = process.env.PORTAGE_URL ?? 'http://localhost:5220';
-const SHOTS = '/Users/ls/Claude-Workspace/personal/scratch/portage/client';
+const SHOTS = '/Users/ls/Claude-Workspace/portage/scratch/client';
 const SPEED = Number(process.env.PORTAGE_BOT_SPEED ?? 32);
 
 test.use({

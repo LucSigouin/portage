@@ -12,7 +12,7 @@
 # then run sigouin-net/deploy/deploy.sh. Or pick the previous deployment in the Cloudflare Pages dashboard.
 set -euo pipefail
 
-ROOT=/Users/ls/Claude-Workspace/personal/portage
+ROOT=/Users/ls/Claude-Workspace/portage
 SITE=/Users/ls/Claude-Workspace/personal/sigouin-net
 LIVE=https://sigouin.net/portage-assets/
 GAME_LIVE=https://sigouin.net/portage/

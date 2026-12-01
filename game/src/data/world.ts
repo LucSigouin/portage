@@ -120,7 +120,7 @@ function seated(definition: IslandDefinition): IslandDefinition {
 }
 
 /**
- * The 25 places (`scratch/portage/map/lore/BUILD.md`, section 1), south to north up the chain. The numbers
+ * The 25 places (`scratch/map/lore/BUILD.md`, section 1), south to north up the chain. The numbers
  * in each row (centre, radii) are the old valley's, or for a new place its plan: `seated` moves every row to its seat
  * in the lake country, so read a place's ground from the built record, never from this table. Ids are code names
  * nobody reads: a place the lore made of an old one keeps the old id (`LORE.md`, section 7).

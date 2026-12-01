@@ -254,7 +254,7 @@ describe('the bot, with solids in its way', () => {
   //
   // NOT FOUND AGAIN, and said plainly (builder 3e, 2026-11-15): the cabins stand elsewhere on one level terrace, and
   // the bot started at each of 3265 free points within 20 cm of the three roofs' outlines never lodged by its own push
-  // (`scratch/portage/map/s3e/tools/wedge4.ts`: its first second moved it at every point it had a route from). So the
+  // (`scratch/map/s3e/tools/wedge4.ts`: its first second moved it at every point it had a route from). So the
   // bot's "stepping clear of a corner" has no test that makes it happen any more: that is the bot's builder's to find
   // again in the bot's own play on the lake country. What is held here is what is true today: a corner that does hold
   // a walker (found by the rules, `tests/fixtures/make-wedged-save.mjs`) does not hold the bot, which walks on to
@@ -263,7 +263,7 @@ describe('the bot, with solids in its way', () => {
   // Tried again at the review's asking (builder s3close, 2026-11-15) and still not found: 1224 starts (every free point
   // on a 10 cm grid within 0.6 m of the fixture's corner, each at 12 headings, 5 s of the bot's own play) and 96 with
   // the canoe moved (24 bearings, 3 to 30 m off): not one "stepping clear of a corner", not one stop
-  // (`scratch/portage/map/s3close/tools/wedge-probe.test.ts.txt`). So the count that could not fail is gone.
+  // (`scratch/map/s3close/tools/wedge-probe.test.ts.txt`). So the count that could not fail is gone.
   it('refuses the island wedge in the save\'s own word; from a roof corner that holds a walker on the lake country the bot walks on to its canoe (its stepping clear of a corner is UNPROVED: nothing makes it happen)', () => {
     expect(deserialize(wedged['./fixtures/wedged-cabin-roofs.json'])).toEqual({ ok: false, reason: 'no_migration' });
     const loaded = deserialize(wedged['./fixtures/wedged-lake-cabin-roofs.json']);

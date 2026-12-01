@@ -48,7 +48,7 @@ Luc's rule: the player never goes blurry and never loses drawn detail, at any zo
   - one pen everywhere: the world, the crew, the canoe and the pick screen's cards. `createPost(renderer, camera, pen)` starts both pens (world and heroes) with it. The cards (`cast-sketch.ts`) read the same `?pen=` and draw at the game's width (`castPenWidth`). A card is drawn by the world's pen alone, so the thinning never touches it: a card is C's.
   - the old pens, by the address: `?pen=bold` is C as it was live before the pick, to the letter (its compiled shader's SHA-256 is held in `tests/look/pens.test.ts`: every line of the newer pen sits in an `#ifdef PEN_FAR` block that `bold` never defines). `?pen=today` is the pen before C, to the letter: no `PEN_*` define at all, and the cards keep their old 0.8 width.
   - samples, kept one more round for a before-and-after and not the game's: `?pen=full`, `?pen=near` (round 4), `?pen=soon`, `?pen=calm`, `?pen=fine`, `?pen=calm-keel` (round pen-far).
-  - it costs about 0.9 ms a frame more than the old pen on Ultra in a busy view on land, nothing on the water (`scratch/portage/r4-outline/measure.json`).
+  - it costs about 0.9 ms a frame more than the old pen on Ultra in a busy view on land, nothing on the water (`scratch/r4-outline/measure.json`).
 
 ## The crew
 

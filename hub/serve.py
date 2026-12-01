@@ -1,6 +1,6 @@
 """Serve hub/site read-only on port 5230 for other computers on the network.
 
-    python3 /Users/ls/Claude-Workspace/personal/portage/hub/serve.py
+    python3 /Users/ls/Claude-Workspace/portage/hub/serve.py
 
 Use this, not `python3 -m http.server`: the stock server queues only 5 connections,
 so three pages loading at once drop requests and one comes up blank.

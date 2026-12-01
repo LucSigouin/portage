@@ -127,8 +127,8 @@ PORTAGE_URL=http://localhost:5221 npm --prefix e2e test -- canoe.spec.ts   # bro
 
 `e2e/tests/canoe.spec.ts`: tiers tell apart from the paddling camera, the patched hull from the leaky one at a glance (pixels that differ and pixels of bark, off the bow at 9.5 m and astern), bilge water rises, each attachment draws, state changes show, the held canoe does not change by one pixel, 55 frames a second fitted with four aboard, clean console over 32 views. `e2e/tests/built.spec.ts` checks the built view in a browser.
 
-To prove a check can fail, break the line it guards and watch it go red. `PORTAGE_CANOE_BREAK='&bench=24'` fails the frame-rate check. The full list of breaks is in `scratch/portage/canoe/tool/breaks.py`.
+To prove a check can fail, break the line it guards and watch it go red. `PORTAGE_CANOE_BREAK='&bench=24'` fails the frame-rate check. The full list of breaks is in `scratch/canoe/tool/breaks.py`.
 
 ## Pictures
 
-`scratch/portage/canoe/tool/shots.mjs` stages a canoe (tier, attachments, state, crew, camera) and crops round a point in canoe space. `sheet.mjs` lays pictures out with labels. Both are headless.
+`scratch/canoe/tool/shots.mjs` stages a canoe (tier, attachments, state, crew, camera) and crops round a point in canoe space. `sheet.mjs` lays pictures out with labels. Both are headless.

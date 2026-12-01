@@ -1,6 +1,6 @@
 /**
  * The 25 places on their seats in the lake country: the gate of the switch (stage 3 of the lake chain), and the
- * lore's places since (`scratch/portage/map/lore/BUILD.md`, section 1). Five stand on side lakes, reached over a carry
+ * lore's places since (`scratch/map/lore/BUILD.md`, section 1). Five stand on side lakes, reached over a carry
  * (wave 7): there "by water from the start" reads "by water from the carry's far end".
  *
  * The ground is `terrainHeight`, the game's own, never the lake files' functions, except where a check says
@@ -335,13 +335,13 @@ describe('the seats of the 25 places', () => {
       // The third was The Beacon's: Dad's Lean-To has its seat and its plan.
       quarry_face: [45, 38], fire_tower_ridge: [40, 40], dads_lean_to: [55, 55],
       // The lore's new places had no island: each plan from a survey of its seat
-      // (`scratch/portage/map/lore-build/places/tools/survey.ts`). Islet c-i7 holds 20; the goal's flat shore 16 m
+      // (`scratch/map/lore-build/places/tools/survey.ts`). Islet c-i7 holds 20; the goal's flat shore 16 m
       // west along it; c-17 and c-18 hold more than a camp-less place needs.
       otter_rock: [20, 20], the_beacon: [16, 16], fogbound: [30, 24], wolf_sand: [36, 26],
       // Islet c-i5 is 14.5 m from its middle to the water at its narrowest: the one plan under 15.
       whistle_rock: [14, 14],
       // The side lakes' places (wave 7), each plan whole as surveyed
-      // (`scratch/portage/map/wave7/side-lakes/tools/survey.ts`). Trout Dam keeps the round 60 it had on the big island.
+      // (`scratch/map/wave7/side-lakes/tools/survey.ts`). Trout Dam keeps the round 60 it had on the big island.
       supper_rock: [36, 30], blue_burn: [50, 40], boom_bay: [44, 26], plane_bay: [44, 30], leaning_pine: [34, 28],
     };
     for (const definition of ISLANDS) {

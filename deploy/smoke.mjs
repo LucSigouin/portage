@@ -11,7 +11,7 @@
 // Without them: /portage/, and storage and the title are not looked at.
 import { readFileSync, existsSync } from 'node:fs';
 import { extname, join } from 'node:path';
-import { chromium } from '/Users/ls/Claude-Workspace/personal/portage/e2e/node_modules/@playwright/test/index.mjs';
+import { chromium } from '/Users/ls/Claude-Workspace/portage/e2e/node_modules/@playwright/test/index.mjs';
 const [mode, target, headersFile, breakIt] = process.argv.slice(2);
 const BASE = process.env.SMOKE_BASE ?? '/portage/';
 if (!/^\/[a-z0-9-]+\/$/.test(BASE)) { console.error(`SMOKE_BASE is "${BASE}". It is a folder of the site, like /portage/.`); process.exit(1); }

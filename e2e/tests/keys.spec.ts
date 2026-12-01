@@ -3,7 +3,7 @@
  * Proves the DOM glue, the input layer, the session and the rules engine
  * are wired end to end. Needs the dev server on http://localhost:5220.
  *
- * Run: npm --prefix /Users/ls/Claude-Workspace/personal/portage/e2e test
+ * Run: npm --prefix /Users/ls/Claude-Workspace/portage/e2e test
  */
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';

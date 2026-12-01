@@ -4,7 +4,7 @@ import { NODES, NODE_IDS } from './nodes.ts';
 const amount = (itemId: ItemId, count: number): ItemAmount => ({ itemId, count });
 
 /**
- * Call B of the lore (`scratch/portage/map/lore/LORE.md`, the top; the words are BUILD.md sections 4 and 5): a card
+ * Call B of the lore (`scratch/map/lore/LORE.md`, the top; the words are BUILD.md sections 4 and 5): a card
  * names a place by Tom's description until that place's name is on the crew's paper map, then by its name. The map's
  * own rule says when (`sim/charted.ts`): a landing, or sight with the map table aboard. So the card and the map never
  * disagree.

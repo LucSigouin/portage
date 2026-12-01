@@ -340,7 +340,7 @@ async function standOffTheFarShore(page: Page): Promise<FarShoreBands> {
  * before every weather of the test below) puts both back as they were: afloat, still, dry, at the stand. `AFLOAT`
  * says how far the canoe is from it and whether it is still afloat with its paddler aboard.
  *
- * Why (wave 8, 2026-11-17, scratch/portage/map/wave8/budgets/NOTES.md): the stage is live (`live=1`), so the rules
+ * Why (wave 8, 2026-11-17, scratch/map/wave8/budgets/NOTES.md): the stage is live (`live=1`), so the rules
  * run through the storm. On the lake country the storm swamps the staged canoe within the test's seconds and it
  * washes ashore at the nearest landing (`applyCapsize`), six hours later: the lull's picture then measured a beach,
  * sand and near-shore water, not the storm's open water, and the test was red 3 of 3 on a quiet Mac (wave 7 fix,
