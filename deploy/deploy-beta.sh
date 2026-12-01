@@ -4,7 +4,7 @@
 # https://sigouin.net/portage-beta/viewer. The live game at /portage/ is NOT built and NOT changed by this:
 # only the folder site/portage-beta/ is replaced.
 #
-# It builds the branch dev-map as the beta (PORTAGE_CHANNEL=beta: its own storage names, its own co-op version,
+# It builds the branch main as the beta (PORTAGE_CHANNEL=beta: its own storage names, its own co-op version,
 # see game/src/channel.ts), tests the build under sigouin.net's security policy, copies it into the sigouin.net
 # site folder, runs that site's own deploy script, then checks that the live files are the built files and that
 # the live game page is the same as before.
@@ -18,9 +18,9 @@
 # Take it down: delete sigouin-net/site/portage-beta and run sigouin-net/deploy/deploy.sh.
 set -euo pipefail
 
-# The checkout this script sits in: the beta is built from there, and only from its branch dev-map.
+# The checkout this script sits in: the beta is built from there, and only from its branch main (dev-map until the cleanup of 2026-12-01).
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
-BRANCH=dev-map
+BRANCH=main
 SITE=/Users/ls/Claude-Workspace/personal/sigouin-net
 BASE=/portage-beta/
 LIVE="https://sigouin.net${BASE}"
@@ -44,7 +44,7 @@ fail() { printf 'STOPPED: %s\nLast lines of %s:\n' "$1" "$LOG" >&2; tail -n 15 "
 # If git itself fails, that reads as pending, never as clean.
 site_pending() { git -C "$SITE" status --porcelain -- site ':!site/portage-beta' || printf 'git status failed\n'; }
 
-# Only a clean dev-map is the beta.
+# Only a clean main is the beta.
 [ "$(git -C "$ROOT" rev-parse --abbrev-ref HEAD)" = "$BRANCH" ] || fail "This checkout ($ROOT) is not on $BRANCH."
 [ -z "$(git -C "$ROOT" status --porcelain)" ] || fail "This checkout ($ROOT) has uncommitted changes."
 # And only onto a sigouin.net folder with nothing else pending: the upload sends the whole site.
