@@ -4,7 +4,7 @@ import { describe, it } from 'node:test';
 import {
   CLOSE, LIMITS, MAXIMUM_GUESTS, ROOM_CODE_ALPHABET, ROOM_CODE_PATTERN, RoomLogic, makeRoomCode, originAllowed, readRoomCode,
 } from '../src/room.ts';
-import type { IdleCount, SeatRecord, Wire } from '../src/room.ts';
+import type { IdleCount, RelayLogLine, SeatRecord, Wire } from '../src/room.ts';
 
 interface FakeWire extends Wire {
   frames: unknown[];
@@ -109,13 +109,22 @@ describe('the caps', () => {
     assert.equal(host.frames.filter((frame) => (frame as { relay?: string }).relay === 'joined').length, 3);
   });
 
-  it('has one host: a second is turned away, whatever key it holds', () => {
-    const { room } = openRoom();
-    for (const key of [OTHER_KEY, HOST_KEY]) {
-      const second = fakeWire();
-      assert.equal(room.connect(second, 'host', key, 0), null);
-      assert.deepEqual(second.closed, { code: CLOSE.taken, reason: 'taken' });
-    }
+  it('has one host: a second with another key is turned away, and the same key takes the seat from its own old socket', () => {
+    const { room, host } = openRoom(1);
+    const second = fakeWire();
+    assert.equal(room.connect(second, 'host', OTHER_KEY, 0), null);
+    assert.deepEqual(second.closed, { code: CLOSE.taken, reason: 'taken' });
+    assert.equal(host.closed, null, 'a stranger moves nobody');
+    const back = fakeWire();
+    assert.notEqual(room.connect(back, 'host', HOST_KEY, 1), null);
+    assert.equal(back.closed, null);
+    assert.deepEqual(host.closed, { code: CLOSE.replaced, reason: 'replaced' });
+    assert.equal(room.size, 2, 'still one host and one guest');
+    // And a stranger is still turned away once the host is back.
+    const third = fakeWire();
+    assert.equal(room.connect(third, 'host', OTHER_KEY, 2), null);
+    assert.deepEqual(third.closed, { code: CLOSE.taken, reason: 'taken' });
+    assert.equal(back.closed, null);
   });
 
   it('has no room for a guest until a host opens one', () => {
@@ -188,6 +197,45 @@ describe('coming and going', () => {
     for (const guest of guests) assert.deepEqual(guest.frames.at(-1), { relay: 'host', here: true });
     room.message(guests[1]!, '[7]', 4);
     assert.deepEqual(back.frames.at(-1), [2, [7]]);
+  });
+
+  it('takes a host back at once when its line died without a word: the old socket is let go, the guests keep their seats', () => {
+    const { room, host, guests } = openRoom(2);
+    for (const wire of [host, ...guests]) wire.frames.length = 0;
+    // The host's line died and no close reached the relay: its old socket is still seated. The game dials again.
+    const back = fakeWire();
+    const record = room.connect(back, 'host', HOST_KEY, 5);
+    assert.equal(record?.role, 'host');
+    assert.equal(record?.peer, 0);
+    assert.deepEqual(back.frames, [{ relay: 'hello', role: 'host', peers: [1, 2] }]);
+    // The old socket hears why it goes, then is closed with the same code.
+    assert.deepEqual(host.frames, [{ relay: 'bye', code: CLOSE.replaced, reason: 'replaced' }]);
+    assert.deepEqual(host.closed, { code: CLOSE.replaced, reason: 'replaced' });
+    // The guests see what they see when a host drops and comes back, and keep their seats.
+    for (const guest of guests) {
+      assert.deepEqual(guest.frames, [{ relay: 'host', here: false }, { relay: 'host', here: true }]);
+      assert.equal(guest.closed, null);
+    }
+    assert.equal(room.size, 3);
+    // The way through is the new socket's, both ways. The old one hears nothing more.
+    room.message(guests[0]!, '[3]', 6);
+    assert.deepEqual(back.frames.at(-1), [1, [3]]);
+    room.message(back, JSON.stringify([['*', [{ n: 1 }]]]), 7);
+    for (const guest of guests) assert.deepEqual(guest.frames.at(-1), [{ n: 1 }]);
+    assert.equal(host.frames.length, 1);
+
+    // The old socket's own close arrives late. It moves nothing.
+    room.disconnect(host);
+    assert.equal(room.size, 3);
+    for (const guest of guests) assert.deepEqual(guest.frames.at(-1), [{ n: 1 }], 'nobody is told the host left');
+    room.message(guests[1]!, '[4]', 8);
+    assert.deepEqual(back.frames.at(-1), [2, [4]]);
+    const next = fakeWire();
+    assert.notEqual(room.connect(next, 'guest', null, 9), null);
+    assert.deepEqual(back.frames.at(-1), { relay: 'joined', peer: 3 }, 'the room is not full of the old host');
+    // A message from the old socket, if one were still on its way, goes nowhere.
+    room.message(host, JSON.stringify([['*', [{ from: 'old' }]]]), 10);
+    for (const guest of guests) assert.deepEqual(guest.frames.at(-1), [{ n: 1 }]);
   });
 
   it('lets a guest in while the host is away, and says the host is not here', () => {
@@ -266,6 +314,63 @@ describe('coming and going', () => {
     assert.deepEqual(third.frames, [{ relay: 'hello', role: 'guest', peer: 3, host: true }]);
     woken.message(wires[1]!, '[5]', 104);
     assert.deepEqual(host.frames.at(-1), [2, [5]]);
+  });
+});
+
+describe('the log', () => {
+  it('writes one line per socket the relay lets go or loses, and one per dial it refuses: the cause, never a key', () => {
+    const lines: RelayLogLine[] = [];
+    const room = new RoomLogic({ log: (line) => void lines.push(line) });
+    const host = fakeWire();
+    room.connect(host, 'host', HOST_KEY, 1_000);
+    const guests = [fakeWire(), fakeWire()];
+    for (const guest of guests) room.connect(guest, 'guest', null, 2_000);
+    room.message(host, JSON.stringify([['*', [{ secret: 'typed by a player' }]]]), 3_000);
+    room.message(host, '[]', 4_000);
+    room.message(guests[0]!, '[1]', 5_000);
+    assert.deepEqual(lines, [], 'nothing is written while the room just works');
+
+    // A stranger's dial, refused.
+    room.connect(fakeWire(), 'host', OTHER_KEY, 6_000);
+    // The host's line died; it dials back and its old socket is let go.
+    const back = fakeWire();
+    room.connect(back, 'host', HOST_KEY, 64_000);
+    // A guest's line dies, with no close frame (1006); the other's page closes it cleanly (1005).
+    room.disconnect(guests[0]!, { code: 1006, by: 'line', now: 70_000 });
+    room.disconnect(guests[1]!, { code: 1005, by: 'browser', now: 71_000 }, 'a reason from the browser');
+    // The old host socket's late close is not a second line.
+    room.disconnect(host, { code: 1006, by: 'line', now: 72_000 });
+    // The host closes the room.
+    room.message(back, JSON.stringify({ relay: 'bye' }), 80_000);
+
+    assert.deepEqual(lines, [
+      { relay: 'refused', role: 'host', code: CLOSE.taken, reason: 'taken' },
+      { relay: 'socket-end', role: 'host', code: CLOSE.replaced, reason: 'replaced', by: 'relay', open_s: 63, quiet_s: 60, frames: 2, counted: 'all', guests: 2 },
+      { relay: 'socket-end', role: 'guest', code: 1006, reason: '', by: 'line', open_s: 68, quiet_s: 65, frames: 1, counted: 'all', guests: 1 },
+      { relay: 'socket-end', role: 'guest', code: 1005, reason: '', by: 'browser', open_s: 69, quiet_s: null, frames: 0, counted: 'all', guests: 0 },
+      { relay: 'socket-end', role: 'host', code: CLOSE.hostLeft, reason: 'host-left', by: 'relay', open_s: 16, quiet_s: 0, frames: 1, counted: 'all', guests: 0 },
+    ]);
+    const written = JSON.stringify(lines);
+    for (const secret of [HOST_KEY, OTHER_KEY, 'typed by a player', 'a reason from the browser']) assert.ok(!written.includes(secret), `the log holds ${secret}`);
+  });
+
+  it('names the caps and the refusals each by their reason, and says when the count began at a waking', () => {
+    const lines: RelayLogLine[] = [];
+    const room = new RoomLogic({ log: (line) => void lines.push(line) });
+    room.connect(fakeWire(), 'guest', null, 0);
+    room.connect(fakeWire(), 'admin', HOST_KEY, 0);
+    room.connect(fakeWire(), 'host', 'short', 0);
+    const woken = new RoomLogic({ log: (line) => void lines.push(line) });
+    const guest = fakeWire();
+    woken.restore(fakeWire(), { role: 'host', peer: 0, hostKey: HOST_KEY, since: 0 }, 100_000);
+    woken.restore(guest, { role: 'guest', peer: 1, hostKey: HOST_KEY }, 100_000);
+    woken.message(guest, JSON.stringify(['x'.repeat(LIMITS.guestFrameCharacters)]), 101_000);
+    assert.deepEqual(lines, [
+      { relay: 'refused', role: 'guest', code: CLOSE.noRoom, reason: 'no-room' },
+      { relay: 'refused', role: 'other', code: CLOSE.badRequest, reason: 'bad-role' },
+      { relay: 'refused', role: 'host', code: CLOSE.badRequest, reason: 'bad-key' },
+      { relay: 'socket-end', role: 'guest', code: CLOSE.tooBig, reason: 'too-big', by: 'relay', open_s: null, quiet_s: 0, frames: 1, counted: 'since-wake', guests: 0 },
+    ]);
   });
 });
 

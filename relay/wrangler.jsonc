@@ -39,8 +39,12 @@
     // `off` refuses every note and keeps what is stored. deploy/deploy-relay.sh has the switch (FEEDBACK).
     "FEEDBACK": "on"
   },
-  // Nothing is logged, and nothing is kept by Cloudflare's log store either.
-  "observability": { "enabled": false }
+  // The relay's own log lines go to Cloudflare's Workers log: one per socket the relay lets go or loses, one per
+  // dial it refuses (src/room.ts, RelayLogLine: roles, codes and numbers; no address, no room code, no key).
+  // Read them on the dashboard: Workers & Pages, portage-relay, Observability (kept 3 days).
+  // invocation_logs is off: with it on, every frame through a room would be a log event of its own, and the
+  // Free plan writes 200,000 events a day (Cloudflare's docs, 2026-11-17). Only the relay's own lines count.
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } }
 
   // Not in this file, on purpose: the route (sigouin.net/portage/relay/*), the live list of allowed pages
   // (https://sigouin.net alone) and the live build's name. deploy/deploy-relay.sh gives all three to wrangler,

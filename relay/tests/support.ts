@@ -10,6 +10,8 @@ const RELAY_FOLDER = `${import.meta.dirname}/../`;
 export interface LocalRelay {
   port: number;
   stop(): Promise<void>;
+  /** Everything the local Worker has written so far, its log lines among them. */
+  output(): string;
 }
 
 /** Start `wrangler dev` on a port of its own. Not detached: it dies with the test run. */
@@ -38,7 +40,7 @@ export async function startRelay(port: number, vars: Record<string, string> = {}
     if (child.exitCode !== null) throw new Error(`wrangler dev stopped early:\n${output}`);
     try {
       const answer = await fetch(`http://localhost:${port}/health`);
-      if (answer.ok) return { port, stop };
+      if (answer.ok) return { port, stop, output: () => output };
     } catch {
       // Not up yet.
     }
@@ -203,4 +205,66 @@ export function freshCode(): string {
     number = Math.floor(number / alphabet.length);
   }
   return code;
+}
+
+export interface HeldLine {
+  /** Resolves once the relay took the socket. */
+  opened: Promise<void>;
+  /** Everything the relay sent down this line, as plain text. Its frames are short and unmasked, so their JSON reads as it is. */
+  received(): string;
+  /** Wait until the relay has sent `words`. */
+  until(words: string, milliseconds?: number): Promise<void>;
+  /** The line goes dead for good, with no close: what the relay sees when a cable is pulled. */
+  cut(): void;
+}
+
+/**
+ * A line that goes dead without a word: the WebSocket handshake by hand, then silence. Nothing is ever sent on it,
+ * not even the answer to the relay's close, so the relay holds an open socket that nobody is behind, as it does
+ * when a player's Wi-Fi drops, the laptop sleeps or the path to Cloudflare changes. `cut` ends it with no close.
+ */
+export function holdLine(port: number, code: string, role: string, options: DialOptions = {}): HeldLine {
+  const protocols = options.protocols ?? [RELAY_PROTOCOL, ...(options.key ? [`k.${options.key}`] : [])];
+  let text = '';
+  let line: import('node:net').Socket | null = null;
+  const waiting: (() => void)[] = [];
+  const opened = new Promise<void>((resolve, reject) => {
+    const dialing = request({
+      host: '127.0.0.1', port, path: `${options.path ?? ''}/room/${code}?role=${role}`,
+      headers: {
+        Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Key': randomBytes(16).toString('base64'),
+        'Sec-WebSocket-Protocol': protocols.join(', '), ...dialHeaders(options),
+      },
+    });
+    dialing.on('upgrade', (_answer, socket, head) => {
+      line = socket;
+      const take = (chunk: Buffer): void => {
+        text += chunk.toString('latin1');
+        for (const wake of waiting.splice(0)) wake();
+      };
+      take(head);
+      socket.on('data', take);
+      socket.on('error', () => {});
+      resolve();
+    });
+    dialing.on('response', (answer) => reject(new Error(`the relay refused the handshake: ${answer.statusCode}`)));
+    dialing.on('error', reject);
+    dialing.end();
+  });
+  opened.catch(() => {});
+  return {
+    opened,
+    received: () => text,
+    async until(words: string, milliseconds = 5000): Promise<void> {
+      const deadline = Date.now() + milliseconds;
+      while (!text.includes(words)) {
+        const left = deadline - Date.now();
+        if (left <= 0) throw new Error(`waited for ${words}, the line got: ${JSON.stringify(text).slice(0, 400)}`);
+        await Promise.race([new Promise<void>((resolve) => waiting.push(resolve)), new Promise((resolve) => setTimeout(resolve, left))]);
+      }
+    },
+    cut: () => {
+      (line as import('node:net').Socket | null)?.destroy();
+    },
+  };
 }
