@@ -19,9 +19,11 @@ Deploy it with `bash deploy/deploy-relay.sh --yes`, on Luc's go each time.
 - Carries the host's messages to one guest or to all, and a guest's to the host. It never reads them.
 - Stamps who a guest's frame is from. A guest cannot pose as another, and never hears another.
 - Knows who is host, who joined, who left. The host's key gets the room back after a drop. Nobody else's does.
+- Takes the host back at once when it dials again with its key, even while the relay still holds the host's old
+  socket. See "A host who dials back" below.
 - Stores nothing of the game: no state, no names, no keys on disk. Per live room it keeps one alarm time and the idle count (two small values), removed when the room empties.
 - Keeps play testers' notes, once that is live: see Feedback below. A note is the only thing a player writes that the relay ever stores.
-- Logs nothing (`observability` is off, and the code has no log line).
+- Logs one short line per socket it lets go or loses, and one per dial it refuses. Nothing private. See "The log" below.
 - Has no secrets. Nothing to rotate.
 
 ## The caps
@@ -38,6 +40,73 @@ Deploy it with `bash deploy/deploy-relay.sh --yes`, on Luc's go each time.
 
 A socket that breaks a cap is closed, with the reason sent first as a frame. The dial limit is the one cap at the
 door: a dial over it gets no socket at all, see below.
+
+## Why a socket is closed
+
+Each close carries a code, and the same code goes first as a frame: `{"relay":"bye","code":n,"reason":"..."}`.
+They are `CLOSE` in `src/room.ts`. The game turns each into words (`game/src/net/relay.ts`, `CLOSE_REASONS`).
+
+| Code | Reason | Means |
+|---|---|---|
+| 4400 | `bad-key`, `bad-role`, `text-only` | A dial or a frame the relay cannot read. |
+| 4401 | `dropped` | The host let this guest go. |
+| 4403 | `full` | Three guests already. |
+| 4404 | `no-room` | Nobody has opened a room with that code. |
+| 4408 | `idle` | Nothing went through the room for about half an hour. |
+| 4409 | `taken` | A host dialled with a key that is not the one that opened the room. |
+| 4410 | `host-left` | The host closed the room. |
+| 4411 | `replaced` | New on 2026-11-17. The host dialled again with its key, and its new socket took the seat. This one, the old socket, is let go. |
+| 4413 | `too-big` | A frame over the size cap. |
+| 4429 | `too-fast` | Frames over the rate cap. |
+
+## A host who dials back
+
+When a host's line dies without a close (Wi-Fi drops, the laptop sleeps, the path to Cloudflare changes), the relay
+does not know at once. It still holds the old socket as the host. Before 2026-11-17 every dial back was refused
+`taken` until that old socket timed out by itself. That took longer than the game's 45 seconds of dialling, so the
+game gave up and only a page refresh helped (Luc saw it twice on 2026-11-17).
+
+Now a host that dials with the room's own key takes the seat back at once:
+
+- The old socket is let go with `4411 replaced`. Its line is most likely dead, so nobody may ever read that.
+- The guests keep their seats and their numbers. They hear `{"relay":"host","here":false}` then
+  `{"relay":"host","here":true}`, the same two frames as a host that drops cleanly and comes back. So the game
+  takes its usual road back.
+- A host with any other key is still refused `taken`.
+- The old socket's own close, when it comes at last, moves nothing.
+- The room may sleep while the old socket is still open. A socket the relay lets go loses its seat record first, so
+  the waking room does not seat it again.
+
+Only the game holds the key, and only in memory: each room opened makes a new one. So two tabs never share a key,
+and a stolen seat cannot bounce between them.
+
+What a guest whose line dies does, and what it would take to fix: `scratch/portage/map/relay-drop/NOTES.md`. Short:
+its old seat is held until Cloudflare notices the dead line, so a full room can look full of its own old socket.
+
+## The log
+
+One line per socket the relay lets go or loses, and one per dial it refuses (`RelayLogLine` in `src/room.ts`):
+
+```
+{ relay: 'socket-end', role: 'host', code: 1006, reason: '', by: 'line', open_s: 612, quiet_s: 41, frames: 8123, counted: 'all', guests: 2 }
+{ relay: 'refused', role: 'host', code: 4409, reason: 'taken' }
+```
+
+- `by`: who ended it. `relay` (the relay let it go, `reason` says why), `browser` (a close frame from the page:
+  closed, reloaded, or the game hung up), `line` (1006, no close frame at all: the line died), `error`.
+- `open_s`: seconds it was seated. `quiet_s`: seconds since its last frame. A host ended by `line` with a long
+  `quiet_s` is a dead line.
+- `frames`: frames it sent. `counted: 'since-wake'` means the room slept while it was in, and the count began again.
+- `guests`: guests still seated once it was gone.
+- Nothing private: no address, no room code, no key, no close reason from a browser, nothing inside a frame.
+- Turned on in `wrangler.jsonc` (`observability`), with `invocation_logs` off: with them on, every frame through a
+  room would be a log event of its own.
+- **Reading it:** the Cloudflare dashboard, Workers & Pages, `portage-relay`, Observability. Kept 3 days.
+  `wrangler tail` shows it live too, but Cloudflare's page says a WebSocket handler's lines are held back until the
+  client closes its socket.
+- **Cost on the free plan** (Cloudflare's Workers Logs page, read 2026-11-17): 200,000 log events a day, kept
+  3 days. The relay writes a few lines per player who joins or drops: nothing near that. The page does not say
+  what happens past 200,000 on Free.
 
 ## The dial limit
 
@@ -248,12 +317,15 @@ WRANGLER_SEND_METRICS=false relay/node_modules/.bin/wrangler dev --cwd relay --p
 npm --prefix relay run check
 ```
 
-- `tests/room.test.ts`: the room's rules by themselves. 25 tests.
+- `tests/room.test.ts`: the room's rules by themselves, and the log lines. 28 tests.
 - `tests/dial.test.ts`: the name an address is counted under, and the sum behind the number 30. 6 tests.
 - `tests/feedback.test.ts`: what a note is, what the feedback door answers (with a stand-in store), the read script's printer and the deploy's store step. 18 tests.
 - `tests/feedback-worker.test.ts`: feedback on the real Worker with a real D1 database on this computer's disk, ports 8796 and 8797, read back with `deploy/read-feedback.sh --local`. 11 tests, about 30 s.
-- `tests/worker.test.ts`: the real Worker, run locally by wrangler on ports 8793, 8794 and 8795, dialled with real WebSockets. 20 tests, about 110 s.
+- `tests/worker.test.ts`: the real Worker, run locally by wrangler on ports 8793, 8794 and 8795, dialled with real WebSockets. 22 tests, about 125 s.
   One of them waits 12 s for the room to be put to sleep and checks that it wakes whole.
+  Two hold a host's line open and then go silent, as a dead line does (`holdLine` in `tests/support.ts`): the
+  host dials back with its key and is in at once, the guest is kept, the old line's end moves nothing, the log
+  says so; the second does it across the room's sleep.
   One runs the idle cap with looks 13 s apart, longer than the room's sleep, so each look is a new waking: 55 s.
   Five are the dial limit: a script that dials 200 times is let in 30 times, a refused dial never reaches the
   room it dialled, a crew of four behind one address joins, drops, rejoins and reloads ten times with no
