@@ -43,7 +43,7 @@ grep -q '^/portage/feedback$' "$SITE/site/_headers" || fail 'sigouin-net/site/_h
 [ "$(curl -s -m 10 "https://sigouin.net${RELAY_PATH}/health?fresh=$(date +%s)" | head -n 1)" = 'portage relay: ok' ] \
   || fail 'The relay does not answer on the site. Run deploy/deploy-relay.sh first.'
 
-npm --prefix "$ROOT/game" run check --cache "$WORK/npmcache" >> "$LOG" 2>&1 || fail 'The tests failed.'
+npm --prefix "$ROOT/game" run check --cache "$WORK/npmcache" -- --maxWorkers=2 >> "$LOG" 2>&1 || fail 'The tests failed.'
 printf '1/6 tests pass (%s)\n' "$(grep -E '^ +Tests ' "$LOG" | tail -n 1 | sed 's/^ *//')"
 
 DIST="$WORK/dist"
