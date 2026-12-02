@@ -149,7 +149,7 @@
       ],
       "pictures": [
         {
-          "src": "../scratch/step1/merged/lobby.png",
+          "src": "hub/workbench-pics/step1-merged-lobby.jpg",
           "alt": "The lobby"
         }
       ],
@@ -174,7 +174,7 @@
       ],
       "pictures": [
         {
-          "src": "../scratch/crewfit/far-figure-5120x2160-rung8-x3.png",
+          "src": "hub/workbench-pics/crewfit-far-figure-5120x2160-rung8-x3.jpg",
           "alt": "A far-away player, before and after"
         }
       ],
@@ -200,7 +200,7 @@
       ],
       "pictures": [
         {
-          "src": "../scratch/step1/merged/crew-of-four-real.png",
+          "src": "hub/workbench-pics/step1-merged-crew-of-four-real.jpg",
           "alt": "Four in the canoe"
         }
       ],
@@ -223,7 +223,7 @@
       ],
       "pictures": [
         {
-          "src": "../scratch/icons/contact-sheet.png",
+          "src": "hub/workbench-pics/icons-contact-sheet.jpg",
           "alt": "All 54 icons"
         }
       ],
@@ -245,7 +245,7 @@
       "snags": [],
       "pictures": [
         {
-          "src": "../scratch/crewfit/extra-two-bailing-two-asleep.png",
+          "src": "hub/workbench-pics/crewfit-extra-two-bailing-two-asleep.jpg",
           "alt": "Two bailing, two asleep"
         }
       ],
@@ -272,11 +272,11 @@
       ],
       "pictures": [
         {
-          "src": "../scratch/canoe/1-hull-tiers.png",
+          "src": "hub/workbench-pics/canoe-1-hull-tiers.jpg",
           "alt": "The four hull tiers"
         },
         {
-          "src": "../scratch/step1/merged/live-upgraded-crew4.png",
+          "src": "hub/workbench-pics/step1-merged-live-upgraded-crew4.jpg",
           "alt": "The fully fitted canoe, live"
         }
       ],
@@ -302,7 +302,7 @@
       ],
       "pictures": [
         {
-          "src": "../scratch/world/after/islands-after.png",
+          "src": "hub/workbench-pics/world-after-islands-after.jpg",
           "alt": "All 15 islands"
         }
       ],
@@ -326,7 +326,7 @@
       ],
       "pictures": [
         {
-          "src": "../scratch/crewhud/crew4-split-compass.png",
+          "src": "hub/workbench-pics/crewhud-crew4-split-compass.jpg",
           "alt": "The crew list"
         }
       ],
@@ -381,11 +381,11 @@
       ],
       "pictures": [
         {
-          "src": "../scratch/weather/sheet-same-view.png",
+          "src": "hub/workbench-pics/weather-sheet-same-view.jpg",
           "alt": "One view, six skies"
         },
         {
-          "src": "../scratch/weather/sheet-lantern.png",
+          "src": "hub/workbench-pics/weather-sheet-lantern.jpg",
           "alt": "Night, the lantern dark and lit"
         }
       ],
@@ -414,7 +414,7 @@
       ],
       "pictures": [
         {
-          "src": "../scratch/step1/merged/crew-guest.png",
+          "src": "hub/workbench-pics/step1-merged-crew-guest.jpg",
           "alt": "The guest's window: Luc hosts, Sam plays"
         }
       ],
@@ -439,7 +439,7 @@
       ],
       "pictures": [
         {
-          "src": "../scratch/perf-readout/shots/finished-1366x768.png",
+          "src": "hub/workbench-pics/perf-readout-shots-finished-1366x768.jpg",
           "alt": "The one-link report, finished"
         }
       ],
@@ -493,11 +493,11 @@
       ],
       "pictures": [
         {
-          "src": "../scratch/loose-vw/1-rain-side-by-side.png",
+          "src": "hub/workbench-pics/loose-vw-1-rain-side-by-side.jpg",
           "alt": "Rain, before and after"
         },
         {
-          "src": "../scratch/loose-canoe/sheets/item5-before-after.png",
+          "src": "hub/workbench-pics/loose-canoe-sheets-item5-before-after.jpg",
           "alt": "Leaky against patched, before and after"
         }
       ],
@@ -543,7 +543,7 @@
       ],
       "pictures": [
         {
-          "src": "../scratch/viewer/pics/hull-long-all-1920.png",
+          "src": "hub/workbench-pics/viewer-pics-hull-long-all-1920.jpg",
           "alt": "The long canoe in the viewer"
         }
       ],
@@ -590,7 +590,7 @@
       ],
       "pictures": [
         {
-          "src": "../scratch/relay/final/shots/3-host-room-open.png",
+          "src": "hub/workbench-pics/relay-final-shots-3-host-room-open.jpg",
           "alt": "Host a crew: the code and the invite link"
         }
       ],
@@ -617,7 +617,7 @@
       ],
       "pictures": [
         {
-          "src": "../scratch/review/shots/sheet-full.jpg",
+          "src": "hub/workbench-pics/review-shots-sheet-full.jpg",
           "alt": "The fully fitted canoe, from the review"
         }
       ],
@@ -721,7 +721,7 @@
       ],
       "pictures": [
         {
-          "src": "../scratch/rescore/shots/65-lean-to-after-19.jpg",
+          "src": "hub/workbench-pics/rescore-shots-65-lean-to-after-19.jpg",
           "alt": "The lean-to at night now offers the bed"
         }
       ],
@@ -790,7 +790,7 @@
       ],
       "pictures": [
         {
-          "src": "../scratch/fix-map/pics-2/map-mid-1920.png",
+          "src": "hub/workbench-pics/fix-map-pics-2-map-mid-1920.jpg",
           "alt": "The round map with fog of war, and the minimap top right"
         }
       ],
@@ -833,11 +833,11 @@
       ],
       "pictures": [
         {
-          "src": "../scratch/r3-stations/pictures/after/b-four-afloat-workbench-1920.png",
+          "src": "hub/workbench-pics/r3-stations-pictures-after-b-four-afloat-workbench-1920.jpg",
           "alt": "B on the water: an icon for each station, the workbench menu open"
         },
         {
-          "src": "../scratch/r3-arrival/shots/strip-1920-5-hold.png",
+          "src": "hub/workbench-pics/r3-arrival-shots-strip-1920-5-hold.jpg",
           "alt": "The arrival card at Steeple Rock"
         }
       ],
@@ -943,23 +943,23 @@
       ],
       "pictures": [
         {
-          "src": "../scratch/review-r5/shots/crop-paddle-today-ashore.png",
+          "src": "hub/workbench-pics/review-r5-shots-crop-paddle-today-ashore.jpg",
           "alt": "Before: the old pen, the paddle brown with a fine edge"
         },
         {
-          "src": "../scratch/review-r5/shots/crop-paddle-c-ashore.png",
+          "src": "hub/workbench-pics/review-r5-shots-crop-paddle-c-ashore.jpg",
           "alt": "Round 5: outline C, the paddle wood again, not a black stick"
         },
         {
-          "src": "../scratch/review-r5/shots/l2-craft-fire-1366.png",
+          "src": "hub/workbench-pics/review-r5-shots-l2-craft-fire-1366.jpg",
           "alt": "The campfire: each row names its thing once, Boil water says Clean water"
         },
         {
-          "src": "../scratch/review-r5/shots/l2-crew-inv-1366.png",
+          "src": "hub/workbench-pics/review-r5-shots-l2-crew-inv-1366.jpg",
           "alt": "In a crew, the slim health row bottom left beside the open inventory"
         },
         {
-          "src": "../scratch/review-r5/shots/crop-island-c-trees.png",
+          "src": "hub/workbench-pics/review-r5-shots-crop-island-c-trees.jpg",
           "alt": "Your call: under C a figure's limbs take the thin line, the head the bold one"
         }
       ],
@@ -995,11 +995,11 @@
       ],
       "pictures": [
         {
-          "src": "../scratch/r7-vote/shots/l3-voter-builder.png",
+          "src": "hub/workbench-pics/r7-vote-shots-l3-voter-builder.jpg",
           "alt": "A crew vote: the card beside the canoe builder, Yes on Y and No on N"
         },
         {
-          "src": "../scratch/r7-pins/shots/builder-1366.png",
+          "src": "hub/workbench-pics/r7-pins-shots-builder-1366.jpg",
           "alt": "A pin on each canoe piece in the builder"
         }
       ],
