@@ -8,7 +8,8 @@
  */
 import * as THREE from 'three';
 import { selectTimeOfDay } from '../../sim/index.ts';
-import type { CameraPose } from '../../client/contracts.ts';
+import type { CameraPose, FrameInfo } from '../../client/contracts.ts';
+import type { GameState } from '../../sim/index.ts';
 import { crewOf } from '../crew.ts';
 import { atTheShore } from '../../client/viewmodels/shore.ts';
 import { islandCharted } from '../../sim/index.ts';
@@ -17,7 +18,9 @@ import { forestForm, qualityAt, windowPixelRatio } from '../quality.ts';
 import { rainVelocity, wetFor } from '../weather.ts';
 import { InkWashWorldView } from '../world-view.ts';
 import type { LookProbe } from '../world-view.ts';
+import { Dressing } from './dress.ts';
 import { setWetGround, softSurface } from './materials.ts';
+import type { ModelLibrary } from './models.ts';
 import { softPalette } from './palette.ts';
 import type { SoftPalette } from './palette.ts';
 import { SoftRain } from './rain.ts';
@@ -28,8 +31,6 @@ import type { SoftSky } from './sky.ts';
 import { createSoftWater } from './water.ts';
 import type { SoftWater } from './water.ts';
 
-/** Layer of objects the soft look never draws (an original whose model is drawn in its place, the old sky). */
-export const HIDDEN_LAYER = 31;
 
 const colourOf = (target: THREE.Color, value: readonly [number, number, number]): THREE.Color => target.setRGB(value[0], value[1], value[2], THREE.SRGBColorSpace);
 
@@ -45,6 +46,10 @@ export interface SoftProbe {
   lights: number;
   /** Materials the soft look found and left as they were, by name: what still draws in the old way. */
   kept: string[];
+  /** Things drawn as models and as coded stand-ins (instances, by catalogue id), the model files in use, and load failures. */
+  dressing: ReturnType<Dressing['report']>;
+  modelIds: string[];
+  failures: string[];
 }
 
 export class SoftWorldView extends InkWashWorldView {
@@ -68,6 +73,18 @@ export class SoftWorldView extends InkWashWorldView {
   private lastTriangles = 0;
   private lastCalls = 0;
   private lampsLit = 0;
+
+  private readonly dressing: Dressing;
+  /** True once the world is built and dressed: the bench waits for it before its first picture. */
+  softReady = false;
+
+  private readonly library: ModelLibrary;
+
+  constructor(library: ModelLibrary) {
+    super();
+    this.library = library;
+    this.dressing = new Dressing(library);
+  }
 
   protected override makeRenderer(): THREE.WebGLRenderer {
     // The soft look draws straight to the canvas: it needs the canvas's own depth and multisampling.
@@ -106,6 +123,14 @@ export class SoftWorldView extends InkWashWorldView {
     }
     this.scene.add(sky.mesh, this.key, this.key.target, this.hemi, this.softRain.mesh);
     this.restyle();
+    for (const island of this.islands) this.dressing.dress(island.group);
+    this.softReady = true;
+  }
+
+  override sync(state: GameState, frame: FrameInfo): void {
+    super.sync(state, frame);
+    // The old look reads which nodes are used up every twelfth frame (`syncNodes`): the models follow on the same frame.
+    if (this.frameCount % 12 === 1) this.dressing.refreshStates();
   }
 
   /** Size everything for a rung: the ladder's own, or one the chip test is timing. The old look's pen buffers are never sized. */
@@ -279,6 +304,8 @@ export class SoftWorldView extends InkWashWorldView {
       this.cull();
     }
     water.follow(camera, subject.x, subject.z);
+    this.dressing.setReach(this.softSettings.full, this.softSettings.far);
+    this.dressing.update(camera.position);
     const local = crewOf(state).local;
     marks.update(camera, subject, local.mode === 'canoe', this.ready, this.stage === 'game', atTheShore(local), (islandId) => islandCharted(state, islandId));
     this.restyle();
@@ -320,6 +347,9 @@ export class SoftWorldView extends InkWashWorldView {
       night: this.palette?.night ?? 0,
       lights: this.lampsLit,
       kept: [...this.kept].sort(),
+      dressing: this.dressing.report(),
+      modelIds: this.library.ids(),
+      failures: [...this.library.failures],
     };
   }
 

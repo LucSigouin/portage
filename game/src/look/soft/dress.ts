@@ -1,0 +1,271 @@
+/**
+ * Things drawn as their models. Each mesh the old look builds for a catalogue thing (a prop, a node, a landmark) is
+ * found by its geometry (`catalogueIdOf`). When the model table has that id, the original is kept, with its
+ * watchers and its culling, but no longer drawn (`HIDDEN_LAYER`); the model rides on it as children, so whatever
+ * hides the original hides the model. An instanced original is split by distance from the eye: its full model near,
+ * its far copy (`.far.glb`) beyond. A node keeps its two states: a model with parts named for the used-up state
+ * (spent, used, empty, stump) draws both; otherwise the model is drawn while the node is fresh, and the original's
+ * coded used-up half once it is spent. What has no model stays its coded shape in plain lit colour (`materials.ts`).
+ */
+import * as THREE from 'three';
+import { NODE_TYPE_IDS, nodeGeometry } from '../nodes.ts';
+import { coarsePropLibrary, farPropLibrary, finePropLibrary } from '../props.ts';
+import { HIDE_GONE, softThing } from './materials.ts';
+import type { Model, ModelLibrary, ModelPart } from './models.ts';
+
+export const HIDDEN_LAYER = 31;
+
+let idsByPosition: Map<THREE.BufferAttribute | THREE.InterleavedBufferAttribute, string> | null = null;
+
+/** The geometries the old look draws catalogue things from, by their position buffer. Far trees are `prop/<kind>-far`. */
+function catalogueGeometries(): Map<THREE.BufferAttribute | THREE.InterleavedBufferAttribute, string> {
+  if (idsByPosition) return idsByPosition;
+  const ids = new Map<THREE.BufferAttribute | THREE.InterleavedBufferAttribute, string>();
+  for (const library of [finePropLibrary(), coarsePropLibrary()]) {
+    for (const [kind, variants] of Object.entries(library)) variants.forEach((geometry, variant) => ids.set(geometry.getAttribute('position'), `prop/${kind}-${variant + 1}`));
+  }
+  for (const [kind, geometry] of Object.entries(farPropLibrary())) if (geometry) ids.set(geometry.getAttribute('position'), `prop/${kind}-far`);
+  for (const typeId of NODE_TYPE_IDS) ids.set(nodeGeometry(typeId).getAttribute('position'), `node/${typeId}`);
+  idsByPosition = ids;
+  return ids;
+}
+
+/** The catalogue id a mesh of the old look draws, or null. */
+export function catalogueIdOf(mesh: THREE.Mesh): string | null {
+  const landmark = mesh.geometry.userData.landmark as string | undefined;
+  if (landmark) return `landmark/${landmark}`;
+  return catalogueGeometries().get(mesh.geometry.getAttribute('position')) ?? null;
+}
+
+/** Part names that belong to a node's used-up state. */
+const SPENT_PART = /spent|used|empty|stump|gone|bare/i;
+
+/** A model's material, with the old look's per-instance wash and the node's two halves. Shared per part and kind. */
+const materials = new Map<string, THREE.MeshStandardMaterial>();
+function modelMaterial(part: ModelPart, gone: boolean, index: number, file: string): THREE.MeshStandardMaterial {
+  const key = `${file}#${index}#${gone ? 'g' : ''}`;
+  const known = materials.get(key);
+  if (known) return known;
+  const material = part.material.clone();
+  material.name = `soft-model-${file}`;
+  material.userData.soft = true;
+  material.defines = { ...(gone ? { SOFT_GONE: 1 } : {}) };
+  material.customProgramCacheKey = () => `soft-model-${gone ? 'g' : ''}${material.map ? 'm' : ''}${material.vertexColors ? 'v' : ''}`;
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec4 aInst;\n#ifdef SOFT_GONE\nattribute float aGone;\n#endif\nvarying float vSoftSpent;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vSoftSpent = aInst.y;')
+      .replace('#include <project_vertex>', `#include <project_vertex>\n${HIDE_GONE}`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vSoftSpent;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.3, .55, .15))) * .9 + .04, vSoftSpent * .7);');
+  };
+  materials.set(key, material);
+  return material;
+}
+
+/** A model's parts fitted to a height (null: as made), each marked fresh (+1) or spent (-1). Cached per id and copy. */
+const fitted = new Map<string, { geometry: THREE.BufferGeometry; part: ModelPart; index: number }[]>();
+function fittedParts(model: Model, which: 'full' | 'far', height: number | null): { geometry: THREE.BufferGeometry; part: ModelPart; index: number }[] {
+  const key = `${model.id}|${which}|${height === null ? '' : height.toFixed(3)}`;
+  const known = fitted.get(key);
+  if (known) return known;
+  const parts = (which === 'far' ? model.far : model.parts) ?? model.parts;
+  const scale = height === null ? 1 : height / model.height;
+  const made = parts.map((part, index) => {
+    const geometry = part.geometry.clone();
+    if (scale !== 1) geometry.scale(scale, scale, scale);
+    const gone = new Float32Array(geometry.getAttribute('position').count).fill(SPENT_PART.test(part.name) ? -1 : 1);
+    geometry.setAttribute('aGone', new THREE.BufferAttribute(gone, 1));
+    geometry.computeBoundingSphere();
+    return { geometry, part, index };
+  });
+  fitted.set(key, made);
+  return made;
+}
+
+/** What one dressed original holds. */
+interface Dressed {
+  id: string;
+  original: THREE.Mesh;
+  instanced: boolean;
+  floats: boolean;
+  model: Model;
+  /** Children drawn near, and far (the far copy, or the full model again when there is none). */
+  full: THREE.Mesh[];
+  far: THREE.Mesh[];
+  /** Per instance of the near and far children: the original's wash and state, copied at each split. */
+  fullInstances: THREE.InstancedBufferAttribute | null;
+  farInstances: THREE.InstancedBufferAttribute | null;
+}
+
+/** The dressing of the whole world, kept up as the eye moves. */
+export class Dressing {
+  private readonly dressed: Dressed[] = [];
+  /** Ids drawn as a model, and ids seen with none (drawn as their coded shape). */
+  readonly modelled = new Map<string, number>();
+  readonly standIns = new Map<string, number>();
+  private lastEye = new THREE.Vector3(Infinity, 0, 0);
+  private full = 70;
+  private far = 220;
+
+  private readonly library: ModelLibrary;
+
+  constructor(library: ModelLibrary) {
+    this.library = library;
+  }
+
+  /** Dress every catalogue thing under `root` that has a model. Call once, after the old look has built it. */
+  dress(root: THREE.Object3D): void {
+    const found: THREE.Mesh[] = [];
+    root.traverse((object) => {
+      const mesh = object as THREE.Mesh;
+      if (mesh.isMesh && !mesh.userData.softDressed && mesh.layers.mask !== 1 << HIDDEN_LAYER) found.push(mesh);
+    });
+    for (const mesh of found) {
+      const id = catalogueIdOf(mesh);
+      if (!id) continue;
+      const count = (mesh as THREE.InstancedMesh).isInstancedMesh ? (mesh as THREE.InstancedMesh).count : 1;
+      // Far trees take their kind's first model's far copy.
+      const modelId = id.endsWith('-far') ? id.replace(/-far$/, '-1') : id;
+      const model = this.library.get(modelId);
+      if (!model) {
+        this.standIns.set(id, (this.standIns.get(id) ?? 0) + count);
+        continue;
+      }
+      this.modelled.set(id, (this.modelled.get(id) ?? 0) + count);
+      this.attach(mesh, id, model, id.endsWith('-far'));
+    }
+    this.lastEye.set(Infinity, 0, 0);
+  }
+
+  private attach(original: THREE.Mesh, id: string, model: Model, farOnly: boolean): void {
+    original.userData.softDressed = true;
+    const instanced = (original as THREE.InstancedMesh).isInstancedMesh;
+    const node = id.startsWith('node/');
+    const hasSpent = model.parts.some((part) => SPENT_PART.test(part.name));
+    // The coded shape's own height: what a model that came by alias is fitted to.
+    original.geometry.computeBoundingBox();
+    const box = original.geometry.boundingBox!;
+    const height = model.exact ? null : Math.max(0.05, box.max.y - Math.max(0, box.min.y));
+    const capacity = instanced ? (original as THREE.InstancedMesh).count : 1;
+    const make = (which: 'full' | 'far'): { meshes: THREE.Mesh[]; instances: THREE.InstancedBufferAttribute | null } => {
+      const instances = instanced ? new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4) : null;
+      const meshes = fittedParts(model, which, height).map(({ geometry, part, index }) => {
+        const shared = new THREE.BufferGeometry();
+        for (const [name, attribute] of Object.entries(geometry.attributes)) shared.setAttribute(name, attribute);
+        shared.setIndex(geometry.index);
+        shared.boundingSphere = geometry.boundingSphere;
+        if (instances) shared.setAttribute('aInst', instances);
+        const material = modelMaterial(part, node, index, model.file);
+        const mesh = instanced ? new THREE.InstancedMesh(shared, material, capacity) : new THREE.Mesh(shared, material);
+        if (instanced) {
+          const instancedMesh = mesh as THREE.InstancedMesh;
+          instancedMesh.count = 0;
+          instancedMesh.boundingSphere = (original as THREE.InstancedMesh).boundingSphere;
+          instancedMesh.frustumCulled = original.frustumCulled;
+        }
+        mesh.matrixAutoUpdate = false;
+        mesh.castShadow = which === 'full';
+        mesh.receiveShadow = true;
+        mesh.userData.softDressed = true;
+        mesh.name = `model:${id}:${which}`;
+        original.add(mesh);
+        return mesh;
+      });
+      return { meshes, instances };
+    };
+    const full = farOnly ? { meshes: [], instances: null } : make('full');
+    const far = make('far');
+    // A node whose model has no used-up parts: the original still draws its coded used-up half, and only that.
+    if (node && !hasSpent) original.material = softThing({ gone: true, bones: false, spentOnly: true });
+    else original.layers.set(HIDDEN_LAYER);
+    this.dressed.push({
+      id, original, instanced, floats: instanced && original.frustumCulled === false, model,
+      full: full.meshes, far: far.meshes, fullInstances: full.instances, farInstances: far.instances,
+    });
+  }
+
+  /** The distances the full model and its far copy are drawn to (the setting's). */
+  setReach(full: number, far: number): void {
+    if (full === this.full && far === this.far) return;
+    this.full = full;
+    this.far = far;
+    this.lastEye.set(Infinity, 0, 0);
+  }
+
+  /** Split each instanced original by distance from the eye. Cheap enough every few frames; floating ones every frame. */
+  update(eye: THREE.Vector3, force = false): void {
+    const moved = force || eye.distanceToSquared(this.lastEye) > 16;
+    if (moved) this.lastEye.copy(eye);
+    for (const item of this.dressed) {
+      if (!item.original.visible) continue;
+      if (!item.instanced) {
+        if (!moved) continue;
+        const position = item.original.getWorldPosition(scratch);
+        const near = item.full.length > 0 && position.distanceTo(eye) < this.far * 0.6;
+        for (const mesh of item.full) mesh.visible = near;
+        for (const mesh of item.far) mesh.visible = !near || item.full.length === 0;
+        continue;
+      }
+      if (moved || item.floats) this.split(item, eye);
+    }
+  }
+
+  private split(item: Dressed, eye: THREE.Vector3): void {
+    const original = item.original as THREE.InstancedMesh;
+    const source = original.instanceMatrix.array;
+    const perInstance = original.geometry.getAttribute('aInst') as THREE.InstancedBufferAttribute | undefined;
+    const full2 = this.full * this.full;
+    let fullCount = 0;
+    let farCount = 0;
+    const fullMatrices = (item.full[0] as THREE.InstancedMesh | undefined)?.instanceMatrix.array;
+    const farMatrices = (item.far[0] as THREE.InstancedMesh | undefined)?.instanceMatrix.array;
+    for (let index = 0; index < original.count; index += 1) {
+      const at = index * 16;
+      // A matrix of zeros is an instance the old look has put away (the forest's tiles).
+      if (source[at] === 0 && source[at + 5] === 0 && source[at + 10] === 0) continue;
+      const dx = source[at + 12] - eye.x;
+      const dz = source[at + 14] - eye.z;
+      const near = fullMatrices && dx * dx + dz * dz < full2;
+      const target = near ? fullMatrices : farMatrices;
+      const instances = near ? item.fullInstances : item.farInstances;
+      if (!target) continue;
+      const slot = near ? fullCount++ : farCount++;
+      for (let k = 0; k < 16; k += 1) target[slot * 16 + k] = source[at + k];
+      if (instances && perInstance) {
+        for (let k = 0; k < 4; k += 1) instances.array[slot * 4 + k] = perInstance.array[index * 4 + k];
+      }
+    }
+    for (const mesh of item.full) {
+      (mesh as THREE.InstancedMesh).count = fullCount;
+      (mesh as THREE.InstancedMesh).instanceMatrix.needsUpdate = true;
+    }
+    for (const mesh of item.far) {
+      (mesh as THREE.InstancedMesh).count = farCount;
+      (mesh as THREE.InstancedMesh).instanceMatrix.needsUpdate = true;
+    }
+    if (item.fullInstances) item.fullInstances.needsUpdate = true;
+    if (item.farInstances) item.farInstances.needsUpdate = true;
+  }
+
+  /** The used-up state changes on the old look's frame: copy it to the models at once. */
+  refreshStates(): void {
+    for (const item of this.dressed) {
+      if (!item.instanced || !item.id.startsWith('node/') || !item.original.visible) continue;
+      this.split(item, this.lastEye);
+    }
+  }
+
+  /** Numbers for the probe: instances drawn as models and as stand-ins, by id. */
+  report(): { models: number; standIns: number; modelled: Record<string, number>; standInIds: Record<string, number>; files: string[] } {
+    const sum = (map: Map<string, number>): number => [...map.values()].reduce((total, count) => total + count, 0);
+    return {
+      models: sum(this.modelled), standIns: sum(this.standIns),
+      modelled: Object.fromEntries(this.modelled), standInIds: Object.fromEntries(this.standIns),
+      files: [...new Set(this.dressed.map((item) => item.model.file))].sort(),
+    };
+  }
+}
+
+const scratch = new THREE.Vector3();
