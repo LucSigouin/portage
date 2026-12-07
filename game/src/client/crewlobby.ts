@@ -27,7 +27,7 @@ export interface CrewLobbyOptions {
   session: Session;
   /** The relay, as `ws://` or `wss://` with no slash at the end (`resolveRelayAddress`). */
   address: string;
-  /** This page's address without its query, for invite links: `https://sigouin.net/portage/`. */
+  /** This page's address without its query, for invite links: `https://portage.sigouin.net/`. */
   pageAddress: string;
   open: OpenSocket;
   /** Where the name and the seat keys are kept between visits. */

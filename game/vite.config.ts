@@ -200,7 +200,7 @@ export default defineConfig(({ command, mode }) => {
     // The copy this build is: 'beta' or nothing. It gives the beta its own storage names and its own co-op version.
     __PORTAGE_CHANNEL__: JSON.stringify(channel),
     // The one setting that says where the relay is: PORTAGE_RELAY, a `wss://` address or a path on the site's
-    // own host (`/portage/relay`). A build made without it has no relay: no crew entries in the lobby and no
+    // own host (`/relay`). A build made without it has no relay: no crew entries in the lobby and no
     // relay code in the bundle. The dev server points at the relay on this computer.
     __PORTAGE_RELAY__: JSON.stringify(settings.PORTAGE_RELAY ?? (command === 'serve' ? '/relay' : '')),
   },

@@ -11,8 +11,8 @@
   "now": [
     {
       "label": "Play it",
-      "value": "sigouin.net/portage",
-      "href": "https://sigouin.net/portage/"
+      "value": "portage.sigouin.net",
+      "href": "https://portage.sigouin.net/"
     }
   ],
   "steps": [],
@@ -24,27 +24,27 @@
   "links": [
     {
       "title": "Play the game",
-      "href": "https://sigouin.net/portage/"
+      "href": "https://portage.sigouin.net/"
     },
     {
       "title": "The asset viewer",
-      "href": "https://sigouin.net/portage/viewer"
+      "href": "https://portage.sigouin.net/viewer/"
     },
     {
       "title": "A crew of four",
-      "href": "https://sigouin.net/portage/?crew=4"
+      "href": "https://portage.sigouin.net/?crew=4"
     },
     {
       "title": "The fully fitted canoe",
-      "href": "https://sigouin.net/portage/?shot=upgraded&live=1"
+      "href": "https://portage.sigouin.net/?shot=upgraded&live=1"
     },
     {
       "title": "Co-op, tab one: host",
-      "href": "https://sigouin.net/portage/?host=lake&name=Luc"
+      "href": "https://portage.sigouin.net/?host=lake&name=Luc"
     },
     {
       "title": "Co-op, tab two: join",
-      "href": "https://sigouin.net/portage/?join=lake&name=Sam"
+      "href": "https://portage.sigouin.net/?join=lake&name=Sam"
     },
     {
       "title": "The hub: everything else",

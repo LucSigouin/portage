@@ -4,7 +4,7 @@
 //   Build:   node hub/workbench.mjs --out <folder>     writes <folder>/workbench.html and <folder>/workbench/
 //   The hub build (hub/build.mjs) calls buildWorkbench(hub/site), so the page ships with the hub as workbench.html.
 //   Public:  node hub/workbench.mjs --out <folder> --public
-//            The copy for sigouin.net/portage/workbench (deploy/deploy.sh builds it into the game's folder).
+//            The copy for portage.sigouin.net/workbench (deploy/deploy.sh builds it into the game's folder).
 //            It keeps only links that leave the folder: the reports and the hub stay on the home network.
 //   Words:   node hub/workbench.mjs --words <file> --out <folder>
 //            Another page in the same shape, from its own words file. The beta's page at sigouin.net/portage-beta/workbench

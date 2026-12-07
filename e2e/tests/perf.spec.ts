@@ -12,8 +12,9 @@
  *
  * Two ways to run it:
  *   PORTAGE_URL=http://localhost:5224 npx playwright test tests/perf.spec.ts        the dev server
- *   PORTAGE_PERF_DIST=<built folder> npx playwright test tests/perf.spec.ts         a build, served from disk under
- *     sigouin.net's security policy (read from PORTAGE_PERF_HEADERS, default the site's own `_headers`), as deploy/smoke.mjs does.
+ *   PORTAGE_PERF_DIST=<built folder> npx playwright test tests/perf.spec.ts         a build made for the site's root (as
+ *     deploy/deploy.sh makes it), served from disk under the live site's security policy (read from PORTAGE_PERF_HEADERS,
+ *     default sigouin-net's `portage/site/_headers`), as deploy/smoke.mjs does.
  *
  * PORTAGE_PERF_SHOTS=<folder> saves a picture of the run and of the finished sheet.
  * PORTAGE_PERF_TOP_MS=5-16 also holds the top-quality cost at 1920×1080 to that range (this Mac: LOOK.md says about 10 ms).
@@ -26,8 +27,8 @@ import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 
 const DIST = process.env.PORTAGE_PERF_DIST ?? '';
-const HEADERS = process.env.PORTAGE_PERF_HEADERS ?? '/Users/ls/Claude-Workspace/personal/sigouin-net/site/_headers';
-const BASE = DIST ? 'https://portage.test/portage/' : `${process.env.PORTAGE_URL ?? 'http://localhost:5224'}/`;
+const HEADERS = process.env.PORTAGE_PERF_HEADERS ?? '/Users/ls/Claude-Workspace/personal/sigouin-net/portage/site/_headers';
+const BASE = DIST ? 'https://portage.test/' : `${process.env.PORTAGE_URL ?? 'http://localhost:5224'}/`;
 const SHOTS = process.env.PORTAGE_PERF_SHOTS ?? '';
 const TOP_RANGE = (process.env.PORTAGE_PERF_TOP_MS ?? '').split('-').map(Number);
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };
@@ -78,8 +79,8 @@ async function serveBuild(page: Page): Promise<void> {
     .trim().slice('Content-Security-Policy:'.length).trim();
   await page.route('**/*', (route) => {
     const url = new URL(route.request().url());
-    if (url.origin !== 'https://portage.test' || !url.pathname.startsWith('/portage/')) return route.abort();
-    const file = join(DIST, url.pathname.slice('/portage/'.length) || 'index.html');
+    if (url.origin !== 'https://portage.test') return route.abort();
+    const file = join(DIST, url.pathname.slice(1) || 'index.html');
     if (!existsSync(file)) return route.fulfill({ status: 404, body: 'not found' });
     return route.fulfill({
       status: 200, body: readFileSync(file),
