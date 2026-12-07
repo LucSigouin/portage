@@ -60,6 +60,9 @@ export interface BenchHost {
   now?(): number;
 }
 
+/** The player's meters the bench can set: the game has these three and no health. */
+const METER_KEYS = ['hunger', 'thirst', 'energy'] as const;
+
 type CameraMode = 'play' | 'orbit' | 'top' | 'free';
 
 interface FrameSample { rules: number; drawing: number; interface: number; total: number; drawCalls: number; triangles: number }
@@ -402,10 +405,15 @@ export class Bench {
     return { ok: true };
   }
 
-  /** Set hunger, thirst and energy, 0 to 100. */
+  /** Set hunger, thirst and energy, 0 to 100. Any other key, or a value that is no number, is refused: nothing is set. */
   async meters(values: { hunger?: number; thirst?: number; energy?: number }): Promise<Record<string, unknown>> {
+    if (typeof values !== 'object' || values === null || Array.isArray(values)) throw new Error(`meters: an object of ${METER_KEYS.join(', ')}, 0 to 100`);
+    const unknown = Object.keys(values).filter((key) => !(METER_KEYS as readonly string[]).includes(key));
+    if (unknown.length > 0) throw new Error(`meters: no meter ${unknown.join(', ')}. The game's meters: ${METER_KEYS.join(', ')}`);
+    const notNumbers = METER_KEYS.filter((key) => values[key] !== undefined && !Number.isFinite(Number(values[key])));
+    if (notNumbers.length > 0) throw new Error(`meters: ${notNumbers.join(', ')} must be a number from 0 to 100`);
     const lead = this.game().players[0];
-    for (const key of ['hunger', 'thirst', 'energy'] as const) if (values[key] !== undefined) lead[key] = clamp(Number(values[key]), 0, 100);
+    for (const key of METER_KEYS) if (values[key] !== undefined) lead[key] = clamp(Number(values[key]), 0, 100);
     await this.settle(2);
     return { ok: true, hunger: lead.hunger, thirst: lead.thirst, energy: lead.energy };
   }
