@@ -154,12 +154,21 @@ export class SoftWorldView extends InkWashWorldView {
         mesh.material = soft;
         const terrain = (soft as THREE.MeshStandardMaterial).name === 'soft-terrain';
         mesh.receiveShadow = true;
-        mesh.castShadow = !terrain;
+        // The mainland forest is one mesh over hundreds of metres: in the shadow's pass it would be drawn whole.
+        mesh.castShadow = !terrain && !this.inForest(mesh);
       } else {
         material.userData.softKept = true;
-        this.kept.add(material.name || material.type);
+        this.kept.add(`${mesh.name || mesh.parent?.name || mesh.type}: ${material.name || material.type}`);
       }
     });
+  }
+
+  /** True for the mainland forest's meshes (`forest.ts`, the shore stands). */
+  private inForest(object: THREE.Object3D): boolean {
+    for (let parent: THREE.Object3D | null = object; parent; parent = parent.parent) {
+      if (parent === this.trees?.group) return true;
+    }
+    return this.forest.some((stand) => stand.mesh === object);
   }
 
   /** The light, the sky, the fog and the water for this moment. */
@@ -234,6 +243,8 @@ export class SoftWorldView extends InkWashWorldView {
       .multiply(mirror.projectionMatrix).multiply(mirror.matrixWorldInverse);
     const hidden = [this.water!.mesh, this.softRain.mesh, this.glows.mesh, this.beams.mesh].filter((object) => object.visible);
     for (const object of hidden) object.visible = false;
+    // The mirror sees far islands as bare ground, as the old look's does (`thinForMirror`).
+    this.thinForMirror(true);
     renderer.clippingPlanes = this.waterLevel;
     const shadows = renderer.shadowMap.autoUpdate;
     renderer.shadowMap.autoUpdate = false;
@@ -243,6 +254,7 @@ export class SoftWorldView extends InkWashWorldView {
     renderer.setRenderTarget(null);
     renderer.shadowMap.autoUpdate = shadows;
     renderer.clippingPlanes = [];
+    this.thinForMirror(false);
     for (const object of hidden) object.visible = true;
   }
 

@@ -91,6 +91,7 @@ export function createSoftSky(): SoftSky {
   mesh.frustumCulled = false;
   mesh.renderOrder = -10;
   mesh.name = 'soft-sky';
+  material.userData.soft = true;
   return {
     mesh,
     update(palette, eye) {
