@@ -18,6 +18,38 @@ export interface SoftWater {
 
 const colour = (target: THREE.Color, value: readonly [number, number, number]): THREE.Color => target.setRGB(value[0], value[1], value[2], THREE.SRGBColorSpace);
 
+/** Small ripples as a normal map, made here from a few sine waves (the scene trial's): smooth at every scale. */
+function rippleTexture(): THREE.DataTexture {
+  const size = 128;
+  const data = new Uint8Array(size * size * 4);
+  const waves = [[3, 1, 0.5], [1, 4, 0.35], [5, -2, 0.25], [-2, 7, 0.18], [7, 5, 0.12]];
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      let dx = 0;
+      let dy = 0;
+      for (const [kx, ky, amplitude] of waves) {
+        const phase = ((kx * x + ky * y) / size) * Math.PI * 2;
+        dx += Math.cos(phase) * amplitude * kx * 0.12;
+        dy += Math.cos(phase) * amplitude * ky * 0.12;
+      }
+      const length = Math.hypot(dx, dy, 1);
+      const at = (y * size + x) * 4;
+      data[at] = Math.round(((-dx / length) * 0.5 + 0.5) * 255);
+      data[at + 1] = Math.round(((-dy / length) * 0.5 + 0.5) * 255);
+      data[at + 2] = 255;
+      data[at + 3] = 255;
+    }
+  }
+  const texture = new THREE.DataTexture(data, size, size);
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.needsUpdate = true;
+  return texture;
+}
+
 /** `oldUniforms`: the old water's (its shore map and wake texture are read from there). */
 export function createSoftWater(oldUniforms: Record<string, THREE.IUniform>, rain: { value: number }): SoftWater {
   const shore = oldUniforms.tShore.value as THREE.Texture;
@@ -32,6 +64,7 @@ export function createSoftWater(oldUniforms: Record<string, THREE.IUniform>, rai
     uTime: GU.uTime,
     uWind: GU.uWind,
     tSoftNoise: GU.tNoise,
+    tRipples: { value: rippleTexture() },
     uRain: rain,
     tReflection: { value: null as THREE.Texture | null },
     uMirror: { value: 0 },
@@ -73,13 +106,10 @@ export function createSoftWater(oldUniforms: Record<string, THREE.IUniform>, rai
       uniform vec3 uWind, uDeep, uShallow, uFoam, uSky, uZenith, uKeyColour, uKey, uFogColour;
       varying vec3 vWorld;
       varying vec4 vMirror;
+      uniform sampler2D tRipples;
       vec3 rippleNormal(vec2 p, float scale, vec2 flow) {
-        vec2 q = p * scale + flow;
-        float e = 0.35;
-        float a = textureLod(tSoftNoise, q / 64.0, 0.0).r;
-        float bx = textureLod(tSoftNoise, (q + vec2(e, 0.0)) / 64.0, 0.0).r;
-        float bz = textureLod(tSoftNoise, (q + vec2(0.0, e)) / 64.0, 0.0).r;
-        return vec3(a - bx, 0.0, a - bz) / e;
+        vec2 n = texture2D(tRipples, p * scale + flow).xy * 2.0 - 1.0;
+        return vec3(n.x, 0.0, n.y);
       }
       void main() {
         float ground = groundAt(vWorld.xz);
@@ -90,9 +120,9 @@ export function createSoftWater(oldUniforms: Record<string, THREE.IUniform>, rai
         float rough = 0.35 + clamp(shoreRoughness(vWorld.xz) + uStorm, 0.0, 2.0) * 0.6;
         float patches = 0.3 + 0.7 * smoothstep(-0.35, 0.55, sin(vWorld.x * 0.021 + sin(vWorld.z * 0.017) * 2.0) * cos(vWorld.z * 0.019 - vWorld.x * 0.007));
         vec2 flow = uWind.xy * uTime * (0.25 + uWind.z * 0.05);
-        vec3 n = rippleNormal(vWorld.xz, 1.9, flow * 1.9) * 0.45 + rippleNormal(vWorld.xz, 0.55, flow * 0.6) + rippleNormal(vWorld.xz, 0.14, flow * 0.2) * 1.3;
+        vec3 n = rippleNormal(vWorld.xz, 0.21, flow * 0.21) * 0.5 + rippleNormal(vWorld.xz, 0.045, flow * 0.05) + rippleNormal(vWorld.xz, 0.013, flow * 0.012) * 1.2;
         float fade = 1.0 / (1.0 + distance / 120.0);
-        vec3 normal = normalize(vec3(n.x * rough * patches * (0.6 + 0.4 * fade), 1.0, n.z * rough * patches * (0.6 + 0.4 * fade)));
+        vec3 normal = normalize(vec3(n.x * rough * patches, 2.6, n.z * rough * patches));
         // Rain pocks the surface.
         if (uRain > 0.01) {
           float drops = textureLod(tSoftNoise, vWorld.xz * 0.9 + vec2(uTime * 7.3, uTime * 3.1), 0.0).r;
@@ -109,12 +139,12 @@ export function createSoftWater(oldUniforms: Record<string, THREE.IUniform>, rai
         float through = 1.0 - smoothstep(0.0, 0.3, deep);
         vec3 c = mix(body, mirrored, clamp(fresnel * 1.1 + 0.18, 0.0, 0.92));
         vec3 halfway = normalize(uKey + toEye);
-        c += uKeyColour * pow(max(dot(normal, halfway), 0.0), 280.0) * 1.6 * uKeyShown;
+        c += uKeyColour * pow(max(dot(normal, halfway), 0.0), 320.0) * 1.2 * uKeyShown;
         // Foam: a thin line at the shore, the wake behind the canoe, whitecaps in a storm.
-        float shoreFoam = smoothstep(0.05, 0.0, deep) * (0.55 + 0.45 * textureLod(tSoftNoise, vWorld.xz * 0.4 + uTime * 0.05, 0.0).r);
+        float shoreFoam = smoothstep(0.05, 0.0, deep) * (0.55 + 0.45 * textureLod(tSoftNoise, (vWorld.xz * 2.0 + uTime * 0.3) / 256.0, 0.0).r);
         vec2 wk = (vWorld.xz - uWakeRect.xy) / uWakeRect.z + 0.5;
         float wake = all(greaterThan(wk, vec2(0.0))) && all(lessThan(wk, vec2(1.0))) ? texture2D(tWake, wk).r : 0.0;
-        float caps = smoothstep(0.82, 0.95, textureLod(tSoftNoise, vWorld.xz * 0.07 + flow * 0.3, 0.0).r) * smoothstep(0.4, 1.0, uStorm) * fade;
+        float caps = smoothstep(0.86, 0.97, textureLod(tSoftNoise, (vWorld.xz * 0.55 + flow * 2.0) / 256.0, 0.0).r) * smoothstep(0.4, 1.0, uStorm) * fade;
         float foam = clamp(shoreFoam * 0.8 + wake * 0.75 + caps * 0.6, 0.0, 1.0);
         c = mix(c, uFoam, foam);
         float alpha = max(mix(1.0, 0.5, through), foam);
@@ -126,6 +156,7 @@ export function createSoftWater(oldUniforms: Record<string, THREE.IUniform>, rai
       }`,
   });
   material.name = 'soft-water';
+  material.userData.soft = true;
   return {
     material,
     update(palette, reflection, mirror, fog, fogDensity) {

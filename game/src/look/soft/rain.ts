@@ -65,6 +65,7 @@ export class SoftRain {
     this.mesh = new THREE.LineSegments(geometry, material);
     this.mesh.frustumCulled = false;
     this.mesh.name = 'soft-rain';
+    material.userData.soft = true;
     this.mesh.renderOrder = 8;
   }
 

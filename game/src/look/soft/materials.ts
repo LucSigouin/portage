@@ -134,7 +134,10 @@ vec3 softGround(){
   vec3 rock = mix(uRockA, uRockB, smoothstep(.35, .65, n1));
   rock *= .88 + .2 * n2;
   vec3 grass = mix(uMoss, uMossDeep, smoothstep(.3, .7, n3));
-  grass *= .9 + .18 * n2;
+  // Dry, sunlit patches tens of metres across, and the small mottle of clumps.
+  float dry = smoothstep(.55, .8, softNoise(P.xz * .06 + 17.));
+  grass = mix(grass, uMoss * vec3(1.32, 1.22, .82), dry * .55);
+  grass *= .8 + .32 * n2 * softNoise(P.xz * 1.7 + 5.);
   grass = mix(grass, uMarsh, marsh * .8);
   float canopy = max(-vSoftShares.r, 0.) * uMossRule.w;
   canopy += (softNoise(P.xz * .07 + 71.) - .5) * .5 * step(.02, canopy);
