@@ -7,7 +7,7 @@ Working name. Browser survival-crafting game. Source of truth for every worker.
 - Flooded world, all you have is a canoe. Scavenge islands for stock food and tools. Quests give tools and materials. The canoe gets fixed up, then grows attachments that unlock more crafting, until it is crazy impressive.
 - 3D, camera behind the canoe. Desktop first (keyboard + mouse). Phone is a later round.
 - Light survival: hunger, thirst, storms matter. Failing washes you ashore and costs cargo. No enemies.
-- Art style: **B2, Ink & Wash drawn sharp** (`art-r1/b2/`). Luc picked it on 2026-11-11 after comparing it with B side by side. The game is built in this look. A, B and C are reference only.
+- Art style: **B2, Ink & Wash drawn sharp** (the study `art-r1/b2/`, removed 2026-12-07; the look lives in `game/src/look/b2/`). Luc picked it on 2026-11-11 after comparing it with B side by side. The game is built in this look. A, B and C are reference only.
   - No motion rules (Luc, 2026-11-17: "i want you to be as free as possible building the game"). The old rule, "nothing on screen may shimmer, ripple or re-wobble", is lifted: things may move by themselves. Line boil is still off by default.
   - It must draw at the screen's full size (1080p, 1440p, 4K). When frames run long it drops reflections first and resolution last.
   - B's menus, lobby and HUD are the approved interface style.
