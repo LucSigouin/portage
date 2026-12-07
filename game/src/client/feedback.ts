@@ -16,7 +16,7 @@ import {
   FEEDBACK_KINDS, FEEDBACK_NAME_LENGTH, FEEDBACK_NOTE_LENGTH, postFeedback,
 } from '../net/feedback.ts';
 import type { FeedbackBody, FeedbackContextKey, FeedbackFetch, FeedbackKind } from '../net/feedback.ts';
-import { STORAGE_KEYS } from '../channel.ts';
+import { STORAGE_KEYS } from '../storagekeys.ts';
 
 export interface FeedbackStorage {
   getItem(key: string): string | null;

@@ -10,7 +10,7 @@ import { MAIN_QUESTS } from '../data/quests.ts';
 import { TUNING } from '../data/tuning.ts';
 import { STATE_VERSION } from '../sim/index.ts';
 import type { GameEvent, GameState } from '../sim/index.ts';
-import { STORAGE_KEYS } from '../channel.ts';
+import { STORAGE_KEYS } from '../storagekeys.ts';
 
 /** Version of the save envelope and of the GameState inside it. */
 export const SAVE_VERSION = STATE_VERSION;

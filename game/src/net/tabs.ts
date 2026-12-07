@@ -11,7 +11,7 @@
  * - Two hosts in one room would both answer. Open one.
  */
 import type { Transport } from './transport.ts';
-import { STORAGE_KEYS } from '../channel.ts';
+import { STORAGE_KEYS } from '../storagekeys.ts';
 
 /** The part of `BroadcastChannel` this uses. Tests pass a stand-in. */
 export interface ChannelLike {

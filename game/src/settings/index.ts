@@ -4,7 +4,7 @@
  * here: pass `window.localStorage` in from the client.
  */
 import type { Difficulty } from '../data/types.ts';
-import { STORAGE_KEYS } from '../channel.ts';
+import { STORAGE_KEYS } from '../storagekeys.ts';
 
 /** 2: F is the main action key and L the lantern; the hold-or-toggle scavenging option is gone. */
 export const SETTINGS_VERSION = 2;

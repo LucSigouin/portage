@@ -28,7 +28,6 @@ import { WALK_RUNS_SENT, readWalkRun } from './walk.ts';
 import { readCarry } from './carry.ts';
 import type { Carry } from './carry.ts';
 import type { WireRun } from './walk.ts';
-import { CHANNEL, channelProtocolVersion } from '../channel.ts';
 
 /**
  * Bump when a message changes shape. Host and guest must match.
@@ -57,8 +56,7 @@ import { CHANNEL, channelProtocolVersion } from '../channel.ts';
  * 14: the side lakes (wave 7): the state is save version 8 (`WORLD_ID` lakes-c-3), with five places, six quests and
  *     five keepsakes a tab on 13 has no words or ground for, and Trout Dam stands on Hourglass Pond. It must reload.
  */
-/** The beta speaks its own number (`channel.ts`), so a live crew and a beta crew turn each other away. */
-export const PROTOCOL_VERSION = channelProtocolVersion(14, CHANNEL);
+export const PROTOCOL_VERSION = 14;
 
 export interface JoinMessage {
   v: number; type: 'join'; name: string; key: string;

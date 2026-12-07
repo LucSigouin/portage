@@ -16,7 +16,7 @@ import { RelayGuestWire, RelayHostRoom, makeRoomCode, readRoomCode } from '../ne
 import type { OpenSocket, RelayFailure } from '../net/relay.ts';
 import type { Session } from './session.ts';
 import { HOST_BACK_TEXT } from './viewmodels/crew.ts';
-import { STORAGE_KEYS } from '../channel.ts';
+import { STORAGE_KEYS } from '../storagekeys.ts';
 
 export interface CrewStorage {
   getItem(key: string): string | null;
