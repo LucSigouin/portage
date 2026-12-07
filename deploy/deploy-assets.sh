@@ -25,7 +25,7 @@ SITE="$SITE_REPO/portage/site"
 HEADERS="$SITE/_headers"
 GAME_LIVE=https://portage.sigouin.net/
 LIVE="${GAME_LIVE}viewer/"
-WORK="${TMPDIR:-/private/tmp/claude-501}/portage-assets-deploy"
+WORK="${TMPDIR:-/private/tmp/claude-501}/portage-viewer-deploy"
 LOG="$WORK/deploy.log"
 
 MODE="${1:-}"
