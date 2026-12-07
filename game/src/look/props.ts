@@ -123,7 +123,8 @@ export function finePropLibrary(): Record<FloraKind, THREE.BufferGeometry[]> {
   return propLibrary();
 }
 
-function farPropLibrary(): Partial<Record<FloraKind, THREE.BufferGeometry>> {
+/** The far trees (a few strokes each), one geometry a kind: built once. Exported for the soft look, which tells them apart. */
+export function farPropLibrary(): Partial<Record<FloraKind, THREE.BufferGeometry>> {
   if (farLibrary) return farLibrary;
   const built: Partial<Record<FloraKind, THREE.BufferGeometry>> = {};
   (Object.keys(FAR_BUILDERS) as FloraKind[]).forEach((kind, index) => {

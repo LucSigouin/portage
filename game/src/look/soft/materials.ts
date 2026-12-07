@@ -13,7 +13,7 @@ import * as THREE from 'three';
 import { GU } from '../b2/palette.js';
 
 /** What a swapped material needs from its source. */
-interface Flags { gone: boolean; bones: boolean }
+interface Flags { gone: boolean; bones: boolean; spentOnly?: boolean }
 
 const VERTEX_INPUTS = /* glsl */ `
 attribute vec3 aColor;
@@ -34,6 +34,19 @@ mat4 softBone(){
 #endif
 `;
 
+/**
+ * A node's two halves (`world/spent.ts`): a vertex of the half that does not belong to the instance's state is put
+ * outside the view. `SOFT_SPENT_ONLY`: the fresh half is never drawn (its model is drawn in its place, `dress.ts`).
+ */
+export const HIDE_GONE = /* glsl */ `
+#ifdef SOFT_GONE
+  if (aGone * (aInst.y - .5) > 0.) gl_Position = vec4(0., 0., -2., 1.);
+#endif
+#ifdef SOFT_SPENT_ONLY
+  if (aGone > 0.) gl_Position = vec4(0., 0., -2., 1.);
+#endif
+`;
+
 /** A used-up instance's colour is washed toward a dry grey, as the old look washes it out. */
 const VERTEX_COLOUR = /* glsl */ `
   vec3 softLinear = pow(max(aColor, vec3(0.)), vec3(2.2));
@@ -47,13 +60,13 @@ let thingMaterials: Map<string, THREE.MeshStandardMaterial> | null = null;
 /** The lit material for things drawn from coded shapes (one per kind of source, shared). */
 export function softThing(flags: Flags): THREE.MeshStandardMaterial {
   thingMaterials ??= new Map();
-  const key = `${flags.gone ? 'g' : ''}${flags.bones ? 'b' : ''}`;
+  const key = `${flags.gone ? 'g' : ''}${flags.bones ? 'b' : ''}${flags.spentOnly ? 's' : ''}`;
   const known = thingMaterials.get(key);
   if (known) return known;
   const material = new THREE.MeshStandardMaterial({ roughness: 0.88, metalness: 0, side: THREE.DoubleSide, color: 0xffffff });
   material.name = `soft-thing-${key || 'plain'}`;
   material.userData.soft = true;
-  material.defines = { ...(flags.gone ? { SOFT_GONE: 1 } : {}), ...(flags.bones ? { SOFT_BONES: 1 } : {}) };
+  material.defines = { ...(flags.gone ? { SOFT_GONE: 1 } : {}), ...(flags.bones ? { SOFT_BONES: 1 } : {}), ...(flags.spentOnly ? { SOFT_SPENT_ONLY: 1 } : {}) };
   material.customProgramCacheKey = () => `soft-thing-${key}`;
   material.onBeforeCompile = (shader) => {
     if (flags.bones) shader.uniforms.tBones = bonesUniform;
@@ -61,7 +74,7 @@ export function softThing(flags: Flags): THREE.MeshStandardMaterial {
       .replace('#include <common>', `#include <common>\n${VERTEX_INPUTS}`)
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n#ifdef SOFT_BONES\n  objectNormal = mat3(softBone()) * objectNormal;\n#endif`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERTEX_COLOUR}\n#ifdef SOFT_BONES\n  transformed = (softBone() * vec4(transformed, 1.)).xyz;\n#endif`)
-      .replace('#include <project_vertex>', '#include <project_vertex>\n#ifdef SOFT_GONE\n  if (aGone * (aInst.y - .5) > 0.) gl_Position = vec4(0., 0., -2., 1.);\n#endif');
+      .replace('#include <project_vertex>', `#include <project_vertex>\n${HIDE_GONE}`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vSoftColour;\nvarying float vSoftGlow;')
       .replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb *= vSoftColour;')

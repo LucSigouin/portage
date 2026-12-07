@@ -14,8 +14,9 @@ export function lazySoftWorldView(): WorldView {
     if (inner) call(inner);
     else held.push(call);
   };
-  void import('./view.ts').then(({ SoftWorldView }) => {
-    const view = new SoftWorldView();
+  // The model table is read and every model loaded before the view is made: the world is dressed as it is built.
+  void Promise.all([import('./view.ts'), import('./models.ts').then(({ loadModels }) => loadModels())]).then(([{ SoftWorldView }, library]) => {
+    const view = new SoftWorldView(library);
     for (const call of held.splice(0)) call(view);
     inner = view;
   }).catch((error: unknown) => console.error('Portage soft look: could not load', error));
@@ -29,6 +30,8 @@ export function lazySoftWorldView(): WorldView {
     render: () => {},
     dispose: () => hold((view) => view.dispose()),
   };
+  // Until the soft view is there, it is not ready: the bench waits on this before its first picture.
+  Object.assign(waiting, { softReady: false });
   // Every other ask (the probe, the bench's hooks, the renderer) goes to the soft view once it is there.
   return new Proxy(waiting, {
     get(target, key) {

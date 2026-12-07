@@ -100,7 +100,7 @@ export function lookParameters(value) {
 /** Open the game with the bench and wait until `window.__bench` answers. */
 export async function openBench(page, base, extra = '') {
   await page.goto(`${base}/?bench=1${extra}`, { waitUntil: 'load' });
-  await page.waitForFunction(() => window.__bench?.ready === true && window.portage?.loop, null, { timeout: 120_000 });
+  await page.waitForFunction(() => window.__bench?.ready === true && window.portage?.loop && window.portage.worldView?.softReady !== false, null, { timeout: 120_000 });
   // Two frames, so the lobby has drawn once.
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 }
