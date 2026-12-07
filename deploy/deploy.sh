@@ -61,6 +61,7 @@ if [ "$(git -C "$ROOT" rev-parse --abbrev-ref HEAD)" != main ]; then
 fi
 [ -z "$(git -C "$ROOT" status --porcelain)" ] || fail "This checkout ($ROOT) has uncommitted changes."
 [ -d "$SITE" ] || fail "There is no site folder at $SITE."
+[ -f "$SITE/404.html" ] || fail "There is no 404.html in $SITE: without it Pages answers every unknown address with the game."
 [ -x "$ROOT/game/node_modules/.bin/vite" ] || fail 'The game has no tools yet. Run: npm --prefix game ci'
 if [ "$MODE" = "--yes" ]; then
   [ -z "$(others_pending)" ] || fail 'sigouin-net/portage has other uncommitted changes.'

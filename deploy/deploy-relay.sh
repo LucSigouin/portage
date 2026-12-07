@@ -37,7 +37,8 @@ ROUTE='portage.sigouin.net/relay/*'
 RELAY=wss://portage.sigouin.net/relay
 HEALTH=https://portage.sigouin.net/relay/health
 ORIGIN=https://portage.sigouin.net
-GAME_LIVE=https://portage.sigouin.net/
+# RELAY_GAME_PAGE: during the move the live game is still the old page, so the "game page unchanged" check watches that one.
+GAME_LIVE="${RELAY_GAME_PAGE:-https://portage.sigouin.net/}"
 # The main site, where the game was before 2026-12. Its pages may not use the relay, unless RELAY_ALSO_ORIGIN says so.
 OLD_ORIGIN=https://sigouin.net
 # The move's extras (see the top). Empty: the relay answers on ROUTE alone, for ORIGIN alone.
@@ -78,7 +79,7 @@ fail() { printf 'STOPPED: %s\nLast lines of %s:\n' "$1" "$LOG" >&2; tail -n 15 "
 npm --prefix "$ROOT/relay" run check --cache "$WORK/npmcache" >> "$LOG" 2>&1 || fail "The relay's tests failed."
 printf "1/4 the relay's tests pass (%s)\n" "$(grep -E '^. (pass|fail) ' "$LOG" | tr '\n' ' ' | sed 's/ $//')"
 
-game_before="$(curl -s -m 20 "${GAME_LIVE}?fresh=$(date +%s)" | shasum -a 256 | cut -d' ' -f1)"
+game_before="$(curl -s -m 20 "${GAME_LIVE}?fresh=$(date +%s)" | shasum -a 256 | cut -d' ' -f1)" || fail "The live game page ($GAME_LIVE) did not answer."
 
 # Wrangler reads a .env file in the folder it runs from, and personal/.env holds an API token. So it runs
 # from a clean copy in an empty folder, signed in by the browser login only.
@@ -141,7 +142,7 @@ printf '3/4 the new relay answers on the site (%s)\n' "$(grep -E '^relay build:'
 
 node "$ROOT/deploy/smoke-relay.mjs" "$RELAY" "$ORIGIN" --build "$BUILD" --limit --feedback "$feedback_check" ${REFUSE_ARGS[@]+"${REFUSE_ARGS[@]}"} >> "$LOG" 2>&1 \
   || fail 'The live relay failed its smoke test. It is live all the same: the upload was not undone.'
-game_after="$(curl -s -m 20 "${GAME_LIVE}?fresh=$(date +%s)" | shasum -a 256 | cut -d' ' -f1)"
+game_after="$(curl -s -m 20 "${GAME_LIVE}?fresh=$(date +%s)" | shasum -a 256 | cut -d' ' -f1)" || fail "The live game page ($GAME_LIVE) did not answer after the upload. The relay is live all the same."
 [ "$game_before" = "$game_after" ] || fail "The live game page changed (${game_before:0:16} to ${game_after:0:16}). It must not."
 printf '4/4 a host and a guest meet through it, and a script that dials in a loop is stopped (%s). The live game page is unchanged (%s).\n' "$(grep -E '^relay:' "$LOG" | tail -n 1)" "${game_after:0:16}"
 printf 'LIVE: %s\n' "$RELAY"
