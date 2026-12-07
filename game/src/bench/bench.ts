@@ -72,6 +72,19 @@ type CameraMode = 'play' | 'orbit' | 'top' | 'free';
  * A side is refused where the ground 3 to 7 m behind the stand rises more than 1.5 m over it (the camera behind the
  * figure would sit in the slope or against a wall), or where the stand is water.
  */
+/** True when the ground 3 to 7 m behind a figure (facing `heading`) rises no more than 1.5 m over its feet. */
+function cameraRoom(stand: { x: number; z: number }, heading: number): boolean {
+  const height = terrainHeight(stand.x, stand.z);
+  const back = { x: -Math.sin(heading), z: Math.cos(heading) };
+  const side = { x: -back.z, z: back.x };
+  for (const behind of [3, 5, 7]) {
+    for (const across of [-2, 0, 2]) {
+      if (terrainHeight(stand.x + back.x * behind + side.x * across, stand.z + back.z * behind + side.z * across) - height > 1.5) return false;
+    }
+  }
+  return true;
+}
+
 function clearStand(point: { x: number; z: number }, shore: { x: number; z: number }, metres = 9): { x: number; z: number; turned: boolean } {
   const toShore = Math.atan2(shore.x - point.x, -(shore.z - point.z));
   let first: { x: number; z: number } | null = null;
@@ -82,18 +95,7 @@ function clearStand(point: { x: number; z: number }, shore: { x: number; z: numb
     first ??= stand;
     const height = terrainHeight(stand.x, stand.z);
     if (height < 0.2) continue;
-    const span = Math.max(0.01, Math.hypot(point.x - stand.x, point.z - stand.z));
-    const back = { x: (stand.x - point.x) / span, z: (stand.z - point.z) / span };
-    const side = { x: -back.z, z: back.x };
-    let clear = true;
-    for (const behind of [3, 5, 7]) {
-      for (const across of [-2, 0, 2]) {
-        const x = stand.x + back.x * behind + side.x * across;
-        const z = stand.z + back.z * behind + side.z * across;
-        if (terrainHeight(x, z) - height > 1.5) clear = false;
-      }
-    }
-    if (clear) return { ...stand, turned: index > 0 };
+    if (cameraRoom(stand, Math.atan2(point.x - stand.x, -(point.z - stand.z)))) return { ...stand, turned: index > 0 };
   }
   return { ...(first ?? point), turned: false };
 }
@@ -328,8 +330,17 @@ export class Bench {
         how = `afloat off ${ISLANDS_BY_ID[target as IslandId].name}`;
       } else {
         standAtPlace(state, target as IslandId);
+        let turned = false;
+        if (!cameraRoom(lead.position, lead.heading)) {
+          // The ground behind the figure rises into the camera (a quarry's wall, a bank): stand on a side with room.
+          const sight = placeSight(target as IslandId);
+          const stand = clearStand(sight, ISLANDS_BY_ID[target as IslandId].approach, 8);
+          teleport(state, placeAt(stand.x, stand.z) ?? (target as IslandId), stand.x, stand.z);
+          lead.heading = Math.atan2(sight.x - stand.x, -(sight.z - stand.z));
+          turned = true;
+        }
         if (options.facing !== undefined) lead.heading = headingOf(options.facing, lead.heading);
-        how = `on foot at ${ISLANDS_BY_ID[target as IslandId].name}, 8 m from its camp, facing it`;
+        how = `on foot at ${ISLANDS_BY_ID[target as IslandId].name}, 8 m from its camp, facing it${turned ? ', from the side whose ground leaves the camera clear' : ''}`;
       }
     } else if (typeof target === 'string' && target in PLACES_BY_ID) {
       const place = PLACES_BY_ID[target];
@@ -545,8 +556,9 @@ export class Bench {
     this.adopt(jump.state);
     this.lastJump = jump.how;
     // At the moment it is given, play shows the game's own note for it ("New quest: ..."); the jump drained that
-    // event, so the note is raised here from the same event and the same words.
-    if (wanted === 0 && questStep(jump.state, questId) === 0) {
+    // event, so the note is raised here from the same event and the same words. A quest that starts hidden with the
+    // game (`hiddenUntilProgress`) is given unseen: no note.
+    if (wanted === 0 && questStep(jump.state, questId) === 0 && !definition.hiddenUntilProgress) {
       const note = toastForEvent({ type: 'quest_started', questId }, jump.state, this.app.session.localPlayerId);
       if (note) this.app.toasts.add(note);
     }

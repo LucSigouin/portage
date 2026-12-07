@@ -5,12 +5,13 @@
 //     [--out <folder>]  [--url http://localhost:<port> | --port <n>] (default: its own server on a free port)  [--soft]  [--limit N]  (N pictures a section, for a quick try)
 //
 // Sections, each complete by the bench's list(), never a sample:
-//   places     every place and every lake: one wide, one close, at noon, clear
+//   places     every place and every lake: one wide, one close, at noon, clear; every carry, the canoe carried
 //   day        one place (Home Knoll) through the day, at the hours where the light changes, and in every weather
-//   screens    every screen, menu, card and sheet (list().screens)
-//   things     every station built, every hull and canoe part on the canoe, every character, every animal, and every
+//   screens    every screen, menu, card and sheet (list().screens), each jar's card
+//   things     every station, every hull and canoe part on the canoe, every character, every animal (birds close), every
+//              tool in the hand, one node of each kind on the ground, and every
 //              entry of the asset viewer's catalogue (items as icons, parts alone, nodes, props, landmarks, islands)
-//   quests     every quest when it is given and when it is done, the way play gets there
+//   quests     every quest when it is given (the moment, then the log) and when it is done, the way play gets there
 //   first-ten  the first ten minutes of a new game played by the bot's inputs, a picture every 30 seconds
 //
 // Writes <out>/index.html (one page that opens from the folder with no server), <out>/atlas.json (a row a picture: id,
@@ -24,11 +25,11 @@ import {
 } from './benchlib.mjs';
 
 export const SECTIONS = [
-  { id: 'places', title: '1. Every place', about: 'Each place and lake of the country: wide from above, then close as the player stands, noon, clear, no interface.' },
+  { id: 'places', title: '1. Every place', about: 'Each place and lake of the country: wide from above, then close as the player stands, noon, clear, no interface. Then each carry, the canoe on the shoulders halfway over.' },
   { id: 'day', title: '2. Through the day and the weathers', about: 'Home Knoll through the day (the hours where the light changes), then at noon in each weather the game has.' },
-  { id: 'screens', title: '3. Every screen', about: 'Each panel, menu, card and sheet, opened the way the player meets it, mid-story (the bell rung).' },
-  { id: 'things', title: '4. Every thing', about: 'Stations built, hulls and parts on the canoe, the cast, the animals out and about, then every entry of the asset viewer.' },
-  { id: 'quests', title: '5. Every quest', about: 'Each quest when it is given (the quest log, as it reads then) and when it is done (the world, where play stands at that moment).' },
+  { id: 'screens', title: '3. Every screen', about: 'Each panel, menu, card and sheet, opened the way the player meets it, mid-story (the bell rung). Then each of Tom\'s jars on its card, as found.' },
+  { id: 'things', title: '4. Every thing', about: 'Stations built, hulls and parts on the canoe, the cast, the animals out and about, each tool in the hand, one of each thing on the ground to be taken, then every entry of the asset viewer.' },
+  { id: 'quests', title: '5. Every quest', about: 'Each quest when it is given (the world where play stands, with the game\'s New quest note; then the quest log as it reads) and when it is done (the world, where play stands at that moment).' },
   { id: 'first-ten', title: '6. The first ten minutes', about: 'A new game played by the bot\'s own inputs, a picture every 30 seconds of game time.' },
 ];
 
@@ -75,8 +76,20 @@ function plan(listed) {
   }
   for (const lake of listed.lakes) {
     const at = `reset; goto:lake:${lake.id}; time:12; weather:clear; close; ${WORLD}`;
-    add('places', `lake-${lake.id}-wide`, `Water ${lake.id} (${lake.kind}, ${lake.region}): wide`, `${at}; camera:{"mode":"orbit","yaw":3.14,"pitch":0.62,"distance":70}`);
+    // Wide from behind the bow, looking down the water's longest run: facing back (yaw 3.14) looked off the map's
+    // edge into the paper at the head lakes (c-head, c-s5).
+    // In the Fog region the fog is the region's own (clear weather or not): from 70 m the picture is all fog, so its
+    // waters are seen wide from 25 m, inside what the fog lets through.
+    const far = lake.region === 'Fog' ? '"pitch":0.5,"distance":25' : '"pitch":0.62,"distance":70';
+    add('places', `lake-${lake.id}-wide`, `Water ${lake.id} (${lake.kind}, ${lake.region}): wide${lake.region === 'Fog' ? ', from 25 m (the region\'s fog)' : ''}`, `${at}; camera:{"mode":"orbit","yaw":0,${far}}`);
     add('places', `lake-${lake.id}-close`, `Water ${lake.id} (${lake.kind}, ${lake.region}): close`, `${at}; camera:{"mode":"play"}`);
+  }
+
+  for (const carry of listed.carries) {
+    const at = `reset; goto:${carry.id}; time:12; weather:clear; close; ${WORLD}`;
+    add('places', `carry-${carry.id}-wide`, `Carry ${carry.id} (${carry.from} to ${carry.to}): wide, the canoe carried halfway`, `${at}; camera:{"mode":"orbit","yaw":0.8,"pitch":0.7,"distance":45}`);
+    // Close from behind, down the trail: the trail is the one corridor the bush leaves open.
+    add('places', `carry-${carry.id}-close`, `Carry ${carry.id} (${carry.from} to ${carry.to}): close, under the canoe`, `${at}; camera:{"mode":"look","at":"canoe","distance":7,"height":3}`);
   }
 
   // 2. One place through the day and every weather.
@@ -90,13 +103,24 @@ function plan(listed) {
   }
 
   // 3. Every screen.
-  for (const screen of listed.screens) {
+  for (const screen of listed.screens.filter((screen) => !screen.startsWith('jar_card:'))) {
     add('screens', safe(screen), `Screen ${screen}`, `reset; quest:the_bellkeeper,3; time:12; weather:clear; close; hud:on; camera:{"mode":"play"}; open:${screen}; pause`);
+  }
+  // Each of Tom's jars on its card, found in a new game (mid-story some are found already).
+  for (const [index, jar] of listed.jars.entries()) {
+    add('screens', `jar-${String(index + 1).padStart(2, '0')}-${safe(jar)}`, `Jar ${index + 1} of ${listed.jars.length}: ${jar}, its card as found`, `reset; time:12; weather:clear; close; hud:on; camera:{"mode":"play"}; open:jar_card:${jar}; pause`);
   }
 
   // 4. Things in the game, then the viewer's catalogue.
   for (const station of listed.stations) {
-    add('things', `station-${station.id}`, `Station: ${station.name}`, `reset; build:${station.id}; goto:lake:shallows; time:12; weather:clear; close; ${WORLD}; camera:{"mode":"orbit","yaw":2.3,"pitch":0.5,"distance":5}`);
+    if (station.id === 'hands') {
+      // The hands need nothing built: the station is the crafting panel's hands menu, at the first camp.
+      add('things', `station-${station.id}`, `Station: ${station.name}, the crafting panel's hands menu`, `reset; goto:home_knoll; time:12; weather:clear; close; hud:on; camera:{"mode":"play"}; open:crafting; pause`);
+      continue;
+    }
+    add('things', `station-${station.id}`, `Station: ${station.name}, built on the canoe`, `reset; build:${station.id}; goto:lake:shallows; time:12; weather:clear; close; ${WORLD}; camera:{"mode":"orbit","yaw":2.3,"pitch":0.5,"distance":5}`);
+    // The fire and the bench stand at every camp too: the camp's own, close.
+    if (station.id === 'fire' || station.id === 'bench') add('things', `station-${station.id}-camp`, `Station: ${station.name}, the camp's own at First Fire`, `reset; goto:home_knoll; time:12; weather:clear; close; ${WORLD}; camera:{"mode":"look","at":"camp","distance":4.5,"height":2.2}`);
   }
   for (const hull of listed.canoeParts.hulls) {
     add('things', `hull-${hull.tier}`, `Hull ${hull.tier}: ${hull.name}, bare`, `reset; canoe:{"hull":${hull.tier},"parts":[]}; goto:lake:shallows; time:12; weather:clear; close; ${WORLD}; camera:{"mode":"orbit","yaw":2.3,"pitch":0.5,"distance":5}`);
@@ -107,8 +131,17 @@ function plan(listed) {
   for (const character of listed.characters) {
     add('things', `character-${character.id}`, `Character: ${character.name}`, `reset; goto:home_knoll; time:12; weather:clear; close; character:${character.id}; ${WORLD}; camera:{"mode":"orbit","yaw":3.14,"pitch":0.2,"distance":4}`);
   }
+  // Small birds framed at 2.5 m, the rest at 5 m.
+  const SMALL = new Set(['jay', 'raven', 'gull']);
   for (const animal of listed.animals) {
-    add('things', `animal-${animal}`, `Animal: ${animal}, out and about`, `reset; weather:clear; close; camera:{"mode":"play"}; spawn:${animal},{"close":true}; ${WORLD}`);
+    const metres = SMALL.has(animal) ? 2.5 : 5;
+    add('things', `animal-${animal}`, `Animal: ${animal}, out and about, ${metres} m`, `reset; weather:clear; close; camera:{"mode":"play"}; spawn:${animal},{"close":true,"distance":${metres}}; ${WORLD}`);
+  }
+  for (const tool of listed.tools) {
+    add('things', `hand-${tool.id}`, `In the hand: ${tool.name}`, `reset; goto:home_knoll; time:12; weather:clear; close; hold:${tool.id}; ${WORLD}; camera:{"mode":"orbit","yaw":2.2,"pitch":0.18,"distance":2.4}`);
+  }
+  for (const thing of listed.ground) {
+    add('things', `ground-${thing.type}`, `On the ground: ${thing.name} (${thing.type}${thing.gives.length ? `, gives ${thing.gives.slice(0, 4).join(', ')}` : ''})`, `reset; goto:${thing.node}; time:12; weather:clear; close; ${WORLD}; camera:{"mode":"look","at":"${thing.node}","distance":4,"height":2}`);
   }
   for (const id of listed.viewer) {
     add('things', `viewer-${safe(id)}`, `Viewer: ${id}`, `viewer:${id}`);
@@ -117,8 +150,15 @@ function plan(listed) {
   // 5. Every quest, given and done.
   for (const quest of listed.quests) {
     const last = quest.steps.length - 1;
-    // Given: the quest log, open on the quest just taken (in the world, a main quest's given moment is the one before's done).
-    add('quests', `${quest.id}-given`, `${quest.name} (${quest.kind}): given, the quest log`, `reset; quest:${quest.id},0; weather:clear; close; hud:on; camera:{"mode":"play"}; open:quest_log; pause`);
+    // Given: the world where play stands when it is given, with the game's "New quest" note; then the quest log.
+    if (quest.hidden) {
+      // It starts by itself with the game and stays out of the log until its first progress: given unseen, no note.
+      add('quests', `${quest.id}-given`, `${quest.name} (${quest.kind}): given unseen at the start (hidden until its first progress)`, `reset; quest:${quest.id},0; weather:clear; close; hud:on; camera:{"mode":"play"}; pause`);
+      add('quests', `${quest.id}-done`, `${quest.name} (${quest.kind}): done`, `reset; quest:${quest.id},${last}; weather:clear; close; hud:on; camera:{"mode":"play"}; pause`);
+      continue;
+    }
+    add('quests', `${quest.id}-given`, `${quest.name} (${quest.kind}): given, the moment`, `reset; quest:${quest.id},0; weather:clear; close; hud:on; camera:{"mode":"play"}; pause`);
+    add('quests', `${quest.id}-given-log`, `${quest.name} (${quest.kind}): given, the quest log`, `reset; quest:${quest.id},0; weather:clear; close; hud:on; camera:{"mode":"play"}; open:quest_log; pause`);
     add('quests', `${quest.id}-done`, `${quest.name} (${quest.kind}): done`, `reset; quest:${quest.id},${last}; weather:clear; close; hud:on; camera:{"mode":"play"}; pause`);
   }
 

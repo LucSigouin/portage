@@ -81,7 +81,8 @@ export interface BenchList {
   stations: { id: StationId; name: string }[];
   canoeParts: { hulls: { tier: number; id: string; name: string }[]; attachments: { id: string; name: string; minimumHullTier: number }[] };
   animals: string[];
-  quests: { id: QuestId; name: string; kind: 'main' | 'side'; order: number; giver: string | null; steps: { step: number; text: string }[] }[];
+  /** `hidden`: the quest starts by itself with the game and shows in the log only from its first progress. */
+  quests: { id: QuestId; name: string; kind: 'main' | 'side'; order: number; giver: string | null; hidden: boolean; steps: { step: number; text: string }[] }[];
   screens: string[];
   weathers: string[];
   characters: { id: string; name: string }[];
@@ -118,7 +119,7 @@ export function list(): BenchList {
     },
     animals: [...ANIMAL_KINDS],
     quests: [...MAIN_QUESTS, ...QUEST_LIST.filter((quest) => quest.kind !== 'main')].map((quest) => ({
-      id: quest.id, name: quest.name, kind: quest.kind, order: quest.order, giver: quest.giver,
+      id: quest.id, name: quest.name, kind: quest.kind, order: quest.order, giver: quest.giver, hidden: Boolean(quest.hiddenUntilProgress),
       steps: [
         { step: 0, text: 'given' },
         ...quest.objectives.map((objective, index) => ({ step: index + 1, text: `done: ${objective.text}` })),
