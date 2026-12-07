@@ -725,7 +725,7 @@ export class Bench {
    * nearest `near` (a place id, `{x, z}`, or the player), at an hour it is out, 12 m off and facing it, with the
    * animals calm so it stays for the picture. It makes no animal.
    */
-  async spawn(kind: string, options: { near?: string | { x: number; z: number }; close?: boolean; distance?: number } = {}): Promise<Record<string, unknown>> {
+  async spawn(kind: string, options: { near?: string | { x: number; z: number }; close?: boolean; distance?: number; fov?: number } = {}): Promise<Record<string, unknown>> {
     const state = this.game();
     this.habits ??= populate();
     const candidates = this.habits.filter((habit) => habit.kind === kind && !habit.sign);
@@ -789,7 +789,7 @@ export class Bench {
           this.freePose = {
             position: { x: at.x + ((from.x - at.x) / length) * away_, y: ground + lift, z: at.z + ((from.z - at.z) / length) * away_ },
             target: { x: at.x, y: ground + aim, z: at.z },
-            fieldOfView: this.app.session.settings.graphics.fieldOfView,
+            fieldOfView: clamp(Number(options.fov ?? this.app.session.settings.graphics.fieldOfView), 10, 120),
           };
         }
         await this.moved();
@@ -838,7 +838,7 @@ export class Bench {
    * pitch (above level), distance (metres). `top`: straight down from `height` metres (default 160). `free`: from
    * `{x, y, z}` looking at `{tx, ty, tz}`.
    */
-  async camera(options: { mode?: CameraMode | 'look'; at?: string | { x: number; z: number }; lift?: number; yaw?: number; pitch?: number; distance?: number; height?: number; x?: number; y?: number; z?: number; tx?: number; ty?: number; tz?: number; fov?: number }): Promise<Record<string, unknown>> {
+  async camera(options: { mode?: CameraMode | 'look'; at?: string | { x: number; z: number }; lift?: number; side?: number; yaw?: number; pitch?: number; distance?: number; height?: number; x?: number; y?: number; z?: number; tx?: number; ty?: number; tz?: number; fov?: number }): Promise<Record<string, unknown>> {
     if (options.mode === 'look') return this.look(options);
     const mode = options.mode ?? (options.x !== undefined ? 'free' : options.distance !== undefined || options.pitch !== undefined || options.yaw !== undefined ? 'orbit' : 'play');
     if (!['play', 'orbit', 'top', 'free'].includes(mode)) throw new Error('camera: mode play, orbit, top, free or look');
@@ -866,8 +866,9 @@ export class Bench {
    * `camera:{mode:'look', at, distance, height, lift}`: a free camera `distance` metres (4) from a thing, on the
    * player's side of it, `height` (distance x 0.45) over the ground there, aimed `lift` (0.4) over the thing. `at`: a
    * node id (list().ground, a jar), `camp` (the camp of the island the player is on), `canoe`, `player`, or `{x, z}`.
+   * `side`: radians turned round the thing from the player's line (1.3 puts the player off to one side of it).
    */
-  private async look(options: { at?: string | { x: number; z: number }; distance?: number; height?: number; lift?: number; fov?: number }): Promise<Record<string, unknown>> {
+  private async look(options: { at?: string | { x: number; z: number }; distance?: number; height?: number; lift?: number; fov?: number; side?: number }): Promise<Record<string, unknown>> {
     const state = this.game();
     const lead = state.players[0];
     const at = options.at ?? 'player';
@@ -887,6 +888,8 @@ export class Bench {
     const height = Number(options.height ?? distance * 0.45);
     let away = { x: lead.position.x - point.x, z: lead.position.z - point.z };
     if (Math.hypot(away.x, away.z) < 0.5) away = { x: -Math.sin(lead.heading), z: Math.cos(lead.heading) };
+    const turn = Number(options.side ?? 0);
+    away = { x: away.x * Math.cos(turn) - away.z * Math.sin(turn), z: away.x * Math.sin(turn) + away.z * Math.cos(turn) };
     const span = Math.hypot(away.x, away.z);
     const x = point.x + (away.x / span) * distance;
     const z = point.z + (away.z / span) * distance;
