@@ -632,11 +632,21 @@ export class Bench {
       : typeof options.near === 'string' && options.near in ISLANDS_BY_ID ? ISLANDS_BY_ID[options.near as IslandId].center : lead.position;
     candidates.sort((first, second) => Math.hypot(first.home.x - near.x, first.home.z - near.z) - Math.hypot(second.home.x - near.x, second.home.z - near.z));
     const day = Math.floor(state.time / TUNING.time.daySeconds);
+    // Each animal of the kind at each hour it is out; for a close look, the moments it is on the ground or water first.
+    const moments: { animal: Habit; hour: number; flying: boolean }[] = [];
     for (const animal of candidates) {
       for (const hour of [6.5, 12, 17.5, 9, 20, 15, 22, 3]) {
         const time = day * TUNING.time.daySeconds + hour * TUNING.time.hourSeconds;
+        if (animal.update({ time, hour, state, people: [] })) moments.push({ animal, hour, flying: animal.act.fly > 0.5 });
+      }
+    }
+    if (options.close) moments.sort((first, second) => Number(first.flying) - Number(second.flying));
+    for (const { animal, hour } of moments) {
+      {
+        const time = day * TUNING.time.daySeconds + hour * TUNING.time.hourSeconds;
         if (!animal.update({ time, hour, state, people: [] })) continue;
         const at = { x: animal.at.x, z: animal.at.z };
+        const height = animal.at.y;
         setClock(state, hour);
         const onWater = terrainHeight(at.x, at.z) < -0.3;
         const away = onWater ? 16 : 11;
@@ -666,7 +676,7 @@ export class Bench {
           // A free camera 5 m from the animal, on the player's side, a little above it, looking at it.
           const from = state.players[0].position;
           const length = Math.max(0.01, Math.hypot(from.x - at.x, from.z - at.z));
-          const ground = Math.max(0, terrainHeight(at.x, at.z));
+          const ground = Math.max(0, terrainHeight(at.x, at.z), Number.isFinite(height) ? height - 0.3 : 0);
           this.cameraMode = 'free';
           this.orbit = null;
           this.freePose = {
@@ -676,7 +686,16 @@ export class Bench {
           };
         }
         await this.moved();
-        return { ok: true, animal: animal.id, kind, hour, at: { x: Math.round(at.x), z: Math.round(at.z) }, calm: true, camera: options.close ? 'close' : this.cameraMode };
+        // The look draws the animal where its own clock has it: aim at that one when the look says.
+        const drawn = this.host.animals?.()?.seen.find((seen) => seen.id === animal.id);
+        if (options.close && drawn && this.freePose && Math.hypot(drawn.x - at.x, drawn.z - at.z) > 0.5) {
+          const from = state.players[0].position;
+          const length = Math.max(0.01, Math.hypot(from.x - drawn.x, from.z - drawn.z));
+          const ground = Math.max(0, terrainHeight(drawn.x, drawn.z));
+          this.freePose = { ...this.freePose, position: { x: drawn.x + ((from.x - drawn.x) / length) * 5, y: ground + 2.2, z: drawn.z + ((from.z - drawn.z) / length) * 5 }, target: { x: drawn.x, y: ground + 0.5, z: drawn.z } };
+          await this.moved();
+        }
+        return { ok: true, animal: animal.id, kind, hour, at: { x: Math.round(at.x), z: Math.round(at.z) }, drawnAt: drawn ? { x: Math.round(drawn.x), z: Math.round(drawn.z) } : null, calm: true, camera: options.close ? 'close' : this.cameraMode };
       }
     }
     throw new Error(`spawn: no ${kind} is out at any hour tried near there`);
