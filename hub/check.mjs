@@ -4,14 +4,12 @@
 //
 // It fails when:
 //   1. a link or thumbnail in hub.json points at something missing from hub/site/, or is not a relative path
-//      (a status line that links to "#looks" must match a section on the hub page)
+//      (a status line that links to "#docs" must match a section on the hub page)
 //   2. index.html contains "localhost", "127.0.0.1" or "file://"
 //   3. a built page, stylesheet or script asks for an asset by an absolute root path ("/assets/x.js"),
-//      which breaks under a sub-path such as /looks/a/
+//      which breaks under a sub-path such as /game/
 //   4. the site holds a symbolic link (it could reach outside hub/site/)
 //   5. the markdown step stops producing the pieces the docs pages need
-//   6. compare-b.html names a picture or page that is missing, shows too few pictures, or still holds a
-//      "localhost" address or an unfilled {{placeholder}}
 // --site checks a copy of the site instead. The break-tests use it, so the live folder is never damaged.
 import { existsSync, lstatSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -40,7 +38,7 @@ for (const section of hub.sections) {
   }
 }
 
-// A status line may be a link too. "#looks" must be a section on the hub page: checked in step 2.
+// A status line may be a link too. "#docs" must be a section on the hub page: checked in step 2.
 const anchors = [];
 for (const [list, lines] of Object.entries(hub.status)) {
   for (const line of lines) {
@@ -140,29 +138,6 @@ const expected = [
   '<th>a</th><th>b</th>', '<td><code>x | y</code></td><td>2</td>', '<pre><code>if (a &lt; b) {}</code></pre>', '<blockquote><p>quoted</p></blockquote>',
 ];
 for (const piece of expected) if (!sample.includes(piece)) fault(`markdown step: expected ${piece} in the rendered sample and did not find it.`);
-
-// ---- 6. the comparison page names no picture or page that is missing
-
-const comparePath = join(SITE, 'compare-b.html');
-if (!existsSync(comparePath)) {
-  fault(`compare-b.html is missing from ${SITE}. Run build.mjs first.`);
-} else {
-  const compare = readFileSync(comparePath, 'utf8');
-  const named = new Set([...compare.matchAll(/\b(?:src|href)="([^"#][^"]*)"/g)].map((found) => found[1]).filter((path) => !/^[a-z][a-z0-9+.-]*:/i.test(path)));
-  let pictures = 0;
-  for (const path of named) {
-    const file = fileFor(path.replaceAll('&amp;', '&'));
-    if (!file || !existsSync(file) || !statSync(file).isFile()) fault(`compare-b.html names "${path}", which is missing: ${file ?? 'a path outside the site'}`);
-    else if (/\.jpg$/.test(path)) {
-      pictures++;
-      if (statSync(file).size < 10_000) fault(`compare-b.html picture "${path}" is only ${statSync(file).size} bytes: it did not come out of the build as a real picture.`);
-    }
-  }
-  if (pictures < 20) fault(`compare-b.html shows ${pictures} pictures. It should show the six shots and their crops for both looks.`);
-  for (const banned of ['localhost', '127.0.0.1', 'file://', '{{']) {
-    if (compare.includes(banned)) fault(`compare-b.html contains "${banned}".`);
-  }
-}
 
 // ---- verdict
 

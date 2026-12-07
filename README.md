@@ -64,8 +64,7 @@ npm test --prefix e2e           # browser tests, needs the dev server running
 | `game/src/interface/` | Lobby, menus and HUD |
 | `game/src/client/` | Input, camera, saves, and the glue between the three above |
 | `e2e/` | Browser tests that press real keys |
-| `art-r1/` | The four art studies the look was picked from |
-| `hub/` | Builds a static site with the game, the studies and the reports |
+| `hub/` | Builds a static site with the game and the reports |
 
 ## Bugs and ideas
 

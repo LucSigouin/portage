@@ -93,19 +93,19 @@
       "snags": [],
       "pictures": [
         {
-          "src": "shots/look-a-play.jpg",
+          "src": "hub/workbench-pics/look-a-play.jpg",
           "alt": "Look A, Cutbank"
         },
         {
-          "src": "shots/look-b-play.jpg",
+          "src": "hub/workbench-pics/look-b-play.jpg",
           "alt": "Look B, Ink & Wash"
         },
         {
-          "src": "shots/look-c-play.jpg",
+          "src": "hub/workbench-pics/look-c-play.jpg",
           "alt": "Look C, Blue Hour"
         }
       ],
-      "report": "review.html"
+      "report": ""
     },
     {
       "when": "Nov 11",
@@ -125,11 +125,11 @@
       "snags": [],
       "pictures": [
         {
-          "src": "shots/look-b2-play.jpg",
+          "src": "hub/workbench-pics/look-b2-play.jpg",
           "alt": "Look B2, the pick"
         }
       ],
-      "report": "compare-b.html"
+      "report": ""
     },
     {
       "when": "Nov 11",
