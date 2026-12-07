@@ -13,7 +13,7 @@ export interface Room {
 
 /**
  * A published copy of the workshop is built with VITE_PORTAGE_GAME set to where the live game is
- * (deploy/deploy-assets.sh passes '/portage/'). It stands alone: this page is its folder's front page, the
+ * (deploy/build-assets.mjs passes '/', the root of portage.sigouin.net). It stands alone: this page is its folder's front page, the
  * tools only the dev server has are left off, and the game screens open in the live game.
  */
 const LIVE_GAME: string | undefined = import.meta.env.VITE_PORTAGE_GAME;

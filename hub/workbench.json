@@ -11,8 +11,8 @@
   "now": [
     {
       "label": "Play it",
-      "value": "sigouin.net/portage",
-      "href": "https://sigouin.net/portage/"
+      "value": "portage.sigouin.net",
+      "href": "https://portage.sigouin.net/"
     },
     {
       "label": "Stage",
@@ -338,8 +338,8 @@
       "state": "done",
       "asked": "I want to host it on my website.",
       "built": [
-        "sigouin.net/portage, five deploys",
-        "This page: sigouin.net/portage/workbench",
+        "On sigouin.net, five deploys",
+        "This page: portage.sigouin.net/workbench",
         "Private GitHub repo with 11 issues",
         "One command builds, tests, uploads and checks"
       ],
@@ -531,7 +531,7 @@
       "built": [
         "163 drawn things, each alone, on a grid",
         "Turn, zoom, save a see-through picture",
-        "Live at sigouin.net/portage/viewer"
+        "Live at portage.sigouin.net/viewer"
       ],
       "proof": [
         "Counts read from the game's own tables",
@@ -677,10 +677,10 @@
       "state": "done",
       "asked": "Let us build the multiplayer link and the Cloudflare stuff.",
       "built": [
-        "The relay runs on Cloudflare, on sigouin.net itself",
+        "The relay runs on Cloudflare, on the game's own site",
         "The live lobby has Host a crew and Join a crew",
         "Copy the link, send it, your friend types a name",
-        "Only pages on sigouin.net may use the relay"
+        "Only the game's own pages may use the relay"
       ],
       "proof": [
         "A host and a guest met through the live relay: 52 ms there and back",
@@ -1024,7 +1024,7 @@
     "Keep it local until I test",
     "Headless tests, one at a time",
     "Sonnet for the asset viewer",
-    "The viewer is public at /portage/viewer",
+    "The viewer is public at /viewer",
     "Nothing into main without my yes",
     "Test once, at the end",
     "As many builders as have separate files",
@@ -1128,7 +1128,7 @@
   "links": [
     {
       "title": "Play the game",
-      "href": "https://sigouin.net/portage/"
+      "href": "https://portage.sigouin.net/"
     },
     {
       "title": "Round 5 review (home)",
@@ -1136,23 +1136,23 @@
     },
     {
       "title": "The asset viewer",
-      "href": "https://sigouin.net/portage/viewer"
+      "href": "https://portage.sigouin.net/viewer/"
     },
     {
       "title": "A crew of four",
-      "href": "https://sigouin.net/portage/?crew=4"
+      "href": "https://portage.sigouin.net/?crew=4"
     },
     {
       "title": "The fully fitted canoe",
-      "href": "https://sigouin.net/portage/?shot=upgraded&live=1"
+      "href": "https://portage.sigouin.net/?shot=upgraded&live=1"
     },
     {
       "title": "Co-op, tab one: host",
-      "href": "https://sigouin.net/portage/?host=lake&name=Luc"
+      "href": "https://portage.sigouin.net/?host=lake&name=Luc"
     },
     {
       "title": "Co-op, tab two: join",
-      "href": "https://sigouin.net/portage/?join=lake&name=Sam"
+      "href": "https://portage.sigouin.net/?join=lake&name=Sam"
     },
     {
       "title": "The hub: everything else",

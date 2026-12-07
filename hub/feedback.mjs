@@ -3,7 +3,7 @@
 //
 // HOW TO
 //   Build:   node hub/feedback.mjs --out <folder>     writes <folder>/feedback.html and <folder>/feedback/
-//   The page is the same at home and in public (sigouin.net/portage/feedback): there is no --public.
+//   The page is the same at home and in public (portage.sigouin.net/feedback): there is no --public.
 //
 // KEEPING IT CURRENT
 //   Edit hub/feedback.json only: the words and the notes. Its "_how" lines explain the shape. Then rebuild.
@@ -34,7 +34,7 @@ const ROOT = resolve(HUB, '..');
 const FONTS = join(ROOT, 'game/src/interface/fonts');
 /** As game/vite.config.ts: the version is this, a dot, and the count of commits. */
 const RELEASE = '1.0';
-const GAME = 'https://sigouin.net/portage/';
+const GAME = 'https://portage.sigouin.net/';
 
 const KINDS = ['bug', 'idea', 'other'];
 const STATES = ['open', 'handled', 'check'];

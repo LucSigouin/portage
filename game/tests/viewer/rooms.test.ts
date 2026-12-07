@@ -21,7 +21,8 @@ describe('the top bar', () => {
   });
 
   it('as a published copy is its own front page, drops the dev-only tools, and opens screens in the live game', async () => {
-    vi.stubEnv('VITE_PORTAGE_GAME', '/portage/');
+    // deploy/build-assets.mjs: the live game is the root of its own site (portage.sigouin.net), the viewer at /viewer/.
+    vi.stubEnv('VITE_PORTAGE_GAME', '/');
     vi.resetModules();
     const { ROOMS, SCREENS, TOOLS } = await import('../../src/viewer/rooms.ts');
     expect(ROOMS[0]!.href).toBe('./');
@@ -29,7 +30,7 @@ describe('the top bar', () => {
     expect(ROOMS.map((room) => room.id)).toEqual(['assets']);
     expect(TOOLS).toEqual([]);
     expect(SCREENS.length).toBeGreaterThan(10);
-    expect(SCREENS.every((screen) => screen.href.startsWith('/portage/?shot='))).toBe(true);
+    expect(SCREENS.every((screen) => screen.href.startsWith('/?shot='))).toBe(true);
   });
 
   it('as the beta\'s map (VITE_PORTAGE_COUNTRY=only) is the country room alone, with one link: back to the beta game', async () => {

@@ -571,7 +571,7 @@ export function showRoomCode(code: string): string {
 
 /**
  * The relay's address from the one setting. A full `ws://` or `wss://`
- * address is used as it is; a path (`/portage/relay`) is on the page's own
+ * address is used as it is; a path (`/relay`) is on the page's own
  * host, so the site's security policy needs no change. Null when the setting
  * is empty or not an address: then there is no relay, and no crew menu.
  */

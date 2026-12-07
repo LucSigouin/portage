@@ -60,7 +60,7 @@ export type FeedbackFetch = (address: string, request: {
 /**
  * Where notes go, from the one setting that says where the relay is
  * (`PORTAGE_RELAY`): the relay's address as `http(s)://`, with `/feedback`
- * after it. A path (`/portage/relay`) is on the page's own host, so the
+ * after it. A path (`/relay`) is on the page's own host, so the
  * site's security policy needs no change. Null when the game was built
  * without a relay: then feedback is off, and the panel says so.
  */

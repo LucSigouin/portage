@@ -4,9 +4,9 @@ A browser survival-crafting game. The valley flooded and stayed flooded. You hav
 
 Working name. Everything on screen is drawn in code: no asset packs, no downloads.
 
-**Play it: https://sigouin.net/portage/** (keyboard and mouse; press F to act, Esc for the menu).
+**Play it: https://portage.sigouin.net/** (keyboard and mouse; press F to act, Esc for the menu).
 
-Every step so far, in point form: https://sigouin.net/portage/workbench
+Every step so far, in point form: https://portage.sigouin.net/workbench
 
 ![The lobby](docs/shots/lobby.jpg)
 ![Paddling to Home Knoll](docs/shots/play.jpg)
@@ -43,7 +43,7 @@ npm run dev --prefix game
 
 Then open http://localhost:5220. Keyboard and mouse only for now. How to Play is in the lobby menu.
 
-Publish: `bash deploy/deploy.sh --yes` builds, tests and uploads to sigouin.net/portage, then checks the live copy. Luc's go is needed each time.
+Publish: `bash deploy/deploy.sh --yes` builds, tests and uploads to portage.sigouin.net, then checks the live copy. Luc's go is needed each time. `--dry` builds and tests only.
 
 Checks:
 
