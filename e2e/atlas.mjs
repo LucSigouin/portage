@@ -105,7 +105,7 @@ function plan(listed) {
     add('things', `character-${character.id}`, `Character: ${character.name}`, `reset; goto:home_knoll; time:12; weather:clear; close; character:${character.id}; ${WORLD}; camera:{"mode":"orbit","yaw":3.14,"pitch":0.2,"distance":4}`);
   }
   for (const animal of listed.animals) {
-    add('things', `animal-${animal}`, `Animal: ${animal}, out and about`, `reset; weather:clear; close; spawn:${animal}; ${WORLD}; camera:{"mode":"play"}`);
+    add('things', `animal-${animal}`, `Animal: ${animal}, out and about`, `reset; weather:clear; close; camera:{"mode":"play"}; spawn:${animal},{"close":true}; ${WORLD}`);
   }
   for (const id of listed.viewer) {
     add('things', `viewer-${safe(id)}`, `Viewer: ${id}`, `viewer:${id}`);

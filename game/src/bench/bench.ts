@@ -167,6 +167,11 @@ export class Bench {
     return pose;
   }
 
+  /** The pose the picture is drawn from: the game's camera, or the bench's top or free camera over it. */
+  private shownPose(): CameraPose | null {
+    return this.app.lastPose ? this.poseFor(this.app.lastPose) : null;
+  }
+
   /** Let the world settle: the look draws a few frames, the camera lands. */
   private async settle(frames = 4): Promise<void> {
     await this.host.waitFrames(frames);
@@ -225,7 +230,7 @@ export class Bench {
     const animals = this.host.animals?.() ?? null;
     return readState(this.app, {
       messages: this.messages, errors: this.host.errors, animals: animals?.seen ?? [], hudShown: this.hudShown, held: this.held,
-      camera: { mode: this.cameraMode, position: this.app.lastPose?.position ?? null, target: this.app.lastPose?.target ?? null },
+      camera: { mode: this.cameraMode, position: this.shownPose()?.position ?? null, target: this.shownPose()?.target ?? null },
       seed: this.seed, lastJump: this.lastJump,
     });
   }
@@ -617,7 +622,7 @@ export class Bench {
    * nearest `near` (a place id, `{x, z}`, or the player), at an hour it is out, 12 m off and facing it, with the
    * animals calm so it stays for the picture. It makes no animal.
    */
-  async spawn(kind: string, options: { near?: string | { x: number; z: number } } = {}): Promise<Record<string, unknown>> {
+  async spawn(kind: string, options: { near?: string | { x: number; z: number }; close?: boolean } = {}): Promise<Record<string, unknown>> {
     const state = this.game();
     this.habits ??= populate();
     const candidates = this.habits.filter((habit) => habit.kind === kind && !habit.sign);
@@ -657,8 +662,21 @@ export class Bench {
         if (!placed) continue;
         this.host.animals?.()?.setCalm(true);
         settleRules(state, 0.05);
+        if (options.close) {
+          // A free camera 5 m from the animal, on the player's side, a little above it, looking at it.
+          const from = state.players[0].position;
+          const length = Math.max(0.01, Math.hypot(from.x - at.x, from.z - at.z));
+          const ground = Math.max(0, terrainHeight(at.x, at.z));
+          this.cameraMode = 'free';
+          this.orbit = null;
+          this.freePose = {
+            position: { x: at.x + ((from.x - at.x) / length) * 5, y: ground + 2.2, z: at.z + ((from.z - at.z) / length) * 5 },
+            target: { x: at.x, y: ground + 0.5, z: at.z },
+            fieldOfView: this.app.session.settings.graphics.fieldOfView,
+          };
+        }
         await this.moved();
-        return { ok: true, animal: animal.id, kind, hour, at: { x: Math.round(at.x), z: Math.round(at.z) }, calm: true };
+        return { ok: true, animal: animal.id, kind, hour, at: { x: Math.round(at.x), z: Math.round(at.z) }, calm: true, camera: options.close ? 'close' : this.cameraMode };
       }
     }
     throw new Error(`spawn: no ${kind} is out at any hour tried near there`);

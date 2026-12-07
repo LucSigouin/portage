@@ -201,6 +201,19 @@ describe('every id list() gives goes through its verb', () => {
     }
   });
 
+  it('spawn with close: a free camera 5 m from the animal, looking at it', async () => {
+    const { bench } = fakeBench();
+    for (const kind of verbIds().spawn) {
+      const result = await bench.spawn(kind, { close: true }) as { at: { x: number; z: number }; camera: string };
+      expect(result.camera, kind).toBe('close');
+      const camera = (bench.state() as unknown as { camera: { mode: string; position: { x: number; z: number }; target: { x: number; z: number } } }).camera;
+      expect(camera.mode, kind).toBe('free');
+      expect(Math.hypot(camera.position.x - result.at.x, camera.position.z - result.at.z), kind).toBeGreaterThan(4);
+      expect(Math.hypot(camera.position.x - result.at.x, camera.position.z - result.at.z), kind).toBeLessThan(6);
+      expect(Math.hypot(camera.target.x - result.at.x, camera.target.z - result.at.z), kind).toBeLessThan(1);
+    }
+  });
+
   it('build: every station is on the canoe through its piece (the hands need none)', async () => {
     const { bench } = fakeBench();
     await bench.quest('the_beacon', 4);
