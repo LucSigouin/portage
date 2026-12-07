@@ -6,9 +6,10 @@
  * being panels (`CARDS`), and the scenes (`scenes.ts`). Each says so where it is written.
  */
 import {
-  ATTACHMENTS, ATTACHMENT_IDS, BOTTLE_IDS, CAST, CHARACTER_IDS, HULL_TIERS, ISLANDS, ITEMS, ITEM_IDS, MAIN_QUESTS, NPCS,
-  NPC_IDS, PLACES, QUESTS, QUEST_LIST, RECIPES, RECIPE_IDS, REGIONS, STATIONS, WEATHER, WEATHER_KINDS,
+  ATTACHMENTS, ATTACHMENT_IDS, BOTTLE_IDS, CAST, CHARACTER_IDS, HULL_TIERS, ISLANDS, ITEMS, ITEM_IDS, LOOT_TABLES, MAIN_QUESTS,
+  NODES, NODE_TYPES, NPCS, NPC_IDS, PLACES, QUESTS, QUEST_LIST, RECIPES, RECIPE_IDS, REGIONS, STATIONS, TOOL_IDS, WEATHER, WEATHER_KINDS,
 } from '../data/index.ts';
+import type { NodeTypeId } from '../data/index.ts';
 import type { QuestId, StationId } from '../data/index.ts';
 import { COUNTRY } from '../data/country.ts';
 import { PANEL_RULES, SETTINGS_TABS } from '../client/panels.ts';
@@ -38,7 +39,32 @@ export function screenIds(): string[] {
       for (const tab of SETTINGS_TABS) screens.push(`settings:${tab}`);
     } else screens.push(panel);
   }
-  return [...screens, ...CARDS];
+  // Each of Tom's jars on its own card, as the finder reads it (`jar_card` alone: the first jar not yet found).
+  return [...screens, ...CARDS, ...BOTTLE_IDS.map((jarId) => `jar_card:${jarId}`)];
+}
+
+/** The carries (portage trails) of the country, from its links: `goto:<id>` carries the canoe along one. */
+export function carryIds(): string[] {
+  return COUNTRY.links.filter((link) => link.kind === 'portage').map((link) => link.id);
+}
+
+/**
+ * What lies on the ground to be taken: one node of each kind the world holds (`NODE_TYPES`), the first of its kind
+ * in `NODES`. The game draws no dropped stack (a drop is gone, `sim/takeback.ts`), so these are the items' shapes on
+ * the ground.
+ */
+export function groundThings(): { type: NodeTypeId; name: string; node: string; island: string; gives: string[] }[] {
+  const things: { type: NodeTypeId; name: string; node: string; island: string; gives: string[] }[] = [];
+  for (const type of Object.keys(NODE_TYPES) as NodeTypeId[]) {
+    const node = NODES.find((entry) => entry.typeId === type);
+    if (!node) continue;
+    const gives = [...new Set(node.actions.flatMap((action) => {
+      const table = LOOT_TABLES[action.lootTableId];
+      return table ? [...table.guaranteed, ...table.pool].map((entry) => entry.itemId) : [];
+    }))];
+    things.push({ type, name: node.name, node: node.id, island: node.islandId, gives });
+  }
+  return things;
 }
 
 /** A quest's steps: 0 is the moment it is given, `n` (its objective count) the moment it is done. */
@@ -59,6 +85,12 @@ export interface BenchList {
   screens: string[];
   weathers: string[];
   characters: { id: string; name: string }[];
+  /** The portage trails: `goto:<id>` carries the canoe along one. */
+  carries: { id: string; from: string; to: string }[];
+  /** The tools, each drawn in the hand when held (`hold:<id>`). */
+  tools: { id: string; name: string }[];
+  /** One node of each kind lying in the world: the items' shapes on the ground (`goto:<node>`). */
+  ground: ReturnType<typeof groundThings>;
   survivors: { id: string; name: string; place: string }[];
   jars: string[];
   hours: number[];
@@ -95,6 +127,9 @@ export function list(): BenchList {
     screens: screenIds(),
     weathers: [...WEATHER_KINDS],
     characters: CHARACTER_IDS.map((id) => ({ id, name: CAST[id].name })),
+    carries: COUNTRY.links.flatMap((link) => (link.kind === 'portage' ? [{ id: link.id, from: link.from, to: link.to }] : [])),
+    tools: TOOL_IDS.map((id) => ({ id, name: ITEMS[id].name })),
+    ground: groundThings(),
     survivors: NPC_IDS.map((id) => ({ id, name: NPCS[id].name, place: NPCS[id].islandId })),
     jars: [...BOTTLE_IDS],
     hours: Array.from({ length: 24 }, (_, hour) => hour),

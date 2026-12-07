@@ -7,6 +7,8 @@ import {
   ATTACHMENTS, CHARACTER_IDS, ISLANDS_BY_ID, ITEMS, ITEM_IDS, PLACES, QUEST_LIST, STATIONS, WEATHER_KINDS,
 } from '../../src/data/index.ts';
 import type { ItemId, QuestId, StationId } from '../../src/data/index.ts';
+import { NODES, NODE_TYPES } from '../../src/data/index.ts';
+import { COUNTRY } from '../../src/data/country.ts';
 import { PANEL_RULES, SETTINGS_TABS } from '../../src/client/panels.ts';
 import { CARDS, list, placeIds } from '../../src/bench/catalog.ts';
 import { verbIds } from '../../src/bench/bench.ts';
@@ -25,6 +27,13 @@ interface Read {
   character?: string | null;
   errors: string[];
   near?: { kind: string; metres: number }[];
+}
+
+/** Metres from a point to a segment of a trail. */
+function distanceToSegment(point: { x: number; z: number }, from: { x: number; z: number }, to: { x: number; z: number }): number {
+  const along = { x: to.x - from.x, z: to.z - from.z };
+  const share = Math.max(0, Math.min(1, ((point.x - from.x) * along.x + (point.z - from.z) * along.z) / (along.x ** 2 + along.z ** 2 || 1)));
+  return Math.hypot(point.x - (from.x + along.x * share), point.z - (from.z + along.z * share));
 }
 
 describe('list() is read from the game\'s own tables', () => {
@@ -136,6 +145,8 @@ describe('every id list() gives goes through its verb', () => {
   it('open: every screen and card opens as the player meets it', async () => {
     const { bench } = fakeBench();
     for (const screen of verbIds().open) {
+      // A jar's own card needs that jar not yet found: a new game (the ending before it has found some).
+      if (screen.startsWith('jar_card:')) await bench.reset();
       await bench.close();
       await bench.open(screen);
       const read = bench.state() as unknown as Read;
@@ -158,6 +169,7 @@ describe('every id list() gives goes through its verb', () => {
           break;
         case 'jar_card':
           expect(read.screen.top, screen).toBe('notebook');
+          if (detail) expect((read.screen as { notebook?: { page: string; card: boolean } }).notebook, screen).toEqual({ page: detail, card: true });
           break;
         case 'built_view':
           expect(read.screen.builtView, screen).toBeTruthy();
@@ -261,6 +273,68 @@ describe('every id list() gives goes through its verb', () => {
     await expect(bench.meters({ thirst: 'full' } as never)).rejects.toThrow(/number/);
     await expect(bench.call('meters', [[]])).rejects.toThrow();
     expect(meters().thirst).toBe(70);
+  });
+
+  it('goto a carry: the canoe on the shoulders, on that trail, the share of the way asked', async () => {
+    const { bench } = fakeBench();
+    const carries = list().carries;
+    expect(carries.map((carry) => carry.id)).toEqual(['c-p1', 'c-p2', 'c-p3', 'c-p4', 'c-p5']);
+    for (const carry of carries) {
+      const result = await bench.goto(carry.id, { along: 0.3 }) as { how: string };
+      expect(result.how, carry.id).toContain(`over ${carry.id}`);
+      const read = bench.state() as unknown as { where: { mode: string; x: number; z: number }; canoe: { carried?: boolean; portagedBy?: unknown[] } } & Read;
+      expect(read.where.mode, carry.id).toBe('portage');
+      const game = (bench.host.app.session.game)!;
+      expect(game.canoe.portagedBy, carry.id).toEqual([game.players[0].id]);
+      const link = COUNTRY.links.find((entry) => entry.id === carry.id)!;
+      const path = link.kind === 'portage' ? link.path : [];
+      const nearest = Math.min(...path.slice(1).map((to, index) => distanceToSegment(read.where, path[index], to)));
+      expect(nearest, carry.id).toBeLessThan(4);
+      await bench.step(2);
+      expect(bench.host.app.session.game!.canoe.portagedBy, `${carry.id} still carried after 2 s of play`).toEqual([game.players[0].id]);
+      const onFoot = await bench.goto(carry.id, { carry: false }) as { how: string };
+      expect(onFoot.how).toContain('on foot');
+      expect(bench.host.app.session.game!.canoe.portagedBy).toEqual([]);
+      expect(bench.host.app.session.game!.players[0].mode).toBe('foot');
+    }
+  });
+
+  it('hold: every tool is drawn in the hand, given first if not owned; none empties the hand', async () => {
+    const { bench } = fakeBench();
+    await bench.reset();
+    await bench.goto('home_knoll');
+    const held = (): unknown => (bench.state() as unknown as { pack: { selectedTool: string | null } }).pack.selectedTool;
+    for (const tool of verbIds().hold) {
+      const result = await bench.hold(tool as never) as { ok: boolean };
+      expect(result.ok, tool).toBe(true);
+      expect(held(), tool).toBe(tool);
+    }
+    await bench.hold('none');
+    expect(held()).toBeNull();
+    await expect(bench.hold('canoe' as never)).rejects.toThrow();
+  });
+
+  it('ground: one node of every kind, each reached by goto and framed by the look camera', async () => {
+    const { bench } = fakeBench();
+    const ground = list().ground;
+    expect(ground.map((thing) => thing.type).sort()).toEqual(Object.keys(NODE_TYPES).filter((type) => NODES.some((node) => node.typeId === type)).sort());
+    for (const thing of ground) {
+      await bench.goto(thing.node);
+      const looked = await bench.camera({ mode: 'look', at: thing.node, distance: 3 }) as { pose: { position: { x: number; z: number }; target: { x: number; z: number } } };
+      const node = NODES.find((entry) => entry.id === thing.node)!;
+      expect(Math.hypot(looked.pose.target.x - node.position.x, looked.pose.target.z - node.position.z), thing.node).toBeLessThan(0.01);
+      expect(Math.hypot(looked.pose.position.x - node.position.x, looked.pose.position.z - node.position.z), thing.node).toBeCloseTo(3, 3);
+    }
+    await expect(bench.camera({ mode: 'look', at: 'nowhere' })).rejects.toThrow();
+  });
+
+  it('quest at step 0 shows the game\'s own "New quest" note, as play does', async () => {
+    const { bench } = fakeBench();
+    for (const quest of QUEST_LIST.slice(0, 3)) {
+      await bench.quest(quest.id as QuestId, 0);
+      const messages = (bench.state() as unknown as { messages: { text: string }[] }).messages.map((entry) => entry.text);
+      expect(messages, quest.id).toContain(`New quest: ${quest.name}`);
+    }
   });
 
   it('camera, hud, pause, step and speed answer and change what they say', async () => {
