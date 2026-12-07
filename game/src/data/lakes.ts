@@ -1,7 +1,9 @@
 /**
- * The lake chain: canoe country written down as data, in three layouts.
+ * The lake chain: canoe country written down as data. One layout, C, the braid: the game's
+ * world (`COUNTRY`, `data/country.ts`). Layouts A and B, drawn beside it to choose from, went
+ * on 2026-12-07.
  *
- * Nothing in the game reads this yet. A layout is a mainland with lakes cut into it:
+ * A layout is a mainland with lakes cut into it:
  * each lake is a union of simple pieces, the pure functions of `sim/lakes.ts` turn the
  * pieces into ragged shores, ground heights and water you can or cannot reach.
  *
@@ -96,7 +98,7 @@ export interface LakeEnd {
 }
 
 export interface LakeLayout {
-  id: 'a' | 'b' | 'c';
+  id: 'c';
   name: string;
   /** Seeds the shore wobble. Change it and every bay moves. */
   seed: number;
@@ -114,131 +116,6 @@ export interface LakeLayout {
 
 /** The hand-drawn part of a layout. Its portages, places, spawn and goal, snapped onto its shores, are in `lakespots.ts`. */
 type LakeShape = Pick<LakeLayout, 'id' | 'name' | 'seed' | 'waters' | 'islands' | 'mainLine'> & { narrows: readonly LakeNarrows[] };
-
-/**
- * A, the long arm. One great lake with long arms: a south arm from the launch, a bay,
- * a wide middle with an east arm, a north arm to the head. The waters open into each
- * other with no neck between them, so it reads as one lake.
- */
-const SHAPE_A: LakeShape = {
-  id: 'a',
-  name: 'The long arm',
-  seed: 4127,
-  mainLine: ['launch-arm', 'lower-bay', 'broadwater', 'north-arm', 'headwater'],
-  waters: [
-    { id: 'launch-arm', kind: 'main', regionId: 'shallows', pieces: [
-      [-380, 1310, 58, -60, 1130, 70], [-60, 1130, 70, 330, 980, 82], [-380, 1310, 58, -470, 1200, 38], [330, 980, 82, 405, 1045, 44], [-60, 1130, 70, 30, 1265, 48],
-    ] },
-    { id: 'lower-bay', kind: 'main', regionId: 'shallows', pieces: [
-      [330, 980, 82, 60, 760, 110], [60, 760, 110, -300, 650, 105], [60, 760, 110, 150, 600, 100], [-300, 650, 105, -400, 500, 60], [60, 760, 110, -90, 905, 46],
-    ] },
-    { id: 'broadwater', kind: 'main', regionId: 'reach', pieces: [
-      [150, 600, 100, 130, 330, 200], [130, 330, 200, 0, 40, 190], [130, 330, 200, -230, 250, 90],
-      [200, 180, 150, 560, 60, 105], [560, 60, 105, 800, -120, 80], [800, -120, 80, 860, -330, 55],
-      [0, 40, 190, 240, -130, 80], [-230, 250, 90, -430, 130, 55], [130, 330, 200, 410, 430, 58],
-    ] },
-    { id: 'north-arm', kind: 'main', regionId: 'narrows', pieces: [
-      [0, 40, 190, -140, -230, 95], [-140, -230, 95, -480, -480, 80], [-480, -480, 80, -570, -760, 85],
-      [-570, -760, 85, -330, -940, 75], [-480, -480, 80, -670, -430, 42], [-140, -230, 95, 30, -430, 48],
-    ] },
-    { id: 'headwater', kind: 'main', regionId: 'fog', pieces: [
-      [-330, -940, 75, -90, -1110, 120], [-90, -1110, 120, 60, -1290, 95], [-90, -1110, 120, 220, -1060, 70],
-      [60, -1290, 95, -120, -1340, 50], [-90, -1110, 120, -330, -1240, 48],
-    ] },
-    { id: 'west-pond', kind: 'side', regionId: 'shallows', pieces: [
-      [-650, 880, 70, -700, 660, 85], [-700, 660, 85, -860, 560, 50], [-650, 880, 70, -800, 960, 42], [-860, 560, 50, -925, 480, 30], [-700, 660, 85, -640, 535, 34],
-    ] },
-    { id: 'east-lake', kind: 'side', regionId: 'shallows', pieces: [
-      [600, 900, 70, 760, 720, 90], [760, 720, 90, 900, 760, 45], [760, 720, 90, 750, 540, 55],
-    ] },
-    { id: 'far-east', kind: 'side', regionId: 'narrows', pieces: [
-      [840, -620, 75, 760, -820, 90], [760, -820, 90, 600, -900, 55], [840, -620, 75, 700, -560, 42],
-    ] },
-    { id: 'west-lake', kind: 'side', regionId: 'narrows', pieces: [
-      [-880, -520, 60, -900, -640, 36], [-900, -640, 36, -888, -760, 72], [-888, -760, 72, -840, -900, 46], [-888, -760, 72, -785, -795, 36],
-    ] },
-    { id: 'high-tarn', kind: 'side', regionId: 'fog', pieces: [
-      [560, -1180, 70, 760, -1290, 80], [560, -1180, 70, 520, -1320, 45], [760, -1290, 80, 880, -1180, 42],
-    ] },
-  ],
-  narrows: [
-    { id: 'a-n1', kind: 'narrows', from: 'launch-arm', to: 'lower-bay', pieces: [] },
-    { id: 'a-n2', kind: 'narrows', from: 'lower-bay', to: 'broadwater', pieces: [] },
-    { id: 'a-n3', kind: 'narrows', from: 'broadwater', to: 'north-arm', pieces: [] },
-    { id: 'a-n4', kind: 'narrows', from: 'north-arm', to: 'headwater', pieces: [] },
-  ],
-  islands: [
-    { id: 'a-i1', waterId: 'broadwater', pieces: [[90, 400, 34, 150, 300, 48]] },
-    { id: 'a-i2', waterId: 'broadwater', pieces: [[-20, 130, 30, -20, 130, 30]] },
-    { id: 'a-i3', waterId: 'broadwater', pieces: [[420, 110, 26, 500, 80, 34]] },
-    { id: 'a-i4', waterId: 'lower-bay', pieces: [[-60, 730, 30, -150, 700, 24]] },
-    { id: 'a-i5', waterId: 'north-arm', pieces: [[-530, -640, 24, -545, -700, 20]] },
-    { id: 'a-i6', waterId: 'headwater', pieces: [[-60, -1130, 32, 0, -1180, 24]] },
-    { id: 'a-i7', waterId: 'east-lake', pieces: [[760, 730, 24, 760, 730, 24]] },
-  ],
-};
-
-/**
- * B, the string. Six separate lakes, each its own room and its own shape, joined by short
- * creeks: a pond, a long lake, a round lake, a crooked lake, a wide water, a last lake.
- */
-const SHAPE_B: LakeShape = {
-  id: 'b',
-  name: 'The string',
-  seed: 9311,
-  mainLine: ['put-in', 'long-lake', 'round-lake', 'crooked-lake', 'wide-water', 'last-lake'],
-  waters: [
-    { id: 'put-in', kind: 'main', regionId: 'shallows', pieces: [
-      [-420, 1290, 70, -300, 1200, 90], [-300, 1200, 90, -170, 1240, 52],
-    ] },
-    { id: 'long-lake', kind: 'main', regionId: 'shallows', pieces: [
-      [-200, 930, 70, 150, 700, 95], [150, 700, 95, 420, 560, 80], [150, 700, 95, 40, 540, 48], [-200, 930, 70, -60, 1010, 42],
-    ] },
-    { id: 'round-lake', kind: 'main', regionId: 'reach', pieces: [
-      [380, 250, 150, 300, 150, 150], [300, 150, 150, 80, 220, 60], [380, 250, 150, 570, 180, 58],
-    ] },
-    { id: 'crooked-lake', kind: 'main', regionId: 'reach', pieces: [
-      [20, -130, 70, -250, -200, 85], [-250, -200, 85, -380, -420, 75], [-380, -420, 75, -200, -560, 65], [-250, -200, 85, -420, -110, 45],
-    ] },
-    { id: 'wide-water', kind: 'main', regionId: 'narrows', pieces: [
-      [-80, -780, 95, 250, -820, 110], [250, -820, 110, 480, -740, 70], [-80, -780, 95, -260, -870, 52],
-    ] },
-    { id: 'last-lake', kind: 'main', regionId: 'fog', pieces: [
-      [180, -1150, 85, -40, -1260, 100], [-40, -1260, 100, -230, -1190, 52],
-    ] },
-    { id: 'b-west', kind: 'side', regionId: 'shallows', pieces: [
-      [-520, 900, 60, -580, 790, 34], [-580, 790, 34, -620, 690, 80], [-620, 690, 80, -770, 700, 45], [-620, 690, 80, -600, 575, 38],
-    ] },
-    { id: 'b-south-east', kind: 'side', regionId: 'shallows', pieces: [
-      [640, 760, 70, 760, 900, 75], [760, 900, 75, 880, 860, 42], [760, 900, 75, 805, 1015, 32], [760, 900, 75, 690, 1005, 30],
-    ] },
-    { id: 'b-east', kind: 'side', regionId: 'reach', pieces: [
-      [800, 330, 70, 860, 120, 85], [860, 120, 85, 760, -20, 50], [800, 330, 70, 750, 445, 30],
-    ] },
-    { id: 'b-far-west', kind: 'side', regionId: 'narrows', pieces: [
-      [-670, -240, 70, -760, -430, 82], [-760, -430, 82, -690, -600, 46], [-690, -600, 46, -565, -645, 34], [-760, -430, 82, -872, -395, 36],
-    ] },
-    { id: 'b-north-east', kind: 'side', regionId: 'fog', pieces: [
-      [700, -880, 75, 790, -1090, 80], [790, -1090, 80, 680, -1220, 50], [700, -880, 75, 805, -800, 36], [790, -1090, 80, 670, -1050, 40],
-    ] },
-  ],
-  narrows: [
-    { id: 'b-n1', kind: 'narrows', from: 'put-in', to: 'long-lake', pieces: [[-280, 1130, 34, -300, 1055, 38], [-300, 1055, 38, -215, 1015, 38], [-215, 1015, 38, -200, 960, 34]] },
-    { id: 'b-n2', kind: 'narrows', from: 'long-lake', to: 'round-lake', pieces: [[450, 500, 34, 495, 440, 38], [495, 440, 38, 430, 380, 34]] },
-    { id: 'b-n3', kind: 'narrows', from: 'round-lake', to: 'crooked-lake', pieces: [[230, 50, 34, 180, -45, 38], [180, -45, 38, 105, -15, 38], [105, -15, 38, 60, -80, 34]] },
-    { id: 'b-n4', kind: 'narrows', from: 'crooked-lake', to: 'wide-water', pieces: [[-170, -590, 34, -85, -615, 38], [-85, -615, 38, -115, -680, 38], [-115, -680, 38, -60, -700, 34]] },
-    { id: 'b-n5', kind: 'narrows', from: 'wide-water', to: 'last-lake', pieces: [[260, -930, 34, 295, -1000, 38], [295, -1000, 38, 215, -1030, 38], [215, -1030, 38, 200, -1070, 34]] },
-  ],
-  islands: [
-    { id: 'b-i1', waterId: 'long-lake', pieces: [[100, 720, 22, 150, 690, 18]] },
-    { id: 'b-i2', waterId: 'round-lake', pieces: [[350, 210, 36, 300, 160, 28]] },
-    { id: 'b-i3', waterId: 'round-lake', pieces: [[440, 310, 18, 440, 310, 18]] },
-    { id: 'b-i4', waterId: 'crooked-lake', pieces: [[-250, -210, 24, -250, -210, 24]] },
-    { id: 'b-i5', waterId: 'wide-water', pieces: [[150, -800, 30, 220, -820, 24]] },
-    { id: 'b-i6', waterId: 'last-lake', pieces: [[-40, -1250, 26, -40, -1250, 26]] },
-    { id: 'b-i7', waterId: 'b-east', pieces: [[850, 150, 22, 850, 150, 22]] },
-  ],
-};
 
 /**
  * C, the braid. The main line splits round a big island, joins at a waist, and splits round
@@ -319,8 +196,6 @@ const SHAPE_C: LakeShape = {
  * of 20 m at its turns (`sim/country.ts`, `TRAIL_LANDING`): made by `s4rules/design-trails.test.ts.txt` in the notes.
  */
 const CAMP_TRAILS: Record<LakeLayout['id'], readonly LakeTrail[]> = {
-  a: [],
-  b: [],
   c: [
     { id: 'c-t-fire-tower', kind: 'trail', placeId: 'fire_tower_ridge', path: [{ x: 548.2, z: -497.1 }, { x: 585.3, z: -496.7 }, { x: 544.2, z: -449.8 }, { x: 572.7, z: -461.8 }] },
     { id: 'c-t-beacon', kind: 'trail', placeId: 'dads_lean_to', path: [{ x: -512.5, z: -1192.5 }, { x: -495.8, z: -1227.6 }, { x: -556.8, z: -1185 }, { x: -549.4, z: -1229.4 }] },
@@ -345,6 +220,6 @@ function build(shape: LakeShape): LakeLayout {
   };
 }
 
-export const LAKE_LAYOUTS: readonly LakeLayout[] = [build(SHAPE_A), build(SHAPE_B), build(SHAPE_C)];
+export const LAKE_LAYOUTS: readonly LakeLayout[] = [build(SHAPE_C)];
 
 export const LAKE_LAYOUTS_BY_ID: Readonly<Record<string, LakeLayout>> = Object.fromEntries(LAKE_LAYOUTS.map((layout) => [layout.id, layout]));

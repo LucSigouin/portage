@@ -17,9 +17,9 @@ function broken(layout: LakeLayout, change: (copy: { -readonly [Key in keyof Lak
 const portages = (layout: LakeLayout) => layout.links.filter((link) => link.kind === 'portage');
 const middle = (piece: LakePiece): [number, number] => [(piece[0] + piece[3]) / 2, (piece[1] + piece[4]) / 2];
 
-describe('the three layouts', () => {
-  it('are the long arm, the string and the braid', () => {
-    expect(LAKE_LAYOUTS.map((layout) => layout.id)).toEqual(['a', 'b', 'c']);
+describe('the layouts', () => {
+  it('are the braid alone', () => {
+    expect(LAKE_LAYOUTS.map((layout) => layout.id)).toEqual(['c']);
   });
 });
 
