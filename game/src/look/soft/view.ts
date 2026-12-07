@@ -13,12 +13,14 @@ import type { GameState } from '../../sim/index.ts';
 import { crewOf } from '../crew.ts';
 import { atTheShore } from '../../client/viewmodels/shore.ts';
 import { islandCharted } from '../../sim/index.ts';
+import { NPCS, NPC_IDS } from '../../data/index.ts';
 import { lampsOf, poolLamps, LAMP_SLOTS } from '../lamps.ts';
 import { forestForm, qualityAt, windowPixelRatio } from '../quality.ts';
 import { rainVelocity, wetFor } from '../weather.ts';
 import { InkWashWorldView } from '../world-view.ts';
 import type { LookProbe } from '../world-view.ts';
 import { Dressing } from './dress.ts';
+import { SoftFigures } from './figure.ts';
 import { setWetGround, softSurface } from './materials.ts';
 import type { ModelLibrary } from './models.ts';
 import { softPalette } from './palette.ts';
@@ -48,6 +50,7 @@ export interface SoftProbe {
   kept: string[];
   /** Things drawn as models and as coded stand-ins (instances, by catalogue id), the model files in use, and load failures. */
   dressing: ReturnType<Dressing['report']>;
+  figures: ReturnType<SoftFigures['report']>;
   modelIds: string[];
   failures: string[];
 }
@@ -75,6 +78,8 @@ export class SoftWorldView extends InkWashWorldView {
   private lampsLit = 0;
 
   private readonly dressing: Dressing;
+  private readonly figures: SoftFigures;
+  private readonly survivorRoots: THREE.Object3D[] = [];
   /** True once the world is built and dressed: the bench waits for it before its first picture. */
   softReady = false;
 
@@ -84,6 +89,7 @@ export class SoftWorldView extends InkWashWorldView {
     super();
     this.library = library;
     this.dressing = new Dressing(library);
+    this.figures = new SoftFigures(library);
   }
 
   protected override makeRenderer(): THREE.WebGLRenderer {
@@ -123,7 +129,15 @@ export class SoftWorldView extends InkWashWorldView {
     }
     this.scene.add(sky.mesh, this.key, this.key.target, this.hemi, this.softRain.mesh);
     this.restyle();
-    for (const island of this.islands) this.dressing.dress(island.group);
+    for (const island of this.islands) {
+      this.dressing.dress(island.group);
+      // The survivors stand in the island's group in the table's order (`buildIsland`): name each for its model.
+      const npcIds = NPC_IDS.filter((npcId) => NPCS[npcId].islandId === island.definition.id);
+      island.survivors.children.forEach((root, index) => {
+        root.userData.npcId = npcIds[index];
+        this.survivorRoots.push(root);
+      });
+    }
     this.softReady = true;
   }
 
@@ -131,6 +145,10 @@ export class SoftWorldView extends InkWashWorldView {
     super.sync(state, frame);
     // The old look reads which nodes are used up every twelfth frame (`syncNodes`): the models follow on the same frame.
     if (this.frameCount % 12 === 1) this.dressing.refreshStates();
+    const crew = crewOf(state);
+    const exerting = (id: number): boolean => (crew.local.id === id ? crew.local : crew.others.find((player) => player.id === id))?.exerting === true;
+    this.figures.syncCrew(this.canoe.figures(), (id) => this.canoe.figureOf(id), exerting, this.paintSeconds);
+    this.figures.syncSurvivors(this.survivorRoots, this.paintSeconds);
   }
 
   /** Size everything for a rung: the ladder's own, or one the chip test is timing. The old look's pen buffers are never sized. */
@@ -348,6 +366,7 @@ export class SoftWorldView extends InkWashWorldView {
       lights: this.lampsLit,
       kept: [...this.kept].sort(),
       dressing: this.dressing.report(),
+      figures: this.figures.report(),
       modelIds: this.library.ids(),
       failures: [...this.library.failures],
     };
