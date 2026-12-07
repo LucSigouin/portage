@@ -112,7 +112,7 @@ export interface LakeLayout {
   goal: LakeEnd;
 }
 
-/** The hand-drawn part of a layout. Portages, places, spawn and goal are snapped onto its shores by `tools/lake-snap.mjs`. */
+/** The hand-drawn part of a layout. Its portages, places, spawn and goal, snapped onto its shores, are in `lakespots.ts`. */
 type LakeShape = Pick<LakeLayout, 'id' | 'name' | 'seed' | 'waters' | 'islands' | 'mainLine'> & { narrows: readonly LakeNarrows[] };
 
 /**
