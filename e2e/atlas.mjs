@@ -56,6 +56,9 @@ if (!OUT) {
   process.exit(2);
 }
 
+/** Sections where two pictures in a row may be the same by design: the bot's own play, which can stand still. */
+const SAME_BY_DESIGN = new Set(['first-ten']);
+
 const safe = (text) => String(text).replace(/[^a-zA-Z0-9_.-]+/g, '_');
 const WORLD = 'pause; hud:off';
 
@@ -127,9 +130,45 @@ function plan(listed) {
   return rows;
 }
 
+/** Screens that leave the game for the lobby: no clock or weather to read after them. */
+const LOBBY_SCREENS = new Set(['save_slots', 'crew_join', 'character_select', 'credits', 'lobby']);
+
+/**
+ * What a line asks for that state() can confirm: the last hour, weather and screen asked. A later verb that sets the
+ * clock or the weather itself (a new game, a quest jump, the bot's play, a scene, time running) makes it unknown.
+ */
+export function askedOf(steps) {
+  const asked = { hour: null, weather: null, screen: null };
+  for (const { verb, args } of steps) {
+    if (verb === 'time') asked.hour = Number(args[0]) % 24;
+    else if (verb === 'weather') asked.weather = String(args[0]);
+    else if (verb === 'close') asked.screen = 'play';
+    else if (verb === 'open') {
+      asked.screen = String(args[0]);
+      const name = asked.screen.split(':')[0];
+      if (LOBBY_SCREENS.has(name) || name === 'trip_plan' || name === 'ending') Object.assign(asked, { hour: null, weather: null });
+    } else if (['reset', 'quest', 'play', 'scene', 'viewer'].includes(verb)) Object.assign(asked, { hour: null, weather: null });
+    else if (['spawn', 'step', 'resume'].includes(verb)) asked.hour = null;
+  }
+  return asked;
+}
+
+/** Where state() differs from what the line asked: hour, weather, screen. One line, or null. */
+async function askedButNot(page, asked, moment) {
+  const wrong = [];
+  if (asked.hour !== null && moment.time) {
+    const off = Math.abs(((moment.time.hour - asked.hour + 36) % 24) - 12);
+    if (off > 0.1) wrong.push(`asked hour ${asked.hour}, state says ${moment.time.clock}`);
+  }
+  if (asked.weather !== null && moment.weather && moment.weather.kind !== asked.weather) wrong.push(`asked weather ${asked.weather}, state says ${moment.weather.kind}`);
+  if (asked.screen !== null && !(await page.evaluate((screen) => window.__bench.shows(screen), asked.screen))) wrong.push(`asked screen ${asked.screen}, state shows ${moment.screen?.top ?? moment.screen?.screen ?? 'nothing'}`);
+  return wrong.length ? wrong.join('; ') : null;
+}
+
 /** Run one row's line in the page. Returns the last result of each verb and the moment in short. */
 async function runLine(page, base, line, onGame) {
   const steps = parseScript(line);
+  const asked = askedOf(steps);
   let how = null;
   for (const step of steps) {
     if (step.verb === 'viewer') {
@@ -148,6 +187,8 @@ async function runLine(page, base, line, onGame) {
   if (!onGame.value) return { state: how, refused: null, moment: { where: null } };
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   const moment = await runVerb(page, 'state');
+  const mismatch = await askedButNot(page, asked, moment);
+  if (mismatch) how = how ? `${how}; ${mismatch}` : mismatch;
   return { state: moment.summary, refused: how, moment: { where: moment.where ? { x: moment.where.x, z: moment.where.z, heading: moment.where.heading, mode: moment.where.mode, screen: moment.screen?.top ?? null } : null } };
 }
 
@@ -208,9 +249,9 @@ try {
       const measured = await measurePicture(page, buffer, { thumb: true });
       writeFileSync(join(OUT, thumb), Buffer.from(measured.thumb, 'base64'));
       const fault = pictureFault(measured, previousSection === row.section ? previous : null);
-      // The same picture as before is a fault, unless the player stood where they stood and the same screen showed:
-      // then the view could not change (the bot waits at a fire for the evening), and it is noted, not failed.
-      if (fault && fault.startsWith('the same') && previousWhere && sameView(previousWhere, moment.where)) out.note = `${fault}: the player had not moved and the same screen showed`;
+      // The same picture as before is a fault. Only in the first ten minutes is it true by design (the bot waits at a
+      // fire for the evening): there, when the player stood where they stood on the same screen, it is noted, not failed.
+      if (fault && fault.startsWith('the same') && SAME_BY_DESIGN.has(row.section) && previousWhere && sameView(previousWhere, moment.where)) out.note = `${fault}: the player had not moved and the same screen showed`;
       else if (fault) out.fault = out.fault ? `${out.fault}; ${fault}` : fault;
       previousWhere = moment.where;
       out.measure = { mean: measured.mean, spread: measured.spread, differenceFromBefore: previousSection === row.section && previous ? Math.round(gridDifference(measured, previous) * 100) / 100 : null, cellsChanged: previousSection === row.section && previous ? changedCells(measured, previous) : null };
