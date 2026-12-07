@@ -8,7 +8,7 @@
  */
 import type { App } from '../client/app.ts';
 import type { WorldView } from '../client/contracts.ts';
-import { Bench, BENCH_VERBS } from './bench.ts';
+import { Bench, BENCH_VERBS, screenShown } from './bench.ts';
 import type { BenchLook } from './bench.ts';
 import { createPanel } from './panel.ts';
 import { MARK_ROUTE } from './marks.ts';
@@ -92,6 +92,8 @@ export function installBench(page: BenchPage): Bench {
 
   const facade: Record<string, unknown> = { ready: true, verbs: [...BENCH_VERBS, 'mark', 'picture'], mark, picture };
   for (const verb of BENCH_VERBS) facade[verb] = (...args: unknown[]) => bench.call(verb, args);
+  // Whether a screen (list().screens) shows now, read from state() the way open() reads it: the atlas checks with it.
+  facade.shows = (screen: string) => screenShown(screen, (bench.state() as { screen: Record<string, unknown> }).screen);
   facade.call = (verb: string, args: unknown[] = []) => (verb === 'mark' ? mark(String(args[0] ?? '')) : bench.call(verb, args));
   (window as unknown as { __bench: unknown }).__bench = facade;
 
