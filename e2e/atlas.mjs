@@ -28,7 +28,7 @@ export const SECTIONS = [
   { id: 'day', title: '2. Through the day and the weathers', about: 'Home Knoll through the day (the hours where the light changes), then at noon in each weather the game has.' },
   { id: 'screens', title: '3. Every screen', about: 'Each panel, menu, card and sheet, opened the way the player meets it, mid-story (the bell rung).' },
   { id: 'things', title: '4. Every thing', about: 'Stations built, hulls and parts on the canoe, the cast, the animals out and about, then every entry of the asset viewer.' },
-  { id: 'quests', title: '5. Every quest', about: 'Each quest when it is given and when it is done, where play stands at that moment.' },
+  { id: 'quests', title: '5. Every quest', about: 'Each quest when it is given (the quest log, as it reads then) and when it is done (the world, where play stands at that moment).' },
   { id: 'first-ten', title: '6. The first ten minutes', about: 'A new game played by the bot\'s own inputs, a picture every 30 seconds of game time.' },
 ];
 
@@ -114,7 +114,8 @@ function plan(listed) {
   // 5. Every quest, given and done.
   for (const quest of listed.quests) {
     const last = quest.steps.length - 1;
-    add('quests', `${quest.id}-given`, `${quest.name} (${quest.kind}): given`, `reset; quest:${quest.id},0; weather:clear; close; hud:on; camera:{"mode":"play"}; pause`);
+    // Given: the quest log, open on the quest just taken (in the world, a main quest's given moment is the one before's done).
+    add('quests', `${quest.id}-given`, `${quest.name} (${quest.kind}): given, the quest log`, `reset; quest:${quest.id},0; weather:clear; close; hud:on; camera:{"mode":"play"}; open:quest_log; pause`);
     add('quests', `${quest.id}-done`, `${quest.name} (${quest.kind}): done`, `reset; quest:${quest.id},${last}; weather:clear; close; hud:on; camera:{"mode":"play"}; pause`);
   }
 
@@ -144,10 +145,10 @@ async function runLine(page, base, line, onGame) {
     const result = await runVerb(page, step.verb, step.args);
     if (result && result.ok === false) how = `${step.verb} said not ok: ${JSON.stringify(result).slice(0, 300)}`;
   }
-  if (!onGame.value) return { state: how, refused: null };
+  if (!onGame.value) return { state: how, refused: null, moment: { where: null } };
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   const moment = await runVerb(page, 'state');
-  return { state: moment.summary, refused: how };
+  return { state: moment.summary, refused: how, moment: { where: moment.where ? { x: moment.where.x, z: moment.where.z, heading: moment.where.heading, mode: moment.where.mode, screen: moment.screen?.top ?? null } : null } };
 }
 
 function readOld() {
@@ -189,6 +190,8 @@ try {
   const made = [];
   let previous = null;
   let previousSection = null;
+  let previousWhere = null;
+  const sameView = (first, second) => Boolean(first && second) && Math.hypot(first.x - second.x, first.z - second.z) < 0.5 && Math.abs(first.heading - second.heading) < 0.05 && first.mode === second.mode && first.screen === second.screen;
   for (const [index, row] of rows.entries()) {
     const rowStarted = Date.now();
     const errorsBefore = problems.console.length + problems.page.length;
@@ -196,7 +199,7 @@ try {
     const thumb = `thumbs/${row.section}/${safe(row.id.split('/')[1])}.jpg`;
     const out = { id: row.id, section: row.section, label: row.label, file, thumb, line: `${row.line}; shot:<file>`, state: null, fault: null, errors: [] };
     try {
-      const { state, refused } = await runLine(page, server.base, row.line, onGame);
+      const { state, refused, moment } = await runLine(page, server.base, row.line, onGame);
       out.state = state;
       if (refused) out.fault = refused;
       mkdirSync(join(OUT, 'pics', row.section), { recursive: true });
@@ -205,7 +208,11 @@ try {
       const measured = await measurePicture(page, buffer, { thumb: true });
       writeFileSync(join(OUT, thumb), Buffer.from(measured.thumb, 'base64'));
       const fault = pictureFault(measured, previousSection === row.section ? previous : null);
-      if (fault) out.fault = out.fault ? `${out.fault}; ${fault}` : fault;
+      // The same picture as before is a fault, unless the player stood where they stood and the same screen showed:
+      // then the view could not change (the bot waits at a fire for the evening), and it is noted, not failed.
+      if (fault && fault.startsWith('the same') && previousWhere && sameView(previousWhere, moment.where)) out.note = `${fault}: the player had not moved and the same screen showed`;
+      else if (fault) out.fault = out.fault ? `${out.fault}; ${fault}` : fault;
+      previousWhere = moment.where;
       out.measure = { mean: measured.mean, spread: measured.spread, differenceFromBefore: previousSection === row.section && previous ? Math.round(gridDifference(measured, previous) * 100) / 100 : null, cellsChanged: previousSection === row.section && previous ? changedCells(measured, previous) : null };
       previous = measured;
       previousSection = row.section;
@@ -213,6 +220,7 @@ try {
       out.fault = `failed: ${String(error.message).slice(0, 400)}`;
       onGame.value = false;
       previous = null;
+      previousWhere = null;
     }
     out.errors = [...problems.console, ...problems.page].slice(errorsBefore);
     out.milliseconds = Date.now() - rowStarted;
@@ -247,7 +255,7 @@ process.exit(exitCode);
 
 /** The page: a section menu, a grid of small pictures, a click shows one large with its id, its line and its moment. */
 function page_(rows, meta) {
-  const data = JSON.stringify({ rows: rows.map(({ id, section, label, file, thumb, line, state, fault, errors }) => ({ id, section, label, file, thumb, line, state, fault, errors })), sections: meta.sections, made: meta.made })
+  const data = JSON.stringify({ rows: rows.map(({ id, section, label, file, thumb, line, state, fault, note, errors }) => ({ id, section, label, file, thumb, line, state, fault, note, errors })), sections: meta.sections, made: meta.made })
     .replace(/</g, '\\u003c');
   const faults = rows.filter((row) => row.fault).length;
   return `<!doctype html>
@@ -311,7 +319,7 @@ function open_(index) {
   document.getElementById('bigimg').src = row.file;
   document.getElementById('bigid').textContent = row.id;
   document.getElementById('biglabel').textContent = ' ' + row.label;
-  document.getElementById('bigfault').textContent = row.fault ? 'Fault: ' + row.fault : (row.errors && row.errors.length ? 'Console: ' + row.errors.join(' | ') : '');
+  document.getElementById('bigfault').textContent = row.fault ? 'Fault: ' + row.fault : (row.errors && row.errors.length ? 'Console: ' + row.errors.join(' | ') : (row.note ? 'Note: ' + row.note : ''));
   document.getElementById('bigline').textContent = 'node e2e/bench.mjs --do ' + JSON.stringify(row.line.replace('<file>', '/abs/out.jpg'));
   document.getElementById('bigstate').textContent = row.state || '';
   document.getElementById('big').classList.add('on');
