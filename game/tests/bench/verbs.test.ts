@@ -251,6 +251,23 @@ describe('every id list() gives goes through its verb', () => {
     await bench.speed(8);
     expect((bench.state() as unknown as { sim: { speed: number } }).sim.speed).toBe(8);
   });
+
+  it('play: the bot plays a new game by its own inputs for that long, and the moment shows where it got to', async () => {
+    const { bench } = fakeBench();
+    const read = (): { minutes: number; x: number; z: number } => {
+      const moment = bench.state() as unknown as { sim: { playedMinutes: number }; where: { x: number; z: number } };
+      return { minutes: moment.sim.playedMinutes, x: moment.where.x, z: moment.where.z };
+    };
+    expect((await bench.play(0)).ok).toBe(true);
+    const start = read();
+    const played = await bench.play(180) as { ok: boolean; seconds: number };
+    expect(played.ok).toBe(true);
+    expect(played.seconds).toBeGreaterThanOrEqual(180);
+    const later = read();
+    expect(later.minutes).toBeGreaterThanOrEqual(3);
+    expect(Math.hypot(later.x - start.x, later.z - start.z)).toBeGreaterThan(2);
+    await expect(bench.play(-1)).rejects.toThrow();
+  });
 });
 
 describe('quest(): every step of every quest, the way play gets there', () => {
