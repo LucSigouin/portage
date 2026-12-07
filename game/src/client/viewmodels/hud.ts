@@ -17,8 +17,6 @@ import type {
   ObjectiveRowModel, PromptModel, QuestTrackerModel, Tone, WaterGaugeModel,
 } from './types.ts';
 
-export const HOTBAR_SLOTS = 5;
-
 /** Degrees to two decimals: fine enough for the compass to glide, coarse enough to sit still. */
 const hundredths = (degrees: number): number => Math.round(degrees * 100) / 100;
 const HOTBAR_ACTIONS = ['tool1', 'tool2', 'tool3', 'tool4', 'tool5'] as const;
