@@ -1,6 +1,7 @@
 /**
- * Written by `tools/lake-snap.mjs`, not by hand: the portages, places, spawn and goal of
- * each lake layout, snapped onto the wobbling shores. Run the tool again after a shape changes.
+ * The portages, places, spawn and goal of the lake layout, snapped onto the wobbling shores. Written by a tool,
+ * `tools/lake-snap.mjs`, until it went with layouts A and B (2026-12-07): a change now is made here by hand,
+ * and `tests/lakes.test.ts` checks each mark against its shore.
  */
 export interface LakeSpotPoint { x: number; z: number }
 
