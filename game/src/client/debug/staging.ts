@@ -136,7 +136,7 @@ export function beachAt(state: GameState, islandId: IslandId): void {
 }
 
 /** Put the canoe afloat with the player aboard. */
-function floatAt(state: GameState, x: number, z: number, heading: number): void {
+export function floatAt(state: GameState, x: number, z: number, heading: number): void {
   state.players[0].mode = 'canoe';
   // The stern seat is the paddler's. Without it a staged crew would hand it to the next player.
   state.players[0].seat = 0;
@@ -244,6 +244,44 @@ export const PLACE_SHOT_STEP_UP = 1.2;
 
 /** How far from its sight a place shot stands, metres. */
 export const PLACE_SHOT_METRES = 8;
+
+/**
+ * Stand on foot at a place, as the place shot does (`?shot=place`): the canoe beached on its landing, the figure 8 m
+ * from its camp's fire on the landing's side and facing it, or on a hillside on the highest clear ground round the
+ * camp (`uphill`). Also the bench's `goto` (`src/bench/`), on whatever game is being played.
+ */
+export function standAtPlace(state: GameState, placeId: IslandId): { uphill: boolean } {
+  beachAt(state, placeId);
+  const sight = placeSight(placeId);
+  const shore = placeLanding(placeId).shore;
+  const span = Math.hypot(shore.x - sight.x, shore.z - sight.z) || 1;
+  // Never past the landing's shore: a camp closer to it than 8 m is seen from the waterline.
+  const back = Math.min(PLACE_SHOT_METRES, span);
+  let wantX = sight.x + ((shore.x - sight.x) / span) * back;
+  let wantZ = sight.z + ((shore.z - sight.z) / span) * back;
+  // On a hillside the landing's side is downhill of the camp: the eye behind the figure looks into the slope and
+  // the camp is cut off at the top of the picture (seen at the Beacon and Fire Tower Ridge). There the figure
+  // stands on the highest clear ground 8 m round the camp, and the picture is the camp from above it.
+  const sightHeight = terrainHeight(sight.x, sight.z);
+  let uphill = false;
+  if (sightHeight - terrainHeight(wantX, wantZ) > PLACE_SHOT_STEP_UP) {
+    uphill = true;
+    let top = terrainHeight(wantX, wantZ);
+    for (let index = 0; index < 16; index += 1) {
+      const bearing = (index / 16) * 2 * Math.PI;
+      const x = sight.x + Math.sin(bearing) * PLACE_SHOT_METRES;
+      const z = sight.z - Math.cos(bearing) * PLACE_SHOT_METRES;
+      if (placeAt(x, z) !== placeId || bodyBlocked(x, z) || terrainHeight(x, z) <= top) continue;
+      top = terrainHeight(x, z);
+      wantX = x;
+      wantZ = z;
+    }
+  }
+  const stand = freeSpotNear(wantX, wantZ, 6) ?? { x: wantX, z: wantZ };
+  teleport(state, placeId, stand.x, stand.z);
+  state.players[0].heading = Math.atan2(sight.x - stand.x, -(sight.z - stand.z));
+  return { uphill };
+}
 
 /**
  * Build the state for a named shot. The same name, seed and ask always give the same state.
@@ -423,37 +461,9 @@ export function stageShot(name: ShotName, seed: number = BOT_SEED, ask: ShotAsk 
     case 'place': {
       const placeId = ask.placeId ?? 'home_knoll';
       const state = gameAfterQuest(seed, null);
-      beachAt(state, placeId);
       setClock(state, 11);
       setWeather(state, 'clear');
-      const sight = placeSight(placeId);
-      const shore = placeLanding(placeId).shore;
-      const span = Math.hypot(shore.x - sight.x, shore.z - sight.z) || 1;
-      // Never past the landing's shore: a camp closer to it than 8 m is seen from the waterline.
-      const back = Math.min(PLACE_SHOT_METRES, span);
-      let wantX = sight.x + ((shore.x - sight.x) / span) * back;
-      let wantZ = sight.z + ((shore.z - sight.z) / span) * back;
-      // On a hillside the landing's side is downhill of the camp: the eye behind the figure looks into the slope
-      // and the camp is cut off at the top of the picture (seen at the Beacon and Fire Tower Ridge). There the
-      // figure stands on the highest clear ground 8 m round the camp, and the picture is the camp from above it.
-      const sightHeight = terrainHeight(sight.x, sight.z);
-      let uphill = false;
-      if (sightHeight - terrainHeight(wantX, wantZ) > PLACE_SHOT_STEP_UP) {
-        uphill = true;
-        let top = terrainHeight(wantX, wantZ);
-        for (let index = 0; index < 16; index += 1) {
-          const bearing = (index / 16) * 2 * Math.PI;
-          const x = sight.x + Math.sin(bearing) * PLACE_SHOT_METRES;
-          const z = sight.z - Math.cos(bearing) * PLACE_SHOT_METRES;
-          if (placeAt(x, z) !== placeId || bodyBlocked(x, z) || terrainHeight(x, z) <= top) continue;
-          top = terrainHeight(x, z);
-          wantX = x;
-          wantZ = z;
-        }
-      }
-      const stand = freeSpotNear(wantX, wantZ, 6) ?? { x: wantX, z: wantZ };
-      teleport(state, placeId, stand.x, stand.z);
-      state.players[0].heading = Math.atan2(sight.x - stand.x, -(sight.z - stand.z));
+      const { uphill } = standAtPlace(state, placeId);
       settle(state, 0.2);
       // A low camera: on a tall place the camp is uphill of the figure, and a camera that looks down shows the slope and cuts the camp off.
       // From uphill the camp is below the figure and straight behind it in the picture (seen at Fire Tower Ridge:
