@@ -65,11 +65,21 @@ const LOCAL_RELAY = 'ws://localhost:8791';
 const relayProxy = { '/relay': { target: LOCAL_RELAY, ws: true, rewrite: (path: string): string => path.replace(/^\/relay/, '') } };
 
 /**
+ * A folder of the main checkout's `scratch/`, found through git (a worktree's common git folder is the main
+ * checkout's .git), so every checkout serves the same one and no path of this Mac is written in.
+ */
+function scratchFolder(path: string): string {
+  const common = git('rev-parse', '--path-format=absolute', '--git-common-dir');
+  const root = common ? common.replace(/\/\.git\/?$/, '') : decodeURIComponent(new URL('..', import.meta.url).pathname).replace(/\/$/, '');
+  return `${root}/scratch/${path}`;
+}
+
+/**
  * The country room's pins (`src/viewer/pinbook.ts`): `/__pins` on the dev server only (`apply: 'serve'`), writing
  * `pins.json` and one picture a pin into the pins folder, so the orchestrator can read them. A build has none of it.
  * PORTAGE_PINS names another folder.
  */
-const PINS_FOLDER = '/Users/ls/Claude-Workspace/portage/scratch/map/pins';
+const PINS_FOLDER = scratchFolder('map/pins');
 interface PinFiles {
   existsSync(path: string): boolean;
   readFileSync(path: string): Uint8Array;
@@ -148,7 +158,7 @@ function pinsPlugin(folder: string) {
  * build has none of it. The folder is outside the repository, so no model file is ever committed. PORTAGE_MODELS
  * names another folder.
  */
-const MODELS_FOLDER = '/Users/ls/Claude-Workspace/portage/scratch/assets/tripo/models';
+const MODELS_FOLDER = scratchFolder('assets/tripo/models');
 const DRACO_FOLDER = decodeURIComponent(new URL('./node_modules/three/examples/jsm/libs/draco/gltf/', import.meta.url).pathname);
 interface ModelFiles {
   existsSync(path: string): boolean;
@@ -194,7 +204,7 @@ function modelsPlugin(folder: string) {
  * Luc's note, the moment as text and a picture in `<folder>/<number>/` and rewrites `<folder>/index.md`; a GET reads
  * the index. A build has none of it. PORTAGE_BENCH_MARKS names another folder.
  */
-const MARKS_FOLDER = '/Users/ls/Claude-Workspace/portage/scratch/revamp/bench/marks';
+
 interface MarkFiles {
   existsSync(path: string): boolean;
   readFileSync(path: string): Uint8Array;
@@ -255,7 +265,7 @@ export default defineConfig(({ command, mode }) => {
   const settings = loadEnv(mode, decodeURIComponent(new URL('.', import.meta.url).pathname), 'PORTAGE_');
   const channel = buildChannel(settings.PORTAGE_CHANNEL);
   return {
-  plugins: [...(channel === 'beta' ? [betaTitle] : []), pinsPlugin(settings.PORTAGE_PINS || PINS_FOLDER), modelsPlugin(settings.PORTAGE_MODELS || MODELS_FOLDER), benchMarksPlugin(settings.PORTAGE_BENCH_MARKS || MARKS_FOLDER)],
+  plugins: [...(channel === 'beta' ? [betaTitle] : []), pinsPlugin(settings.PORTAGE_PINS || PINS_FOLDER), modelsPlugin(settings.PORTAGE_MODELS || MODELS_FOLDER), benchMarksPlugin(settings.PORTAGE_BENCH_MARKS || scratchFolder('revamp/bench/marks'))],
   define: {
     __PORTAGE_BUILD__: JSON.stringify(buildStamp(command)),
     __PORTAGE_VERSION__: JSON.stringify(buildVersion(channel === 'beta')),

@@ -8,7 +8,20 @@ import { chromium } from '@playwright/test';
 
 export const HERE = dirname(fileURLToPath(import.meta.url));
 export const GAME = join(HERE, '..', 'game');
-export const DEFAULT_PORT = 5270;
+
+/** A port nobody listens on now, from the system. The tools start their own server there unless told a port or a URL. */
+export async function freePort() {
+  const { createServer } = await import('node:net');
+  return new Promise((resolve, reject) => {
+    const probe = createServer();
+    probe.unref();
+    probe.on('error', reject);
+    probe.listen(0, '127.0.0.1', () => {
+      const { port } = probe.address();
+      probe.close(() => resolve(port));
+    });
+  });
+}
 
 /** The arguments after the script's name: `--name value` and bare `--flag`. */
 export function readArguments(argv = process.argv.slice(2)) {
@@ -21,10 +34,12 @@ export function readArguments(argv = process.argv.slice(2)) {
 }
 
 /**
- * The dev server on `port`, as this process's child: it dies with the script. If the port answers already, that
- * server is used and left alone.
+ * The dev server, as this process's child: it dies with the script. With no `port`, on a free one, so it is always
+ * this checkout's own server and never another worker's. With a `port` that answers already, that server is used and
+ * left alone (said on stderr: it may be another checkout's).
  */
-export async function startServer(port = DEFAULT_PORT, { quiet = false } = {}) {
+export async function startServer(port = null, { quiet = false } = {}) {
+  if (port === null || port === undefined || !Number.isFinite(Number(port)) || Number(port) <= 0) port = await freePort();
   const base = `http://localhost:${port}`;
   const answers = async () => {
     try {
@@ -34,7 +49,10 @@ export async function startServer(port = DEFAULT_PORT, { quiet = false } = {}) {
       return false;
     }
   };
-  if (await answers()) return { base, stop: () => {}, log: () => '', own: false };
+  if (await answers()) {
+    if (!quiet) console.error(`using the server already up on ${base}: not started by this script, so it may serve another checkout`);
+    return { base, stop: () => {}, log: () => '', own: false };
+  }
   const vite = join(GAME, 'node_modules', '.bin', 'vite');
   if (!existsSync(vite)) throw new Error(`no vite at ${vite}: run npm ci in game/`);
   const child = spawn(vite, ['--port', String(port), '--strictPort'], { cwd: GAME, stdio: ['ignore', 'pipe', 'pipe'] });

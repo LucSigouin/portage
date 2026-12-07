@@ -1,8 +1,8 @@
 // The bench from the command line: run its verbs in one headless page, take pictures, print the moment as JSON.
 //
 //   node bench.mjs --do "goto:whistle_rock; time:19; weather:storm; shot:/abs/out.jpg; state"
-//     [--url http://localhost:5270]   a dev server already up (otherwise vite starts on --port as this script's child)
-//     [--port 5270]
+//     [--url http://localhost:<port>] a dev server already up (otherwise vite starts as this script's child)
+//     [--port <n>]                    the port for that child (default: a free port the system gives)
 //     [--keys "KeyW:2000,KeyD:600"]   hold keys after the script (inside it: keys:KeyW:2000)
 //     [--gpu | --soft]                draw on the graphics card (the default) or in software
 //     [--width 1280] [--height 720]
@@ -21,7 +21,7 @@ import { mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  DEFAULT_PORT, holdKeys, measurePicture, openBench, openBrowser, parseScript, pictureFault, readArguments, runVerb, showViewerThing, startServer, takePicture,
+  holdKeys, measurePicture, openBench, openBrowser, parseScript, pictureFault, readArguments, runVerb, showViewerThing, startServer, takePicture,
 } from './benchlib.mjs';
 
 const { value, flag } = readArguments();
@@ -40,7 +40,9 @@ async function runScript(page, lines, base = '') {
   const results = [];
   const pictures = [];
   let state = null;
+  let sawVerb = false;
   for (const line of lines) {
+    if (line.verb !== 'shot') sawVerb = true;
     const started = Date.now();
     let result;
     if (line.verb === 'shot') {
@@ -49,6 +51,12 @@ async function runScript(page, lines, base = '') {
       const measure = await measurePicture(page, buffer);
       pictures.push({ file, bytes: statSync(file).size, mean: measure.mean, spread: measure.spread, measure });
       result = { saved: file, bytes: statSync(file).size, mean: measure.mean, spread: measure.spread };
+      // A black or blank picture is never what was asked: it fails the script (exit 1), with the reason.
+      const fault = pictureFault(measure, null);
+      if (fault) {
+        const before = sawVerb ? '' : ': no verb ran before this shot, so nothing was drawn yet (start with reset, goto, quest or open)';
+        throw new Error(`shot:${file}: the picture is ${fault}${before}`);
+      }
     } else if (line.verb === 'keys') {
       await holdKeys(page, line.args[0]);
       result = { held: line.args[0] };
@@ -107,7 +115,7 @@ let browser = null;
 let exitCode = 0;
 try {
   const url = value('url');
-  const port = Number(value('port', DEFAULT_PORT));
+  const port = (value('port') === null ? null : Number(value('port')));
   server = url ? { base: url.replace(/\/$/, ''), stop: () => {} } : await startServer(port, { quiet });
   const opened = await openBrowser({ gpu: !flag('soft'), width: Number(value('width', 1280)), height: Number(value('height', 720)) });
   browser = opened.browser;

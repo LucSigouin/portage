@@ -2,7 +2,7 @@
 //
 //   node atlas.mjs                       every section, into scratch/revamp/bench/atlas/
 //   node atlas.mjs --only quests         remake one section, keep the others
-//     [--out <folder>]  [--url http://localhost:5270 | --port 5270]  [--soft]  [--limit N]  (N pictures a section, for a quick try)
+//     [--out <folder>]  [--url http://localhost:<port> | --port <n>] (default: its own server on a free port)  [--soft]  [--limit N]  (N pictures a section, for a quick try)
 //
 // Sections, each complete by the bench's list(), never a sample:
 //   places     every place and every lake: one wide, one close, at noon, clear
@@ -20,7 +20,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import {
-  DEFAULT_PORT, HERE, changedCells, gridDifference, measurePicture, openBench, openBrowser, parseScript, pictureFault, readArguments, runVerb, showViewerThing, startServer,
+  HERE, changedCells, gridDifference, measurePicture, openBench, openBrowser, parseScript, pictureFault, readArguments, runVerb, showViewerThing, startServer,
 } from './benchlib.mjs';
 
 export const SECTIONS = [
@@ -207,7 +207,7 @@ let exitCode = 0;
 const started = Date.now();
 try {
   const url = value('url');
-  server = url ? { base: url.replace(/\/$/, ''), stop: () => {} } : await startServer(Number(value('port', DEFAULT_PORT)));
+  server = url ? { base: url.replace(/\/$/, ''), stop: () => {} } : await startServer((value('port') === null ? null : Number(value('port'))));
   const opened = await openBrowser({ gpu: !flag('soft'), width: 1280, height: 720 });
   browser = opened.browser;
   const { page, problems } = opened;
