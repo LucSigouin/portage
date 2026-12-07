@@ -181,6 +181,27 @@ function cellAllowed(grid: WaterGrid, index: number, limits: Seaworthiness): boo
   return grid.open[index] === 1 && grid.roughness[index] <= limits.stability && (grid.fog[index] === 0 || limits.fogGear);
 }
 
+/** Marks in `reached` every cell joined to `from` by the four ways through cells `limits` allows. -1 or a marked cell: nothing. */
+function floodWater(grid: WaterGrid, limits: Seaworthiness, reached: Uint8Array, from: number): void {
+  if (from === -1 || reached[from] === 1) return;
+  reached[from] = 1;
+  const stack = [from];
+  while (stack.length > 0) {
+    const current = stack.pop()!;
+    const column = current % WATER_COLUMNS;
+    const row = Math.floor(current / WATER_COLUMNS);
+    for (const [stepColumn, stepRow] of NEIGHBOURS.slice(0, 4)) {
+      const nextColumn = column + stepColumn;
+      const nextRow = row + stepRow;
+      if (nextColumn < 0 || nextRow < 0 || nextColumn >= WATER_COLUMNS || nextRow >= WATER_ROWS) continue;
+      const next = nextRow * WATER_COLUMNS + nextColumn;
+      if (reached[next] === 1 || !cellAllowed(grid, next, limits)) continue;
+      reached[next] = 1;
+      stack.push(next);
+    }
+  }
+}
+
 /** Nearest open, allowed water cell to a point, or -1. */
 function nearestWaterCell(grid: WaterGrid, point: Point, limits: Seaworthiness): number {
   const origin = waterCellAt(point);
@@ -309,22 +330,7 @@ export function getIslandAccess(): Record<IslandId, IslandAccess> {
     const start = nearestWaterCell(grid, home, limits);
     if (start === -1) continue;
     const reached = new Uint8Array(WATER_COLUMNS * WATER_ROWS);
-    const stack = [start];
-    reached[start] = 1;
-    while (stack.length > 0) {
-      const current = stack.pop()!;
-      const column = current % WATER_COLUMNS;
-      const row = Math.floor(current / WATER_COLUMNS);
-      for (const [stepColumn, stepRow] of NEIGHBOURS.slice(0, 4)) {
-        const nextColumn = column + stepColumn;
-        const nextRow = row + stepRow;
-        if (nextColumn < 0 || nextRow < 0 || nextColumn >= WATER_COLUMNS || nextRow >= WATER_ROWS) continue;
-        const next = nextRow * WATER_COLUMNS + nextColumn;
-        if (reached[next] === 1 || !cellAllowed(grid, next, limits)) continue;
-        reached[next] = 1;
-        stack.push(next);
-      }
-    }
+    floodWater(grid, limits, reached, start);
     for (const definition of ISLANDS) {
       if (result[definition.id]) continue;
       const approach = placeLanding(definition.id).approach;
@@ -735,25 +741,7 @@ export function getCarryAccess(): Partial<Record<IslandId, IslandAccess>> {
     const start = nearestWaterCell(grid, START.canoe, limits);
     if (start === -1) continue;
     const reached = new Uint8Array(WATER_COLUMNS * WATER_ROWS);
-    const flood = (from: number): void => {
-      if (from === -1 || reached[from] === 1) return;
-      reached[from] = 1;
-      const stack = [from];
-      while (stack.length > 0) {
-        const current = stack.pop()!;
-        const column = current % WATER_COLUMNS;
-        const row = Math.floor(current / WATER_COLUMNS);
-        for (const [stepColumn, stepRow] of NEIGHBOURS.slice(0, 4)) {
-          const nextColumn = column + stepColumn;
-          const nextRow = row + stepRow;
-          if (nextColumn < 0 || nextRow < 0 || nextColumn >= WATER_COLUMNS || nextRow >= WATER_ROWS) continue;
-          const next = nextRow * WATER_COLUMNS + nextColumn;
-          if (reached[next] === 1 || !cellAllowed(grid, next, limits)) continue;
-          reached[next] = 1;
-          stack.push(next);
-        }
-      }
-    };
+    const flood = (from: number): void => floodWater(grid, limits, reached, from);
     flood(start);
     // Over every carry whose one end the canoe reaches, onto the water at its other end, until no carry opens more.
     for (let opened = true; opened;) {
