@@ -30,7 +30,8 @@
   "d1_databases": [{ "binding": "NOTES_DB", "database_name": "portage-feedback", "database_id": "local-only-portage-feedback" }],
   // feedback-store:end
   "vars": {
-    // Where a connection may come from. `*` stands for any port.
+    // Where a connection may come from on this computer and in the tests. `*` stands for any port. The live list is
+    // deploy/deploy-relay.sh's (https://portage.sigouin.net alone), so nothing is added here for live.
     "ALLOWED_ORIGINS": "https://sigouin.net,http://localhost:*,http://127.0.0.1:*",
     // A room is looked at this often. Three looks in a row with no message through it and it is closed (about half an hour).
     "IDLE_SWEEP_SECONDS": "600",
@@ -46,7 +47,7 @@
   // Free plan writes 200,000 events a day (Cloudflare's docs, 2026-11-17). Only the relay's own lines count.
   "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } }
 
-  // Not in this file, on purpose: the route (sigouin.net/portage/relay/*), the live list of allowed pages
-  // (https://sigouin.net alone) and the live build's name. deploy/deploy-relay.sh gives all three to wrangler,
+  // Not in this file, on purpose: the route (portage.sigouin.net/relay/*), the live list of allowed pages
+  // (https://portage.sigouin.net alone) and the live build's name. deploy/deploy-relay.sh gives all three to wrangler,
   // so this file stays the one for this computer and its tests.
 }

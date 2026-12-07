@@ -1,18 +1,18 @@
 // Smoke test of the public feedback page, on a phone-sized screen.
-// Mode "local": serves the build from disk under a made-up origin with sigouin.net's security headers, so the
+// Mode "local": serves the build from disk under a made-up origin with the site's security headers, so the
 // policy is tested before anything is deployed. Mode "live": the real address.
-//   node smoke-feedback.mjs local <dist folder> <_headers file> [break]   |   node smoke-feedback.mjs live https://sigouin.net/portage/
+//   node smoke-feedback.mjs local <dist folder> <_headers file> [break]   |   node smoke-feedback.mjs live https://portage.sigouin.net/
 // "break" forbids every script in the local policy: the test must then fail.
 // The page is read twice: once as a browser reads it, once with scripts off. Both must show every note.
 // The plan too: every job of hub/feedback.json has its card, every open note links to its job, and every link
 // inside the page has somewhere to land, also when the filter has put its note away.
 import { readFileSync, existsSync } from 'node:fs';
 import { extname, join } from 'node:path';
-import { chromium } from '/Users/ls/Claude-Workspace/portage/e2e/node_modules/@playwright/test/index.mjs';
+import { chromium } from '../e2e/node_modules/@playwright/test/index.mjs';
 const [mode, target, headersFile, breakIt] = process.argv.slice(2);
 const stop = (why) => { console.error(`smoke-feedback: ${why}`); console.log('FEEDBACK FAIL'); process.exit(1); };
 if ((mode !== 'local' && mode !== 'live') || !target || (mode === 'local' && !headersFile)) {
-  stop('usage: node smoke-feedback.mjs local <dist folder> <_headers file> [break]   |   node smoke-feedback.mjs live https://sigouin.net/portage/');
+  stop('usage: node smoke-feedback.mjs local <dist folder> <_headers file> [break]   |   node smoke-feedback.mjs live https://portage.sigouin.net/');
 }
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.jpg': 'image/jpeg' };
 // What the page must show is worked out from the words beside this script, as the build works it out.
@@ -34,7 +34,7 @@ want.fixes = plan.jobs.reduce((sum, job) => sum + job.notes.length, 0);
 let base = target;
 let policy = '';
 if (mode === 'local') {
-  base = 'https://portage.test/portage/';
+  base = 'https://portage.test/';
   const policyLine = readFileSync(headersFile, 'utf8').split('\n').find((line) => line.trim().startsWith('Content-Security-Policy:'));
   if (!policyLine) stop(`no "Content-Security-Policy:" line in ${headersFile}: there is no policy to test the page under.`);
   policy = policyLine.trim().slice('Content-Security-Policy:'.length).trim();
@@ -54,9 +54,9 @@ async function reader(browser, name, javaScriptEnabled) {
   if (mode === 'local') {
     await context.route('**/*', (route) => {
       const url = new URL(route.request().url());
-      if (url.origin !== 'https://portage.test' || !url.pathname.startsWith('/portage/')) return route.abort();
-      const relative = url.pathname.slice('/portage/'.length) || 'index.html';
-      // Cloudflare Pages serves feedback.html at /portage/feedback.
+      if (url.origin !== 'https://portage.test') return route.abort();
+      const relative = url.pathname.slice(1) || 'index.html';
+      // Cloudflare Pages serves feedback.html at /feedback.
       const file = join(target, extname(relative) ? relative : `${relative}.html`);
       if (!existsSync(file)) return route.fulfill({ status: 404, body: 'not found' });
       return route.fulfill({ status: 200, body: readFileSync(file), headers: { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'content-security-policy': policy, 'x-content-type-options': 'nosniff' } });

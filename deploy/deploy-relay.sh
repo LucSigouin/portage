@@ -1,13 +1,19 @@
 #!/usr/bin/env bash
 # Publishes the relay (relay/) to Cloudflare as the Worker `portage-relay`, answering on
-# sigouin.net/portage/relay/*. The relay is what lets friends on other computers share a canoe.
-# It does not touch the game or the site, and checks that the live game page is the same afterwards.
+# portage.sigouin.net/relay/* (the game's own host since 2026-12). The relay is what lets friends on other computers
+# share a canoe. It does not touch the game or the site, and checks that the live game page is the same afterwards.
 #
 #   bash deploy/deploy-relay.sh --yes
 #
+# Only for a move of the game from one address to another, so crews on the old address keep working until the
+# game has moved: RELAY_ALSO_ROUTE=<route> and RELAY_ALSO_ORIGIN=<page> in front of the command add one more route
+# and one more allowed page to this upload (scratch/subdomain/worker/ROLLOUT.md). Every upload sets the whole list
+# of routes, so the next upload without them takes them away again. Without them, the old site's address
+# (OLD_ORIGIN below) must be turned away, and the last check proves it.
+#
 # Needs Luc's go each time, the relay's tools (`npm --prefix relay ci`), and wrangler's browser login to
 # Cloudflare (deploy/login.sh). Never an API token: wrangler runs from an empty folder with no token in sight.
-# The game only uses the relay when it is built with PORTAGE_RELAY=/portage/relay (deploy/deploy.sh does).
+# The game only uses the relay when it is built with PORTAGE_RELAY=/relay (deploy/deploy.sh does).
 #
 # Every upload is given a name, the commit and the time (BUILD below), which the relay prints as the second
 # line of /health. The script waits for that name, so its checks run against the relay it just uploaded and
@@ -24,13 +30,19 @@
 # Then take PORTAGE_RELAY out of deploy/deploy.sh and deploy the game: the lobby goes back to five entries.
 set -euo pipefail
 
-ROOT=/Users/ls/Claude-Workspace/portage
+# The checkout this script sits in: the relay is uploaded from there, and only from its branch main.
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 ENV_FILE=/Users/ls/Claude-Workspace/personal/.env
-ROUTE='sigouin.net/portage/relay/*'
-RELAY=wss://sigouin.net/portage/relay
-HEALTH=https://sigouin.net/portage/relay/health
-ORIGIN=https://sigouin.net
-GAME_LIVE=https://sigouin.net/portage/
+ROUTE='portage.sigouin.net/relay/*'
+RELAY=wss://portage.sigouin.net/relay
+HEALTH=https://portage.sigouin.net/relay/health
+ORIGIN=https://portage.sigouin.net
+GAME_LIVE=https://portage.sigouin.net/
+# The main site, where the game was before 2026-12. Its pages may not use the relay, unless RELAY_ALSO_ORIGIN says so.
+OLD_ORIGIN=https://sigouin.net
+# The move's extras (see the top). Empty: the relay answers on ROUTE alone, for ORIGIN alone.
+ALSO_ROUTE="${RELAY_ALSO_ROUTE:-}"
+ALSO_ORIGIN="${RELAY_ALSO_ORIGIN:-}"
 # `on`: the relay keeps play testers' notes. `off`: it refuses every note, and what is stored stays.
 FEEDBACK=on
 FEEDBACK_STORE=portage-feedback
@@ -42,6 +54,17 @@ if [ "${1:-}" != "--yes" ]; then
   printf 'This publishes the relay on %s. Run again with --yes.\n' "$ROUTE"
   exit 1
 fi
+# The routes and the allowed pages this upload gives the relay.
+ROUTE_ARGS=(--route "$ROUTE")
+ALLOWED="$ORIGIN"
+if [ -n "$ALSO_ROUTE" ]; then ROUTE_ARGS+=(--route "$ALSO_ROUTE"); fi
+if [ -n "$ALSO_ORIGIN" ]; then
+  case "$ALSO_ORIGIN" in https://*) ;; *) printf 'RELAY_ALSO_ORIGIN is "%s": a page address, https:// and a host.\n' "$ALSO_ORIGIN" >&2; exit 1 ;; esac
+  ALLOWED="$ORIGIN,$ALSO_ORIGIN"
+fi
+# The last check: the old site's pages are turned away, unless this upload lets them in on purpose.
+REFUSE_ARGS=()
+[ "$ALSO_ORIGIN" = "$OLD_ORIGIN" ] || REFUSE_ARGS=(--refuse "$OLD_ORIGIN")
 mkdir -p "$WORK"
 : > "$LOG"
 fail() { printf 'STOPPED: %s\nLast lines of %s:\n' "$1" "$LOG" >&2; tail -n 15 "$LOG" >&2; exit 1; }
@@ -55,7 +78,7 @@ fail() { printf 'STOPPED: %s\nLast lines of %s:\n' "$1" "$LOG" >&2; tail -n 15 "
 npm --prefix "$ROOT/relay" run check --cache "$WORK/npmcache" >> "$LOG" 2>&1 || fail "The relay's tests failed."
 printf "1/4 the relay's tests pass (%s)\n" "$(grep -E '^. (pass|fail) ' "$LOG" | tr '\n' ' ' | sed 's/ $//')"
 
-game_before="$(curl -s "${GAME_LIVE}?fresh=$(date +%s)" | shasum -a 256 | cut -d' ' -f1)"
+game_before="$(curl -s -m 20 "${GAME_LIVE}?fresh=$(date +%s)" | shasum -a 256 | cut -d' ' -f1)"
 
 # Wrangler reads a .env file in the folder it runs from, and personal/.env holds an API token. So it runs
 # from a clean copy in an empty folder, signed in by the browser login only.
@@ -106,19 +129,19 @@ else
 fi
 # feedback-store-choice:end
 
-(cd "$STAGE" && "$WRANGLER" deploy --route "$ROUTE" --var "ALLOWED_ORIGINS:$ORIGIN" --var "BUILD:$BUILD" --var "FEEDBACK:$FEEDBACK") >> "$LOG" 2>&1 \
+(cd "$STAGE" && "$WRANGLER" deploy "${ROUTE_ARGS[@]}" --var "ALLOWED_ORIGINS:$ALLOWED" --var "BUILD:$BUILD" --var "FEEDBACK:$FEEDBACK") >> "$LOG" 2>&1 \
   || fail "The upload to Cloudflare failed. If it asks for a token, the browser login has expired: run deploy/login.sh. To see which relay answers now: curl $HEALTH"
-printf '2/4 uploaded build %s (%s; %s)\n' "$BUILD" "$(grep -E 'Current Version ID' "$LOG" | tail -n 1 | sed 's/^ *//')" "$feedback_words"
+printf '2/4 uploaded build %s (%s; %s; routes %s; allowed pages %s)\n' "$BUILD" "$(grep -E 'Current Version ID' "$LOG" | tail -n 1 | sed 's/^ *//')" "$feedback_words" "$ROUTE${ALSO_ROUTE:+ and $ALSO_ROUTE}" "$ALLOWED"
 
-# The route sits in front of the site. Until it answers, the site's own "not found" page does. And on every
+# The route sits in front of the game's site. Until it answers, the site's own "not found" page does. And on every
 # deploy but the first, the relay from before answers "ok" as well: only the build's name tells the two apart.
 node "$ROOT/deploy/wait-relay.mjs" "$HEALTH" "$BUILD" 120 >> "$LOG" 2>&1 \
   || fail "$HEALTH never answered as build $BUILD. The upload went through, so look at what it says now: curl $HEALTH"
 printf '3/4 the new relay answers on the site (%s)\n' "$(grep -E '^relay build:' "$LOG" | tail -n 1)"
 
-node "$ROOT/deploy/smoke-relay.mjs" "$RELAY" "$ORIGIN" --build "$BUILD" --limit --feedback "$feedback_check" >> "$LOG" 2>&1 \
+node "$ROOT/deploy/smoke-relay.mjs" "$RELAY" "$ORIGIN" --build "$BUILD" --limit --feedback "$feedback_check" ${REFUSE_ARGS[@]+"${REFUSE_ARGS[@]}"} >> "$LOG" 2>&1 \
   || fail 'The live relay failed its smoke test. It is live all the same: the upload was not undone.'
-game_after="$(curl -s "${GAME_LIVE}?fresh=$(date +%s)" | shasum -a 256 | cut -d' ' -f1)"
+game_after="$(curl -s -m 20 "${GAME_LIVE}?fresh=$(date +%s)" | shasum -a 256 | cut -d' ' -f1)"
 [ "$game_before" = "$game_after" ] || fail "The live game page changed (${game_before:0:16} to ${game_after:0:16}). It must not."
 printf '4/4 a host and a guest meet through it, and a script that dials in a loop is stopped (%s). The live game page is unchanged (%s).\n' "$(grep -E '^relay:' "$LOG" | tail -n 1)" "${game_after:0:16}"
 printf 'LIVE: %s\n' "$RELAY"

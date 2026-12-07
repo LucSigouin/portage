@@ -1,11 +1,11 @@
 // Smoke test of the published asset viewer.
-// Mode "local": serves the build from disk under a made-up origin with sigouin.net's security headers, so the
+// Mode "local": serves the build from disk under a made-up origin with the site's security headers, so the
 // policy is tested before anything is deployed. Mode "live": the real address.
-//   node smoke-assets.mjs local <dist folder> <_headers file> [break]   |   node smoke-assets.mjs live https://sigouin.net/portage-assets/
+//   node smoke-assets.mjs local <dist folder> <_headers file> [break]   |   node smoke-assets.mjs live https://portage.sigouin.net/viewer/
 // "break" forbids every script in the local policy: the test must then fail.
 import { readFileSync, existsSync } from 'node:fs';
 import { extname, join } from 'node:path';
-import { chromium } from '/Users/ls/Claude-Workspace/portage/e2e/node_modules/@playwright/test/index.mjs';
+import { chromium } from '../e2e/node_modules/@playwright/test/index.mjs';
 const [mode, target, headersFile, breakIt] = process.argv.slice(2);
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.png': 'image/png', '.svg': 'image/svg+xml' };
 
@@ -17,13 +17,13 @@ page.on('console', (message) => { if (message.type() === 'error' || message.type
 page.on('pageerror', (error) => problems.push(`pageerror: ${error.message}`));
 let base = target;
 if (mode === 'local') {
-  base = 'https://portage.test/portage-assets/';
+  base = 'https://portage.test/viewer/';
   let policy = readFileSync(headersFile, 'utf8').split('\n').find((line) => line.trim().startsWith('Content-Security-Policy:')).trim().slice('Content-Security-Policy:'.length).trim();
   if (breakIt === 'break') policy = policy.replace("script-src 'self'", "script-src 'none'");
   await page.route('**/*', (route) => {
     const url = new URL(route.request().url());
-    if (url.origin !== 'https://portage.test' || !url.pathname.startsWith('/portage-assets/')) return route.abort();
-    const relative = url.pathname.slice('/portage-assets/'.length) || 'index.html';
+    if (url.origin !== 'https://portage.test' || !url.pathname.startsWith('/viewer/')) return route.abort();
+    const relative = url.pathname.slice('/viewer/'.length) || 'index.html';
     const file = join(target, relative);
     if (!existsSync(file)) return route.fulfill({ status: 404, body: 'not found' });
     return route.fulfill({ status: 200, body: readFileSync(file), headers: { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'content-security-policy': policy, 'x-content-type-options': 'nosniff' } });
@@ -57,11 +57,13 @@ const colours = drew ? await page.evaluate(() => {
   for (let at = 0; at < data.length; at += 4) seen.add((data[at] >> 3) << 10 | (data[at + 1] >> 3) << 5 | data[at + 2] >> 3);
   return seen.size;
 }) : 0;
-// A published copy stands alone: its own front page, no dev-only tools, game screens in the live game.
+// A published copy stands alone: its own front page, no dev-only tools, game screens in the live game. The game is
+// this site's root, so its screens are /?shot=<name>, as on the dev server: the dev-only links are told apart by the
+// tools and rooms only the dev server has (the sound lab, the readout, the country room, /viewer.html).
 const links = await page.evaluate(() => [...document.querySelectorAll('.vw-top a[href], .vw-tools a[href], header a[href], nav a[href]')].map((link) => link.getAttribute('href')));
 const unique = [...new Set(links)];
-const screens = unique.filter((href) => href.startsWith('/portage/?shot='));
-const devOnly = unique.filter((href) => href.includes('audio-lab') || href.includes('perf=1') || href.startsWith('/?shot=') || href === '/viewer.html');
+const screens = unique.filter((href) => href.startsWith('/?shot='));
+const devOnly = unique.filter((href) => href.includes('audio-lab') || href.includes('perf=1') || href.includes('room=country') || href.startsWith('/viewer.html'));
 let deadScreens = 0;
 if (mode === 'live') {
   for (const href of screens.slice(0, 3)) if ((await page.evaluate((address) => fetch(address).then((reply) => reply.status, () => 0), href)) !== 200) deadScreens += 1;

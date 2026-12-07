@@ -8,7 +8,7 @@
  *
  * Address: `<anything>/room/<CODE>?role=host|guest`, as a WebSocket. The part
  * before `/room/` is free, so the same Worker answers on its own address and
- * on a route such as `sigouin.net/portage/relay/*`.
+ * on a route such as `portage.sigouin.net/relay/*`.
  *
  * The door (the Worker) turns away what it can before a room is woken: a page
  * from somewhere else, a bad code, and an address that dials too often

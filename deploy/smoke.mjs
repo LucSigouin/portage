@@ -1,20 +1,21 @@
-// Smoke test of the built game. Mode "local": serves the build from disk under a made-up origin with sigouin.net's
-// security headers, so the policy is tested before anything is deployed. Mode "live": the real address.
-// node live-smoke.mjs local <dist folder> <_headers file>   |   node live-smoke.mjs live https://sigouin.net/portage/
+// Smoke test of the built game. Mode "local": serves the build from disk under a made-up origin with the site's
+// security headers (sigouin-net's portage/site/_headers), so the policy is tested before anything is deployed.
+// Mode "live": the real address.
+// node smoke.mjs local <dist folder> <_headers file>   |   node smoke.mjs live https://portage.sigouin.net/
 // Local mode also writes a note on the Feedback card and sends it, to prove the site's policy lets the send out.
 // The relay is not there in local mode, so this script answers in its place, the way the relay answers a note
 // it kept. Nothing leaves this computer. Live mode sends no note: a deploy of the game leaves none in the store.
 // A fourth word breaks the policy on purpose, to see this test fail: `break` (no scripts), `break-send` (no sends).
-// Another copy of the game (the beta): SMOKE_BASE=/portage-beta/ is the path it is served under in local mode.
+// A copy of the game built for a folder of a site: SMOKE_BASE=/<folder>/ is the path it is served under in local mode.
 // SMOKE_KEYS=portage-beta. also watches every name the page reads or writes in browser storage: each must start
 // with that, and there must be some. SMOKE_TITLE="Portage beta" is the title the page must have.
-// Without them: /portage/, and storage and the title are not looked at.
+// Without them: the site's root (/), and storage and the title are not looked at.
 import { readFileSync, existsSync } from 'node:fs';
 import { extname, join } from 'node:path';
-import { chromium } from '/Users/ls/Claude-Workspace/portage/e2e/node_modules/@playwright/test/index.mjs';
+import { chromium } from '../e2e/node_modules/@playwright/test/index.mjs';
 const [mode, target, headersFile, breakIt] = process.argv.slice(2);
-const BASE = process.env.SMOKE_BASE ?? '/portage/';
-if (!/^\/[a-z0-9-]+\/$/.test(BASE)) { console.error(`SMOKE_BASE is "${BASE}". It is a folder of the site, like /portage/.`); process.exit(1); }
+const BASE = process.env.SMOKE_BASE ?? '/';
+if (!/^\/([a-z0-9-]+\/)?$/.test(BASE)) { console.error(`SMOKE_BASE is "${BASE}". It is the site's root, /, or a folder of it, like /game/.`); process.exit(1); }
 const KEYS = process.env.SMOKE_KEYS ?? '';
 const TITLE = process.env.SMOKE_TITLE ?? '';
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };
@@ -48,8 +49,8 @@ if (mode === 'local') {
   await page.route('**/*', (route) => {
     const url = new URL(route.request().url());
     if (url.origin !== 'https://portage.test') return route.abort();
-    // The relay's address is the live game's whatever copy this is: the beta sends its notes there too.
-    if (url.pathname === '/portage/relay/feedback' && route.request().method() === 'POST') {
+    // The relay's address: /relay on the game's own host (deploy/deploy.sh builds with PORTAGE_RELAY=/relay).
+    if (url.pathname === '/relay/feedback' && route.request().method() === 'POST') {
       notes.push(route.request().postData() ?? '');
       return route.fulfill({ status: 201, body: 'kept\n', headers: { 'content-type': 'text/plain; charset=utf-8' } });
     }
