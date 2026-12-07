@@ -68,7 +68,7 @@ node "$ROOT/deploy/build-assets.mjs" "$DIST" >> "$LOG" 2>&1 || fail 'The build f
 grep -q '"/viewer/assets/' "$DIST/index.html" || fail 'The built page does not load its files from /viewer/assets/.'
 grep -q '<meta name="robots" content="noindex"' "$DIST/index.html" || fail 'The built page does not ask search engines to stay out.'
 # Nothing built may point at the old addresses on the main site, which answer 404 now ([.] and [-]: see deploy.sh).
-old="$(grep -rlE 'sigouin[.]net/portage|"/portage/|/portage[-]assets' "$DIST" || true)"
+old="$(grep -rlE "sigouin[.]net/portage|[\"'\`]/portage/|/portage[-]assets" "$DIST" || true)"
 [ -z "$old" ] || fail "A built file still names the old address: $(printf '%s' "$old" | tr '\n' ' ')"
 printf '2/5 built the viewer from commit %s (%s files)\n' "$(git -C "$ROOT" rev-parse --short HEAD)" "$(find "$DIST" -type f | wc -l | tr -d ' ')"
 

@@ -84,7 +84,8 @@ printf '1/6 tests pass (%s)\n' "$(grep -E '^ +Tests ' "$LOG" | tail -n 1 | sed '
 
 DIST="$WORK/dist"
 PORTAGE_RELAY="$RELAY_PATH" "$ROOT/game/node_modules/.bin/vite" build "$ROOT/game" --base=/ --outDir "$DIST" --emptyOutDir >> "$LOG" 2>&1 || fail 'The build failed.'
-grep -qF "\"$RELAY_PATH\"" "$DIST"/assets/*.js && grep -q 'new WebSocket' "$DIST"/assets/*.js || fail 'The build has no relay in it: no "Host a crew" would show.'
+# The path is a quoted string in the bundle (the minifier may quote it with ", ' or a backtick).
+grep -qE "[\"'\`]${RELAY_PATH}[\"'\`]" "$DIST"/assets/*.js && grep -q 'new WebSocket' "$DIST"/assets/*.js || fail 'The build has no relay in it: no "Host a crew" would show.'
 # The game sits at the site's root: its page loads its files from /assets/, and nothing built names the old address.
 grep -q '"/assets/' "$DIST/index.html" || fail 'The built page does not load its files from /assets/.'
 # The public copy of the workbench page goes into the same folder, so it is tested, uploaded and hash-checked with the game.
@@ -93,7 +94,7 @@ node "$ROOT/hub/workbench.mjs" --out "$DIST" --public >> "$LOG" 2>&1 || fail 'Th
 node "$ROOT/hub/feedback.mjs" --out "$DIST" >> "$LOG" 2>&1 || fail 'The feedback page did not build.'
 # Nothing built may point at the old addresses on the main site (its old game and asset viewer folders),
 # which answer 404 now. The pattern is written with [.] and [-] so this script does not name them itself.
-old="$(grep -rlE 'sigouin[.]net/portage|"/portage/|/portage[-]assets' "$DIST" || true)"
+old="$(grep -rlE "sigouin[.]net/portage|[\"'\`]/portage/|/portage[-]assets" "$DIST" || true)"
 [ -z "$old" ] || fail "A built file still names the old address: $(printf '%s' "$old" | tr '\n' ' ')"
 # Search engines stay out of every page, as they did at the old address (a meta tag in each page).
 for page in index.html workbench.html feedback.html; do
