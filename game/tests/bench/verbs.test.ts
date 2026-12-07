@@ -245,6 +245,24 @@ describe('every id list() gives goes through its verb', () => {
     expect((bench.state() as unknown as Read).weather?.kind).toBe('storm');
   });
 
+  it('meters: each of hunger, thirst and energy reads back as set; an unknown key or a word is refused and sets nothing', async () => {
+    const { bench } = fakeBench();
+    await bench.goto('home_knoll');
+    await bench.pause();
+    const meters = (): Record<string, number> => (bench.state() as unknown as { meters: Record<string, number> }).meters;
+    await bench.meters({ hunger: 11, thirst: 22, energy: 33 });
+    expect(meters()).toMatchObject({ hunger: 11, thirst: 22, energy: 33 });
+    await bench.meters({ thirst: 70 });
+    expect(meters()).toMatchObject({ hunger: 11, thirst: 70, energy: 33 });
+    await bench.meters({ energy: 250, hunger: -5 });
+    expect(meters()).toMatchObject({ hunger: 0, energy: 100 });
+    await expect(bench.meters({ health: 0 } as never)).rejects.toThrow(/no meter health/);
+    await expect(bench.meters({ nonsense: 1, thirst: 5 } as never)).rejects.toThrow(/no meter nonsense/);
+    await expect(bench.meters({ thirst: 'full' } as never)).rejects.toThrow(/number/);
+    await expect(bench.call('meters', [[]])).rejects.toThrow();
+    expect(meters().thirst).toBe(70);
+  });
+
   it('camera, hud, pause, step and speed answer and change what they say', async () => {
     const { bench } = fakeBench();
     await bench.goto('home_knoll');
