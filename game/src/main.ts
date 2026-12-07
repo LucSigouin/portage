@@ -111,7 +111,9 @@ function boot(): void {
     worldView,
     gameInterface,
     audio,
-    storage: parameters.sandbox || perf || bench ? createMemoryStorage() : browserStorage(),
+    storage: parameters.sandbox || perf ? createMemoryStorage() : browserStorage(),
+    // The bench plays in a storage that forgets too: no save or setting of this browser is touched.
+    ...(bench ? { storage: createMemoryStorage() } : {}),
     stats: () => loop?.stats ?? { framesPerSecond: 0, frameMilliseconds: 0, workMilliseconds: 0 },
     forceFrameRate: parameters.showFrameRate,
     reducedMotion: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true,

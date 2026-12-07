@@ -23,7 +23,7 @@ export const SCENES: Readonly<Record<string, { about: string; steps: SceneStep[]
     steps: [line('quest', 'stop_the_leak', 4), line('goto', 'forest'), line('time', 11), line('weather', 'clear'), line('close'), line('camera', { mode: 'play' }), line('hud', 'on')],
   },
   'home-camp': {
-    about: 'At the Home Knoll camp at 19:00, clear, the hatchet made (quest 5 done): the fire, the lean-to, the canoe on the beach.',
+    about: 'At the Home Knoll camp in the evening (hour 19), clear, the hatchet made (quest 5 done): the fire, the lean-to, the canoe on the beach.',
     steps: [line('quest', 'a_proper_edge', 2), line('goto', 'home_knoll'), line('time', 19), line('weather', 'clear'), line('close'), line('camera', { mode: 'play' }), line('hud', 'on')],
   },
   storm: {
