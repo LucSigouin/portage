@@ -539,8 +539,11 @@ export class Bench {
       }
       case 'built_view': {
         toCanoe(state);
-        const attachmentId = ATTACHMENT_IDS.find((id) => !state.canoe.attachments.includes(id) && ATTACHMENTS[id].minimumHullTier <= state.canoe.hullTier
+        const buildable = (): AttachmentId | undefined => ATTACHMENT_IDS.find((id) => !state.canoe.attachments.includes(id) && ATTACHMENTS[id].minimumHullTier <= state.canoe.hullTier
           && ATTACHMENTS[id].requiresAttachments.every((needed) => state.canoe.attachments.includes(needed)));
+        // Nothing fits this hull yet: the next hull first, through the rules, as a player would.
+        while (!buildable() && state.canoe.hullTier < 3 && upgradeHull(state, state.canoe.hullTier + 1)) toCanoe(state);
+        const attachmentId = buildable();
         if (!attachmentId) throw new Error('open built_view: nothing left to build on this hull');
         handOver(state, [...ATTACHMENTS[attachmentId].cost, ...ATTACHMENTS[attachmentId].tools.map((toolId) => ({ itemId: toolId, count: 1 }))]);
         await this.moved();
@@ -570,7 +573,8 @@ export class Bench {
 
   private opened(screen: string): Record<string, unknown> {
     const read = this.state() as { screen: Record<string, unknown> };
-    return { ok: true, screen, shown: read.screen };
+    const ok = screenShown(screen, read.screen);
+    return { ok, screen, shown: read.screen, ...(ok ? {} : { reason: `${screen} did not open: the game refused it here (see shown)` }) };
   }
 
   /** Close what is open: every panel and card, back to the plain play view (or the bare lobby). */
@@ -774,6 +778,24 @@ export class Bench {
     if (!verbs.includes(verb)) throw new Error(`no verb ${verb}. Verbs: ${BENCH_VERBS.join(', ')}`);
     const method = (this as unknown as Record<string, (...parts: unknown[]) => unknown>)[verb];
     return await method.apply(this, args);
+  }
+}
+
+/** True when `state().screen` shows the screen asked for. */
+export function screenShown(screen: string, shown: Record<string, unknown>): boolean {
+  const [name, detail] = screen.split(':');
+  switch (name) {
+    case 'lobby': return shown.screen === 'lobby' && shown.top === null;
+    case 'play': return shown.top === null;
+    case 'trip_plan': return shown.tripPlan === true;
+    case 'arrival': return typeof shown.arrival === 'string';
+    case 'jar_card': return shown.top === 'notebook';
+    case 'built_view': return Boolean(shown.builtView);
+    case 'vote': return Boolean(shown.vote);
+    case 'ending': return shown.top === 'credits' && shown.screen === 'game';
+    case 'confirm': return shown.confirm === 'quit_to_lobby';
+    case 'settings': return shown.top === 'settings' && (!detail || shown.settingsTab === detail);
+    default: return shown.top === name;
   }
 }
 
