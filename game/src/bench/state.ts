@@ -115,6 +115,12 @@ function questLines(state: GameState): { id: QuestId; name: string; kind: string
   return lines.sort((first, second) => (first.kind === second.kind ? 0 : first.kind === 'main' ? -1 : 1));
 }
 
+/** How far the canoe is from someone ashore, and which way. */
+function canoeFrom(x: number, z: number, heading: number, at: { x: number; z: number }): { metres: number; compass: string; side: string } {
+  const bearing = Math.atan2(at.x - x, -(at.z - z));
+  return { metres: round(Math.hypot(at.x - x, at.z - z)), compass: compass(bearing), side: sideOf(bearing, heading) };
+}
+
 const stacks = (list: readonly { itemId: string; count: number }[]): string[] => list.map((stack) => `${stack.itemId} x${stack.count}`);
 
 /** The moment, as JSON with a one-line summary on top. */
@@ -194,6 +200,7 @@ export function readState(app: App, extras: StateExtras): Record<string, unknown
     canoe: {
       hull: HULL_TIERS[canoe.hullTier].id, tier: canoe.hullTier, parts: canoe.attachments.map((id) => ATTACHMENTS[id].name), beached: canoe.beached,
       water: round(canoe.waterLevel), sail: canoe.sailRaised, lantern: canoe.lanternLit, x: round(canoe.position.x), z: round(canoe.position.z),
+      ...(lead.mode === 'canoe' ? { aboard: true } : canoeFrom(x, z, lead.heading, canoe.position)),
       carriedBy: canoe.portagedBy.length > 0 ? canoe.portagedBy : undefined,
     },
     quests,
