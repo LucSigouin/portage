@@ -27,3 +27,7 @@ export interface Water {
  * The water owns it from here on and disposes of it.
  */
 export function createWater(reflection: Texture, resolution: Vector2, shore: Texture): Water;
+/** The shore map's GLSL (lattice, roughness, ground height) for a shore layout (`texture.userData.shore`). */
+export function shoreChunk(layout: unknown): string;
+/** The water surface's GLSL: the rules engine's wave sum, laid flat beyond the fine part of the mesh. Needs `shoreChunk` first. */
+export const SURFACE: string;

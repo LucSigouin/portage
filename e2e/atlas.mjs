@@ -2,6 +2,7 @@
 //
 //   node atlas.mjs                       every section, into scratch/revamp/bench/atlas/
 //   node atlas.mjs --only quests         remake one section, keep the others
+//     [--look soft [--setting full|middle|phone]] (the soft look, into scratch/revamp/look-soft/atlas)
 //     [--out <folder>]  [--url http://localhost:<port> | --port <n>] (default: its own server on a free port)  [--soft]  [--limit N]  (N pictures a section, for a quick try)
 //
 // Sections, each complete by the bench's list(), never a sample:
@@ -21,7 +22,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import {
-  HERE, changedCells, gridDifference, measurePicture, openBench, openBrowser, parseScript, pictureFault, readArguments, runVerb, showViewerThing, startServer,
+  HERE, changedCells, gridDifference, lookParameters, measurePicture, openBench, openBrowser, parseScript, pictureFault, readArguments, runVerb, showViewerThing, startServer,
 } from './benchlib.mjs';
 
 export const SECTIONS = [
@@ -41,12 +42,15 @@ if (only && !SECTIONS.some((section) => section.id === only)) {
 }
 const limit = Number(value('limit', 0)) || 0;
 
+/** `--look soft` (with `--setting`): the atlas in the soft look, into scratch/revamp/look-soft/atlas, never the bench's own folder. */
+const LOOK = lookParameters(value);
+const ATLAS_HOME = value('look') === 'soft' ? ['look-soft', 'atlas'] : value('look') ? ['look-soft', `atlas-${value('look')}`] : ['bench', 'atlas'];
 /** The atlas folder: --out, or scratch/revamp/bench/atlas of the repo this script sits in (main checkout or worktree). */
 function defaultOut() {
   let folder = resolve(HERE, '..');
   for (let up = 0; up < 6; up += 1) {
-    if (existsSync(join(folder, 'scratch', 'revamp'))) return join(folder, 'scratch', 'revamp', 'bench', 'atlas');
-    if (existsSync(join(folder, 'revamp')) && folder.endsWith('scratch')) return join(folder, 'revamp', 'bench', 'atlas');
+    if (existsSync(join(folder, 'scratch', 'revamp'))) return join(folder, 'scratch', 'revamp', ...ATLAS_HOME);
+    if (existsSync(join(folder, 'revamp')) && folder.endsWith('scratch')) return join(folder, 'revamp', ...ATLAS_HOME);
     folder = dirname(folder);
   }
   return null;
@@ -224,7 +228,7 @@ async function runLine(page, base, line, onGame) {
       continue;
     }
     if (!onGame.value) {
-      await openBench(page, base);
+      await openBench(page, base, LOOK);
       onGame.value = true;
     }
     const result = await runVerb(page, step.verb, step.args);
@@ -257,7 +261,7 @@ try {
   const opened = await openBrowser({ gpu: !flag('soft'), width: 1280, height: 720 });
   browser = opened.browser;
   const { page, problems } = opened;
-  await openBench(page, server.base);
+  await openBench(page, server.base, LOOK);
   const listed = await runVerb(page, 'list');
   await page.goto(`${server.base}/viewer.html`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.viewer?.probe().frames > 0, null, { timeout: 120_000 });

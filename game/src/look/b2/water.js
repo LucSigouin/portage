@@ -12,7 +12,7 @@ const fl = (n) => (Number.isInteger(n) ? n.toFixed(1) : String(n));
 // (ground height, roughness) stands in its top-left corner at one sample a cell. Where a shore bends inside a cell,
 // the block has a fine page of the same ground, found through the block index. `L` is the texture's ShoreLayout.
 // (shoremap.ts readShoreGround and readShoreRoughness repeat these two reads in JavaScript: keep them in step.)
-const shoreChunk = (L) => /* glsl */ `
+export const shoreChunk = (L) => /* glsl */ `
 uniform sampler2D tShore;
 const vec2 SHORE_TEXELS = vec2(${fl(L.width)}, ${fl(L.height)});
 // where a point stands on the lattice: sample i at i
@@ -38,7 +38,7 @@ float groundAt(vec2 p){
 
 // The water surface: the rules engine's wave sum (waves.js has the same sum for every other shader), with the
 // roughness read from the shore map in place of bands of z. Laid flat beyond the fine part of the water mesh.
-const SURFACE = /* glsl */ `
+export const SURFACE = /* glsl */ `
 uniform vec4 uWave[${WAVE_COUNT}];
 uniform vec4 uWaveArea;
 uniform float uStorm;
