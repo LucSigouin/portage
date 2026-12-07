@@ -10,26 +10,28 @@
 import { BOT_SEED } from '../bot/bot.ts';
 import {
   ATTACHMENTS, ATTACHMENT_IDS, BOTTLE_IDS, CHARACTER_IDS, ISLANDS_BY_ID, ITEMS, ITEM_IDS, NODES, NPC_IDS, PLACES_BY_ID,
-  QUESTS, REGION_IDS, STATIONS, TUNING, WEATHER_KINDS, isStackable,
+  QUESTS, REGION_IDS, STATIONS, TOOL_IDS, TUNING, WEATHER_KINDS, isStackable,
 } from '../data/index.ts';
-import type { AttachmentId, CharacterId, IslandId, ItemId, NpcId, QuestId, RegionId, StationId, WeatherKind } from '../data/index.ts';
+import type { AttachmentId, CharacterId, IslandId, ItemId, NpcId, QuestId, RegionId, StationId, ToolId, WeatherKind } from '../data/index.ts';
 import { COUNTRY } from '../data/country.ts';
 import { freeSpotNear, setPlayerCharacter, terrainHeight } from '../sim/index.ts';
 import type { GameState } from '../sim/index.ts';
 import { placeAt, placeNear } from '../sim/country.ts';
+import { putDown } from '../sim/portage.ts';
 import { grantItems } from '../sim/inventory.ts';
 import { updateQuests } from '../sim/quests.ts';
 import type { App } from '../client/app.ts';
 import type { CameraPose } from '../client/camera.ts';
 import { SETTINGS_TABS } from '../client/panels.ts';
 import type { OpenablePanelId, SettingsTabId } from '../client/contracts.ts';
-import { alongTrail } from '../client/debug/portagestage.ts';
-import { beachAt, floatAt, gameAfterQuest, setClock, setWeather, standAtPlace, teleport } from '../client/debug/staging.ts';
+import { alongTrail, carryAt } from '../client/debug/portagestage.ts';
+import { beachAt, floatAt, gameAfterQuest, placeSight, setClock, setWeather, standAtPlace, teleport } from '../client/debug/staging.ts';
+import { toastForEvent } from '../client/viewmodels/toasts.ts';
 import { openWater } from '../client/debug/waters.ts';
 import { stageVote } from '../client/debug/votestage.ts';
 import { populate } from '../look/animals/habits.ts';
 import type { Habit } from '../look/animals/habits.ts';
-import { list, placeIds, screenIds } from './catalog.ts';
+import { carryIds, list, placeIds, screenIds } from './catalog.ts';
 import { buildPiece, handOver, jumpToQuest, playBot, questStep, settleRules, standAtNode, standBy, toCanoe, upgradeHull, waterNear } from './play.ts';
 import { SCENES } from './scenes.ts';
 import { readState } from './state.ts';
@@ -64,6 +66,37 @@ export interface BenchHost {
 const METER_KEYS = ['hunger', 'thirst', 'energy'] as const;
 
 type CameraMode = 'play' | 'orbit' | 'top' | 'free';
+
+/**
+ * A stand `metres` from `point` with a camera's room behind it: the side toward `shore` first, then round the point.
+ * A side is refused where the ground 3 to 7 m behind the stand rises more than 1.5 m over it (the camera behind the
+ * figure would sit in the slope or against a wall), or where the stand is water.
+ */
+function clearStand(point: { x: number; z: number }, shore: { x: number; z: number }, metres = 9): { x: number; z: number; turned: boolean } {
+  const toShore = Math.atan2(shore.x - point.x, -(shore.z - point.z));
+  let first: { x: number; z: number } | null = null;
+  for (let index = 0; index < 16; index += 1) {
+    const bearing = toShore + (index % 2 === 1 ? 1 : -1) * Math.ceil(index / 2) * (Math.PI / 8);
+    const want = { x: point.x + Math.sin(bearing) * metres, z: point.z - Math.cos(bearing) * metres };
+    const stand = freeSpotNear(want.x, want.z, 6) ?? want;
+    first ??= stand;
+    const height = terrainHeight(stand.x, stand.z);
+    if (height < 0.2) continue;
+    const span = Math.max(0.01, Math.hypot(point.x - stand.x, point.z - stand.z));
+    const back = { x: (stand.x - point.x) / span, z: (stand.z - point.z) / span };
+    const side = { x: -back.z, z: back.x };
+    let clear = true;
+    for (const behind of [3, 5, 7]) {
+      for (const across of [-2, 0, 2]) {
+        const x = stand.x + back.x * behind + side.x * across;
+        const z = stand.z + back.z * behind + side.z * across;
+        if (terrainHeight(x, z) - height > 1.5) clear = false;
+      }
+    }
+    if (clear) return { ...stand, turned: index > 0 };
+  }
+  return { ...(first ?? point), turned: false };
+}
 
 interface FrameSample { rules: number; drawing: number; interface: number; total: number; drawCalls: number; triangles: number }
 
@@ -271,12 +304,18 @@ export class Bench {
   /**
    * Go to a place: an island id (`home_knoll`), a landmark place (`landmark:orchard_hill:farmhouse`), a survivor
    * (`odile`), a lake (`lake:shallows` for a region's open water, `lake:c-foot` for a water of the lake data), a
-   * jar or node id, `forest`, or a point `{x, z}`. Options: `onWater` (afloat at the nearest water), `facing`.
+   * jar or node id, `forest`, a carry (`c-p1`: the canoe on the shoulders, `along` 0 to 1 of the trail, 0.5 by
+   * default; `carry: false` stands there on foot), or a point `{x, z}`. Options: `onWater` (afloat at the nearest
+   * water), `facing`.
    */
-  async goto(target: string | { x: number; z: number }, options: { onWater?: boolean; facing?: number | string } = {}): Promise<Record<string, unknown>> {
+  async goto(target: string | { x: number; z: number }, options: { onWater?: boolean; facing?: number | string; along?: number; carry?: boolean } = {}): Promise<Record<string, unknown>> {
     const state = this.game();
     const lead = state.players[0];
-    if (state.canoe.portagedBy.length > 0) state.canoe.portagedBy = [];
+    if (state.canoe.portagedBy.length > 0 && !putDown(state)) {
+      // The rules found no ground to set it on here: the carriers let go where they stand.
+      state.canoe.portagedBy = [];
+      for (const player of state.players) if (player.mode === 'portage') player.mode = 'foot';
+    }
     let how: string;
     if (typeof target === 'object' && target !== null) {
       this.gotoPoint(state, target.x, target.z, options);
@@ -296,13 +335,10 @@ export class Bench {
       const place = PLACES_BY_ID[target];
       const point = place.points[0] ?? ISLANDS_BY_ID[place.islandId].center;
       beachAt(state, place.islandId);
-      const shore = ISLANDS_BY_ID[place.islandId].approach;
-      const span = Math.hypot(shore.x - point.x, shore.z - point.z) || 1;
-      const want = { x: point.x + ((shore.x - point.x) / span) * 9, z: point.z + ((shore.z - point.z) / span) * 9 };
-      const stand = freeSpotNear(want.x, want.z, 6) ?? want;
-      teleport(state, place.islandId, stand.x, stand.z);
+      const stand = clearStand(point, ISLANDS_BY_ID[place.islandId].approach);
+      teleport(state, placeAt(stand.x, stand.z) ?? place.islandId, stand.x, stand.z);
       lead.heading = headingOf(options.facing, Math.atan2(point.x - stand.x, -(point.z - stand.z)));
-      how = `on foot 9 m from ${place.name}, facing it`;
+      how = `on foot 9 m from ${place.name}, facing it${stand.turned ? ', from the side whose ground leaves the camera clear' : ''}`;
     } else if (typeof target === 'string' && (NPC_IDS as string[]).includes(target)) {
       standBy(state, target as NpcId);
       how = `beside ${target}`;
@@ -319,6 +355,27 @@ export class Bench {
         const middle = waterNear((ax + bx) / 2, (az + bz) / 2, 2) ?? { x: ax, z: az, heading: 0 };
         floatAt(state, middle.x, middle.z, headingOf(options.facing, middle.heading));
         how = `afloat on water ${name}`;
+      }
+    } else if (typeof target === 'string' && carryIds().includes(target)) {
+      const link = COUNTRY.links.find((entry) => entry.id === target);
+      if (!link || link.kind !== 'portage') throw new Error(`goto: ${target} is no carry`);
+      const share = clamp(Number(options.along ?? 0.5), 0, 1);
+      const along = alongTrail(link.path, share);
+      this.gotoPoint(state, along.x, along.z, { facing: options.facing ?? along.heading });
+      if (options.carry === false) how = `on foot on the carry ${target} (${link.from} to ${link.to}), ${Math.round(share * 100)}% of the way`;
+      else {
+        // The canoe is set down on the trail by hand (as the portage stage does), then lifted the way a player lifts
+        // it, by the rules' own `portage_lift`, so the carry is the rules' and holds while the game runs.
+        carryAt(state, along);
+        state.canoe.portagedBy = [];
+        state.canoe.beached = true;
+        lead.mode = 'foot';
+        lead.position = { x: along.x, y: terrainHeight(along.x, along.z), z: along.z };
+        lead.heading = along.heading;
+        lead.energy = Math.max(lead.energy, TUNING.survival.minimumEnergyToExert + 1);
+        const lifted = this.app.session.dispatch({ type: 'portage_lift' }, true) as { ok?: boolean; reason?: string } | undefined;
+        if (state.canoe.portagedBy.length === 0) throw new Error(`goto ${target}: the rules would not lift the canoe there (${JSON.stringify(lifted)})`);
+        how = `carrying the canoe over ${target} (${link.from} to ${link.to}), ${Math.round(share * 100)}% of the way`;
       }
     } else if (target === 'forest') {
       const trail = COUNTRY.links.find((link) => link.kind === 'portage');
@@ -460,6 +517,23 @@ export class Bench {
     return { ok: true, character: who };
   }
 
+  /** Hold a tool in the hand (list().tools) the way the tool belt does (`select_tool`); given first if not owned. `none` empties the hand. */
+  async hold(tool: ToolId | 'none'): Promise<Record<string, unknown>> {
+    const state = this.game();
+    const lead = state.players[0];
+    let given = false;
+    if (tool !== 'none') {
+      if (!TOOL_IDS.includes(tool)) throw new Error(`hold: one of ${TOOL_IDS.join(', ')} or none`);
+      if (!state.tools.includes(tool)) {
+        grantItems(state, lead, [{ itemId: tool, count: 1 }]);
+        given = true;
+      }
+    }
+    this.app.session.dispatch({ type: 'select_tool', toolId: tool === 'none' ? null : tool }, true);
+    await this.moved();
+    return { ok: lead.selectedTool === (tool === 'none' ? null : tool), holding: lead.selectedTool, given };
+  }
+
   // --- The story ----------------------------------------------------------------------------------------------------
 
   /** Put the story at a quest's step the way play gets there (`play.ts`): 0 given, n done. A step left out: done. */
@@ -470,6 +544,12 @@ export class Bench {
     const jump = jumpToQuest(questId, wanted, this.seed);
     this.adopt(jump.state);
     this.lastJump = jump.how;
+    // At the moment it is given, play shows the game's own note for it ("New quest: ..."); the jump drained that
+    // event, so the note is raised here from the same event and the same words.
+    if (wanted === 0 && questStep(jump.state, questId) === 0) {
+      const note = toastForEvent({ type: 'quest_started', questId }, jump.state, this.app.session.localPlayerId);
+      if (note) this.app.toasts.add(note);
+    }
     await this.moved();
     return { ok: jump.reached, quest: questId, asked: wanted, step: questStep(jump.state, questId), of: definition.objectives.length, how: jump.how };
   }
@@ -545,8 +625,11 @@ export class Bench {
         break;
       }
       case 'jar_card': {
-        const node = NODES.find((entry) => entry.bottleId !== null && !state.bottlesFound.includes(entry.bottleId));
-        if (!node) throw new Error('open jar_card: every jar is found in this game');
+        const node = detail
+          ? NODES.find((entry) => entry.bottleId === detail)
+          : NODES.find((entry) => entry.bottleId !== null && !state.bottlesFound.includes(entry.bottleId));
+        if (!node) throw new Error(detail ? `open jar_card: no jar ${detail} (list().jars)` : 'open jar_card: every jar is found in this game');
+        if (detail && state.bottlesFound.includes(detail as never)) throw new Error(`open jar_card:${detail}: that jar is found already in this game (reset first)`);
         standAtNode(state, node);
         settleRules(state, 0.05);
         await this.moved();
@@ -630,7 +713,7 @@ export class Bench {
    * nearest `near` (a place id, `{x, z}`, or the player), at an hour it is out, 12 m off and facing it, with the
    * animals calm so it stays for the picture. It makes no animal.
    */
-  async spawn(kind: string, options: { near?: string | { x: number; z: number }; close?: boolean } = {}): Promise<Record<string, unknown>> {
+  async spawn(kind: string, options: { near?: string | { x: number; z: number }; close?: boolean; distance?: number } = {}): Promise<Record<string, unknown>> {
     const state = this.game();
     this.habits ??= populate();
     const candidates = this.habits.filter((habit) => habit.kind === kind && !habit.sign);
@@ -649,6 +732,10 @@ export class Bench {
       }
     }
     if (options.close) moments.sort((first, second) => Number(first.flying) - Number(second.flying));
+    // How far the close camera stands, how high, and how high it aims: a small bird is framed at 2 to 3 m, low.
+    const away_ = clamp(Number(options.distance ?? 5), 1, 40);
+    const lift = Math.max(0.6, away_ * 0.44);
+    const aim = away_ < 4 ? 0.2 : 0.5;
     for (const { animal, hour } of moments) {
       {
         const time = day * TUNING.time.daySeconds + hour * TUNING.time.hourSeconds;
@@ -681,15 +768,15 @@ export class Bench {
         this.host.animals?.()?.setCalm(true);
         settleRules(state, 0.05);
         if (options.close) {
-          // A free camera 5 m from the animal, on the player's side, a little above it, looking at it.
+          // A free camera `distance` (5 m by default) from the animal, on the player's side, a little above it.
           const from = state.players[0].position;
           const length = Math.max(0.01, Math.hypot(from.x - at.x, from.z - at.z));
           const ground = Math.max(0, terrainHeight(at.x, at.z), Number.isFinite(height) ? height - 0.3 : 0);
           this.cameraMode = 'free';
           this.orbit = null;
           this.freePose = {
-            position: { x: at.x + ((from.x - at.x) / length) * 5, y: ground + 2.2, z: at.z + ((from.z - at.z) / length) * 5 },
-            target: { x: at.x, y: ground + 0.5, z: at.z },
+            position: { x: at.x + ((from.x - at.x) / length) * away_, y: ground + lift, z: at.z + ((from.z - at.z) / length) * away_ },
+            target: { x: at.x, y: ground + aim, z: at.z },
             fieldOfView: this.app.session.settings.graphics.fieldOfView,
           };
         }
@@ -700,7 +787,7 @@ export class Bench {
           const from = state.players[0].position;
           const length = Math.max(0.01, Math.hypot(from.x - drawn.x, from.z - drawn.z));
           const ground = Math.max(0, terrainHeight(drawn.x, drawn.z));
-          this.freePose = { ...this.freePose, position: { x: drawn.x + ((from.x - drawn.x) / length) * 5, y: ground + 2.2, z: drawn.z + ((from.z - drawn.z) / length) * 5 }, target: { x: drawn.x, y: ground + 0.5, z: drawn.z } };
+          this.freePose = { ...this.freePose, position: { x: drawn.x + ((from.x - drawn.x) / length) * away_, y: ground + lift, z: drawn.z + ((from.z - drawn.z) / length) * away_ }, target: { x: drawn.x, y: ground + aim, z: drawn.z } };
           await this.moved();
         }
         return { ok: true, animal: animal.id, kind, hour, at: { x: Math.round(at.x), z: Math.round(at.z) }, drawnAt: drawn ? { x: Math.round(drawn.x), z: Math.round(drawn.z) } : null, calm: true, camera: options.close ? 'close' : this.cameraMode };
@@ -739,9 +826,10 @@ export class Bench {
    * pitch (above level), distance (metres). `top`: straight down from `height` metres (default 160). `free`: from
    * `{x, y, z}` looking at `{tx, ty, tz}`.
    */
-  async camera(options: { mode?: CameraMode; yaw?: number; pitch?: number; distance?: number; height?: number; x?: number; y?: number; z?: number; tx?: number; ty?: number; tz?: number; fov?: number }): Promise<Record<string, unknown>> {
+  async camera(options: { mode?: CameraMode | 'look'; at?: string | { x: number; z: number }; lift?: number; yaw?: number; pitch?: number; distance?: number; height?: number; x?: number; y?: number; z?: number; tx?: number; ty?: number; tz?: number; fov?: number }): Promise<Record<string, unknown>> {
+    if (options.mode === 'look') return this.look(options);
     const mode = options.mode ?? (options.x !== undefined ? 'free' : options.distance !== undefined || options.pitch !== undefined || options.yaw !== undefined ? 'orbit' : 'play');
-    if (!['play', 'orbit', 'top', 'free'].includes(mode)) throw new Error('camera: mode play, orbit, top or free');
+    if (!['play', 'orbit', 'top', 'free'].includes(mode)) throw new Error('camera: mode play, orbit, top, free or look');
     this.cameraMode = mode;
     this.orbit = null;
     this.freePose = null;
@@ -760,6 +848,47 @@ export class Bench {
     this.app.frame(0);
     await this.settle();
     return { ok: true, mode, pose: this.app.lastPose ? this.poseFor(this.app.lastPose) : null };
+  }
+
+  /**
+   * `camera:{mode:'look', at, distance, height, lift}`: a free camera `distance` metres (4) from a thing, on the
+   * player's side of it, `height` (distance x 0.45) over the ground there, aimed `lift` (0.4) over the thing. `at`: a
+   * node id (list().ground, a jar), `camp` (the camp of the island the player is on), `canoe`, `player`, or `{x, z}`.
+   */
+  private async look(options: { at?: string | { x: number; z: number }; distance?: number; height?: number; lift?: number; fov?: number }): Promise<Record<string, unknown>> {
+    const state = this.game();
+    const lead = state.players[0];
+    const at = options.at ?? 'player';
+    let point: { x: number; y: number; z: number };
+    if (typeof at === 'object' && at !== null) point = { x: at.x, y: terrainHeight(at.x, at.z), z: at.z };
+    else if (at === 'player') point = { ...lead.position };
+    else if (at === 'canoe') point = { ...state.canoe.position };
+    else if (at === 'camp') {
+      const sight = placeSight(lead.islandId as IslandId);
+      point = { x: sight.x, y: terrainHeight(sight.x, sight.z), z: sight.z };
+    } else {
+      const node = NODES.find((entry) => entry.id === at);
+      if (!node) throw new Error(`camera look: at a node id, camp, canoe, player or {x, z}, not ${String(at)}`);
+      point = { x: node.position.x, y: Math.max(0, terrainHeight(node.position.x, node.position.z)), z: node.position.z };
+    }
+    const distance = clamp(Number(options.distance ?? 4), 0.5, 400);
+    const height = Number(options.height ?? distance * 0.45);
+    let away = { x: lead.position.x - point.x, z: lead.position.z - point.z };
+    if (Math.hypot(away.x, away.z) < 0.5) away = { x: -Math.sin(lead.heading), z: Math.cos(lead.heading) };
+    const span = Math.hypot(away.x, away.z);
+    const x = point.x + (away.x / span) * distance;
+    const z = point.z + (away.z / span) * distance;
+    this.cameraMode = 'free';
+    this.orbit = null;
+    this.freePose = {
+      position: { x, y: Math.max(0, terrainHeight(x, z), point.y) + height, z },
+      target: { x: point.x, y: point.y + Number(options.lift ?? 0.4), z: point.z },
+      fieldOfView: options.fov ?? this.app.session.settings.graphics.fieldOfView,
+    };
+    this.snapCamera();
+    this.app.frame(0);
+    await this.settle();
+    return { ok: true, mode: 'look', at, pose: this.freePose };
   }
 
   /** Show or hide the interface: `off` leaves the world alone on the screen. */
@@ -848,7 +977,7 @@ export function screenShown(screen: string, shown: Record<string, unknown>): boo
     case 'play': return shown.top === null;
     case 'trip_plan': return shown.tripPlan === true;
     case 'arrival': return typeof shown.arrival === 'string';
-    case 'jar_card': return shown.top === 'notebook';
+    case 'jar_card': return shown.top === 'notebook' && (!detail || (shown.notebook as { page?: string } | undefined)?.page === detail);
     case 'built_view': return Boolean(shown.builtView);
     case 'vote': return Boolean(shown.vote);
     case 'ending': return shown.top === 'credits' && shown.screen === 'game';
@@ -860,7 +989,7 @@ export function screenShown(screen: string, shown: Record<string, unknown>): boo
 
 /** The verbs `call` and the command line take. */
 export const BENCH_VERBS = [
-  'list', 'state', 'frame', 'goto', 'time', 'weather', 'give', 'giveAll', 'clearPack', 'meters', 'canoe', 'character',
+  'list', 'state', 'frame', 'goto', 'time', 'weather', 'give', 'giveAll', 'clearPack', 'meters', 'canoe', 'character', 'hold',
   'quest', 'reset', 'play', 'open', 'close', 'spawn', 'build', 'camera', 'hud', 'pause', 'resume', 'step', 'speed', 'scene',
 ] as const;
 
@@ -868,7 +997,9 @@ export const BENCH_VERBS = [
 export function verbIds(): Record<string, string[]> {
   const listed = list();
   return {
-    goto: [...placeIds(), ...NPC_IDS, ...REGION_IDS.map((id) => `lake:${id}`), ...COUNTRY.waters.map((water) => `lake:${water.id}`), 'forest'],
+    goto: [...placeIds(), ...NPC_IDS, ...REGION_IDS.map((id) => `lake:${id}`), ...COUNTRY.waters.map((water) => `lake:${water.id}`), 'forest', ...carryIds()],
+    hold: [...TOOL_IDS],
+    ground: listed.ground.map((thing) => thing.node),
     give: [...ITEM_IDS],
     weather: [...WEATHER_KINDS],
     open: [...listed.screens],
