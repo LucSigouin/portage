@@ -104,7 +104,7 @@ function parseValue(text) {
 
 /**
  * A script: `verb:arg,arg; verb; ...`. An argument that starts with `{` or `[` is JSON and takes the rest of the line.
- * `shot:<file>`, `keys:<code>:<ms>,...`, `wait:<ms>` and `mark:<note>` are the command line's own.
+ * `shot:<file>`, `keys:<code>:<ms>,...`, `wait:<ms>`, `mark:<note>` and `viewer:<id>` are the command line's own.
  */
 export function parseScript(script) {
   const lines = [];
@@ -112,7 +112,7 @@ export function parseScript(script) {
     const colon = raw.indexOf(':');
     const verb = colon < 0 ? raw : raw.slice(0, colon).trim();
     const rest = colon < 0 ? '' : raw.slice(colon + 1);
-    if (verb === 'shot' || verb === 'keys' || verb === 'mark' || verb === 'wait') {
+    if (verb === 'shot' || verb === 'keys' || verb === 'mark' || verb === 'wait' || verb === 'viewer') {
       lines.push({ verb, args: [rest.trim()] });
       continue;
     }
@@ -197,4 +197,29 @@ export function pictureFault(measure, previous) {
   if (measure.spread < 3) return `blank (one flat colour, spread ${measure.spread})`;
   if (previous && gridDifference(measure, previous) < 1.5) return `the same as the picture before it (difference ${gridDifference(measure, previous).toFixed(2)})`;
   return null;
+}
+
+/**
+ * Show one entry of the asset viewer's catalogue (`/viewer.html?thing=<id>`, `game/src/viewer`) in the page, the way a
+ * click on its list does, and wait until it is drawn. The page leaves the game: `openBench` brings it back.
+ */
+export async function showViewerThing(page, base, id) {
+  const onViewer = await page.evaluate(() => Boolean(window.viewer?.probe)).catch(() => false);
+  if (!onViewer) {
+    await page.goto(`${base}/viewer.html?thing=${encodeURIComponent(id)}`, { waitUntil: 'load' });
+    await page.waitForFunction(() => window.viewer?.probe().frames > 0, null, { timeout: 120_000 });
+  }
+  const probe = await page.evaluate(async (thing) => {
+    const known = window.viewer.probe().ids;
+    if (!known.includes(thing)) return { failure: `no viewer entry ${thing}` };
+    window.viewer.open(thing);
+    const frames = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await frames();
+    for (let tries = 0; tries < 40 && window.viewer.probe().thing !== thing; tries += 1) await frames();
+    await frames();
+    const { thing: shown, failure, triangles, drawCalls } = window.viewer.probe();
+    return { thing: shown, failure, triangles, drawCalls };
+  }, id);
+  if (probe.failure) throw new Error(`viewer:${id}: ${probe.failure}`);
+  return probe;
 }

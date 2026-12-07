@@ -12,7 +12,8 @@
 // Script lines are `verb:arg,arg` separated by `;`. Verbs: every verb of window.__bench (list, state, frame, goto,
 // time, weather, give, giveAll, clearPack, meters, canoe, character, quest, reset, open, close, spawn, build, camera,
 // hud, pause, resume, step, speed, scene), and the command line's own: shot:<file> (.jpg or .png), keys:<code>:<ms>,
-// wait:<ms>, mark:<note> (kept in scratch/revamp/bench/marks/ through the dev server).
+// wait:<ms>, mark:<note> (kept in scratch/revamp/bench/marks/ through the dev server), viewer:<id> (one entry of the
+// asset viewer's catalogue, /viewer.html?thing=<id>: the page leaves the game, so put it last).
 // An argument that starts with { or [ is JSON: camera:{"mode":"top","height":200}.
 // Prints each verb's answer as a JSON line, `state` in full, then every console error. Exits 1 on a page error or a
 // verb that failed, 2 on bad arguments.
@@ -20,7 +21,7 @@ import { mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  DEFAULT_PORT, holdKeys, measurePicture, openBench, openBrowser, parseScript, pictureFault, readArguments, runVerb, startServer, takePicture,
+  DEFAULT_PORT, holdKeys, measurePicture, openBench, openBrowser, parseScript, pictureFault, readArguments, runVerb, showViewerThing, startServer, takePicture,
 } from './benchlib.mjs';
 
 const { value, flag } = readArguments();
@@ -35,7 +36,7 @@ const quiet = flag('quiet');
 const print = (line) => { if (!quiet) console.log(line); };
 
 /** Run a script in an open page. Returns what each line gave, the pictures taken and the last state. */
-async function runScript(page, lines) {
+async function runScript(page, lines, base = '') {
   const results = [];
   const pictures = [];
   let state = null;
@@ -54,6 +55,8 @@ async function runScript(page, lines) {
     } else if (line.verb === 'wait') {
       await page.waitForTimeout(Number(line.args[0]) || 0);
       result = { waited: Number(line.args[0]) || 0 };
+    } else if (line.verb === 'viewer') {
+      result = await showViewerThing(page, base, line.args[0]);
     } else if (line.verb === 'mark') {
       result = await page.evaluate((note) => window.__bench.mark(note), line.args[0]);
     } else {
@@ -118,7 +121,7 @@ try {
     exitCode = failed === 0 ? 0 : 1;
   } else {
     try {
-      await runScript(page, parseScript(script));
+      await runScript(page, parseScript(script), server.base);
       const keys = value('keys');
       if (keys) await holdKeys(page, keys);
     } catch (error) {

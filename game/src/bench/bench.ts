@@ -30,7 +30,7 @@ import { stageVote } from '../client/debug/votestage.ts';
 import { populate } from '../look/animals/habits.ts';
 import type { Habit } from '../look/animals/habits.ts';
 import { list, placeIds, screenIds } from './catalog.ts';
-import { buildPiece, handOver, jumpToQuest, questStep, settleRules, standAtNode, standBy, toCanoe, upgradeHull, waterNear } from './play.ts';
+import { buildPiece, handOver, jumpToQuest, playBot, questStep, settleRules, standAtNode, standBy, toCanoe, upgradeHull, waterNear } from './play.ts';
 import { SCENES } from './scenes.ts';
 import { readState } from './state.ts';
 import type { AnimalSeen } from './state.ts';
@@ -470,6 +470,20 @@ export class Bench {
     return { ok: true, seed: this.seed };
   }
 
+  /**
+   * A new game on the bench's seed (or the one given), played by the bot's own inputs (`bot/`, the driver the bot's
+   * tests use) for `seconds` of game time, then shown: the moment play reaches after that long, not a posed one.
+   */
+  async play(seconds: number, options: { seed?: number } = {}): Promise<Record<string, unknown>> {
+    if (!(seconds >= 0)) throw new Error('play: seconds of game time, 0 or more');
+    if (options.seed !== undefined) this.seed = Math.max(0, Math.round(options.seed));
+    const run = playBot(this.seed, (state) => state.playedSeconds >= seconds);
+    this.adopt(run.state);
+    this.lastJump = [`the bot played ${Math.round(run.minutes * 60)} s of game time on seed ${this.seed} (${run.stopped})`];
+    await this.moved();
+    return { ok: run.stopped === 'reached', seconds: Math.round(run.minutes * 60), seed: this.seed, stopped: run.stopped };
+  }
+
   // --- Screens -----------------------------------------------------------------------------------------------------
 
   /** Open a screen (list().screens) the way the player meets it. */
@@ -802,7 +816,7 @@ export function screenShown(screen: string, shown: Record<string, unknown>): boo
 /** The verbs `call` and the command line take. */
 export const BENCH_VERBS = [
   'list', 'state', 'frame', 'goto', 'time', 'weather', 'give', 'giveAll', 'clearPack', 'meters', 'canoe', 'character',
-  'quest', 'reset', 'open', 'close', 'spawn', 'build', 'camera', 'hud', 'pause', 'resume', 'step', 'speed', 'scene',
+  'quest', 'reset', 'play', 'open', 'close', 'spawn', 'build', 'camera', 'hud', 'pause', 'resume', 'step', 'speed', 'scene',
 ] as const;
 
 /** Ids each verb takes, from `list()`: what the unit tests walk through, every entry. */
