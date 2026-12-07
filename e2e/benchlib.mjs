@@ -160,30 +160,40 @@ export async function takePicture(page, file, quality = 86) {
 }
 
 /**
- * Measure a picture in the page: its mean and spread of brightness (0 to 255), and a 32 x 18 grid of it for
- * comparing two pictures. Black: mean under 8. Blank: spread under 3 (one flat colour).
+ * Measure a picture in the page: its mean and spread of brightness (0 to 255), and a 160 x 90 grid of it for
+ * comparing two pictures. Black: mean under 8. Blank: spread under 3 (one flat colour). With `thumb`, also a
+ * 384 x 216 JPEG copy (base64).
  */
-export async function measurePicture(page, buffer) {
+export const GRID = { width: 160, height: 90 };
+export async function measurePicture(page, buffer, { thumb = false } = {}) {
   const base64 = Buffer.from(buffer).toString('base64');
-  return page.evaluate(async (data) => {
+  return page.evaluate(async ({ data, grid, thumb }) => {
     const image = new Image();
     image.src = `data:image/jpeg;base64,${data}`;
     await image.decode();
     const canvas = document.createElement('canvas');
-    canvas.width = 32;
-    canvas.height = 18;
+    canvas.width = grid.width;
+    canvas.height = grid.height;
     const context = canvas.getContext('2d');
-    context.drawImage(image, 0, 0, 32, 18);
-    const pixels = context.getImageData(0, 0, 32, 18).data;
-    const grid = [];
-    for (let index = 0; index < pixels.length; index += 4) grid.push(Math.round(0.299 * pixels[index] + 0.587 * pixels[index + 1] + 0.114 * pixels[index + 2]));
-    const mean = grid.reduce((sum, value) => sum + value, 0) / grid.length;
-    const spread = Math.sqrt(grid.reduce((sum, value) => sum + (value - mean) ** 2, 0) / grid.length);
-    return { mean: Math.round(mean * 10) / 10, spread: Math.round(spread * 10) / 10, grid };
-  }, base64);
+    context.drawImage(image, 0, 0, grid.width, grid.height);
+    const pixels = context.getImageData(0, 0, grid.width, grid.height).data;
+    const values = [];
+    for (let index = 0; index < pixels.length; index += 4) values.push(Math.round(0.299 * pixels[index] + 0.587 * pixels[index + 1] + 0.114 * pixels[index + 2]));
+    const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
+    const spread = Math.sqrt(values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / values.length);
+    let small = null;
+    if (thumb) {
+      const copy = document.createElement('canvas');
+      copy.width = 384;
+      copy.height = 216;
+      copy.getContext('2d').drawImage(image, 0, 0, 384, 216);
+      small = copy.toDataURL('image/jpeg', 0.72).split(',')[1];
+    }
+    return { mean: Math.round(mean * 10) / 10, spread: Math.round(spread * 10) / 10, grid: values, thumb: small };
+  }, { data: base64, grid: GRID, thumb });
 }
 
-/** Mean difference of two measured grids, 0 to 255: under 1.5 is the same picture. */
+/** Mean difference of two measured grids, 0 to 255. */
 export function gridDifference(first, second) {
   if (!first || !second) return 255;
   let sum = 0;
@@ -191,11 +201,25 @@ export function gridDifference(first, second) {
   return sum / first.grid.length;
 }
 
-/** What is wrong with a picture, or null: black, blank, or the same as the one before it. */
+/**
+ * How many cells of the grid changed by more than 24 of 255 between two pictures. A small thing added to a scene
+ * (a part on the canoe) changes some tens of cells; the same moment drawn twice changes none.
+ */
+export function changedCells(first, second) {
+  if (!first || !second) return first?.grid.length ?? 0;
+  let count = 0;
+  for (let index = 0; index < first.grid.length; index += 1) if (Math.abs(first.grid[index] - second.grid[index]) > 24) count += 1;
+  return count;
+}
+
+/** What is wrong with a picture, or null: black, blank, or the same as the one before it (under 6 cells changed). */
 export function pictureFault(measure, previous) {
   if (measure.mean < 8) return `black (mean brightness ${measure.mean})`;
   if (measure.spread < 3) return `blank (one flat colour, spread ${measure.spread})`;
-  if (previous && gridDifference(measure, previous) < 1.5) return `the same as the picture before it (difference ${gridDifference(measure, previous).toFixed(2)})`;
+  if (previous) {
+    const changed = changedCells(measure, previous);
+    if (changed < 6) return `the same as the picture before it (${changed} of ${measure.grid.length} cells changed, mean difference ${gridDifference(measure, previous).toFixed(2)})`;
+  }
   return null;
 }
 
