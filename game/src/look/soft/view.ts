@@ -1,0 +1,328 @@
+/**
+ * The soft look on the real game (`?look=soft`): the old world view builds, culls and moves everything as it always
+ * has (islands, nodes, canoe, crew, animals, pings, marks, lamps, the signal fire, the plane), and this one only
+ * draws it differently. Lit colour instead of ink: three.js's own lights, soft shadows and fog, a soft sky, the water
+ * worn by the old water mesh (the same wave sum, so the canoe floats on what is drawn), rain as streaks, lamps and
+ * fires as real lights. Things with a Blender model are drawn as the model (`dress.ts`), the rest as their coded
+ * shape in plain lit colour (`materials.ts`). It holds no rule and writes nothing to the state.
+ */
+import * as THREE from 'three';
+import { selectTimeOfDay } from '../../sim/index.ts';
+import type { CameraPose } from '../../client/contracts.ts';
+import { crewOf } from '../crew.ts';
+import { atTheShore } from '../../client/viewmodels/shore.ts';
+import { islandCharted } from '../../sim/index.ts';
+import { lampsOf, poolLamps, LAMP_SLOTS } from '../lamps.ts';
+import { forestForm, qualityAt, windowPixelRatio } from '../quality.ts';
+import { rainVelocity, wetFor } from '../weather.ts';
+import { InkWashWorldView } from '../world-view.ts';
+import type { LookProbe } from '../world-view.ts';
+import { setWetGround, softSurface } from './materials.ts';
+import { softPalette } from './palette.ts';
+import type { SoftPalette } from './palette.ts';
+import { SoftRain } from './rain.ts';
+import { SOFT_SETTINGS, overBudget, pinnedTier, softTier } from './settings.ts';
+import type { SoftSettings, SoftTier } from './settings.ts';
+import { createSoftSky } from './sky.ts';
+import type { SoftSky } from './sky.ts';
+import { createSoftWater } from './water.ts';
+import type { SoftWater } from './water.ts';
+
+/** Layer of objects the soft look never draws (an original whose model is drawn in its place, the old sky). */
+export const HIDDEN_LAYER = 31;
+
+const colourOf = (target: THREE.Color, value: readonly [number, number, number]): THREE.Color => target.setRGB(value[0], value[1], value[2], THREE.SRGBColorSpace);
+
+/** What the soft look adds to the probe. */
+export interface SoftProbe {
+  tier: SoftTier;
+  triangles: number;
+  drawCalls: number;
+  budget: number;
+  over: string | null;
+  hour: number;
+  night: number;
+  lights: number;
+  /** Materials the soft look found and left as they were, by name: what still draws in the old way. */
+  kept: string[];
+}
+
+export class SoftWorldView extends InkWashWorldView {
+  private softSky: SoftSky | null = null;
+  private softWater: SoftWater | null = null;
+  private readonly softRain = new SoftRain();
+  private readonly key = new THREE.DirectionalLight(0xffffff, 3);
+  private readonly hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1.5);
+  private readonly lamps: THREE.PointLight[] = [];
+  private readonly fog = new THREE.FogExp2(0xcccccc, 0.001);
+  private readonly mirrorCamera = new THREE.PerspectiveCamera();
+  private mirrorTarget: THREE.WebGLRenderTarget | null = null;
+  private readonly mirrorMatrix = new THREE.Matrix4();
+  private readonly waterLevel = [new THREE.Plane(new THREE.Vector3(0, 1, 0), 0.02)];
+  private softSettings: SoftSettings = SOFT_SETTINGS.full;
+  private pinned: SoftTier | null = null;
+  private palette: SoftPalette | null = null;
+  private readonly kept = new Set<string>();
+  private readonly rainShare = { value: 0 };
+  private hour = 12;
+  private lastTriangles = 0;
+  private lastCalls = 0;
+  private lampsLit = 0;
+
+  protected override makeRenderer(): THREE.WebGLRenderer {
+    // The soft look draws straight to the canvas: it needs the canvas's own depth and multisampling.
+    return new THREE.WebGLRenderer({ antialias: true, alpha: false, depth: true, stencil: false, powerPreference: 'high-performance' });
+  }
+
+  override mount(container: HTMLElement): void {
+    this.pinned = pinnedTier(new URLSearchParams(window.location.search).get('soft'));
+    super.mount(container);
+    // The old look's palette turns colour management off page-wide (`b2/palette.js`); the soft look's lit colours need it.
+    THREE.ColorManagement.enabled = true;
+    const renderer = this.renderer!;
+    renderer.toneMapping = THREE.NeutralToneMapping;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.sky!.mesh.visible = false;
+    const sky = createSoftSky();
+    this.softSky = sky;
+    const water = createSoftWater(this.water!.uniforms, this.rainShare);
+    this.softWater = water;
+    this.water!.mesh.material = water.material;
+    this.water!.mesh.renderOrder = 5;
+    this.scene.fog = this.fog;
+    this.key.castShadow = true;
+    this.key.shadow.bias = -0.0004;
+    this.key.shadow.normalBias = 0.05;
+    this.key.shadow.radius = 1;
+    this.key.shadow.camera.near = 1;
+    this.key.shadow.camera.far = 600;
+    for (let slot = 0; slot < LAMP_SLOTS; slot += 1) {
+      const lamp = new THREE.PointLight(0xffc78a, 0, 10, 1.4);
+      lamp.castShadow = false;
+      this.lamps.push(lamp);
+      this.scene.add(lamp);
+    }
+    this.scene.add(sky.mesh, this.key, this.key.target, this.hemi, this.softRain.mesh);
+    this.restyle();
+  }
+
+  /** Size everything for a rung: the ladder's own, or one the chip test is timing. The old look's pen buffers are never sized. */
+  protected override applyQuality(rung = this.ladder.rung): void {
+    const renderer = this.renderer;
+    if (!renderer || !this.water) return;
+    this.quality = qualityAt(this.ceiling, rung);
+    this.softSettings = SOFT_SETTINGS[softTier(this.graphics, rung, this.pinned)];
+    this.showForest(forestForm(this.rendererName, this.quality.forest, this.forestForced));
+    const ratio = Math.min(this.softSettings.pixelRatio, windowPixelRatio(this.width, this.height, this.pixelRatio))
+      * (this.graphics?.renderScale ?? 1) * this.quality.resolution;
+    renderer.setPixelRatio(Math.max(0.5, ratio));
+    renderer.setSize(this.width, this.height, true);
+    const canvas = renderer.getDrawingBufferSize(new THREE.Vector2());
+    this.canvasWidth = canvas.x;
+    this.canvasHeight = canvas.y;
+    const mirror = this.softSettings.mirror;
+    if (mirror > 0) {
+      const width = Math.max(64, Math.round(canvas.x * mirror));
+      const height = Math.max(64, Math.round(canvas.y * mirror));
+      if (!this.mirrorTarget) this.mirrorTarget = new THREE.WebGLRenderTarget(width, height, { type: THREE.HalfFloatType });
+      else this.mirrorTarget.setSize(width, height);
+    } else {
+      this.mirrorTarget?.dispose();
+      this.mirrorTarget = null;
+    }
+    const shadow = this.softSettings.shadowMap;
+    if (this.key.shadow.mapSize.x !== shadow) {
+      this.key.shadow.mapSize.set(shadow, shadow);
+      this.key.shadow.map?.dispose();
+      this.key.shadow.map = null;
+    }
+    this.camera.aspect = this.width / this.height;
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** Every mesh in its soft material. New meshes (a built piece, a puff, a figure) are caught the frame they appear. */
+  private restyle(): void {
+    this.scene.traverse((object) => {
+      const mesh = object as THREE.Mesh;
+      if (!mesh.isMesh || !mesh.material || Array.isArray(mesh.material)) return;
+      const material = mesh.material;
+      if (material.userData.soft || material.userData.softKept) return;
+      const soft = softSurface(material);
+      if (soft) {
+        mesh.material = soft;
+        const terrain = (soft as THREE.MeshStandardMaterial).name === 'soft-terrain';
+        mesh.receiveShadow = true;
+        mesh.castShadow = !terrain;
+      } else {
+        material.userData.softKept = true;
+        this.kept.add(material.name || material.type);
+      }
+    });
+  }
+
+  /** The light, the sky, the fog and the water for this moment. */
+  private light(eye: THREE.Vector3, subject: { x: number; y: number; z: number }): SoftPalette {
+    const state = this.state!;
+    this.hour = selectTimeOfDay(state).hour;
+    const look = this.weather!;
+    const palette = softPalette(this.hour, look);
+    this.palette = palette;
+    const renderer = this.renderer!;
+    renderer.toneMappingExposure = palette.exposure;
+    colourOf(this.fog.color, palette.haze);
+    this.fog.density = palette.fogDensity;
+    renderer.setClearColor(this.fog.color, 1);
+    colourOf(this.key.color, palette.keyColour);
+    this.key.intensity = palette.keyIntensity;
+    colourOf(this.hemi.color, palette.hemiSky);
+    colourOf(this.hemi.groundColor, palette.hemiGround);
+    this.hemi.intensity = palette.hemiIntensity;
+    // The shadow's square follows the subject, snapped to its own texels so its edges hold still as the eye moves.
+    const reach = this.softSettings.shadowReach;
+    const step = (reach * 2) / this.softSettings.shadowMap;
+    const centreX = Math.round(subject.x / step) * step;
+    const centreZ = Math.round(subject.z / step) * step;
+    const [kx, ky, kz] = palette.key;
+    this.key.target.position.set(centreX, subject.y, centreZ);
+    this.key.position.set(centreX + kx * 300, subject.y + ky * 300, centreZ + kz * 300);
+    this.key.target.updateMatrixWorld();
+    const camera = this.key.shadow.camera;
+    if (camera.right !== reach) {
+      Object.assign(camera, { left: -reach, right: reach, top: reach, bottom: -reach });
+      camera.updateProjectionMatrix();
+    }
+    this.key.castShadow = this.softSettings.shadowMap > 0 && palette.keyIntensity > 0.05;
+    this.softSky!.update(palette, eye);
+    setWetGround(wetFor(look));
+    this.rainShare.value = look.rain;
+    this.softRain.update(this.rainStrokes ? look.rain : 0, rainVelocity(look), eye, 0.35 + 0.65 * (1 - palette.night));
+    // Lamps and fires: the nearest four throw real light, as much as the hour lets show.
+    const lamps = lampsOf(state, this.stage === 'lobby' ? { lantern: null, firebox: null } : this.canoe.lights());
+    const pools = poolLamps(lamps, subject.x, subject.z);
+    let lit = 0;
+    this.lamps.forEach((light, slot) => {
+      const lamp = pools[slot];
+      const strength = lamp ? lamp.strength * Math.max(0.15, palette.lampShare) : 0;
+      light.visible = strength > 0.01;
+      if (!light.visible || !lamp) return;
+      lit += 1;
+      light.position.set(...lamp.position);
+      light.color.setRGB(lamp.tint[0], lamp.tint[1] * 0.92, lamp.tint[2] * 0.8, THREE.SRGBColorSpace);
+      light.distance = lamp.reach * 2.2;
+      light.intensity = strength * (lamp.reach > 30 ? 40 : 9);
+    });
+    this.lampsLit = lit;
+    return palette;
+  }
+
+  /** The mirrored world for the water, from under the water's level. */
+  private drawMirror(camera: THREE.PerspectiveCamera): void {
+    const renderer = this.renderer!;
+    const target = this.mirrorTarget;
+    if (!target) return;
+    const mirror = this.mirrorCamera;
+    mirror.copy(camera, false);
+    mirror.position.set(camera.position.x, -camera.position.y, camera.position.z);
+    const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+    mirror.up.set(0, -1, 0);
+    mirror.lookAt(mirror.position.x + forward.x, mirror.position.y - forward.y, mirror.position.z + forward.z);
+    mirror.updateMatrixWorld();
+    mirror.projectionMatrix.copy(camera.projectionMatrix);
+    this.mirrorMatrix.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1)
+      .multiply(mirror.projectionMatrix).multiply(mirror.matrixWorldInverse);
+    const hidden = [this.water!.mesh, this.softRain.mesh, this.glows.mesh, this.beams.mesh].filter((object) => object.visible);
+    for (const object of hidden) object.visible = false;
+    renderer.clippingPlanes = this.waterLevel;
+    const shadows = renderer.shadowMap.autoUpdate;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.setRenderTarget(target);
+    renderer.clear();
+    renderer.render(this.scene, mirror);
+    renderer.setRenderTarget(null);
+    renderer.shadowMap.autoUpdate = shadows;
+    renderer.clippingPlanes = [];
+    for (const object of hidden) object.visible = true;
+  }
+
+  override render(pose: CameraPose): void {
+    const { renderer, water, marks, state } = this;
+    if (!renderer || !water || !marks || !state || !this.weather) return;
+    const camera = this.camera;
+    camera.position.set(pose.position.x, pose.position.y, pose.position.z);
+    camera.lookAt(pose.target.x, pose.target.y, pose.target.z);
+    if (camera.fov !== pose.fieldOfView) {
+      camera.fov = pose.fieldOfView;
+      camera.updateProjectionMatrix();
+    }
+    camera.updateMatrixWorld();
+    if (this.stallMilliseconds > 0) {
+      const until = performance.now() + this.stallMilliseconds;
+      while (performance.now() < until);
+    }
+    const subject = crewOf(state).local.position;
+    if (this.cullDue || this.frameCount % 10 === 1) {
+      this.cullDue = false;
+      this.cull();
+    }
+    water.follow(camera, subject.x, subject.z);
+    const local = crewOf(state).local;
+    marks.update(camera, subject, local.mode === 'canoe', this.ready, this.stage === 'game', atTheShore(local), (islandId) => islandCharted(state, islandId));
+    this.restyle();
+    renderer.info.reset();
+    water.renderWake(renderer);
+    const palette = this.light(camera.position, subject);
+    const draw = (): void => {
+      renderer.setRenderTarget(null);
+      if (this.mirrorTarget) this.drawMirror(camera);
+      this.softWater!.update(palette, this.mirrorTarget?.texture ?? null, this.mirrorTarget ? this.mirrorMatrix : null, this.fog.color, this.fog.density);
+      renderer.setRenderTarget(null);
+      renderer.clear(true, true, false);
+      renderer.render(this.scene, camera);
+      // The marks over everything, as the old look draws them: their own colours, no tone.
+      const tone = renderer.toneMapping;
+      renderer.toneMapping = THREE.NoToneMapping;
+      renderer.clearDepth();
+      renderer.render(marks.scene, camera);
+      renderer.toneMapping = tone;
+      this.lastTriangles = renderer.info.render.triangles;
+      this.lastCalls = renderer.info.render.calls;
+    };
+    if (this.chipTestDue) this.startOnFittingRung(draw);
+    else if (this.ladder.asking !== null) this.answerLadder(this.ladder.asking, draw);
+    else return draw();
+    renderer.info.reset();
+    draw();
+  }
+
+  /** The soft look's own numbers. */
+  softProbe(): SoftProbe {
+    return {
+      tier: this.softSettings.tier,
+      triangles: this.lastTriangles,
+      drawCalls: this.lastCalls,
+      budget: this.softSettings.budget,
+      over: overBudget(this.softSettings.tier, this.lastTriangles),
+      hour: this.hour,
+      night: this.palette?.night ?? 0,
+      lights: this.lampsLit,
+      kept: [...this.kept].sort(),
+    };
+  }
+
+  override probe(): LookProbe & { soft: SoftProbe } {
+    return { ...super.probe(), soft: this.softProbe() };
+  }
+
+  override ladderNote(): string {
+    return `rung ${this.ladder.rung} · soft ${this.softSettings.tier}`;
+  }
+
+  override dispose(): void {
+    this.mirrorTarget?.dispose();
+    this.mirrorTarget = null;
+    super.dispose();
+  }
+}
+
