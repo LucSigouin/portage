@@ -102,11 +102,11 @@ describe('every id list() gives goes through its verb', () => {
     }
   });
 
-  it('weather: every kind is the weather after it, and holds', async () => {
+  it('weather: every kind is the weather after it, and holds past the 4 minutes a staged weather lasts', async () => {
     const { bench } = fakeBench();
     for (const kind of WEATHER_KINDS) {
       await bench.weather(kind);
-      await bench.step(30);
+      await bench.step(300);
       expect((bench.state() as unknown as Read).weather?.kind, kind).toBe(kind);
     }
   });
