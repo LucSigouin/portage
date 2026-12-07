@@ -14,7 +14,7 @@ import type { CharacterId } from '../../data/index.ts';
 import type { CrewView } from '../crewlobby.ts';
 import type { InterfaceIntent } from '../intents.ts';
 import type { ButtonModel } from './types.ts';
-import { STORAGE_KEYS } from '../../channel.ts';
+import { STORAGE_KEYS } from '../../storagekeys.ts';
 
 /** The door the screen was opened from: a new game in a slot, or a friend's crew. */
 export type CastDoor = { kind: 'new_game'; slot: number } | { kind: 'join' };

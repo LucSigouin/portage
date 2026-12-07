@@ -7,8 +7,8 @@
 // it kept. Nothing leaves this computer. Live mode sends no note: a deploy of the game leaves none in the store.
 // A fourth word breaks the policy on purpose, to see this test fail: `break` (no scripts), `break-send` (no sends).
 // A copy of the game built for a folder of a site: SMOKE_BASE=/<folder>/ is the path it is served under in local mode.
-// SMOKE_KEYS=portage-beta. also watches every name the page reads or writes in browser storage: each must start
-// with that, and there must be some. SMOKE_TITLE="Portage beta" is the title the page must have.
+// SMOKE_KEYS=portage. also watches every name the page reads or writes in browser storage: each must start
+// with that, and there must be some. SMOKE_TITLE="Portage" is the title the page must have.
 // Without them: the site's root (/), and storage and the title are not looked at.
 import { readFileSync, existsSync } from 'node:fs';
 import { extname, join } from 'node:path';

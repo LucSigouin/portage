@@ -31,7 +31,7 @@ import { hostTabRoom, joinTabRoom } from './net/index.ts';
 import { resolveFeedbackAddress } from './net/feedback.ts';
 import { resolveRelayAddress } from './net/relay.ts';
 import type { SocketLike } from './net/relay.ts';
-import { STORAGE_KEYS } from './channel.ts';
+import { STORAGE_KEYS } from './storagekeys.ts';
 
 /** Where the relay is, from the build (`vite.config.ts`). Empty: this build has no relay, and nothing below runs. */
 declare const __PORTAGE_RELAY__: string;

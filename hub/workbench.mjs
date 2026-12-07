@@ -7,8 +7,7 @@
 //            The copy for portage.sigouin.net/workbench (deploy/deploy.sh builds it into the game's folder).
 //            It keeps only links that leave the folder: the reports and the hub stay on the home network.
 //   Words:   node hub/workbench.mjs --words <file> --out <folder>
-//            Another page in the same shape, from its own words file. The beta's page at sigouin.net/portage-beta/workbench
-//            is hub/workbench-beta.json (deploy/deploy-beta.sh builds it). Without --words: hub/workbench.json.
+//            Another page in the same shape, from its own words file. Without --words: hub/workbench.json.
 //
 // KEEPING IT CURRENT
 //   Edit hub/workbench.json only: the words and the numbers. Its "_how" lines explain the shape. Then rebuild.

@@ -7,7 +7,6 @@
  */
 import { describe, expect, it } from 'vitest';
 import { ISLANDS, TUNING } from '../src/data/index.ts';
-import { channelProtocolVersion } from '../src/channel.ts';
 import { PROTOCOL_VERSION } from '../src/net/messages.ts';
 import { SAVE_VERSION, deserialize, serialize } from '../src/save/index.ts';
 import { STATE_VERSION, createGame, drainEvents } from '../src/sim/index.ts';
@@ -39,15 +38,12 @@ describe('the fog of war is gone', () => {
     }
   });
 
-  it('is save version 8 and co-op version 14, the beta 1000 over the live number', () => {
+  it('is save version 8 and co-op version 14', () => {
     // Co-op 12 since the lore's places (`net/messages.ts`); the save's shape did not move with them, its world did.
     // Save 7 and co-op 13 since the portage (the pins were 6 and 12: `sim/portage.ts`, `CanoeState.portagedBy`).
     // Save 8 and co-op 14 since the side lakes (wave 7: five places, six quests, five keepsakes, world lakes-c-3).
     expect(STATE_VERSION).toBe(8);
     expect(SAVE_VERSION).toBe(8);
-    expect(channelProtocolVersion(14, 'live')).toBe(14);
-    expect(channelProtocolVersion(14, 'beta')).toBe(1014);
-    // The tests run as the live copy.
     expect(PROTOCOL_VERSION).toBe(14);
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BETA_PROTOCOL_OFFSET, CHANNEL, STORAGE_KEYS, channelProtocolVersion, storageKeys, storagePrefix } from '../src/channel.ts';
+import { STORAGE_KEYS } from '../src/storagekeys.ts';
 import { carrySlot } from '../src/client/carrystore.ts';
 import { FEEDBACK_DRAFT_SLOT } from '../src/client/feedback.ts';
 import { CAST_PICK_SLOT } from '../src/client/viewmodels/cast.ts';
@@ -23,10 +23,8 @@ const LIVE_KEYS = {
   tabRoomPrefix: 'portage.crew.',
 };
 
-describe('the live game and the beta are kept apart', () => {
-  it('a build without PORTAGE_CHANNEL is the live game, with every storage name as it has always been', () => {
-    expect(CHANNEL).toBe('live');
-    expect(storageKeys('live')).toEqual(LIVE_KEYS);
+describe('the names the game keeps in browser storage', () => {
+  it('are every one as it has always been', () => {
     expect(STORAGE_KEYS).toEqual(LIVE_KEYS);
     expect(SETTINGS_KEY).toBe('portage.settings');
     expect(SAVE_KEY_PREFIX).toBe('portage.save.');
@@ -35,34 +33,20 @@ describe('the live game and the beta are kept apart', () => {
     expect(carrySlot('Ada')).toBe('portage.crew.carry.Ada');
   });
 
-  it('no beta storage name is a live name, the start of one, or under one', () => {
-    const live = Object.values(storageKeys('live'));
-    const beta = Object.values(storageKeys('beta'));
-    expect(beta).toHaveLength(live.length);
-    expect(storagePrefix('beta').startsWith(storagePrefix('live'))).toBe(false);
-    expect(storagePrefix('live').startsWith(storagePrefix('beta'))).toBe(false);
-    for (const name of beta) {
-      expect(name.startsWith(storagePrefix('beta')), name).toBe(true);
-      for (const other of live) {
-        expect(name === other || name.startsWith(other) || other.startsWith(name), `beta "${name}" meets live "${other}"`).toBe(false);
-      }
-    }
-  });
-
-  it('no storage name is written anywhere but channel.ts', () => {
+  it('are written nowhere but storagekeys.ts', () => {
     expect(Object.keys(sources).length).toBeGreaterThan(100);
     for (const [path, source] of Object.entries(sources)) {
-      if (path.endsWith('/src/channel.ts')) continue;
+      if (path.endsWith('/src/storagekeys.ts')) continue;
       const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
-      expect(/['"`]portage\.[a-z]/.test(code), `${path} writes a 'portage.' name of its own: make it in channel.ts`).toBe(false);
+      expect(/['"`]portage\.[a-z]/.test(code), `${path} writes a 'portage.' name of its own: make it in storagekeys.ts`).toBe(false);
     }
   });
+});
 
-  it('the beta speaks its own co-op version, so the two turn each other away', () => {
-    expect(PROTOCOL_VERSION).toBe(channelProtocolVersion(PROTOCOL_VERSION, 'live'));
-    const beta = channelProtocolVersion(PROTOCOL_VERSION, 'beta');
-    expect(beta).toBe(PROTOCOL_VERSION + BETA_PROTOCOL_OFFSET);
-    expect(beta).not.toBe(PROTOCOL_VERSION);
+describe('a tab still open on the old beta (co-op version 1014, the beta site is down since 2026-12-01)', () => {
+  it('is turned away as another version, both ways, and told so in its own version', () => {
+    expect(PROTOCOL_VERSION).toBe(14);
+    const beta = 1014;
     // A live host: a beta guest's join is not read, is seen as another version, and is answered in the beta's own
     // version so the beta tab reads the answer.
     const join = { v: beta, type: 'join', name: 'Ada', key: 'abcdefgh12345678', character: 'ada' };
