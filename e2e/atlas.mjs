@@ -131,17 +131,19 @@ function plan(listed) {
   for (const character of listed.characters) {
     add('things', `character-${character.id}`, `Character: ${character.name}`, `reset; goto:home_knoll; time:12; weather:clear; close; character:${character.id}; ${WORLD}; camera:{"mode":"orbit","yaw":3.14,"pitch":0.2,"distance":4}`);
   }
-  // Small birds framed at 2.5 m, the rest at 5 m.
+  // Small birds framed at 2.5 m with a narrow lens (25 degrees), the rest at 5 m with the game's.
   const SMALL = new Set(['jay', 'raven', 'gull']);
   for (const animal of listed.animals) {
-    const metres = SMALL.has(animal) ? 2.5 : 5;
-    add('things', `animal-${animal}`, `Animal: ${animal}, out and about, ${metres} m`, `reset; weather:clear; close; camera:{"mode":"play"}; spawn:${animal},{"close":true,"distance":${metres}}; ${WORLD}`);
+    const small = SMALL.has(animal);
+    add('things', `animal-${animal}`, `Animal: ${animal}, out and about, ${small ? '2.5 m, narrow lens' : '5 m'}`, `reset; weather:clear; close; camera:{"mode":"play"}; spawn:${animal},{"close":true,"distance":${small ? '2.5,"fov":25' : 5}}; ${WORLD}`);
   }
   for (const tool of listed.tools) {
     add('things', `hand-${tool.id}`, `In the hand: ${tool.name}`, `reset; goto:home_knoll; time:12; weather:clear; close; hold:${tool.id}; ${WORLD}; camera:{"mode":"orbit","yaw":2.2,"pitch":0.18,"distance":2.4}`);
   }
+  // A node used up in the game shown before washes back in over about a second of real time (the look's own fade),
+  // so each waits 1.5 s before its picture (without it Home Knoll's rain barrel was missing).
   for (const thing of listed.ground) {
-    add('things', `ground-${thing.type}`, `On the ground: ${thing.name} (${thing.type}${thing.gives.length ? `, gives ${thing.gives.slice(0, 4).join(', ')}` : ''})`, `reset; goto:${thing.node}; time:12; weather:clear; close; ${WORLD}; camera:{"mode":"look","at":"${thing.node}","distance":4,"height":2}`);
+    add('things', `ground-${thing.type}`, `On the ground: ${thing.name} (${thing.type}${thing.gives.length ? `, gives ${thing.gives.slice(0, 4).join(', ')}` : ''})`, `reset; goto:${thing.node}; time:12; weather:clear; close; ${WORLD}; camera:{"mode":"look","at":"${thing.node}","distance":4.5,"height":2.2,"side":1.3}; wait:1500`);
   }
   for (const id of listed.viewer) {
     add('things', `viewer-${safe(id)}`, `Viewer: ${id}`, `viewer:${id}`);
@@ -215,6 +217,10 @@ async function runLine(page, base, line, onGame) {
       const probe = await showViewerThing(page, base, step.args[0]);
       onGame.value = false;
       how = `viewer entry ${probe.thing}: ${probe.triangles} triangles, ${probe.drawCalls} draw calls${probe.failure ? `, ${probe.failure}` : ''}`;
+      continue;
+    }
+    if (step.verb === 'wait') {
+      await page.waitForTimeout(Number(step.args[0]) || 0);
       continue;
     }
     if (!onGame.value) {
