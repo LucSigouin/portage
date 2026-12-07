@@ -32,7 +32,7 @@ function send(note: unknown, options: SendOptions = {}): Promise<Response> {
   const headers: Record<string, string> = { 'content-type': options.type ?? 'application/json' };
   if (options.origin !== null) headers.Origin = options.origin ?? PAGE;
   if (options.address) headers['CF-Connecting-IP'] = options.address;
-  return fetch(`http://localhost:${options.port ?? PORT}${options.path ?? '/portage/relay'}/feedback`, {
+  return fetch(`http://localhost:${options.port ?? PORT}${options.path ?? '/relay'}/feedback`, {
     method: 'POST', headers, body: typeof note === 'string' ? note : JSON.stringify(note),
   });
 }
@@ -93,7 +93,7 @@ describe('feedback on the real Worker', () => {
 
   it('has no address that reads a note back', async () => {
     const base = `http://localhost:${PORT}`;
-    for (const path of ['/feedback', '/portage/relay/feedback', '/feedback?list=1', '/feedback?id=1']) {
+    for (const path of ['/feedback', '/relay/feedback', '/portage/relay/feedback', '/feedback?list=1', '/feedback?id=1']) {
       for (const method of ['GET', 'HEAD', 'PUT', 'DELETE']) {
         const answer = await fetch(`${base}${path}`, { method, headers: { Origin: PAGE } });
         const words = await answer.text();
@@ -198,7 +198,7 @@ describe('reading the notes (deploy/read-feedback.sh)', () => {
 
 describe('the deploy\'s check of feedback (deploy/smoke-relay.mjs --feedback)', () => {
   const smoke = (port: number, feedback: string): Promise<{ code: number; words: string }> => new Promise((resolve) => {
-    const args = [`${import.meta.dirname}/../../deploy/smoke-relay.mjs`, `ws://localhost:${port}/portage/relay`, PAGE, '--feedback', feedback];
+    const args = [`${import.meta.dirname}/../../deploy/smoke-relay.mjs`, `ws://localhost:${port}/relay`, PAGE, '--feedback', feedback];
     execFile(process.execPath, args, { timeout: 60_000 }, (error, stdout, stderr) => {
       resolve({ code: error === null ? 0 : typeof error.code === 'number' ? error.code : -1, words: `${stdout}${stderr}`.trim() });
     });

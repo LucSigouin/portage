@@ -159,7 +159,7 @@ const send = (env: NotesEnv, request: Request): Promise<Response> => answerFeedb
 
 describe('the feedback door', () => {
   it('answers under any path that ends in /feedback, and under no other', () => {
-    for (const path of ['/feedback', '/portage/relay/feedback']) assert.equal(isFeedbackPath(path), true, path);
+    for (const path of ['/feedback', '/relay/feedback', '/portage/relay/feedback']) assert.equal(isFeedbackPath(path), true, path);
     for (const path of ['/feedback/', '/feedback/1', '/feedbacks', '/notes', '/feedback.json', '/myfeedback']) assert.equal(isFeedbackPath(path), false, path);
   });
 

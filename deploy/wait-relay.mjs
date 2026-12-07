@@ -1,7 +1,7 @@
 // Waits until the relay at an address is the build just uploaded, and not the one that was there before.
 //
 //   node deploy/wait-relay.mjs <health address> <build> [seconds to wait]
-//   node deploy/wait-relay.mjs https://sigouin.net/portage/relay/health 78b15bf-20261113T140000Z
+//   node deploy/wait-relay.mjs https://portage.sigouin.net/relay/health 78b15bf-20261113T140000Z
 //
 // The relay's /health answers two lines: `portage relay: ok`, then `build <name>`. An old relay answers
 // the first line just as well, so the first line proves nothing after a second deploy. This waits for the

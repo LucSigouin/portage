@@ -1,11 +1,11 @@
 // Two browsers share a canoe through the relay, by the lobby's own buttons.
 //
-//   node deploy/smoke-crew.mjs https://sigouin.net/portage/
+//   node deploy/smoke-crew.mjs https://portage.sigouin.net/
 //
 // One browser hosts a crew and copies the invite link. A second, with nothing in common with the first, opens
 // the link and types a name. Each must then see the other paddle. Both are headless and small, and both are
 // closed at the end: the room is gone with them, and no save of Luc's is touched (each profile is new).
-import { chromium } from '/Users/ls/Claude-Workspace/portage/e2e/node_modules/@playwright/test/index.mjs';
+import { chromium } from '../e2e/node_modules/@playwright/test/index.mjs';
 
 const [base] = process.argv.slice(2);
 if (!base || !/^https?:\/\/.+\/$/.test(base)) {
@@ -123,10 +123,11 @@ try {
   must(guestPaddled > 1, `the guest paddled and the host's canoe moved ${guestPaddled.toFixed(1)} m`);
 
   // --- Both went through the relay, each once, and nothing went wrong on the way ---------------
-  const scheme = base.startsWith('https') ? 'wss://' : 'ws://';
+  // The relay is on the game's own host, at /relay (deploy/deploy.sh builds with PORTAGE_RELAY=/relay).
+  const door = `${base.startsWith('https') ? 'wss://' : 'ws://'}${new URL(base).host}/relay/room/`;
   const rooms = (seat) => seat.sockets.filter((address) => address.includes('/room/'));
-  must(rooms(host).length === 1 && rooms(host)[0].startsWith(scheme) && rooms(host)[0].endsWith(`/room/${code}?role=host`), `the host dialled ${rooms(host).join(' ') || 'nothing'}`);
-  must(rooms(guest).length === 1 && rooms(guest)[0].startsWith(scheme) && rooms(guest)[0].endsWith(`/room/${code}?role=guest`), `the guest dialled ${rooms(guest).join(' ') || 'nothing'}`);
+  must(rooms(host).length === 1 && rooms(host)[0] === `${door}${code}?role=host`, `the host dialled ${rooms(host).join(' ') || 'nothing'}, not ${door}${code}?role=host`);
+  must(rooms(guest).length === 1 && rooms(guest)[0] === `${door}${code}?role=guest`, `the guest dialled ${rooms(guest).join(' ') || 'nothing'}, not ${door}${code}?role=guest`);
   const mismatches = (await read(guest.page)).mismatches;
   must(mismatches === 0, `the guest's game fell out of step with the host's ${mismatches} times`);
   line = `crew: a guest joined by the link in ${joined.toFixed(1)} s through ${rooms(host)[0].replace(/\/room\/.*$/, '')}; the host paddled ${hostPaddled.toFixed(1)} m and the guest saw ${guestSaw.toFixed(1)} m; the guest paddled ${guestPaddled.toFixed(1)} m; console problems ${problems.length}`;

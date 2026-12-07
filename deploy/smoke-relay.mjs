@@ -1,7 +1,7 @@
 // Dials the relay the way the game does and checks that a crew can meet in a room.
 //
-//   node deploy/smoke-relay.mjs <relay address> <the page's origin> [--build <name>] [--limit] [--address <address>] [--feedback on|off]
-//   node deploy/smoke-relay.mjs wss://sigouin.net/portage/relay https://sigouin.net --build 78b15bf-20261113T140000Z --limit
+//   node deploy/smoke-relay.mjs <relay address> <the page's origin> [--build <name>] [--limit] [--address <address>] [--feedback on|off] [--refuse <origin>]
+//   node deploy/smoke-relay.mjs wss://portage.sigouin.net/relay https://portage.sigouin.net --build 78b15bf-20261113T140000Z --limit --refuse https://sigouin.net
 //
 // It opens one room under a random code, passes a message each way, closes the room, and checks that a page
 // from somewhere else is turned away. It leaves nothing behind: a room is gone when its last socket closes.
@@ -16,6 +16,7 @@
 // --feedback on|off  Also try the feedback address (relay/src/feedback.ts). `on`: it has no way to read, it turns
 //                    away a page from somewhere else, and it keeps one note, which says it is the deploy's check
 //                    and not a player's. `off`: it answers that feedback is off. Left out: feedback is not tried.
+// --refuse <o>      One more page that must be turned away, like the game's old address once it is not allowed.
 import { randomBytes } from 'node:crypto';
 import { request as plainRequest } from 'node:http';
 import { request as secureRequest } from 'node:https';
@@ -27,9 +28,10 @@ const wantBuild = option('--build');
 const tryLimit = args.includes('--limit');
 const address = option('--address');
 const feedback = option('--feedback');
+const refuse = option('--refuse');
 if (!relay || !origin || !/^wss?:\/\//.test(relay) || wantBuild === '' || address === '' || (address !== null && relay.startsWith('wss://'))
-  || (feedback !== null && feedback !== 'on' && feedback !== 'off')) {
-  console.error('usage: node smoke-relay.mjs <ws:// or wss:// relay address> <origin of the game page> [--build <name>] [--limit] [--address <address, ws:// only>] [--feedback on|off]');
+  || (feedback !== null && feedback !== 'on' && feedback !== 'off') || refuse === '' || refuse === origin) {
+  console.error('usage: node smoke-relay.mjs <ws:// or wss:// relay address> <origin of the game page> [--build <name>] [--limit] [--address <address, ws:// only>] [--feedback on|off] [--refuse <another origin>]');
   process.exit(2);
 }
 /** Sent only to a relay on this computer, which believes it. */
@@ -148,6 +150,7 @@ host.socket.close();
 // 5. A page from somewhere else is turned away. So is this computer, on the live relay.
 const strangers = ['https://evil.example', `${origin}.evil.example`, null];
 if (relay.startsWith('wss://')) strangers.push('http://localhost:5220');
+if (refuse !== null) strangers.push(refuse);
 for (const from of strangers) {
   const stranger = dial(pick(ALPHABET, 6), 'host', { key, from });
   const got = await within(stranger.opened.then(() => 'opened', () => 'refused'), `the answer to ${from}`);

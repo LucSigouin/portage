@@ -1,19 +1,20 @@
 // Smoke test of the public workbench page, on a phone-sized screen.
-// Mode "local": serves the build from disk under a made-up origin with sigouin.net's security headers, so the
+// Mode "local": serves the build from disk under a made-up origin with the site's security headers, so the
 // policy is tested before anything is deployed. Mode "live": the real address.
-//   node smoke-workbench.mjs local <dist folder> <_headers file> [break]   |   node smoke-workbench.mjs live https://sigouin.net/portage/
+//   node smoke-workbench.mjs local <dist folder> <_headers file> [break]   |   node smoke-workbench.mjs live https://portage.sigouin.net/
 // "break" forbids every script in the local policy: the test must then fail.
-// Another copy of the page (the beta's): SMOKE_BASE=/portage-beta/ is the path it is served under in local mode,
-// SMOKE_WORDS=<file> the words it was built from. Without them: /portage/ and the live page's words.
+// Another copy of the page, built for a folder of a site: SMOKE_BASE=/<folder>/ is the path it is served under in
+// local mode, SMOKE_WORDS=<file> the words it was built from. Without them: the site's root (/) and hub/workbench.json.
 import { readFileSync, existsSync } from 'node:fs';
 import { extname, join } from 'node:path';
-import { chromium } from '/Users/ls/Claude-Workspace/portage/e2e/node_modules/@playwright/test/index.mjs';
+import { fileURLToPath } from 'node:url';
+import { chromium } from '../e2e/node_modules/@playwright/test/index.mjs';
 const [mode, target, headersFile, breakIt] = process.argv.slice(2);
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.jpg': 'image/jpeg' };
 // The page must show every step and every picture the words name: a picture left off stops the deploy.
-const BASE = process.env.SMOKE_BASE ?? '/portage/';
-if (!/^\/[a-z0-9-]+\/$/.test(BASE)) { console.error(`SMOKE_BASE is "${BASE}". It is a folder of the site, like /portage/.`); process.exit(1); }
-const words = JSON.parse(readFileSync(process.env.SMOKE_WORDS ?? '/Users/ls/Claude-Workspace/portage/hub/workbench.json', 'utf8'));
+const BASE = process.env.SMOKE_BASE ?? '/';
+if (!/^\/([a-z0-9-]+\/)?$/.test(BASE)) { console.error(`SMOKE_BASE is "${BASE}". It is the site's root, /, or a folder of it, like /game/.`); process.exit(1); }
+const words = JSON.parse(readFileSync(process.env.SMOKE_WORDS ?? fileURLToPath(new URL('../hub/workbench.json', import.meta.url)), 'utf8'));
 const wantSteps = words.steps.length;
 const wantPictures = words.steps.reduce((sum, step) => sum + step.pictures.length, 0);
 
@@ -32,7 +33,7 @@ if (mode === 'local') {
     const url = new URL(route.request().url());
     if (url.origin !== 'https://portage.test' || !url.pathname.startsWith(BASE)) return route.abort();
     const relative = url.pathname.slice(BASE.length) || 'index.html';
-    // Cloudflare Pages serves workbench.html at /portage/workbench.
+    // Cloudflare Pages serves workbench.html at /workbench.
     const file = join(target, extname(relative) ? relative : `${relative}.html`);
     if (!existsSync(file)) return route.fulfill({ status: 404, body: 'not found' });
     return route.fulfill({ status: 200, body: readFileSync(file), headers: { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'content-security-policy': policy, 'x-content-type-options': 'nosniff' } });

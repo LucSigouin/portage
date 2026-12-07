@@ -119,7 +119,7 @@ describe('the Worker\'s door', () => {
 
 describe('which build answers', () => {
   it('is the second line of /health, under the same first line as ever', async () => {
-    const words = async (port: number): Promise<string> => (await fetch(`http://localhost:${port}/portage/relay/health`)).text();
+    const words = async (port: number): Promise<string> => (await fetch(`http://localhost:${port}/relay/health`)).text();
     assert.equal(await words(PORT), 'portage relay: ok\nbuild local\n');
     assert.equal(await words(QUICK_PORT), `portage relay: ok\nbuild ${OLD_BUILD}\n`);
     assert.equal(await words(SLOW_PORT), `portage relay: ok\nbuild ${NEW_BUILD}\n`);
@@ -151,15 +151,23 @@ describe('which build answers', () => {
   });
 
   it('lets the deploy\'s smoke test refuse to run against another build, and pass on the right one', async () => {
-    const right = await run('smoke-relay.mjs', `ws://localhost:${SLOW_PORT}/portage/relay`, 'http://localhost:5222', '--build', NEW_BUILD);
+    const right = await run('smoke-relay.mjs', `ws://localhost:${SLOW_PORT}/relay`, 'http://localhost:5222', '--build', NEW_BUILD);
     assert.equal(right.code, 0, right.words);
-    assert.match(right.words, new RegExp(`^relay: ws://localhost:${SLOW_PORT}/portage/relay build ${NEW_BUILD}, room opened in \\d+ ms, .* 3 strangers turned away`));
-    const wrong = await run('smoke-relay.mjs', `ws://localhost:${QUICK_PORT}/portage/relay`, 'http://localhost:5222', '--build', NEW_BUILD);
+    assert.match(right.words, new RegExp(`^relay: ws://localhost:${SLOW_PORT}/relay build ${NEW_BUILD}, room opened in \\d+ ms, .* 3 strangers turned away`));
+    const wrong = await run('smoke-relay.mjs', `ws://localhost:${QUICK_PORT}/relay`, 'http://localhost:5222', '--build', NEW_BUILD);
     assert.equal(wrong.code, 1, wrong.words);
     assert.match(wrong.words, new RegExp(`not the build just uploaded\\. Wanted ${NEW_BUILD}, .* says: ${OLD_BUILD}`));
     // With no build asked for it still runs, as deploy/deploy.sh and anyone by hand may use it.
     const any = await run('smoke-relay.mjs', `ws://localhost:${QUICK_PORT}`, 'http://localhost:5222');
     assert.equal(any.code, 0, any.words);
+    // --refuse names one more page that must be turned away (the deploy names the game's old address): a page the
+    // relay turns away passes, and a page the relay lets in fails the run.
+    const refused = await run('smoke-relay.mjs', `ws://localhost:${QUICK_PORT}/relay`, 'http://localhost:5222', '--refuse', 'https://old-home.example');
+    assert.equal(refused.code, 0, refused.words);
+    assert.match(refused.words, / 4 strangers turned away/);
+    const letIn = await run('smoke-relay.mjs', `ws://localhost:${QUICK_PORT}/relay`, 'http://localhost:5222', '--refuse', 'http://localhost:5223');
+    assert.equal(letIn.code, 1, letIn.words);
+    assert.match(letIn.words, /a connection from http:\/\/localhost:5223 was let in/);
   });
 });
 

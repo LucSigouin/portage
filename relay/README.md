@@ -3,7 +3,8 @@
 Passes messages between one host and up to three guests, so friends on other computers can share a canoe.
 The host's browser still runs the game. The relay only carries frames.
 
-Live since 2026-11-12 as the Cloudflare Worker `portage-relay`, on `sigouin.net/portage/relay/*`.
+Live since 2026-11-12 as the Cloudflare Worker `portage-relay`. Since 2026-12 on `portage.sigouin.net/relay/*`, the
+game's own host (before: under the main site's `/portage/` folder, now retired).
 Deploy it with `bash deploy/deploy-relay.sh --yes`, on Luc's go each time.
 
 ## What it is
@@ -34,7 +35,7 @@ Deploy it with `bash deploy/deploy-relay.sh --yes`, on Luc's go each time.
 | Frame size | 16 K characters from a guest, 256 K from the host | `LIMITS` |
 | Frame rate | 60 a second from a guest, 240 from the host, 2 s of burst | `LIMITS` |
 | Idle room | closed after 3 looks with nothing through it (looks are 10 min apart) | `LIMITS.quietSweeps`, `IDLE_SWEEP_SECONDS` |
-| Where a connection comes from | On this computer: `https://sigouin.net`, `localhost` and `127.0.0.1` on any port. Live: `https://sigouin.net` alone (the deploy script sets it) | `ALLOWED_ORIGINS` |
+| Where a connection comes from | On this computer: `https://sigouin.net`, `localhost` and `127.0.0.1` on any port. Live: `https://portage.sigouin.net` alone (the deploy script sets it) | `ALLOWED_ORIGINS` |
 | Room codes | 6 characters of `FHJKLMQRTWXY34679`, shown as `FHJ-K3M`: 24 million codes | `ROOM_CODE_ALPHABET` |
 | Dials from one address | 30 a minute. An IPv6 address is counted by its first 64 bits. This computer is never limited | `DIALS_PER_MINUTE` in `src/dial.ts`, `ratelimits` in `wrangler.jsonc` |
 
@@ -170,7 +171,9 @@ That is too coarse to replace the limit above (a script still gets through 60 ti
 1. Cloudflare dashboard, the `sigouin.net` site, **Security**, **Security rules**.
 2. **Create rule**, **Rate limiting rules**.
 3. Rule name: `portage relay dials`.
-4. Field **URI Path**, operator **starts with**, value `/portage/relay/`.
+4. Field **Hostname**, operator **equals**, value `portage.sigouin.net`, **And** field **URI Path**, operator
+   **starts with**, value `/relay/`. (Before 2026-12 the path was the main site's `/portage/relay/`: a rule made
+   then must be changed to this, or it guards nothing.)
 5. With the same characteristics: **IP**.
 6. When rate exceeds: **20** requests per **10 seconds**.
 7. Then take action: **Block**. Duration: **10 seconds**.
@@ -210,7 +213,7 @@ script prints it as plain text with every control character taken out, each line
 
 ### The address, and what it refuses
 
-`POST <relay>/feedback`, JSON. Live that is `https://sigouin.net/portage/relay/feedback`, the game's own host.
+`POST <relay>/feedback`, JSON. Live that is `https://portage.sigouin.net/relay/feedback`, the game's own host.
 
 | Check, in this order | Answer |
 |---|---|
@@ -352,7 +355,7 @@ PORTAGE_RELAY=/relay game/node_modules/.bin/vite build game --outDir <folder>/di
 game/node_modules/.bin/vite preview game --outDir <folder>/dist-norelay --port 5226 --strictPort
 game/node_modules/.bin/vite preview game --outDir <folder>/dist-relay --port 5227 --strictPort
 PORTAGE_URL=http://localhost:5222 PORTAGE_BARE_URL=http://localhost:5226 PORTAGE_BUILT_URL=http://localhost:5227 \
-  PORTAGE_HEADERS=<sigouin-net>/site/_headers RELAY_SHOTS=<folder>/shots \
+  PORTAGE_HEADERS=<sigouin-net>/portage/site/_headers RELAY_SHOTS=<folder>/shots \
   npm --prefix e2e test -- relay.spec.ts --global-timeout=540000
 ```
 
@@ -370,10 +373,10 @@ PORTAGE_URL=http://localhost:5222 PORTAGE_BARE_URL=http://localhost:5226 PORTAGE
 | Value | Result |
 |---|---|
 | not set | No relay. No crew entries in the lobby and no socket ever opened. The bundle has no socket code and no crew lobby in it (the words of the two cards stay, out of reach). |
-| `/portage/relay` | The relay on the site's own host. The site's security policy needs no change. This is what `deploy/deploy.sh` builds. |
+| `/relay` | The relay on the site's own host. The site's security policy needs no change. This is what `deploy/deploy.sh` builds. |
 | `wss://relay.example` | The relay somewhere else. The site's `connect-src` must name it. |
 
-The dev server uses `/relay`.
+The dev server uses `/relay` too.
 
 ## The deploy (Luc's go each time)
 
@@ -387,15 +390,17 @@ The script, in order:
 2. Copies `relay/` to an empty folder and runs `wrangler deploy` there, signed in by the browser login only
    (`deploy/login.sh` when it has expired). Never the token in `personal/.env`: wrangler reads a `.env` from the
    folder it runs in, so it never runs in one that has it.
-3. Gives wrangler three things that are not in `wrangler.jsonc`: the route `sigouin.net/portage/relay/*`,
-   `ALLOWED_ORIGINS` set to `https://sigouin.net` alone, and `BUILD`, this upload's name: the commit and the
-   time, such as `78b15bf-20261113T140000Z`. So the file stays the one for this computer and its tests.
+3. Gives wrangler three things that are not in `wrangler.jsonc`: the route `portage.sigouin.net/relay/*`,
+   `ALLOWED_ORIGINS` set to `https://portage.sigouin.net` alone, and `BUILD`, this upload's name: the commit and
+   the time, such as `78b15bf-20261113T140000Z`. So the file stays the one for this computer and its tests.
+   Only while the game moves house: `RELAY_ALSO_ROUTE` and `RELAY_ALSO_ORIGIN` add one more route and page.
 4. Waits for the new relay (`deploy/wait-relay.mjs`). `/health` prints two lines: `portage relay: ok`, then
    `build <name>`. The relay from before says the first line just as well, so the script waits up to two
    minutes for the second line to name this upload, three times in a row.
 5. Runs `deploy/smoke-relay.mjs` against the live relay, and only against this build: a host and a guest meet
    in a room, a message goes each way, a second host with another key is turned away, the host closes the room,
-   and four strangers are refused (two other sites, no page at all, and `localhost`).
+   and five strangers are refused (two other sites, no page at all, `localhost`, and the main site
+   `https://sigouin.net`, the game's old address, unless `RELAY_ALSO_ORIGIN` lets it in).
 6. The same run then tries the dial limit on Cloudflare itself: it dials in a loop, each time a code nobody
    opened, until the door answers 429 (it gives up at 150), then waits until the address is let in again (up
    to 90 s). It prints at which dial it was stopped and how long the wait was. This adds about a minute, and
@@ -409,13 +414,13 @@ Everything that reads `/health` reads its first line only, except the two that w
 The first deploy of the dial limit is also the first time the `ratelimits` setting goes to Cloudflare from
 this Worker. If the upload refuses it, step 2 stops and names the upload, and nothing later runs.
 
-Where it lives, and why: on the site's own host. The live site's policy (`sigouin-net/site/_headers`) says
+Where it lives, and why: on the game's own host. The game's policy (`sigouin-net/portage/site/_headers`) says
 `connect-src 'self' blob:`. A socket to the site's own host is `'self'`, so the policy and the site stay as they
 are. `e2e/tests/relay.spec.ts` proves that with the real `_headers` file, and proves the socket is stopped when
 `'self'` is taken out. A Worker route does sit in front of a Cloudflare Pages site: settled by the first deploy
 (2026-11-12), where the health address answered as the relay and every other page kept its hash.
 
-The game uses the relay when it is built with `PORTAGE_RELAY=/portage/relay`, which `deploy/deploy.sh` does. That
+The game uses the relay when it is built with `PORTAGE_RELAY=/relay`, which `deploy/deploy.sh` does. That
 script refuses to build while the relay does not answer, and ends by putting two headless browsers in one canoe
 on the live site (`deploy/smoke-crew.mjs`).
 
