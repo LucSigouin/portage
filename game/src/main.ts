@@ -94,6 +94,9 @@ function boot(): void {
   const parameters = parseDebugParameters(window.location.search);
   // `?perf=1`: the performance readout. It plays in a storage that forgets, so saves and settings are never touched.
   const perf = new URLSearchParams(window.location.search).get('perf') === '1';
+  // `?bench=1`: the bench (`bench/`), on the dev server or a build made with VITE_PORTAGE_BENCH=1. A normal build
+  // has neither, so the test below is false there and the bundler leaves the bench out. It plays in a storage that forgets.
+  const bench = (import.meta.env.DEV || import.meta.env.VITE_PORTAGE_BENCH === '1') && new URLSearchParams(window.location.search).get('bench') === '1';
   const worldView = createWorldView();
   // The pick screen shows the four of the cast (`interface/cast-host.ts`): the interface, with that added.
   // And the note on the menu and the join card when the browser draws without the graphics card (`interface/graphics-card.ts`).
@@ -108,7 +111,7 @@ function boot(): void {
     worldView,
     gameInterface,
     audio,
-    storage: parameters.sandbox || perf ? createMemoryStorage() : browserStorage(),
+    storage: parameters.sandbox || perf || bench ? createMemoryStorage() : browserStorage(),
     stats: () => loop?.stats ?? { framesPerSecond: 0, frameMilliseconds: 0, workMilliseconds: 0 },
     forceFrameRate: parameters.showFrameRate,
     reducedMotion: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true,
@@ -256,6 +259,7 @@ function boot(): void {
     // The loading card of `index.html` goes once the game has drawn: two frames on, so the lobby is under it.
     window.requestAnimationFrame(() => window.requestAnimationFrame(() => document.querySelector('#loading')?.remove()));
     if (perf) void import('./client/debug/index.ts').then((debug) => debug.runPerfReadout(app, worldView, loop));
+    if (bench) void import('./bench/index.ts').then((benchPage) => benchPage.installBench({ app, worldView, worldElement, interfaceElement }));
     // `?join=ROOM&name=...`: ask the host tab for a seat. The lobby shows until it answers.
     if (parameters.join !== null) {
       // A tester's door: no pick screen. It joins as whoever this browser last picked, or the first of the cast.
