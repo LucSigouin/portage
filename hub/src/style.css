@@ -241,62 +241,8 @@ kbd {
 .doc td { min-width: 9ch; }
 .doc table code { overflow-wrap: break-word; }
 
-/* ---- comparison page (compare-b.html) ---- */
-.compare { padding-block: var(--s6) var(--s7); }
-.compare h1 { font-size: clamp(2rem, 4vw, 2.75rem); letter-spacing: -0.01em; }
-.compare .verdict { margin-top: var(--s3); max-width: 62ch; font-size: 1.1875rem; line-height: 1.4; }
-.compare .ask {
-  margin-top: var(--s5);
-  padding: var(--s4) var(--s5);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--raised);
-}
-.compare .ask h2 { font-family: var(--font); font-size: 0.8125rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
-.compare .ask p { margin-top: var(--s2); max-width: 75ch; font-size: 1.1875rem; line-height: 1.4; }
-.compare .ask .live { margin-top: var(--s3); display: flex; flex-wrap: wrap; gap: var(--s2) var(--s5); font-size: 1rem; }
-.compare .points { margin-top: var(--s4); max-width: 80ch; }
-.compare .points li { position: relative; padding-left: var(--s4); color: var(--muted); }
-.compare .points li + li { margin-top: var(--s2); }
-.compare .points li::before { content: ""; position: absolute; left: 0; top: 0.6em; width: 6px; height: 6px; border-radius: 50%; background: var(--faint); }
-.compare .points b { color: var(--text); font-weight: 600; }
-.compare .section > h2 + p { margin-top: var(--s3); max-width: 75ch; color: var(--muted); }
-/* the numbers */
-.numbers { margin-top: var(--s4); overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); }
-.numbers table { width: 100%; border-collapse: collapse; font-size: 0.9375rem; }
-.numbers th, .numbers td { padding: var(--s2) var(--s3); border-top: 1px solid var(--line); text-align: left; vertical-align: top; }
-.numbers thead th { border-top: 0; background: var(--surface); color: var(--muted); font-weight: 600; white-space: nowrap; }
-.numbers tbody th { font-weight: 600; min-width: 22ch; }
-.numbers td { min-width: 12ch; font-variant-numeric: tabular-nums; }
-.numbers td.new { color: var(--text); font-weight: 600; }
-.numbers td.old, .numbers td.means { color: var(--muted); }
-.numbers td.means { min-width: 30ch; }
-.numbers tr.group th { padding-top: var(--s4); background: var(--surface); color: var(--muted); font-size: 0.8125rem; letter-spacing: 0.08em; text-transform: uppercase; }
-/* one shot: B on the left, B2 on the right, then the same pair as 100% crops */
-.pair { margin-top: var(--s6); }
-.pair > h3 { font-size: 1.25rem; }
-.pair > .note { margin-top: var(--s1); max-width: 75ch; color: var(--muted); }
-.pair > h4 { margin: var(--s5) 0 0; font-family: var(--font); font-size: 0.8125rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
-.duo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4); margin-top: var(--s3); }
-.side { margin: 0; min-width: 0; }
-.side figcaption { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s3); margin-bottom: var(--s2); color: var(--muted); font-size: 0.9375rem; }
-.side .tag { color: var(--text); font-weight: 600; }
-.side.new .tag { color: var(--accent); }
-.side figcaption a { margin-left: auto; padding-block: var(--s1); color: var(--muted); }
-.side figcaption a:hover { color: var(--accent); }
-.side .frame { display: block; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius); background: var(--raised); }
-.side a.frame:hover, .side a.frame:focus-visible { border-color: var(--accent); }
-.side .frame img { display: block; width: 100%; height: auto; }
-/* 100% crops are never scaled: if the column is narrower than the crop, the crop scrolls sideways */
-.side .crop { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--raised); }
-.side .crop img { display: block; max-width: none; }
-
 /* ---- narrow screens ---- */
 @media (max-width: 720px) {
-  .duo { grid-template-columns: minmax(0, 1fr); }
-  .compare .ask { padding: var(--s4); }
-  /* nine links wrap to three lines here: let the bar scroll away instead of holding a quarter of the screen */
-  .compare-bar { position: static; }
   .wrap { padding-inline: var(--s4); }
   .bar .stamp { margin-left: 0; flex-basis: 100%; }
   .bar nav a, .shots .also a { padding-block: var(--s2); }
