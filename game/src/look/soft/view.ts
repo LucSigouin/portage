@@ -22,6 +22,7 @@ import { rainVelocity, wetFor } from '../weather.ts';
 import { InkWashWorldView } from '../world-view.ts';
 import type { LookProbe } from '../world-view.ts';
 import { DenseLayer } from './dense.ts';
+import { softStations } from './stations.ts';
 import { LINE_UNIFORM, SUBJECT_UNIFORM } from './materials.ts';
 import { Dressing } from './dress.ts';
 import { SoftFigures } from './figure.ts';
@@ -120,6 +121,7 @@ export class SoftWorldView extends InkWashWorldView {
     super();
     this.library = library;
     this.dressing = new Dressing(library);
+    this.placedThings.setMaker(softStations(library));
     this.figures = new SoftFigures(library);
   }
 
