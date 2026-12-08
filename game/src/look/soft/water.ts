@@ -38,6 +38,30 @@ export function setWaterLamps(lamps: readonly THREE.PointLight[], at: THREE.Vect
   }
 }
 
+/**
+ * The sun on the water: a faint sheen round the sun's line, and sparks, each a point on a fine ripple of its own, kept
+ * to small dots by a fine mask (`mask`, the share of the surface that may spark) and to `spark` of the sun's colour, so
+ * no stretch of water turns white (the patches behind the canoe in the opening view).
+ */
+export const GLINT = { spark: 0.35, sharp: 900, sheen: 0.02, sheenSharp: 160, mask: 0.1, cell: 7, most: 0.4 } as const;
+
+/** Storm whitecaps: broken foam on the crests, in the wind's direction, never a solid white wedge. */
+export const CAPS = { scale: 0.8, from: 0.68, to: 0.95, breakScale: 4.5, most: 0.35 } as const;
+
+/** The glint a pixel adds, in shares of the sun's colour, as the shader works it out: `facing` of the spark's ripple, `fine` the mask's noise. */
+export function glintShare(facing: number, sheenFacing: number, fine: number): number {
+  const spark = Math.pow(Math.max(0, facing), GLINT.sharp) * GLINT.spark * (fine > 1 - GLINT.mask ? 1 : 0);
+  return Math.min(GLINT.most, spark + Math.pow(Math.max(0, sheenFacing), GLINT.sheenSharp) * GLINT.sheen);
+}
+
+/** A whitecap's foam at a point, as the shader works it out: `crest` the big noise, `broken` the fine one, `storm` 0 to 1. */
+export function capShare(crest: number, broken: number, storm: number): number {
+  const step = (from: number, to: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - from) / (to - from))); return t * t * (3 - 2 * t); };
+  return step(CAPS.from, CAPS.to, crest) * step(0.35, 0.8, broken) * step(0.4, 1, storm) * CAPS.most;
+}
+
+const glsl = (value: number): string => (Number.isInteger(value) ? `${value}.0` : String(value));
+
 const colour = (target: THREE.Color, value: readonly [number, number, number]): THREE.Color => target.setRGB(value[0], value[1], value[2], THREE.SRGBColorSpace);
 
 /** Small ripples as a normal map, made here from a few sine waves (the scene trial's): smooth at every scale. */
@@ -149,6 +173,13 @@ export function createSoftWater(oldUniforms: Record<string, THREE.IUniform>, rai
         }
         return lit;
       }
+      // Value noise smoothed between texels (as the old look's vnoise4): round blobs, not the texels' diamonds.
+      float softNoise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return textureLod(tSoftNoise, (i + f + 0.5) / 256.0, 0.0).r;
+      }
       vec3 rippleNormal(vec2 p, float scale, vec2 flow) {
         vec2 n = texture2D(tRipples, p * scale + flow).xy * 2.0 - 1.0;
         return vec3(n.x, 0.0, n.y);
@@ -185,17 +216,29 @@ export function createSoftWater(oldUniforms: Record<string, THREE.IUniform>, rai
         vec3 c = mix(body, mirrored, clamp(fresnel * 1.1 + 0.18, 0.0, 0.92));
         c += lampsOn(body, normal, toEye);
         vec3 halfway = normalize(uKey + toEye);
-        // The sun's glint: sharp sparks on the ripples and a faint sheen round them, never a white blotch.
-        float facing = max(dot(normal, halfway), 0.0);
-        c += uKeyColour * min(1.0, pow(facing, 1600.0) * 0.5 + pow(facing, 160.0) * 0.02) * uKeyShown;
+        // The sun's glint (GLINT): a faint sheen round the sun's line, and sparks on a fine ripple of their own, kept to
+        // small dots by a fine mask: glitter, never a white patch.
+        float sheenFacing = max(dot(normal, halfway), 0.0);
+        vec3 glitter = normalize(normal + rippleNormal(vWorld.xz, 1.7, flow * 1.3) * 0.35 * fade);
+        float facing = max(dot(glitter, halfway), 0.0);
+        float fine = softNoise(vWorld.xz * ${glsl(GLINT.cell)} + flow * 0.5);
+        float spark = pow(facing, ${glsl(GLINT.sharp)}) * ${glsl(GLINT.spark)} * smoothstep(${glsl(1 - GLINT.mask - 0.03)}, ${glsl(1 - GLINT.mask + 0.03)}, fine);
+        c += uKeyColour * min(${glsl(GLINT.most)}, spark + pow(sheenFacing, ${glsl(GLINT.sheenSharp)}) * ${glsl(GLINT.sheen)}) * uKeyShown;
         // Foam: a thin line at the shore, the wake behind the canoe, whitecaps in a storm.
         float shoreFoam = smoothstep(0.05, 0.0, deep) * (0.55 + 0.45 * textureLod(tSoftNoise, (vWorld.xz * 2.0 + uTime * 0.3) / 256.0, 0.0).r);
         vec2 wk = (vWorld.xz - uWakeRect.xy) / uWakeRect.z + 0.5;
         float wake = all(greaterThan(wk, vec2(0.0))) && all(lessThan(wk, vec2(1.0))) ? texture2D(tWake, wk).r : 0.0;
-        float caps = smoothstep(0.86, 0.97, textureLod(tSoftNoise, (vWorld.xz * 0.55 + flow * 2.0) / 256.0, 0.0).r) * smoothstep(0.4, 1.0, uStorm) * fade;
+        // Whitecaps (CAPS): soft crests of a smoothed noise in two sizes, torn by a finer one: broken foam that drifts with
+        // the wind, never solid white wedges (the raw noise, thresholded, gave the texels' own diamonds).
+        // In the wind's frame: crests drawn out across the wind, short along it.
+        vec2 along = normalize(uWind.xy + vec2(1e-4, 0.0));
+        vec2 capAt = vec2(dot(vWorld.xz, along) * 1.8, dot(vWorld.xz, vec2(-along.y, along.x)) * 0.55) * ${glsl(CAPS.scale)} + flow * 1.5;
+        float crest = softNoise(capAt) * 0.65 + softNoise(capAt * 2.3 + 17.0) * 0.35;
+        float broken = softNoise(vWorld.xz * ${glsl(CAPS.breakScale)} - flow * 0.5);
+        float caps = smoothstep(${glsl(CAPS.from)}, ${glsl(CAPS.to)}, crest) * smoothstep(0.35, 0.8, broken) * smoothstep(0.4, 1.0, uStorm) * fade * ${glsl(CAPS.most)};
         // The wake as broken foam that thins behind the canoe, not a white sheet.
         wake = smoothstep(0.2, 1.0, wake) * 0.45;
-        float foam = clamp(shoreFoam * 0.8 + wake + caps * 0.6, 0.0, 1.0);
+        float foam = clamp(shoreFoam * 0.8 + wake + caps, 0.0, 1.0);
         c = mix(c, uFoam, foam);
         float alpha = max(mix(1.0, 0.5, through), foam);
         float fog = 1.0 - exp(-pow(distance * uFogDensity, 2.0));

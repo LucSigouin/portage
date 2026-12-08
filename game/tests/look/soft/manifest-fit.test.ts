@@ -54,6 +54,29 @@ function refusals(rows: readonly ModelRow[]): string[] {
   return out;
 }
 
+/** How much taller than the room it blocks a model may stand, its smoke left out (the same 15% as the ground). */
+const TALLER_TOLERANCE = 0.15;
+
+/**
+ * Each exact landmark drawn taller than its coded shape by more than the tolerance. The drawn height is the model's
+ * solid height (`sizeMetres`, without its smoke: the smoke is see-through and blocks nothing, `materials.ts`
+ * `softSmoke`) times the height scale the fit gives it (`groundFit`).
+ */
+function tooTall(rows: readonly ModelRow[]): string[] {
+  const out: string[] = [];
+  for (const [id, entry] of buildTable(rows)) {
+    if (!entry.exact || !fitsByGround(id) || !id.startsWith('landmark/')) continue;
+    const coded = codedBox(id);
+    const box = entry.row.box;
+    if (!coded || !box || box.length !== 6) continue;
+    const solid = (entry.row as ModelRow & { sizeMetres?: number[] }).sizeMetres?.[1] ?? box[4] - box[1];
+    const drawn = solid * groundFit(box, coded).scale[1];
+    const ratio = drawn / (coded[4] - coded[1]);
+    if (ratio > 1 + TALLER_TOLERANCE) out.push(`${id}: ${ratio.toFixed(2)}x its coded height`);
+  }
+  return out;
+}
+
 describe('the shipped models are all drawn', () => {
   it('the manifest has exact props, nodes and landmarks', () => {
     const exact = [...buildTable(shipped)].filter(([id, entry]) => entry.exact && fitsByGround(id));
@@ -71,5 +94,14 @@ describe('the shipped models are all drawn', () => {
   it('sees a refusal: the farmhouse made 1.3x wide', () => {
     const wide = shipped.map((row) => (row.id === 'landmark/farmhouse' && row.box ? { ...row, box: [row.box[0] * 1.3, row.box[1], row.box[2], row.box[3] * 1.3, row.box[4], row.box[5]] } : row));
     expect(refusals(wide)).toEqual([expect.stringMatching(/^landmark\/farmhouse \(farmhouse\.glb\): ground 1\.\d\dx by /)]);
+  });
+
+  it('no exact landmark stands more than 15% taller than its coded shape, smoke left out', () => {
+    expect(tooTall(shipped)).toEqual([]);
+  });
+
+  it('sees one too tall: the farmhouse made 1.3x high', () => {
+    const tall = shipped.map((row) => (row.id === 'landmark/farmhouse' ? { ...row, sizeMetres: (row as ModelRow & { sizeMetres: number[] }).sizeMetres.map((v, axis) => (axis === 1 ? v * 1.3 : v)) } : row));
+    expect(tooTall(tall)).toEqual([expect.stringMatching(/^landmark\/farmhouse: 1\.\d\dx/)]);
   });
 });

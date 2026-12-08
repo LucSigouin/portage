@@ -127,7 +127,7 @@ export async function openBrowser({ gpu = true, width = 1280, height = 720 } = {
   return { browser, page, problems };
 }
 
-/** `--look soft` (and `--setting full|middle|phone` with it): the page's look switches, added to the bench's address. */
+/** `--look soft` (and `--setting full|light` with it): the page's look switches, added to the bench's address. */
 export function lookParameters(value) {
   const look = value('look');
   const setting = value('setting');

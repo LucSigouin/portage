@@ -21,11 +21,13 @@ import type { ForestForm } from '../quality.ts';
 import { rainVelocity, wetFor } from '../weather.ts';
 import { InkWashWorldView } from '../world-view.ts';
 import type { LookProbe } from '../world-view.ts';
+import type { Animals } from '../animals/index.ts';
+import { SoftAnimals } from './animals.ts';
 import { DenseLayer } from './dense.ts';
 import { LINE_UNIFORM, SUBJECT_UNIFORM } from './materials.ts';
 import { Dressing } from './dress.ts';
 import { SoftFigures } from './figure.ts';
-import { setWetGround, softSurface } from './materials.ts';
+import { NIGHT_UNIFORM, nightWash, seeThrough, setWetGround, softSmoke, softSurface } from './materials.ts';
 import type { ModelLibrary } from './models.ts';
 import { softPalette } from './palette.ts';
 import type { SoftPalette } from './palette.ts';
@@ -57,6 +59,8 @@ export interface SoftProbe {
   figures: ReturnType<SoftFigures['report']>;
   /** The undergrowth: placed on every island, drawn now, and each kind as a model or coded. */
   dense: { placed: number; drawn: number; kinds: Record<string, string> };
+  /** The animals as their models: kinds drawn as models, kinds left coded, each drawn one's state and clip. */
+  animals: ReturnType<SoftAnimals['report']>;
   modelIds: string[];
   failures: string[];
 }
@@ -107,6 +111,7 @@ export class SoftWorldView extends InkWashWorldView {
 
   private readonly dressing: Dressing;
   private readonly figures: SoftFigures;
+  private readonly softAnimals: SoftAnimals;
   private readonly survivorRoots: THREE.Object3D[] = [];
   private dense: DenseLayer | null = null;
   /** True once the world is built and dressed: the bench waits for it before its first picture. */
@@ -121,11 +126,12 @@ export class SoftWorldView extends InkWashWorldView {
     this.library = library;
     this.dressing = new Dressing(library);
     this.figures = new SoftFigures(library);
+    this.softAnimals = new SoftAnimals(library);
   }
 
   protected override makeRenderer(): THREE.WebGLRenderer {
     // The soft look draws straight to the canvas: it needs the canvas's own depth, and multisampling at full only (the
-    // middle and phone settings save their time there: the setting the game starts at decides, as a pin does).
+    // light setting saves its time there: the setting the game starts at decides, as a pin does).
     const startTier = softTier(this.graphics ?? null, 0, pinnedTier(new URLSearchParams(window.location.search).get('soft')));
     return new THREE.WebGLRenderer({ antialias: SOFT_SETTINGS[startTier].msaa, alpha: false, depth: true, stencil: false, powerPreference: 'high-performance' });
   }
@@ -174,6 +180,8 @@ export class SoftWorldView extends InkWashWorldView {
     }
     this.dense = new DenseLayer(this.library, this.islands, this.scene);
     if (this.trees) this.dressing.dressForest(this.trees.near, this.trees.far);
+    // The animals as their models, after the coded animals' mesh in the scene (it decides who is drawn, where, doing what).
+    this.scene.add(this.softAnimals.attach((globalThis as { portageAnimals?: Animals }).portageAnimals ?? null, () => this.camera.position));
     this.softReady = true;
   }
 
@@ -201,6 +209,8 @@ export class SoftWorldView extends InkWashWorldView {
     if (!renderer || !this.water) return;
     this.quality = qualityAt(this.ceiling, rung);
     this.softSettings = SOFT_SETTINGS[softTier(this.graphics, rung, this.pinned)];
+    this.softAnimals.moveReach = this.softSettings.animalsMove;
+    this.softAnimals.shadowReach = this.softSettings.shadowReach;
     this.showForest(forestForm(this.rendererName, this.quality.forest, this.forestForced));
     const ratio = Math.min(this.softSettings.pixelRatio, windowPixelRatio(this.width, this.height, this.pixelRatio))
       * (this.graphics?.renderScale ?? 1) * this.quality.resolution;
@@ -235,6 +245,21 @@ export class SoftWorldView extends InkWashWorldView {
       const mesh = object as THREE.Mesh;
       if (!mesh.isMesh || !mesh.material || Array.isArray(mesh.material)) return;
       const material = mesh.material;
+      // A model's chimney smoke (`models.ts` marks the part): soft see-through puffs, no shadow, never solid balls.
+      if (material.userData.softSmoke && !material.userData.softSmokeDrawn) {
+        mesh.material = softSmoke();
+        mesh.castShadow = false;
+        nightWash(mesh.material);
+        return;
+      }
+      // Every soft surface takes the night's grey (`materials.ts`, NIGHT_FRAGMENT): the night reads blue, not green.
+      if (material.userData.soft) nightWash(material);
+      // A walk-on landmark's model (`dress.ts`, SOFT_SOLID): the subject's fade put back, the quarry's stone given beds.
+      if (material.userData.soft && (material as THREE.ShaderMaterial).defines?.SOFT_SOLID && !material.userData.softSeeThrough && mesh.name.startsWith('model:landmark/')) {
+        mesh.material = seeThrough(material as THREE.MeshStandardMaterial, mesh.name.startsWith('model:landmark/quarry_cut'));
+        nightWash(mesh.material);
+        return;
+      }
       if (material.userData.soft || material.userData.softKept) return;
       // The fog wall's banks: soft and see-through in the haze's own colour, not a solid pale heap.
       if (mesh.name === 'fog_heap') {
@@ -247,6 +272,7 @@ export class SoftWorldView extends InkWashWorldView {
       const soft = softSurface(material);
       if (soft) {
         mesh.material = soft;
+        nightWash(soft);
         const terrain = (soft as THREE.MeshStandardMaterial).name === 'soft-terrain';
         mesh.receiveShadow = true;
         // The mainland forest is one mesh over hundreds of metres: in the shadow's pass it would be drawn whole.
@@ -273,6 +299,7 @@ export class SoftWorldView extends InkWashWorldView {
     const look = this.weather!;
     const palette = softPalette(this.hour, look);
     this.palette = palette;
+    NIGHT_UNIFORM.value = palette.night;
     const renderer = this.renderer!;
     renderer.toneMappingExposure = palette.exposure;
     colourOf(this.fog.color, palette.haze);
@@ -441,6 +468,7 @@ export class SoftWorldView extends InkWashWorldView {
       dressing: this.dressing.report(),
       figures: this.figures.report(),
       dense: { placed: this.dense?.placedCount ?? 0, drawn: this.dense?.drawnCount ?? 0, kinds: Object.fromEntries(this.dense?.kinds ?? []) },
+      animals: this.softAnimals.report(),
       modelIds: this.library.ids(),
       failures: [...this.library.failures],
     };
