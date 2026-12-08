@@ -12,7 +12,7 @@ const brightness = (colour: Rgb): number => colour[0] * 0.3 + colour[1] * 0.5 + 
 describe('time-of-day palette', () => {
   it('is B2, number for number, at noon under a clear sky', () => {
     expect(paletteAt(12, 0)).toEqual(DAY);
-    // B2's constants, from art-r1/b2/src/palette.js.
+    // B2's constants, as in src/look/b2/palette.js.
     expect(DAY.fog).toEqual(hex('#e0e2d8'));
     expect(DAY.shadowTint).toEqual(hex('#8e97b6'));
     expect(DAY.waterDeep).toEqual(hex('#587b90'));

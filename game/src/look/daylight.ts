@@ -57,7 +57,7 @@ function unit(x: number, y: number, z: number): Direction {
 /** The pen's ink (B2's `PAL.ink`). */
 const INK = hex('#2a2b33');
 
-/** B2 exactly: `art-r1/b2/src/palette.js` and `sky.js`. */
+/** B2 exactly: `look/b2/palette.js` and `sky.js`. */
 export const DAY: Palette = {
   light: [1, 1, 1],
   shadowTint: hex('#8e97b6'),
