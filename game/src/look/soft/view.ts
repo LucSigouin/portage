@@ -131,7 +131,7 @@ export class SoftWorldView extends InkWashWorldView {
 
   protected override makeRenderer(): THREE.WebGLRenderer {
     // The soft look draws straight to the canvas: it needs the canvas's own depth, and multisampling at full only (the
-    // middle and light settings save their time there: the setting the game starts at decides, as a pin does).
+    // light setting saves its time there: the setting the game starts at decides, as a pin does).
     const startTier = softTier(this.graphics ?? null, 0, pinnedTier(new URLSearchParams(window.location.search).get('soft')));
     return new THREE.WebGLRenderer({ antialias: SOFT_SETTINGS[startTier].msaa, alpha: false, depth: true, stencil: false, powerPreference: 'high-performance' });
   }

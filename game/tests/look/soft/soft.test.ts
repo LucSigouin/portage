@@ -71,9 +71,8 @@ describe('soft palette', () => {
 });
 
 describe('soft settings', () => {
-  it('holds the trial budgets: 2.0 M, 1.0 M and 0.45 M triangles a frame', () => {
+  it('holds the trial budgets: 2.0 M and 0.45 M triangles a frame', () => {
     expect(SOFT_SETTINGS.full.budget).toBe(2_000_000);
-    expect(SOFT_SETTINGS.middle.budget).toBe(1_000_000);
     expect(SOFT_SETTINGS.light.budget).toBe(450_000);
   });
 
@@ -88,39 +87,42 @@ describe('soft settings', () => {
     expect(SOFT_SETTINGS.light.mirror).toBe(0);
   });
 
-  it('saves time below full, not only triangles: no multisampling and a pixel ratio of 1 at middle and light', () => {
+  it('saves time at light, not only triangles: no multisampling, a pixel ratio of 1, no mirror, about half the models', () => {
     expect(SOFT_SETTINGS.full.msaa).toBe(true);
-    expect(SOFT_SETTINGS.middle.msaa).toBe(false);
     expect(SOFT_SETTINGS.light.msaa).toBe(false);
-    expect(SOFT_SETTINGS.middle.pixelRatio).toBeLessThan(SOFT_SETTINGS.full.pixelRatio);
-    expect(SOFT_SETTINGS.middle.pixelRatio).toBeLessThanOrEqual(1);
+    expect(SOFT_SETTINGS.light.pixelRatio).toBeLessThan(SOFT_SETTINGS.full.pixelRatio);
+    expect(SOFT_SETTINGS.light.pixelRatio).toBeLessThanOrEqual(1);
+    // A frame is bound by its draw calls (measured 2026-12-08): light must draw models over a much shorter reach.
+    expect(SOFT_SETTINGS.light.full).toBeLessThanOrEqual(SOFT_SETTINGS.full.full / 2);
+    expect(SOFT_SETTINGS.light.far).toBeLessThanOrEqual(SOFT_SETTINGS.full.far / 2);
   });
 
   it('says when a frame is over its budget, and only then', () => {
     expect(overBudget('light', 450_000)).toBeNull();
     expect(overBudget('light', 450_001)).toMatch(/OVER BUDGET \(light\)/);
     expect(overBudget('full', 1_999_999)).toBeNull();
-    expect(overBudget('middle', 1_200_000)).toMatch(/middle/);
+    expect(overBudget('full', 2_000_001)).toMatch(/OVER BUDGET \(full\)/);
   });
 
   it('follows the preset as a ceiling and the quality ladder down, a pin over both', () => {
     expect(softTier({ qualityPreset: 'high' }, 0)).toBe('full');
     expect(softTier({ qualityPreset: 'ultra' }, 0)).toBe('full');
-    expect(softTier({ qualityPreset: 'medium' }, 0)).toBe('middle');
+    // Two settings (middle folded away 2026-12-08: it cost what full costs): medium is full, the ladder sheds to light.
+    expect(softTier({ qualityPreset: 'medium' }, 0)).toBe('full');
     expect(softTier({ qualityPreset: 'low' }, 0)).toBe('light');
-    expect(softTier({ qualityPreset: 'high' }, TIER_RUNGS.middle - 1)).toBe('full');
-    expect(softTier({ qualityPreset: 'high' }, TIER_RUNGS.middle)).toBe('middle');
+    expect(TIER_RUNGS.light).toBe(4);
+    expect(softTier({ qualityPreset: 'high' }, TIER_RUNGS.light - 1)).toBe('full');
     expect(softTier({ qualityPreset: 'high' }, TIER_RUNGS.light)).toBe('light');
     // The ladder never raises a setting above the preset.
     expect(softTier({ qualityPreset: 'low' }, 0)).toBe('light');
     expect(softTier({ qualityPreset: 'low' }, 0, 'full')).toBe('full');
     expect(softTier(null, 0)).toBe('full');
-    expect(pinnedTier('middle')).toBe('middle');
+    expect(pinnedTier('middle')).toBeNull();
     expect(pinnedTier('ultra')).toBeNull();
     expect(pinnedTier('light')).toBe('light');
     // The lightest setting was called phone until 2026-12-08 (the game is desktop only): no alias is kept.
     expect(pinnedTier('phone')).toBeNull();
-    expect(SOFT_TIERS).toEqual(['full', 'middle', 'light']);
+    expect(SOFT_TIERS).toEqual(['full', 'light']);
     expect(pinnedTier(null)).toBeNull();
   });
 });
