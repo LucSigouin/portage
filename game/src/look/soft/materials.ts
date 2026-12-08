@@ -215,7 +215,10 @@ vec3 softGround(){
   float dry = smoothstep(.55, .8, softNoise(P.xz * .06 + 17.));
   grass = mix(grass, uMoss * vec3(1.32, 1.22, .82), dry * .55);
   grass *= .8 + .32 * n2 * softNoise(P.xz * 1.7 + 5.);
-  grass = mix(grass, uMarsh, marsh * .8);
+  // The marsh's tint: a soft wash whose edge wanders (the share's own edge runs straight for tens of metres along the
+  // lake data's noise line, and at full strength it read from above as a hard olive band across the forest).
+  float marshTint = smoothstep(.25, .75, vSoftShares.g * uMossRule.w + (softNoise(P.xz * .045 + 61.) - .5) * .7 * step(.02, vSoftShares.g));
+  grass = mix(grass, uMarsh, marshTint * .45);
   float canopy = max(-vSoftShares.r, 0.) * uMossRule.w;
   canopy += (softNoise(P.xz * .07 + 71.) - .5) * .5 * step(.02, canopy);
   grass = mix(grass, uForestFloor, smoothstep(.35, .65, canopy) * .75);
