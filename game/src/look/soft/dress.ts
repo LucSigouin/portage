@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { NODE_TYPE_IDS, nodeGeometry } from '../nodes.ts';
 import { coarsePropLibrary, farPropLibrary, finePropLibrary } from '../props.ts';
-import { HIDE_GONE, NEAR_FADE_FRAGMENT, NEAR_FADE_VERTEX, softThing } from './materials.ts';
+import { HIDE_GONE, NEAR_FADE_FRAGMENT, NEAR_FADE_PARS, NEAR_FADE_VERTEX, SUBJECT_UNIFORM, softThing } from './materials.ts';
 import type { Model, ModelLibrary, ModelPart } from './models.ts';
 import { SITE_FITTED, fitsByGround, groundFit } from './table.ts';
 import { layDock } from './dock.ts';
@@ -54,12 +54,13 @@ function modelMaterial(part: ModelPart, gone: boolean, index: number, file: stri
   material.defines = { ...(gone ? { SOFT_GONE: 1 } : {}) };
   material.customProgramCacheKey = () => `soft-model-${gone ? 'g' : ''}${material.map ? 'm' : ''}${material.vertexColors ? 'v' : ''}`;
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.uSoftSubject = SUBJECT_UNIFORM;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 aInst;\n#ifdef SOFT_GONE\nattribute float aGone;\n#endif\nvarying float vSoftSpent;\nvarying float vSoftEye;')
+      .replace('#include <common>', '#include <common>\nattribute vec4 aInst;\n#ifdef SOFT_GONE\nattribute float aGone;\n#endif\nvarying float vSoftSpent;\nvarying float vSoftEye;\nvarying vec3 vSoftView;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vSoftSpent = aInst.y;')
       .replace('#include <project_vertex>', `#include <project_vertex>\n${HIDE_GONE}\n${NEAR_FADE_VERTEX}`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vSoftSpent;\nvarying float vSoftEye;')
+      .replace('#include <common>', `#include <common>\nvarying float vSoftSpent;\n${NEAR_FADE_PARS}`)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\n${NEAR_FADE_FRAGMENT}`)
       .replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.3, .55, .15))) * .9 + .04, vSoftSpent * .7);');
   };
@@ -264,6 +265,7 @@ export class Dressing {
     nearItem.thinned = true;
     const farCapacity = far.instanceMatrix.count;
     const copy = this.originalCopy(far, farCapacity, 'forest/spire').meshes;
+    for (const mesh of copy) mesh.material = lighterSpires(mesh.material);
     far.layers.set(HIDDEN_LAYER);
     this.dressed.push({
       id: 'forest/spire', original: far, instanced: true, floats: false, model,
@@ -273,7 +275,7 @@ export class Dressing {
 
   /** The old look's far spire, as a child of the near forest with its own matrices. */
   private spireCopy(far: THREE.InstancedMesh, capacity: number, id: string): THREE.InstancedMesh {
-    const mesh = new THREE.InstancedMesh(far.geometry, far.material, capacity);
+    const mesh = new THREE.InstancedMesh(far.geometry, lighterSpires(far.material), capacity);
     mesh.count = 0;
     mesh.frustumCulled = false;
     mesh.matrixAutoUpdate = false;
@@ -332,7 +334,8 @@ export class Dressing {
 
   /** The original's own coded shape as the far tier: the same geometry and material, its own matrices. */
   private originalCopy(original: THREE.InstancedMesh, capacity: number, id: string): { meshes: THREE.Mesh[]; instances: null } {
-    const mesh = new THREE.InstancedMesh(original.geometry, original.material, capacity);
+    // The forest's coded far tier is a shade lighter, as its spires are: seen from high up it sits back.
+    const mesh = new THREE.InstancedMesh(original.geometry, id === 'forest/tree' ? lighterSpires(original.material) : original.material, capacity);
     mesh.count = 0;
     mesh.frustumCulled = false;
     mesh.matrixAutoUpdate = false;
@@ -462,6 +465,24 @@ export class Dressing {
 }
 
 const scratch = new THREE.Vector3();
+
+/**
+ * The far forest's three-sided spires, a shade lighter than the near trees: seen from high up, a hill of them read as
+ * dark triangles; lighter, they sit back into the distance as the near spruce models' colour does.
+ */
+const spireMaterials = new Map<THREE.Material, THREE.Material>();
+function lighterSpires(material: THREE.Material | THREE.Material[]): THREE.Material {
+  const source = Array.isArray(material) ? material[0] : material;
+  let lighter = spireMaterials.get(source);
+  if (!lighter) {
+    lighter = source.clone();
+    lighter.onBeforeCompile = source.onBeforeCompile;
+    lighter.customProgramCacheKey = source.customProgramCacheKey;
+    (lighter as THREE.MeshStandardMaterial).color?.multiplyScalar(1.35);
+    spireMaterials.set(source, lighter);
+  }
+  return lighter;
+}
 
 /**
  * How a model goes on the coded shape `original` draws. A model that came by alias: scaled to the coded height. An
