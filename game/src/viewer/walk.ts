@@ -20,7 +20,15 @@ export function standable(x: number, z: number): boolean {
   return groundHeight(x, z) >= -TUNING.foot.wadeDepth && bushEdge(x, z) <= 0 && !bodyBlocked(x, z);
 }
 
-/** The nearest spot a walker may stand within `reach` metres of a point, ring by ring a metre apart, or null. */
+/** Metres a walk's start keeps clear of anything solid, so the eye never starts against a trunk's bark. */
+export const START_CLEAR = 0.6;
+
+/** True where a walk may start: a walker may stand there, with nothing solid within `START_CLEAR` metres. */
+export function startable(x: number, z: number): boolean {
+  return standable(x, z) && !bodyBlocked(x, z, START_CLEAR);
+}
+
+/** The nearest spot a walk may start within `reach` metres of a point, ring by ring a metre apart, or null. */
 export function walkStart(x: number, z: number, reach = 30): { x: number; z: number } | null {
   for (let radius = 0; radius <= reach; radius += 1) {
     const around = radius === 0 ? 1 : Math.max(8, Math.round(radius * 2 * Math.PI));
@@ -28,7 +36,7 @@ export function walkStart(x: number, z: number, reach = 30): { x: number; z: num
       const angle = (index / around) * Math.PI * 2;
       const px = x + Math.cos(angle) * radius;
       const pz = z + Math.sin(angle) * radius;
-      if (standable(px, pz)) return { x: px, z: pz };
+      if (startable(px, pz)) return { x: px, z: pz };
     }
   }
   return null;
@@ -42,9 +50,14 @@ export function walkerAt(x: number, z: number, yaw: number): Flight {
 /** Pieces a step is cut into, so no wall or bush edge is stepped over in one frame. */
 const STEP = 0.25;
 
+/** Turns tried to each side of the heading, radians, when a step and both of its axes are refused (a trunk met head-on). */
+const SIDE_TURNS = [Math.PI / 4, Math.PI / 2.4] as const;
+
 /**
  * One frame of walking: W A S D along the ground at the game's walk (Shift: its run), the arrows to turn and look.
- * A step the rules refuse is tried along each axis alone, so a walker slides along a shore instead of sticking.
+ * A step the rules refuse is tried along each axis alone, so a walker slides along a shore instead of sticking; when
+ * both are refused too (a trunk met head-on, where one axis is no step at all), a step a little to each side of the
+ * heading, so the walker goes round it.
  */
 export function walk(flight: Flight, input: FlightInput, seconds: number): Flight {
   const time = Math.min(Math.max(seconds, 0), 0.1);
@@ -76,7 +89,10 @@ export function walk(flight: Flight, input: FlightInput, seconds: number): Fligh
     } else if (dz !== 0 && allowed(x, z + dz)) {
       z += dz;
     } else {
-      break;
+      const side = sideStep(dx, dz, allowed, x, z);
+      if (!side) break;
+      x += side.x;
+      z += side.z;
     }
   }
   const turn = 1.4 * time * (input.slow ? 0.25 : 1);
@@ -84,4 +100,18 @@ export function walk(flight: Flight, input: FlightInput, seconds: number): Fligh
   const fullTurn = Math.PI * 2;
   const yaw = (((flight.yaw + input.turn * turn) % fullTurn) + fullTurn) % fullTurn;
   return { x, y: groundHeight(x, z) + EYE_HEIGHT, z, yaw, pitch };
+}
+
+/** A step as long as (dx, dz), turned a little to one side or the other, that the rules allow; the smaller turn first. */
+function sideStep(dx: number, dz: number, allowed: (toX: number, toZ: number) => boolean, x: number, z: number): { x: number; z: number } | null {
+  for (const angle of SIDE_TURNS) {
+    for (const sign of [1, -1]) {
+      const cos = Math.cos(angle * sign);
+      const sin = Math.sin(angle * sign);
+      const stepX = dx * cos - dz * sin;
+      const stepZ = dx * sin + dz * cos;
+      if (allowed(x + stepX, z + stepZ)) return { x: stepX, z: stepZ };
+    }
+  }
+  return null;
 }

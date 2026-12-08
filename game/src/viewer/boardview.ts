@@ -37,6 +37,42 @@ const LEGEND_INSIDE = 820;
 /** Marks within this far (or three times the camera's height) are drawn, as the room's names are. */
 const NEAR = 900;
 
+/** A quest stop's badge: its circle's radius, and the half-width it keeps clear of a place's name (its ring and a gap). */
+const STOP_RADIUS = 9;
+const STOP_CLEAR = STOP_RADIUS + 3;
+
+interface Box {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+const overlaps = (a: Box, b: Box): boolean => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+const around = (x: number, y: number, half: number): Box => ({ left: x - half, top: y - half, right: x + half, bottom: y + half });
+
+/**
+ * Where a quest stop's badge goes, as an offset from its spot: on the spot when it is clear of every place's name,
+ * else the nearest place just off the name it would sit under (below, above, left or right), clear of all names.
+ * A stop's spot is its landing water and a place's name stands over the place, so in Overview the two meet. Pure.
+ */
+export function stopOffset(x: number, y: number, names: readonly Box[]): { x: number; y: number } {
+  const clear = (dx: number, dy: number): boolean => !names.some((name) => overlaps(around(x + dx, y + dy, STOP_CLEAR), name));
+  if (clear(0, 0)) return { x: 0, y: 0 };
+  const tries: { x: number; y: number }[] = [];
+  for (const name of names) {
+    if (!overlaps(around(x, y, STOP_CLEAR), name)) continue;
+    tries.push(
+      { x: 0, y: name.bottom + STOP_CLEAR - y },
+      { x: 0, y: name.top - STOP_CLEAR - y },
+      { x: name.left - STOP_CLEAR - x, y: 0 },
+      { x: name.right + STOP_CLEAR - x, y: 0 },
+    );
+  }
+  tries.sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y));
+  return tries.find((offset) => clear(offset.x, offset.y)) ?? tries[0] ?? { x: 0, y: 0 };
+}
+
 function svg<K extends keyof SVGElementTagNameMap>(tag: K, attributes: Record<string, string | number> = {}): SVGElementTagNameMap[K] {
   const node = document.createElementNS(SVG, tag);
   for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, String(value));
@@ -60,6 +96,8 @@ interface Mark {
   node: SVGGElement;
   /** A word shown beside it once the camera is low (a jar's number). */
   word: SVGTextElement | null;
+  /** A quest stop's badge and the line from its spot to it, moved off a place's name it would sit under. */
+  badge?: { node: SVGGElement; leader: SVGLineElement };
 }
 
 class Board {
@@ -74,6 +112,10 @@ class Board {
   private readonly questMenu: HTMLElement;
   private readonly legend: HTMLElement;
   private readonly drawing: SVGSVGElement;
+  /** Over the places' names: the quest stops, so no name hides one. */
+  private readonly top: SVGSVGElement;
+  private readonly stops: SVGGElement;
+  private size = '';
   private route: MainRoute | null = null;
   private drawn = { lines: 0, marks: 0 };
 
@@ -89,6 +131,11 @@ class Board {
     // Animals under the rest, the route over the carries, the jars on top.
     this.drawing.append(this.layer.animals, this.layer.carries, this.layer.route, this.layer.jars);
     room.overlay.prepend(this.drawing);
+    // The quest stops go over the names (the room puts its names in the overlay first), each moved off a name it meets.
+    this.top = svg('svg', { class: 'cr-board-drawing cr-board-top', 'aria-hidden': 'true' });
+    this.stops = svg('g', { class: 'cr-board-stops' });
+    this.top.append(this.stops);
+    room.overlay.append(this.top);
 
     const bar = html('div', 'cr-board-bar');
     const modes = html('nav', 'cr-board-modes');
@@ -134,7 +181,8 @@ class Board {
       link.href = gameHref(entry.query);
       link.setAttribute('role', 'menuitem');
       link.dataset.quest = String(entry.order);
-      link.append(html('b', '', String(entry.order)), html('span', '', entry.name), html('small', '', entry.placeName));
+      link.title = 'Opens where the quest before it ends';
+      link.append(html('b', '', String(entry.order)), html('span', '', entry.name), html('small', '', entry.where));
       item.append(link);
       list.append(item);
     }
@@ -205,6 +253,7 @@ class Board {
     this.modeButtons.walk.setAttribute('aria-pressed', String(mode !== 'overview'));
     this.modeButtons.walk.firstChild!.textContent = mode === 'pick' ? 'Walk: click a spot' : 'Walk';
     for (const id of ['carries', 'route', 'jars', 'animals'] as const) this.layer[id].style.display = this.on.has(id) ? '' : 'none';
+    this.stops.style.display = this.on.has('route') ? '' : 'none';
     this.fillLegend();
     const search = new URLSearchParams(window.location.search);
     search.set('layers', layersText(this.on));
@@ -298,16 +347,20 @@ class Board {
       this.route.stops.forEach((stop, index) => {
         if (stop.quest === 0) return;
         const node = svg('g', { class: 'cr-board-stop' });
-        node.append(svg('circle', { r: 9, fill: '#fbf5e6', stroke: BOARD_COLOURS.route, 'stroke-width': 2.2 }));
+        // Its spot, a short line to the badge when the badge is moved off a name, and the badge.
+        const leader = svg('line', { class: 'cr-board-leader', x1: 0, y1: 0, x2: 0, y2: 0, stroke: BOARD_COLOURS.route });
+        const spot = svg('circle', { class: 'cr-board-spot', r: 2.4, fill: BOARD_COLOURS.route });
+        const badge = svg('g', { class: 'cr-board-badge' });
+        badge.append(svg('circle', { r: STOP_RADIUS, fill: '#fbf5e6', stroke: BOARD_COLOURS.route, 'stroke-width': 2.2 }));
         const number = svg('text', { 'text-anchor': 'middle', 'dominant-baseline': 'central', fill: '#2a2b33' });
         number.textContent = String(stop.quest);
-        node.append(number);
+        badge.append(number);
         const title = svg('title');
         title.textContent = `Quest ${stop.quest}: ${stop.name}`;
-        node.append(title);
-        this.layer.route.append(node);
+        node.append(leader, spot, badge, title);
+        this.stops.append(node);
         const at = (this.route as MainRoute).points[(this.route as MainRoute).stopAt[index]];
-        this.marks.get('route')?.push({ at, node, word: null });
+        this.marks.get('route')?.push({ at, node, word: null, badge: { node: badge, leader } });
       });
     } else if (id === 'jars') {
       for (const jar of jarMarkers()) this.addMarker('jars', jar, 'jar');
@@ -366,8 +419,7 @@ class Board {
 
   /** After every frame: put every line and mark of the layers that are on where the camera now sees it. */
   private place(): void {
-    const box = this.room.stage.getBoundingClientRect();
-    this.drawing.setAttribute('viewBox', `0 0 ${Math.max(1, box.width).toFixed(0)} ${Math.max(1, box.height).toFixed(0)}`);
+    const box = this.fit();
     const flight = this.room.flight();
     const height = flight.y - surfaceAt(flight.x, flight.z);
     const reach = Math.max(NEAR, 3 * height);
@@ -375,6 +427,7 @@ class Board {
     const sane = (at: { x: number; y: number } | null): at is { x: number; y: number } => at !== null && Math.abs(at.x) < 20_000 && Math.abs(at.y) < 20_000;
     let lines = 0;
     let marks = 0;
+    let names: Box[] | null = null;
     for (const line of this.lines) {
       if ((line.paths[0].parentNode as SVGGElement).style.display === 'none') continue;
       let d = '';
@@ -402,10 +455,68 @@ class Board {
         if (!shown) continue;
         mark.node.setAttribute('transform', `translate(${at.x.toFixed(1)} ${at.y.toFixed(1)})`);
         if (mark.word) mark.word.style.display = low ? '' : 'none';
+        if (mark.badge) {
+          names ??= this.nameBoxes();
+          const offset = stopOffset(at.x, at.y, names);
+          mark.badge.node.setAttribute('transform', `translate(${offset.x.toFixed(1)} ${offset.y.toFixed(1)})`);
+          mark.badge.leader.setAttribute('x2', offset.x.toFixed(1));
+          mark.badge.leader.setAttribute('y2', offset.y.toFixed(1));
+          mark.node.classList.toggle('cr-board-moved', offset.x !== 0 || offset.y !== 0);
+        }
         marks += 1;
       }
     }
     this.drawn = { lines, marks };
+  }
+
+  /**
+   * Both drawings the canvas's own size, one unit a CSS pixel, from its top left: the canvas, not the stage, since the
+   * stage's border box is the canvas's size but the overlay (and a drawing sized to it) is the stage's inside, a border
+   * smaller each way, and a drawing scaled to that would pull every mark toward the middle.
+   */
+  private fit(): { width: number; height: number } {
+    const canvas = this.room.stage.querySelector('canvas');
+    const rect = (canvas ?? this.room.stage).getBoundingClientRect();
+    const width = Math.max(1, rect.width);
+    const height = Math.max(1, rect.height);
+    const size = `${width} ${height}`;
+    if (size !== this.size) {
+      this.size = size;
+      for (const drawing of [this.drawing, this.top]) {
+        drawing.setAttribute('viewBox', `0 0 ${width} ${height}`);
+        drawing.setAttribute('preserveAspectRatio', 'none');
+        drawing.style.width = `${width}px`;
+        drawing.style.height = `${height}px`;
+      }
+    }
+    return { width, height };
+  }
+
+  /** The boxes of the places' names shown now, in the drawing's units. */
+  private nameBoxes(): Box[] {
+    const origin = this.room.overlay.getBoundingClientRect();
+    const boxes: Box[] = [];
+    for (const name of this.room.overlay.querySelectorAll<HTMLElement>('.cr-name')) {
+      if (name.hidden) continue;
+      const rect = name.getBoundingClientRect();
+      if (rect.width === 0) continue;
+      boxes.push({ left: rect.left - origin.left, top: rect.top - origin.top, right: rect.right - origin.left, bottom: rect.bottom - origin.top });
+    }
+    return boxes;
+  }
+
+  /** For the browser tests: each mark drawn now, its spot in the world and where the drawing puts it on the screen. */
+  probeMarks(): { layer: string; at: BoardPoint; screen: { x: number; y: number } }[] {
+    const found: { layer: string; at: BoardPoint; screen: { x: number; y: number } }[] = [];
+    for (const [id, list] of this.marks) {
+      if (!this.on.has(id)) continue;
+      for (const mark of list) {
+        if (mark.node.style.display === 'none') continue;
+        const matrix = mark.node.getScreenCTM();
+        if (matrix) found.push({ layer: id, at: mark.at, screen: { x: matrix.e, y: matrix.f } });
+      }
+    }
+    return found;
   }
 
   /** For the browser tests. */

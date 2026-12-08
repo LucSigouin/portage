@@ -19,7 +19,8 @@ import {
 } from '../../src/viewer/board.ts';
 import { surfaceAt } from '../../src/viewer/marks.ts';
 import { STILL } from '../../src/viewer/flight.ts';
-import { EYE_HEIGHT, standable, walk, walkStart, walkerAt } from '../../src/viewer/walk.ts';
+import { EYE_HEIGHT, START_CLEAR, standable, walk, walkStart, walkerAt } from '../../src/viewer/walk.ts';
+import { bodyBlocked, solidIndex } from '../../src/sim/solids.ts';
 
 const along = (points: readonly { x: number; z: number }[]): number[] =>
   points.slice(1).map((point, index) => Math.hypot(point.x - points[index].x, point.z - points[index].z));
@@ -176,6 +177,12 @@ describe('play quest', () => {
     expect(entries[0].placeName).toBe('First Fire');
     expect(entries[11].placeName).toBe('Whistle Rock');
   });
+
+  it('says where a quest heads, not where the game opens: "to <place>" (quest 12 opens at Tower Landing)', () => {
+    const entries = questEntries();
+    expect(entries[11].where).toBe('to Whistle Rock');
+    for (const entry of entries) expect(entry.where).toBe(entry.placeName ? `to ${entry.placeName}` : '');
+  });
 });
 
 describe('walk', () => {
@@ -210,5 +217,42 @@ describe('walk', () => {
     }
     // held still, nothing moves
     expect(walk(flight, STILL, 0.1)).toMatchObject({ x: flight.x, z: flight.z });
+  });
+
+  /** Birch Point's birches standing alone on open ground: nothing else solid, no water, no bush within 3 m. */
+  const loneBirches = (): { x: number; z: number; radius: number }[] => solidIndex().circles.filter((circle) => {
+    if (circle.islandId !== 'birch_islet' || circle.kind !== 'birch') return false;
+    for (let ring = 0.9; ring <= 3; ring += 0.3) {
+      for (let index = 0; index < 24; index += 1) {
+        const angle = (index / 24) * Math.PI * 2;
+        if (!standable(circle.x + Math.cos(angle) * ring, circle.z + Math.sin(angle) * ring)) return false;
+      }
+    }
+    return true;
+  });
+
+  it('goes round a trunk met head-on instead of sticking to it', () => {
+    const birches = loneBirches();
+    expect(birches.length).toBeGreaterThan(0);
+    for (const birch of birches.slice(0, 5)) {
+      // due south of the trunk, a step off its bark, facing due north (yaw 0 walks toward -z): every step is straight at it
+      let flight = walkerAt(birch.x, birch.z + birch.radius + TUNING.foot.bodyRadius + 0.3, 0);
+      for (let frame = 0; frame < 30; frame += 1) flight = walk(flight, { ...STILL, forward: 1 }, 0.1);
+      // three seconds later the walker is past it, north of the trunk
+      expect(flight.z).toBeLessThan(birch.z - birch.radius);
+      expect(bodyBlocked(flight.x, flight.z)).toBe(false);
+    }
+  });
+
+  it('starts clear of anything solid, so the eye is never against a trunk', () => {
+    for (const birch of loneBirches().slice(0, 5)) {
+      // a click right on the trunk, and one a hand's width off its bark
+      for (const gap of [0, birch.radius + 0.35]) {
+        const start = walkStart(birch.x + gap, birch.z) as { x: number; z: number };
+        expect(start).not.toBeNull();
+        expect(bodyBlocked(start.x, start.z, START_CLEAR)).toBe(false);
+        expect(Math.hypot(start.x - birch.x, start.z - birch.z)).toBeGreaterThanOrEqual(birch.radius + START_CLEAR - 1e-9);
+      }
+    }
   });
 });

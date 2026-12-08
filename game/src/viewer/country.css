@@ -320,9 +320,11 @@
 }
 
 /* ---------- the map board (boardview.ts): over the picture, at its edges, the middle left clear ---------- */
+/* Sized to the canvas by boardview.ts (one unit a CSS pixel), not to the overlay: the overlay is a border smaller. */
 .cr-board-drawing {
   position: absolute;
-  inset: 0;
+  left: 0;
+  top: 0;
   width: 100%;
   height: 100%;
   overflow: visible;
@@ -357,6 +359,13 @@
 }
 .cr-board-roam.cr-board-halo {
   stroke: none;
+}
+.cr-board-leader {
+  stroke-width: 1.4;
+}
+.cr-board-stop:not(.cr-board-moved) .cr-board-leader,
+.cr-board-stop:not(.cr-board-moved) .cr-board-spot {
+  display: none;
 }
 .cr-board-stop text {
   font-family: var(--iw-hand);
