@@ -12,6 +12,8 @@ import { NODE_TYPE_IDS, nodeGeometry } from '../nodes.ts';
 import { coarsePropLibrary, farPropLibrary, finePropLibrary } from '../props.ts';
 import { HIDE_GONE, softThing } from './materials.ts';
 import type { Model, ModelLibrary, ModelPart } from './models.ts';
+import { SITE_FITTED, fitsByGround, groundFit } from './table.ts';
+import { layDock } from './dock.ts';
 
 export const HIDDEN_LAYER = 31;
 
@@ -64,17 +66,22 @@ function modelMaterial(part: ModelPart, gone: boolean, index: number, file: stri
   return material;
 }
 
-/** A model's parts fitted to a height (null: as made), each marked fresh (+1) or spent (-1). Cached per id and copy. */
+/** How a model is put on its coded shape: a scale per axis, then a shift. */
+interface Fit { scale: readonly number[]; shift: readonly number[] }
+
+/** A model's parts fitted (null: as made), each marked fresh (+1) or spent (-1). Cached per id, copy and fit. */
 const fitted = new Map<string, { geometry: THREE.BufferGeometry; part: ModelPart; index: number }[]>();
-function fittedParts(model: Model, which: 'full' | 'far', height: number | null): { geometry: THREE.BufferGeometry; part: ModelPart; index: number }[] {
-  const key = `${model.id}|${which}|${height === null ? '' : height.toFixed(3)}`;
+function fittedParts(model: Model, which: 'full' | 'far', fit: Fit | null): { geometry: THREE.BufferGeometry; part: ModelPart; index: number }[] {
+  const key = `${model.id}|${which}|${fit === null ? '' : [...fit.scale, ...fit.shift].map((value) => value.toFixed(4)).join(',')}`;
   const known = fitted.get(key);
   if (known) return known;
   const parts = (which === 'far' ? model.far : model.parts) ?? model.parts;
-  const scale = height === null ? 1 : height / model.height;
   const made = parts.map((part, index) => {
     const geometry = part.geometry.clone();
-    if (scale !== 1) geometry.scale(scale, scale, scale);
+    if (fit) {
+      geometry.scale(fit.scale[0], fit.scale[1], fit.scale[2]);
+      geometry.translate(fit.shift[0], fit.shift[1], fit.shift[2]);
+    }
     const gone = new Float32Array(geometry.getAttribute('position').count).fill(SPENT_PART.test(part.name) ? -1 : 1);
     geometry.setAttribute('aGone', new THREE.BufferAttribute(gone, 1));
     geometry.computeBoundingSphere();
@@ -106,6 +113,8 @@ interface Dressed {
   /** Metres the eye moves before this one is split again (the whole forest is costly to split). */
   step?: number;
   splitAt?: THREE.Vector3;
+  /** A site-fitted landmark (the dock): its kind of model and the coded drawing it was last laid along. */
+  site?: { kind: 'plain' | 'skids'; laidOn: THREE.BufferGeometry | null };
 }
 
 /** A share of trees past `forestAll` metres, the same trees every time: drawn wider so the far hills stay covered. */
@@ -142,6 +151,63 @@ export class Dressing {
     this.library = library;
   }
 
+  /** Ids whose model was refused (more than 15% off its coded ground, or not laid), with why: drawn as the stand-in. */
+  readonly refused = new Map<string, string>();
+
+  private refuse(id: string, count: number, why: string): void {
+    this.standIns.set(id, (this.standIns.get(id) ?? 0) + count);
+    if (!this.refused.has(id)) {
+      this.refused.set(id, why);
+      console.info(`soft look: ${id} drawn as its coded stand-in: ${why}`);
+    }
+  }
+
+  /**
+   * A landmark drawn on its own site's ground in the old look (the dock): the model laid along that site's coded
+   * drawing (`dock.ts`). The coded drawing can be swapped after this (the island's watcher fits it to its site on its
+   * first run): `update` lays it again when it is.
+   */
+  private attachSite(original: THREE.Mesh, id: string, model: Model): boolean {
+    const skids = original.parent?.children.some((sibling) => (sibling as THREE.Mesh).geometry?.userData?.landmark === 'boathouse') ?? false;
+    const chosen = (skids ? this.library.get(`${id}~dock_skids`) : null) ?? model;
+    const item: Dressed = {
+      id, original, instanced: false, floats: false, model: chosen, full: [], far: [], fullInstances: null, farInstances: null, version: -1,
+      site: { kind: skids && chosen !== model ? 'skids' : 'plain', laidOn: null },
+    };
+    if (!this.laySite(item)) return false;
+    original.userData.softDressed = true;
+    original.layers.set(HIDDEN_LAYER);
+    this.dressed.push(item);
+    return true;
+  }
+
+  /** Lay a site-fitted model along the coded drawing the original holds now (its full one, never its far outline). */
+  private laySite(item: Dressed): boolean {
+    const geometry = item.original.geometry;
+    const coded = (geometry.userData.full as THREE.BufferGeometry | undefined) ?? geometry;
+    if (!item.site || item.site.laidOn === coded) return true;
+    const laid = layDock(item.model.parts, coded, item.site.kind);
+    if (!laid) return false;
+    for (const mesh of item.full) {
+      item.original.remove(mesh);
+      mesh.geometry.dispose();
+    }
+    item.full = laid.map(({ geometry: made, name, index }) => {
+      const gone = new Float32Array(made.getAttribute('position').count).fill(1);
+      made.setAttribute('aGone', new THREE.BufferAttribute(gone, 1));
+      const mesh = new THREE.Mesh(made, modelMaterial(item.model.parts[index], false, index, item.model.file));
+      mesh.name = `model:${item.id}:${item.site!.kind}:${name}`;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.matrixAutoUpdate = false;
+      mesh.userData.softDressed = true;
+      item.original.add(mesh);
+      return mesh;
+    });
+    item.site.laidOn = coded;
+    return true;
+  }
+
   /** Dress every catalogue thing under `root` that has a model. Call once, after the old look has built it. */
   dress(root: THREE.Object3D): void {
     const found: THREE.Mesh[] = [];
@@ -158,6 +224,16 @@ export class Dressing {
       const model = this.library.get(modelId);
       if (!model) {
         this.standIns.set(id, (this.standIns.get(id) ?? 0) + count);
+        continue;
+      }
+      if (SITE_FITTED.has(id)) {
+        if (this.attachSite(mesh, id, model)) this.modelled.set(id, (this.modelled.get(id) ?? 0) + count);
+        else this.refuse(id, count, 'its model could not be laid along the coded one');
+        continue;
+      }
+      const fit = model.exact && fitsByGround(id) ? fitFor(mesh, model, false) : null;
+      if (fit && 'refused' in fit) {
+        this.refuse(id, count, fit.refused);
         continue;
       }
       this.modelled.set(id, (this.modelled.get(id) ?? 0) + count);
@@ -213,14 +289,11 @@ export class Dressing {
     const instanced = (original as THREE.InstancedMesh).isInstancedMesh;
     const node = id.startsWith('node/');
     const hasSpent = model.parts.some((part) => SPENT_PART.test(part.name));
-    // The coded shape's own height: what a model that came by alias is fitted to.
-    original.geometry.computeBoundingBox();
-    const box = original.geometry.boundingBox!;
-    const height = model.exact && !farIsOriginal ? null : Math.max(0.05, box.max.y - Math.max(0, box.min.y));
+    const fit = fitFor(original, model, farIsOriginal) as Fit;
     const capacity = instanced ? (original as THREE.InstancedMesh).instanceMatrix.count : 1;
     const make = (which: 'full' | 'far'): { meshes: THREE.Mesh[]; instances: THREE.InstancedBufferAttribute | null } => {
       const instances = instanced ? new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4) : null;
-      const meshes = fittedParts(model, which, height).map(({ geometry, part, index }) => {
+      const meshes = fittedParts(model, which, fit).map(({ geometry, part, index }) => {
         const shared = new THREE.BufferGeometry();
         for (const [name, attribute] of Object.entries(geometry.attributes)) shared.setAttribute(name, attribute);
         shared.setIndex(geometry.index);
@@ -286,6 +359,10 @@ export class Dressing {
     if (moved) this.lastEye.copy(eye);
     for (const item of this.dressed) {
       if (!item.original.visible) continue;
+      if (item.site) {
+        this.laySite(item);
+        continue;
+      }
       if (!item.instanced) {
         if (!moved) continue;
         const position = item.original.getWorldPosition(scratch);
@@ -372,17 +449,36 @@ export class Dressing {
   }
 
   /** Numbers for the probe: instances drawn as models and as stand-ins, by id. */
-  report(): { models: number; standIns: number; modelled: Record<string, number>; standInIds: Record<string, number>; files: string[] } {
+  report(): { models: number; standIns: number; modelled: Record<string, number>; standInIds: Record<string, number>; refused: Record<string, string>; files: string[] } {
     const sum = (map: Map<string, number>): number => [...map.values()].reduce((total, count) => total + count, 0);
     return {
       models: sum(this.modelled), standIns: sum(this.standIns),
-      modelled: Object.fromEntries(this.modelled), standInIds: Object.fromEntries(this.standIns),
+      modelled: Object.fromEntries(this.modelled), standInIds: Object.fromEntries(this.standIns), refused: Object.fromEntries(this.refused),
       files: [...new Set(this.dressed.map((item) => item.model.file))].sort(),
     };
   }
 }
 
 const scratch = new THREE.Vector3();
+
+/**
+ * How a model goes on the coded shape `original` draws. A model that came by alias: scaled to the coded height. An
+ * exact prop, node or landmark: its ground fitted to the coded box and origin (`groundFit`), or refused with why when
+ * it is more than 15% off. Others (the far tier, people): as made.
+ */
+function fitFor(original: THREE.Mesh, model: Model, farIsOriginal: boolean): Fit | null | { refused: string } {
+  const geometry = (original.geometry.userData.full as THREE.BufferGeometry | undefined) ?? original.geometry;
+  geometry.computeBoundingBox();
+  const box = geometry.boundingBox!;
+  if (!model.exact || farIsOriginal) {
+    const scale = Math.max(0.05, box.max.y - Math.max(0, box.min.y)) / model.height;
+    return { scale: [scale, scale, scale], shift: [0, 0, 0] };
+  }
+  if (!fitsByGround(model.id)) return null;
+  const fit = groundFit(model.box, [...box.min.toArray(), ...box.max.toArray()]);
+  if (!fit.ok) return { refused: `its ground is ${fit.ratios.map((ratio) => `${ratio.toFixed(2)}x`).join(' by ')} its coded shape's (more than 15% off)` };
+  return { scale: fit.scale, shift: fit.shift };
+}
 
 /** Copy one instance's matrix, its two ground axes scaled by `widen`. */
 function copyWidened(source: ArrayLike<number>, from: number, target: { [index: number]: number }, to: number, widen: number): void {
