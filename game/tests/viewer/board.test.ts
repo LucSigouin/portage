@@ -15,8 +15,11 @@ import { groundHeight } from '../../src/sim/world.ts';
 import { populate } from '../../src/look/animals/habits.ts';
 import {
   ANIMAL_KINDS, DEFAULT_LAYERS, LAYER_IDS, ROUTE_DEPTH, animalHomes, carryLines, drape, jarMarkers, keepsakeMarkers,
-  layersFromText, layersText, mainRoute, questEntries, questPlaces, routeStops,
+  layersFromText, layersText, mainRoute, questEntries, questPlaces, questWaters, routeStops,
 } from '../../src/viewer/board.ts';
+import { badgeBox, stopOffset } from '../../src/viewer/boardview.ts';
+import { regionAt } from '../../src/sim/index.ts';
+import { QUEST_WORDS, placeWordsOf } from '../../src/data/quests.ts';
 import { surfaceAt } from '../../src/viewer/marks.ts';
 import { STILL } from '../../src/viewer/flight.ts';
 import { EYE_HEIGHT, START_CLEAR, standable, walk, walkStart, walkerAt } from '../../src/viewer/walk.ts';
@@ -74,13 +77,39 @@ describe('the main route', () => {
   it('stops at the spawn, then at each place the main quests name, in quest order, and ends at the cairn', () => {
     const stops = routeStops();
     expect(stops[0]).toMatchObject({ quest: 0, x: COUNTRY.spawn.landing.x, z: COUNTRY.spawn.landing.z });
-    expect(stops.map((stop) => stop.placeId)).toEqual([null, 'home_knoll', 'birch_islet', 'cabin_roofs', 'the_boathouse', 'steeple_rock', 'scrapyard_bar', 'fire_tower_ridge', 'whistle_rock', 'the_beacon']);
+    expect(stops.filter((stop) => stop.regionId === null).map((stop) => stop.placeId)).toEqual([null, 'home_knoll', 'birch_islet', 'cabin_roofs', 'the_boathouse', 'steeple_rock', 'scrapyard_bar', 'fire_tower_ridge', 'whistle_rock', 'the_beacon']);
     for (let index = 1; index < stops.length; index += 1) expect(stops[index].quest).toBeGreaterThanOrEqual(stops[index - 1].quest);
     // every place a main quest's land objective asks for is a stop
     for (const quest of MAIN_QUESTS) {
       for (const objective of quest.objectives) if (objective.type === 'land') expect(stops.some((stop) => stop.placeId === objective.islandId)).toBe(true);
     }
     expect(questPlaces('the_beacon')).toEqual(['whistle_rock', 'the_beacon']);
+  });
+
+  it('stops where it first enters the water a quest asks for, named by the card\'s water word (quest 7, Whitecap Lake)', () => {
+    // every enter_region objective of a main quest is a stop
+    for (const quest of MAIN_QUESTS) {
+      for (const objective of quest.objectives) {
+        if (objective.type === 'enter_region') expect(route.stops.some((stop) => stop.quest === quest.order && stop.regionId === objective.regionId)).toBe(true);
+      }
+    }
+    const water = questWaters('steady_now');
+    const word = placeWordsOf(QUEST_WORDS.steady_now.objectives[1]).find((candidate) => candidate.kind === 'water');
+    expect(water).toEqual([{ regionId: 'reach', waterId: 'whitecap', name: word?.after }]);
+    expect(word?.after).toBe('Whitecap Lake');
+    const index = route.stops.findIndex((stop) => stop.quest === 7);
+    expect(index).toBeGreaterThan(0);
+    const stop = route.stops[index];
+    expect(stop).toMatchObject({ placeId: null, regionId: 'reach', name: 'Whitecap Lake' });
+    // at the route's first point in the reach after quest 6's stop, the point before it still outside
+    const at = route.stopAt[index];
+    expect(route.points[at]).toMatchObject({ x: stop.x, z: stop.z });
+    expect(regionAt(stop.x, stop.z).id).toBe('reach');
+    expect(regionAt(route.points[at - 1].x, route.points[at - 1].z).id).not.toBe('reach');
+    const before = route.stopAt[index - 1];
+    expect(route.stops[index - 1].quest).toBe(6);
+    for (let point = before; point < at; point += 1) expect(regionAt(route.points[point].x, route.points[point].z).id).not.toBe('reach');
+    expect(route.stops[index + 1].quest).toBe(8);
   });
 
   it('is one line on the water from the spawn to the cairn, passing each stop at its landing water, in order', () => {
@@ -176,11 +205,14 @@ describe('play quest', () => {
     }
     expect(entries[0].placeName).toBe('First Fire');
     expect(entries[11].placeName).toBe('Whistle Rock');
+    // a quest whose goal is a water: the water word on its card
+    expect(entries[6].placeName).toBe('Whitecap Lake');
   });
 
   it('says where a quest heads, not where the game opens: "to <place>" (quest 12 opens at Tower Landing)', () => {
     const entries = questEntries();
     expect(entries[11].where).toBe('to Whistle Rock');
+    expect(entries[6].where).toBe('to Whitecap Lake');
     for (const entry of entries) expect(entry.where).toBe(entry.placeName ? `to ${entry.placeName}` : '');
   });
 });
@@ -254,5 +286,26 @@ describe('walk', () => {
         expect(Math.hypot(start.x - birch.x, start.z - birch.z)).toBeGreaterThanOrEqual(birch.radius + START_CLEAR - 1e-9);
       }
     }
+  });
+});
+
+describe('quest stop badges', () => {
+  const touch = (a: { left: number; top: number; right: number; bottom: number }, b: typeof a): boolean =>
+    a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+  it('never touch each other: a badge keeps clear of those already placed, as of the names', () => {
+    // five stops crowded within a few pixels, one name over the middle of them
+    const names = [{ left: 90, top: 95, right: 150, bottom: 108 }];
+    const spots = [[100, 100], [104, 102], [96, 98], [110, 100], [100, 110]];
+    const placed: ReturnType<typeof badgeBox>[] = [];
+    for (const [x, y] of spots) {
+      const offset = stopOffset(x, y, names, placed);
+      const box = badgeBox(x + offset.x, y + offset.y);
+      for (const other of placed) expect(touch(box, other)).toBe(false);
+      for (const name of names) expect(touch(box, name)).toBe(false);
+      placed.push(box);
+    }
+    // a lone badge clear of everything stays on its spot
+    expect(stopOffset(400, 400, names, placed)).toEqual({ x: 0, y: 0 });
   });
 });
