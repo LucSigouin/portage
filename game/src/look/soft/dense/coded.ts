@@ -132,11 +132,12 @@ export function codedGeometry(shape: CodedShape): THREE.BufferGeometry {
     case 'moss': {
       // Moss: a few low cushions together, dark green, rounded enough to catch the light.
       const cushion = new THREE.Color('#47662a');
-      for (let index = 0; index < 8; index += 1) {
+      // Five cushions of four sides (60 triangles): moss lies by the thousand, so each patch is kept light.
+      for (let index = 0; index < 5; index += 1) {
         const angle = index * 2.3 + random();
-        const out1 = index === 0 ? 0 : 0.1 + random() * 0.3;
+        const out1 = index === 0 ? 0 : 0.12 + random() * 0.3;
         const before = out.positions.length;
-        lump(out, random, 0.06 + random() * 0.07, 0.06 + random() * 0.05, cushion.clone().multiplyScalar(0.8 + random() * 0.35), 5);
+        lump(out, random, 0.08 + random() * 0.08, 0.06 + random() * 0.05, cushion.clone().multiplyScalar(0.8 + random() * 0.35), 4);
         for (let at = before; at < out.positions.length; at += 3) {
           out.positions[at] += Math.cos(angle) * out1;
           out.positions[at + 2] += Math.sin(angle) * out1;

@@ -145,7 +145,7 @@ const BASE: Record<CharacterId, Omit<Character, 'id'>> = {
   },
   rock: {
     low: { moss: 3, pebble: 2, grass: 2.5, sedge: 1, stone: 0.8 },
-    middle: { bush: 3, stone: 3, grass: 1.8, fern: 1.2, sedge: 1 },
+    middle: { bush: 3, stone: 2, moss: 2, grass: 1.8, fern: 1.2, sedge: 1 },
     edge: { rock: 3, spruceling: 2.5, bush: 2, log: 1, fern: 1 },
     beach: { pebble: 3, stone: 1.5, sedge: 1, log: 0.4 },
     clumps: 0.08, reeds: 0.1, lilies: 0, blooms: [YELLOW, WHITE], grassTint: [1.05, 1, 0.82], logTint: [0.85, 0.85, 0.85],

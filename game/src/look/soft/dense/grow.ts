@@ -212,7 +212,7 @@ export function growIsland(island: IslandDefinition): Grown {
       const bySolid = solidGap < 3 ? 0.3 * (1 - Math.max(0, solidGap) / 3) : 0;
       // A hillside grows thicker than flat ground (low shrub holds a slope; a hill is seen from below, side on).
       const slope = Math.hypot(ground.height(x + 1, z) - ground.height(x - 1, z), ground.height(x, z + 1) - ground.height(x, z - 1)) / 2;
-      const onHill = slope > HILL_SLOPE ? Math.min(0.7, (slope - HILL_SLOPE) * 2) : 0;
+      const onHill = slope > HILL_SLOPE ? Math.min(0.5, (slope - HILL_SLOPE) * 2) : 0;
       const thickness = Math.max(0.1, 0.5 + edge + bySolid + onHill + (flow - 0.45) * 1.1);
 
       // Ground cover: one low thing almost everywhere, two where it is thick.
