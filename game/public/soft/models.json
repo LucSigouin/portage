@@ -5,7 +5,7 @@
   "file": "beaver.glb",
   "far": null,
   "triangles": 744,
-  "bytes": 76640,
+  "bytes": 49376,
   "texture": 512,
   "sizeMetres": [
    0.334,
@@ -25,9 +25,14 @@
    "waterline"
   ],
   "instanced": false,
-  "made": "2026-12-07 19:28",
+  "made": "2026-12-07 22:08",
   "minutes": 35,
   "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "water": {
+   "waterline": 0.22,
+   "underBy": {},
+   "how": "waterline = the empty `waterline`'s height (base at 0); underBy = clips that take the whole body under that line: how far its highest point goes under, and for how many frames of the clip (hide the model while it is under). Clips not listed never go fully under."
+  },
   "folder": "living",
   "url": "living/beaver.glb",
   "farUrl": null,
@@ -40,7 +45,7 @@
   "file": "beaverStumps.glb",
   "far": null,
   "triangles": 472,
-  "bytes": 24784,
+  "bytes": 20720,
   "texture": 512,
   "sizeMetres": [
    1.962,
@@ -52,7 +57,7 @@
    "beaverStumps"
   ],
   "instanced": false,
-  "made": "2026-12-07 19:15",
+  "made": "2026-12-07 22:08",
   "minutes": 6,
   "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
   "folder": "living",
@@ -74,7 +79,7 @@
   "file": "gull.glb",
   "far": null,
   "triangles": 718,
-  "bytes": 65688,
+  "bytes": 37720,
   "texture": 512,
   "sizeMetres": [
    0.2,
@@ -92,7 +97,7 @@
    "gull_rig"
   ],
   "instanced": false,
-  "made": "2026-12-07 19:14",
+  "made": "2026-12-07 22:08",
   "minutes": 15,
   "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
   "folder": "living",
@@ -107,7 +112,7 @@
   "file": "gullYoung.glb",
   "far": null,
   "triangles": 738,
-  "bytes": 62876,
+  "bytes": 35380,
   "texture": 512,
   "sizeMetres": [
    0.2,
@@ -125,7 +130,7 @@
    "gullYoung_rig"
   ],
   "instanced": false,
-  "made": "2026-12-07 19:14",
+  "made": "2026-12-07 22:08",
   "minutes": 5,
   "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
   "folder": "living",
@@ -140,7 +145,7 @@
   "file": "heron.glb",
   "far": null,
   "triangles": 736,
-  "bytes": 82884,
+  "bytes": 38460,
   "texture": 512,
   "sizeMetres": [
    0.221,
@@ -159,7 +164,7 @@
    "heron_rig"
   ],
   "instanced": false,
-  "made": "2026-12-07 19:14",
+  "made": "2026-12-07 22:08",
   "minutes": 15,
   "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
   "folder": "living",
@@ -174,7 +179,7 @@
   "file": "jay.glb",
   "far": null,
   "triangles": 692,
-  "bytes": 60168,
+  "bytes": 34188,
   "texture": 512,
   "sizeMetres": [
    0.144,
@@ -192,7 +197,7 @@
    "jay_rig"
   ],
   "instanced": false,
-  "made": "2026-12-07 19:24",
+  "made": "2026-12-07 22:08",
   "minutes": 15,
   "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
   "folder": "living",
@@ -207,7 +212,7 @@
   "file": "loon.glb",
   "far": null,
   "triangles": 872,
-  "bytes": 72976,
+  "bytes": 42220,
   "texture": 512,
   "sizeMetres": [
    0.262,
@@ -226,9 +231,19 @@
    "waterline"
   ],
   "instanced": false,
-  "made": "2026-12-07 19:14",
+  "made": "2026-12-07 22:08",
   "minutes": 15,
   "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "water": {
+   "waterline": 0.11,
+   "underBy": {
+    "dive": {
+     "metres": 0.274,
+     "frames": 33
+    }
+   },
+   "how": "waterline = the empty `waterline`'s height (base at 0); underBy = clips that take the whole body under that line: how far its highest point goes under, and for how many frames of the clip (hide the model while it is under). Clips not listed never go fully under."
+  },
   "folder": "living",
   "url": "living/loon.glb",
   "farUrl": null,
@@ -241,7 +256,7 @@
   "file": "loonChick.glb",
   "far": null,
   "triangles": 572,
-  "bytes": 46412,
+  "bytes": 25440,
   "texture": 512,
   "sizeMetres": [
    0.156,
@@ -258,9 +273,14 @@
    "waterline"
   ],
   "instanced": false,
-  "made": "2026-12-07 19:26",
+  "made": "2026-12-07 22:08",
   "minutes": 20,
   "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "water": {
+   "waterline": 0.0528,
+   "underBy": {},
+   "how": "waterline = the empty `waterline`'s height (base at 0); underBy = clips that take the whole body under that line: how far its highest point goes under, and for how many frames of the clip (hide the model while it is under). Clips not listed never go fully under."
+  },
   "folder": "living",
   "url": "living/loonChick.glb",
   "farUrl": null,
@@ -273,7 +293,7 @@
   "file": "loonNest.glb",
   "far": null,
   "triangles": 244,
-  "bytes": 17572,
+  "bytes": 13520,
   "texture": 512,
   "sizeMetres": [
    0.792,
@@ -285,7 +305,7 @@
    "loonNest"
   ],
   "instanced": false,
-  "made": "2026-12-07 19:15",
+  "made": "2026-12-07 22:08",
   "minutes": 6,
   "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
   "folder": "living",
@@ -307,7 +327,7 @@
   "file": "moose.glb",
   "far": null,
   "triangles": 3808,
-  "bytes": 234476,
+  "bytes": 154848,
   "texture": 512,
   "sizeMetres": [
    1.909,
@@ -327,7 +347,7 @@
    "moose_rig"
   ],
   "instanced": false,
-  "made": "2026-12-07 19:24",
+  "made": "2026-12-07 22:08",
   "minutes": 20,
   "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
   "folder": "living",
@@ -342,7 +362,7 @@
   "file": "mooseTracks.glb",
   "far": null,
   "triangles": 512,
-  "bytes": 24076,
+  "bytes": 20140,
   "texture": 512,
   "sizeMetres": [
    0.467,
@@ -354,7 +374,7 @@
    "mooseTracks"
   ],
   "instanced": false,
-  "made": "2026-12-07 19:15",
+  "made": "2026-12-07 22:08",
   "minutes": 5,
   "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
   "folder": "living",
@@ -376,7 +396,7 @@
   "file": "otter.glb",
   "far": null,
   "triangles": 918,
-  "bytes": 98824,
+  "bytes": 53740,
   "texture": 512,
   "sizeMetres": [
    0.207,
@@ -396,9 +416,14 @@
    "waterline"
   ],
   "instanced": false,
-  "made": "2026-12-07 19:24",
+  "made": "2026-12-07 22:10",
   "minutes": 30,
   "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "water": {
+   "waterline": 0.2,
+   "underBy": {},
+   "how": "waterline = the empty `waterline`'s height (base at 0); underBy = clips that take the whole body under that line: how far its highest point goes under, and for how many frames of the clip (hide the model while it is under). Clips not listed never go fully under."
+  },
   "folder": "living",
   "url": "living/otter.glb",
   "farUrl": null,
@@ -411,7 +436,7 @@
   "file": "otterSlide.glb",
   "far": null,
   "triangles": 164,
-  "bytes": 14216,
+  "bytes": 10172,
   "texture": 512,
   "sizeMetres": [
    1.011,
@@ -423,7 +448,7 @@
    "otterSlide"
   ],
   "instanced": false,
-  "made": "2026-12-07 19:15",
+  "made": "2026-12-07 22:08",
   "minutes": 6,
   "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
   "folder": "living",
@@ -445,7 +470,7 @@
   "file": "raven.glb",
   "far": null,
   "triangles": 700,
-  "bytes": 75224,
+  "bytes": 40172,
   "texture": 512,
   "sizeMetres": [
    0.214,
@@ -464,7 +489,7 @@
    "raven_rig"
   ],
   "instanced": false,
-  "made": "2026-12-07 19:14",
+  "made": "2026-12-07 22:08",
   "minutes": 6,
   "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
   "folder": "living",
@@ -478,20 +503,20 @@
   "name": "whiteRock",
   "file": "whiteRock.glb",
   "far": null,
-  "triangles": 310,
-  "bytes": 20796,
+  "triangles": 1030,
+  "bytes": 42340,
   "texture": 512,
   "sizeMetres": [
-   11.667,
-   0.563,
-   11.976
+   12.269,
+   0.547,
+   12.931
   ],
   "clips": [],
   "parts": [
    "whiteRock"
   ],
   "instanced": false,
-  "made": "2026-12-07 19:15",
+  "made": "2026-12-07 22:08",
   "minutes": 6,
   "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
   "folder": "living",
@@ -545,12 +570,12 @@
   "name": "odile",
   "file": "odile.glb",
   "far": null,
-  "triangles": 4636,
-  "bytes": 273096,
+  "triangles": 5840,
+  "bytes": 213076,
   "texture": 512,
   "sizeMetres": [
-   0.807,
-   1.712,
+   0.837,
+   1.711,
    0.564
   ],
   "clips": [
@@ -567,6 +592,10 @@
   "parts": [
    "odile",
    "figure_rig",
+   "held_basket",
+   "held_stick",
+   "park_basket",
+   "park_stick",
    "prop_axe",
    "prop_bundle",
    "prop_canoe",
@@ -575,7 +604,7 @@
    "prop_stick"
   ],
   "instanced": false,
-  "made": "2026-12-07 18:57",
+  "made": "2026-12-07 22:08",
   "minutes": 12,
   "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
   "folder": "living",
@@ -596,8 +625,8 @@
   "name": "player-1",
   "file": "player-1.glb",
   "far": null,
-  "triangles": 5056,
-  "bytes": 279868,
+  "triangles": 5240,
+  "bytes": 191796,
   "texture": 512,
   "sizeMetres": [
    0.711,
@@ -626,7 +655,7 @@
    "prop_stick"
   ],
   "instanced": false,
-  "made": "2026-12-07 18:47",
+  "made": "2026-12-07 22:08",
   "minutes": 25,
   "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
   "folder": "living",
@@ -647,8 +676,8 @@
   "name": "player-2",
   "file": "player-2.glb",
   "far": null,
-  "triangles": 4868,
-  "bytes": 276868,
+  "triangles": 5080,
+  "bytes": 188856,
   "texture": 512,
   "sizeMetres": [
    0.736,
@@ -677,7 +706,7 @@
    "prop_stick"
   ],
   "instanced": false,
-  "made": "2026-12-07 18:51",
+  "made": "2026-12-07 22:08",
   "minutes": 12,
   "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
   "folder": "living",
@@ -698,8 +727,8 @@
   "name": "player-3",
   "file": "player-3.glb",
   "far": null,
-  "triangles": 4924,
-  "bytes": 277708,
+  "triangles": 5100,
+  "bytes": 189292,
   "texture": 512,
   "sizeMetres": [
    0.692,
@@ -728,7 +757,7 @@
    "prop_stick"
   ],
   "instanced": false,
-  "made": "2026-12-07 18:51",
+  "made": "2026-12-07 22:08",
   "minutes": 12,
   "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
   "folder": "living",
@@ -749,8 +778,8 @@
   "name": "player-4",
   "file": "player-4.glb",
   "far": null,
-  "triangles": 4240,
-  "bytes": 266524,
+  "triangles": 4704,
+  "bytes": 181684,
   "texture": 512,
   "sizeMetres": [
    0.688,
@@ -779,7 +808,7 @@
    "prop_stick"
   ],
   "instanced": false,
-  "made": "2026-12-07 18:51",
+  "made": "2026-12-07 22:08",
   "minutes": 12,
   "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
   "folder": "living",
@@ -800,13 +829,13 @@
   "name": "tink",
   "file": "tink.glb",
   "far": null,
-  "triangles": 5002,
-  "bytes": 277592,
+  "triangles": 5362,
+  "bytes": 203292,
   "texture": 512,
   "sizeMetres": [
    0.737,
-   2.052,
-   0.604
+   1.82,
+   0.655
   ],
   "clips": [
    "carry",
@@ -822,6 +851,9 @@
   "parts": [
    "tink",
    "figure_rig",
+   "held_aerial",
+   "held_wrench",
+   "park_wrench",
    "prop_axe",
    "prop_bundle",
    "prop_canoe",
@@ -830,7 +862,7 @@
    "prop_stick"
   ],
   "instanced": false,
-  "made": "2026-12-07 18:57",
+  "made": "2026-12-07 22:08",
   "minutes": 10,
   "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
   "folder": "living",
@@ -851,8 +883,8 @@
   "name": "tom",
   "file": "tom.glb",
   "far": null,
-  "triangles": 5176,
-  "bytes": 307304,
+  "triangles": 5834,
+  "bytes": 217904,
   "texture": 512,
   "sizeMetres": [
    0.703,
@@ -874,6 +906,8 @@
   "parts": [
    "tom",
    "figure_rig",
+   "held_radio",
+   "park_radio",
    "prop_axe",
    "prop_bundle",
    "prop_canoe",
@@ -883,7 +917,7 @@
    "prop_stone"
   ],
   "instanced": false,
-  "made": "2026-12-07 18:58",
+  "made": "2026-12-07 22:08",
   "minutes": 22,
   "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
   "folder": "living",
@@ -904,11 +938,11 @@
   "name": "wren",
   "file": "wren.glb",
   "far": null,
-  "triangles": 4902,
-  "bytes": 276792,
+  "triangles": 5234,
+  "bytes": 199204,
   "texture": 512,
   "sizeMetres": [
-   0.765,
+   0.733,
    1.879,
    0.569
   ],
@@ -926,6 +960,8 @@
   "parts": [
    "wren",
    "figure_rig",
+   "held_bell",
+   "park_bell",
    "prop_axe",
    "prop_bundle",
    "prop_canoe",
@@ -934,7 +970,7 @@
    "prop_stick"
   ],
   "instanced": false,
-  "made": "2026-12-07 18:57",
+  "made": "2026-12-07 22:08",
   "minutes": 10,
   "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
   "folder": "living",
