@@ -99,6 +99,20 @@ interface Dressed {
   farInstances: THREE.InstancedBufferAttribute | null;
   /** The original's matrices as last split: a change (a forest tile, a floating node) splits again. */
   version: number;
+  /** The mainland forest: past the far reach a tree is drawn as the old look's three-sided spire (`spire`). */
+  spire?: THREE.InstancedMesh;
+  /** The forest: trees past the setting's `forestAll` metres are thinned to its `forestKeep` share. */
+  thinned?: boolean;
+  /** Metres the eye moves before this one is split again (the whole forest is costly to split). */
+  step?: number;
+  splitAt?: THREE.Vector3;
+}
+
+/** A share of trees past `forestAll` metres, the same trees every time: drawn wider so the far hills stay covered. */
+export function keepTree(index: number, distance: number, keepAll: number, keep: number): number {
+  if (keep >= 1 || distance < keepAll) return 1;
+  const hash = (Math.imul(index + 1, 2654435761) >>> 0) / 4294967296;
+  return hash < keep ? 1 / Math.sqrt(keep) : 0;
 }
 
 /** The dressing of the whole world, kept up as the eye moves. */
@@ -110,6 +124,8 @@ export class Dressing {
   private lastEye = new THREE.Vector3(Infinity, 0, 0);
   private full = 70;
   private far = 220;
+  private forestAll = Infinity;
+  private forestKeep = 1;
 
   private readonly library: ModelLibrary;
 
@@ -145,7 +161,7 @@ export class Dressing {
    * The mainland forest (`forest.ts`): one instanced mesh of the near tiles' trees. Near the eye each is drawn as a
    * spruce model fitted to the coded tree; beyond, as the coded tree itself in soft colour (thousands of them).
    */
-  dressForest(near: THREE.InstancedMesh): void {
+  dressForest(near: THREE.InstancedMesh, far?: THREE.InstancedMesh): void {
     const model = this.library.get('prop/spruce-3') ?? this.library.get('prop/spruce-2');
     if (!model) {
       this.standIns.set('forest/tree', near.count);
@@ -153,6 +169,34 @@ export class Dressing {
     }
     this.modelled.set('forest/tree', near.count);
     this.attach(near, 'forest/tree', model, false, true);
+    if (!far) return;
+    // Near tiles: the model, then the coded tree to the far reach, then the spire. Far tiles: the spire, thinned.
+    const nearItem = this.dressed[this.dressed.length - 1];
+    const capacity = near.instanceMatrix.count;
+    nearItem.spire = this.spireCopy(far, capacity, 'forest/tree:spire');
+    near.add(nearItem.spire);
+    nearItem.thinned = true;
+    const farCapacity = far.instanceMatrix.count;
+    const copy = this.originalCopy(far, farCapacity, 'forest/spire').meshes;
+    far.layers.set(HIDDEN_LAYER);
+    this.dressed.push({
+      id: 'forest/spire', original: far, instanced: true, floats: false, model,
+      full: [], far: copy, fullInstances: null, farInstances: null, version: -1, thinned: true, step: 24,
+    });
+  }
+
+  /** The old look's far spire, as a child of the near forest with its own matrices. */
+  private spireCopy(far: THREE.InstancedMesh, capacity: number, id: string): THREE.InstancedMesh {
+    const mesh = new THREE.InstancedMesh(far.geometry, far.material, capacity);
+    mesh.count = 0;
+    mesh.frustumCulled = false;
+    mesh.matrixAutoUpdate = false;
+    mesh.castShadow = false;
+    mesh.receiveShadow = true;
+    mesh.userData.softDressed = true;
+    mesh.name = `model:${id}`;
+    mesh.layers.set(0);
+    return mesh;
   }
 
   private attach(original: THREE.Mesh, id: string, model: Model, farOnly: boolean, farIsOriginal = false): void {
@@ -217,11 +261,14 @@ export class Dressing {
   }
 
   /** The distances the full model and its far copy are drawn to (the setting's). */
-  setReach(full: number, far: number): void {
-    if (full === this.full && far === this.far) return;
+  setReach(full: number, far: number, forestAll = Infinity, forestKeep = 1): void {
+    if (full === this.full && far === this.far && forestAll === this.forestAll && forestKeep === this.forestKeep) return;
     this.full = full;
     this.far = far;
+    this.forestAll = forestAll;
+    this.forestKeep = forestKeep;
     this.lastEye.set(Infinity, 0, 0);
+    for (const item of this.dressed) item.splitAt = undefined;
   }
 
   /** Split each instanced original by distance from the eye. Cheap enough every few frames; floating ones every frame. */
@@ -238,7 +285,11 @@ export class Dressing {
         for (const mesh of item.far) mesh.visible = !near || item.full.length === 0;
         continue;
       }
-      if (moved || item.version !== (item.original as THREE.InstancedMesh).instanceMatrix.version) this.split(item, eye);
+      const changed = item.version !== (item.original as THREE.InstancedMesh).instanceMatrix.version;
+      if (item.step && !changed) {
+        if (item.splitAt && eye.distanceToSquared(item.splitAt) < item.step * item.step) continue;
+      } else if (!moved && !changed) continue;
+      this.split(item, eye);
     }
   }
 
@@ -247,9 +298,13 @@ export class Dressing {
     item.version = original.instanceMatrix.version;
     const source = original.instanceMatrix.array;
     const perInstance = original.geometry.getAttribute('aInst') as THREE.InstancedBufferAttribute | undefined;
+    item.splitAt = (item.splitAt ?? new THREE.Vector3()).copy(eye);
     const full2 = this.full * this.full;
+    const far2 = this.far * this.far;
     let fullCount = 0;
     let farCount = 0;
+    let spireCount = 0;
+    const spireMatrices = item.spire?.instanceMatrix.array;
     const fullMatrices = (item.full[0] as THREE.InstancedMesh | undefined)?.instanceMatrix.array;
     const farMatrices = (item.far[0] as THREE.InstancedMesh | undefined)?.instanceMatrix.array;
     for (let index = 0; index < original.count; index += 1) {
@@ -258,7 +313,19 @@ export class Dressing {
       if (source[at] === 0 && source[at + 5] === 0 && source[at + 10] === 0) continue;
       const dx = source[at + 12] - eye.x;
       const dz = source[at + 14] - eye.z;
-      const near = fullMatrices && dx * dx + dz * dz < full2;
+      const distance2 = dx * dx + dz * dz;
+      if (spireMatrices && distance2 >= far2) {
+        const widen = keepTree(index, Math.sqrt(distance2), this.forestAll, this.forestKeep);
+        if (widen > 0) copyWidened(source, at, spireMatrices, spireCount++ * 16, widen);
+        continue;
+      }
+      if (item.thinned && !spireMatrices) {
+        const widen = keepTree(index, Math.sqrt(distance2), this.forestAll, this.forestKeep);
+        if (widen === 0) continue;
+        if (farMatrices) copyWidened(source, at, farMatrices, farCount++ * 16, widen);
+        continue;
+      }
+      const near = fullMatrices && distance2 < full2;
       const target = near ? fullMatrices : farMatrices;
       const instances = near ? item.fullInstances : item.farInstances;
       if (!target) continue;
@@ -275,6 +342,10 @@ export class Dressing {
     for (const mesh of item.far) {
       (mesh as THREE.InstancedMesh).count = farCount;
       (mesh as THREE.InstancedMesh).instanceMatrix.needsUpdate = true;
+    }
+    if (item.spire) {
+      item.spire.count = spireCount;
+      item.spire.instanceMatrix.needsUpdate = true;
     }
     if (item.fullInstances) item.fullInstances.needsUpdate = true;
     if (item.farInstances) item.farInstances.needsUpdate = true;
@@ -300,3 +371,10 @@ export class Dressing {
 }
 
 const scratch = new THREE.Vector3();
+
+/** Copy one instance's matrix, its two ground axes scaled by `widen`. */
+function copyWidened(source: ArrayLike<number>, from: number, target: { [index: number]: number }, to: number, widen: number): void {
+  for (let k = 0; k < 16; k += 1) target[to + k] = source[from + k];
+  if (widen === 1) return;
+  for (const k of [0, 1, 2, 8, 9, 10]) target[to + k] *= widen;
+}

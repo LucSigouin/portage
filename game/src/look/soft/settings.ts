@@ -22,6 +22,9 @@ export interface SoftSettings {
   /** Metres from the eye a thing is drawn as its full model, then as its far copy. */
   full: number;
   far: number;
+  /** The mainland forest past `forestAll` metres keeps `forestKeep` of its trees, each drawn wider to cover the hills. */
+  forestAll: number;
+  forestKeep: number;
   /** Metres from the eye undergrowth is drawn to (the dense layer, `dense.ts`). */
   under: number;
   /** Share of the undergrowth planted. */
@@ -33,9 +36,9 @@ export interface SoftSettings {
 }
 
 export const SOFT_SETTINGS: Readonly<Record<SoftTier, SoftSettings>> = {
-  full: { tier: 'full', mirror: 0.5, shadowMap: 2048, shadowReach: 60, full: 70, far: 220, under: 110, underShare: 1, pixelRatio: 2, budget: 2_000_000 },
-  middle: { tier: 'middle', mirror: 0.25, shadowMap: 1024, shadowReach: 45, full: 45, far: 150, under: 70, underShare: 0.6, pixelRatio: 1.5, budget: 1_000_000 },
-  phone: { tier: 'phone', mirror: 0, shadowMap: 1024, shadowReach: 30, full: 30, far: 100, under: 45, underShare: 0.35, pixelRatio: 1, budget: 450_000 },
+  full: { tier: 'full', mirror: 0.5, shadowMap: 2048, shadowReach: 60, full: 70, far: 220, forestAll: Infinity, forestKeep: 1, under: 110, underShare: 1, pixelRatio: 2, budget: 2_000_000 },
+  middle: { tier: 'middle', mirror: 0.25, shadowMap: 1024, shadowReach: 45, full: 45, far: 150, forestAll: 400, forestKeep: 0.5, under: 70, underShare: 0.6, pixelRatio: 1.5, budget: 1_000_000 },
+  phone: { tier: 'phone', mirror: 0, shadowMap: 1024, shadowReach: 30, full: 30, far: 100, forestAll: 220, forestKeep: 0.3, under: 45, underShare: 0.35, pixelRatio: 1, budget: 450_000 },
 };
 
 /** The rung of the frame-rate ladder from which a setting is shed: rung 4 drops full to middle, rung 9 middle to phone. */

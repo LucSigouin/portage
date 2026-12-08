@@ -32,17 +32,32 @@ export function lazySoftWorldView(): WorldView {
   };
   // Until the soft view is there, it is not ready: the bench waits on this before its first picture.
   Object.assign(waiting, { softReady: false });
-  // Every other ask (the probe, the bench's hooks, the renderer) goes to the soft view once it is there.
+  // A method asked for is a forwarder that reaches the soft view when called, so a caller that keeps it (the bench
+  // wraps sync and render to time them) still reaches the soft view once it lands. What a caller puts on the view
+  // (those wrappers) is kept here and served first. The renderer asked for early is a stand-in that reaches the soft
+  // view's own (the bench waits for the graphics card through it).
+  const placed = new Map<PropertyKey, unknown>();
+  const own = (key: PropertyKey): unknown => (inner ? (inner as unknown as Record<PropertyKey, unknown>)[key] : (waiting as unknown as Record<PropertyKey, unknown>)[key]);
+  const lateRenderer = {
+    getContext: () => (own('renderer') as { getContext(): WebGLRenderingContext } | undefined)?.getContext() ?? ({ finish: () => {} } as unknown as WebGLRenderingContext),
+  };
   return new Proxy(waiting, {
-    get(target, key) {
-      if (inner) {
-        const value = (inner as unknown as Record<PropertyKey, unknown>)[key];
-        return typeof value === 'function' ? (value as (...parts: unknown[]) => unknown).bind(inner) : value;
-      }
-      return (target as unknown as Record<PropertyKey, unknown>)[key];
+    get(_target, key) {
+      if (placed.has(key)) return placed.get(key);
+      if (key === 'renderer' && !inner) return lateRenderer;
+      const value = own(key);
+      if (typeof value !== 'function') return value;
+      return (...parts: unknown[]) => {
+        const now = own(key);
+        return typeof now === 'function' ? (now as (...parts: unknown[]) => unknown).apply(inner ?? waiting, parts) : undefined;
+      };
+    },
+    set(_target, key, value) {
+      placed.set(key, value);
+      return true;
     },
     has(target, key) {
-      return inner ? key in inner : key in target;
+      return placed.has(key) || (inner ? key in inner : key in target);
     },
   });
 }
