@@ -366,6 +366,12 @@ export class Dressing {
       if (!item.original.visible) continue;
       if (item.site) {
         this.laySite(item);
+        // Near: the laid model. Far: the old look's own drawing in soft colour (its far outline), as other stand-ins.
+        if (moved) {
+          const near = item.original.getWorldPosition(scratch).distanceTo(eye) < this.far * 0.6 + 50;
+          for (const mesh of item.full) mesh.visible = near;
+          item.original.layers.set(near ? HIDDEN_LAYER : 0);
+        }
         continue;
       }
       if (!item.instanced) {
