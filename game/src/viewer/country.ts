@@ -34,6 +34,8 @@ import { FIELD_OF_VIEW, FRAMINGS, clampFlight, crossLevel, dragLook, fly, flight
 import type { Flight, FlightInput, Framing } from './flight.ts';
 import { MARK_GROUPS, countryMarks, spotFacts, surfaceAt } from './marks.ts';
 import type { Mark, SpotFacts } from './marks.ts';
+import { walk, walkStart, walkerAt } from './walk.ts';
+import { mountBoard } from './boardview.ts';
 
 /** A spot in the world, metres. */
 export interface Spot {
@@ -64,6 +66,29 @@ export interface CountryRoom {
   redraw(): void;
   /** Say something under the picture for a moment. */
   say(text: string): void;
+}
+
+/** The camera's mode (the map board's top bar): flying free over the country, choosing a spot to walk from, or walking. */
+export type RoomMode = 'overview' | 'pick' | 'walk';
+
+/** What the map board (`boardview.ts`) is given of the room. */
+export interface BoardRoom {
+  readonly stage: HTMLElement;
+  readonly overlay: HTMLElement;
+  readonly afterDraw: (() => void)[];
+  /** Called when the mode or the names change, by a key or a button. */
+  readonly changed: (() => void)[];
+  project(spot: Spot): { x: number; y: number } | null;
+  flight(): Flight;
+  redraw(): void;
+  say(text: string): void;
+  mode(): RoomMode;
+  /** The whole country from high up: leaves Walk. */
+  overview(): void;
+  /** The next click on the ground picks where to walk from. */
+  pickWalk(): void;
+  namesShown(): boolean;
+  setNames(on: boolean): void;
 }
 
 /** The cast: the parts of the world view the room sizes for a high camera. Each one is the game's own object. */
@@ -103,7 +128,7 @@ export const KEY_HELP: [string, string][] = [
   ['N', 'names'],
   ['M', 'mist'],
   ['/', 'find a spot'],
-  ...(PINS ? [['Esc', 'let go of a pin'] as [string, string]] : []),
+  ['Esc', PINS ? 'leave Walk; let go of a pin' : 'leave Walk'],
 ];
 
 const DUE = 1 / 60;
@@ -129,11 +154,13 @@ function stagedState(): GameState {
   return state;
 }
 
-class Country implements CountryRoom {
+class Country implements CountryRoom, BoardRoom {
   readonly book: string | null;
   readonly side: HTMLElement;
   readonly overlay: HTMLElement;
   readonly afterDraw: (() => void)[] = [];
+  readonly changed: (() => void)[] = [];
+  readonly stage: HTMLElement;
   onPick: ((spot: Spot, facts: SpotFacts) => void) | null = null;
 
   private readonly root: HTMLElement;
@@ -152,6 +179,7 @@ class Country implements CountryRoom {
   private flightNow: Flight;
   private mist: Mist = 'height';
   private showNames = true;
+  private modeNow: RoomMode = 'overview';
   private held = new Set<string>();
   private fast = false;
   private slow = false;
@@ -179,6 +207,7 @@ class Country implements CountryRoom {
     root.style.setProperty('--iw-tex', `url(${paperTexture()})`);
     root.insertAdjacentHTML('beforeend', this.skeleton());
     this.host = query(root, '.cr-stage');
+    this.stage = this.host;
     this.canvasHost = query(root, '.cr-canvas');
     this.overlay = query(root, '.cr-overlay');
     this.side = query(root, '.cr-side');
@@ -296,6 +325,7 @@ class Country implements CountryRoom {
   goTo(id: string): void {
     const mark = this.marks.find((candidate) => candidate.id === id);
     if (!mark) return;
+    this.setMode('overview');
     this.jump(this.framingOf(mark));
     this.say(`At ${mark.label}.`);
     for (const button of this.root.querySelectorAll<HTMLButtonElement>('.cr-mark')) {
@@ -366,7 +396,7 @@ class Country implements CountryRoom {
       this.gaps.push(now - this.lastFrameAt);
       if (this.gaps.length > 600) this.gaps.shift();
     }
-    if (moving) this.flightNow = fly(this.flightNow, input, seconds, COUNTRY_BOX, surfaceAt);
+    if (moving) this.flightNow = this.modeNow === 'walk' ? walk(this.flightNow, input, seconds) : fly(this.flightNow, input, seconds, COUNTRY_BOX, surfaceAt);
     const started = performance.now();
     this.draw(this.flying ? seconds : DUE, now);
     if (moving) {
@@ -443,7 +473,7 @@ class Country implements CountryRoom {
     const flight = this.flightNow;
     const ground = surfaceAt(flight.x, flight.z);
     const degrees = (radians: number): string => `${((radians * 180) / Math.PI).toFixed(0)}°`;
-    this.readout.textContent = `Camera x ${flight.x.toFixed(1)}, z ${flight.z.toFixed(1)}, ${metres(flight.y - ground)} over the ground, facing ${degrees(flight.yaw)}, ${flight.pitch < 0 ? `looking ${degrees(-flight.pitch)} down` : `looking ${degrees(flight.pitch)} up`} · mist ${this.mist === 'game' ? 'as the game' : 'thinning with height'} · names ${this.showNames ? 'on' : 'off'}`;
+    this.readout.textContent = `${this.modeNow === 'walk' ? 'Walking: ' : ''}Camera x ${flight.x.toFixed(1)}, z ${flight.z.toFixed(1)}, ${metres(flight.y - ground)} over the ground, facing ${degrees(flight.yaw)}, ${flight.pitch < 0 ? `looking ${degrees(-flight.pitch)} down` : `looking ${degrees(flight.pitch)} up`} · mist ${this.mist === 'game' ? 'as the game' : 'thinning with height'} · names ${this.showNames ? 'on' : 'off'}`;
     this.host.dataset.x = flight.x.toFixed(2);
     this.host.dataset.z = flight.z.toFixed(2);
   }
@@ -525,7 +555,11 @@ class Country implements CountryRoom {
       }
       switch (event.code) {
         case 'KeyO': this.goTo('overview'); break;
-        case 'KeyN': this.showNames = !this.showNames; this.redraw(); break;
+        case 'KeyN': this.setNames(!this.showNames); break;
+        case 'Escape':
+          if (this.modeNow === 'walk') this.overview();
+          else if (this.modeNow === 'pick') { this.setMode('overview'); this.say('Still in Overview.'); }
+          break;
         case 'KeyM': this.mist = this.mist === 'game' ? 'height' : 'game'; this.redraw(); break;
         case 'Slash': event.preventDefault(); query<HTMLInputElement>(this.root, '.cr-search').focus(); break;
         default: break;
@@ -560,7 +594,7 @@ class Country implements CountryRoom {
       drag.moved = true;
       if (drag.button === 0) {
         this.flightNow = dragLook(this.flightNow, dx, dy);
-      } else if (drag.grab) {
+      } else if (drag.grab && this.modeNow !== 'walk') {
         // The spot grabbed stays under the pointer: the camera moves the other way.
         const ray = this.rayAt(this.pointer.x, this.pointer.y);
         const now = crossLevel(ray.origin, ray.direction, drag.grab.y);
@@ -585,6 +619,8 @@ class Country implements CountryRoom {
     });
     host.addEventListener('wheel', (event) => {
       event.preventDefault();
+      // A walker's eye stays at a walker's height: the wheel does nothing in Walk.
+      if (this.modeNow === 'walk') return;
       const at = this.local(event);
       const hit = this.pickAt(at.x, at.y);
       const lines = event.deltaMode === 1 ? event.deltaY * 33 : event.deltaMode === 2 ? event.deltaY * 400 : event.deltaY;
@@ -611,6 +647,10 @@ class Country implements CountryRoom {
       this.say('That is the sky: click the ground or the water.');
       return;
     }
+    if (this.modeNow === 'pick') {
+      this.walkFrom(spot);
+      return;
+    }
     const facts = spotFacts(spot.x, spot.z);
     this.lastPick = { ...spot, facts };
     if (this.onPick) this.onPick(spot, facts);
@@ -625,6 +665,51 @@ class Country implements CountryRoom {
 
   flight(): Flight {
     return { ...this.flightNow };
+  }
+
+  // --- The map board's modes ------------------------------------------------------------------------------------
+
+  mode(): RoomMode {
+    return this.modeNow;
+  }
+
+  private setMode(mode: RoomMode): void {
+    if (mode === this.modeNow) return;
+    this.modeNow = mode;
+    this.host.dataset.mode = mode;
+    for (const listener of this.changed) listener();
+  }
+
+  overview(): void {
+    this.goTo('overview');
+  }
+
+  pickWalk(): void {
+    this.setMode('pick');
+    this.say('Walk: click the ground to walk from there. Esc stays in Overview.');
+  }
+
+  /** Down to a walker's eye at the nearest spot a walker may stand (the game's foot rules), or say there is none. */
+  walkFrom(spot: Spot): void {
+    const start = walkStart(spot.x, spot.z);
+    if (!start) {
+      this.say('No ground to stand on there: click land, or the shore.');
+      return;
+    }
+    this.setMode('walk');
+    this.jump(walkerAt(start.x, start.z, this.flightNow.yaw));
+    this.say('Walking. W A S D to walk, Shift to run, drag to look round. Esc: back to the overview.');
+  }
+
+  namesShown(): boolean {
+    return this.showNames;
+  }
+
+  setNames(on: boolean): void {
+    if (on === this.showNames) return;
+    this.showNames = on;
+    this.redraw();
+    for (const listener of this.changed) listener();
   }
 
   say(text: string): void {
@@ -648,8 +733,8 @@ class Country implements CountryRoom {
   }
 
   /** For the browser tests and the frame measure. */
-  probe(): { frames: number; failure: string; flight: Flight; mist: Mist; names: boolean; book: string | null; lastPick: (Spot & { facts: SpotFacts }) | null; gaps: number[]; works: number[]; marks: string[] } {
-    return { frames: this.frames, failure: this.failure, flight: this.flight(), mist: this.mist, names: this.showNames, book: this.book, lastPick: this.lastPick, gaps: [...this.gaps], works: [...this.works], marks: this.marks.map((mark) => mark.id) };
+  probe(): { frames: number; failure: string; flight: Flight; mist: Mist; names: boolean; book: string | null; lastPick: (Spot & { facts: SpotFacts }) | null; gaps: number[]; works: number[]; marks: string[]; mode: RoomMode } {
+    return { frames: this.frames, failure: this.failure, flight: this.flight(), mist: this.mist, names: this.showNames, book: this.book, lastPick: this.lastPick, gaps: [...this.gaps], works: [...this.works], marks: this.marks.map((mark) => mark.id), mode: this.modeNow };
   }
 
   /** For the browser tests: forget the frame times so far. */
@@ -704,6 +789,7 @@ export function drawPinMark(context: CanvasRenderingContext2D, x: number, y: num
 declare global {
   interface Window {
     country?: Country;
+    board?: ReturnType<typeof mountBoard>;
   }
 }
 
@@ -711,6 +797,7 @@ declare global {
 export function openCountryRoom(root: HTMLElement): void {
   const room = new Country(root);
   window.country = room;
+  window.board = mountBoard(room);
   if (import.meta.env.DEV) {
     void import('./pins.ts').then(({ mountPins }) => mountPins(room));
   } else {

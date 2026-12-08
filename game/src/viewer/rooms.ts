@@ -19,6 +19,9 @@ export interface Room {
 const LIVE_GAME: string | undefined = import.meta.env.VITE_PORTAGE_GAME;
 const GAME = LIVE_GAME ?? '/';
 
+/** The game's address with a query of its own switches (`client/debug/parameters.ts`): the map board's Play quest. */
+export const gameHref = (query: string): string => `${GAME}${query}`;
+
 /**
  * The beta's copy (deploy/build-beta-viewer.mjs, for https://sigouin.net/portage-beta/viewer) is built with
  * VITE_PORTAGE_COUNTRY=only as well: that copy is the country room alone, read-only, with a link back to the beta

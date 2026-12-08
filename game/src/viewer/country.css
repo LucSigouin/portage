@@ -319,12 +319,306 @@
   color: var(--iw-paper-bright);
 }
 
-@media (max-width: 1000px) {
+/* ---------- the map board (boardview.ts): over the picture, at its edges, the middle left clear ---------- */
+.cr-board-drawing {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.cr-board-drawing path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.cr-board-halo {
+  stroke: rgba(251, 245, 230, 0.8);
+}
+.cr-board-carry {
+  stroke-width: 3.2;
+  stroke-dasharray: 7 5;
+}
+.cr-board-carry.cr-board-halo {
+  stroke-width: 6.5;
+  stroke-dasharray: none;
+}
+.cr-board-route {
+  stroke-width: 3;
+  stroke-opacity: 0.9;
+}
+.cr-board-route.cr-board-halo {
+  stroke-width: 6;
+}
+.cr-board-roam {
+  stroke-width: 1.6;
+  stroke-opacity: 0.55;
+  stroke-dasharray: 3 4;
+}
+.cr-board-roam.cr-board-halo {
+  stroke: none;
+}
+.cr-board-stop text {
+  font-family: var(--iw-hand);
+  font-size: 11px;
+  font-weight: 700;
+}
+.cr-board-word {
+  font-family: var(--iw-hand);
+  font-size: 11px;
+  fill: var(--iw-ink);
+  paint-order: stroke;
+  stroke: rgba(251, 245, 230, 0.9);
+  stroke-width: 3px;
+}
+.cr-board-bar {
+  position: absolute;
+  top: 0.45rem;
+  left: 0.45rem;
+  right: 0.45rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.3rem 0.6rem;
+  pointer-events: none;
+  cursor: default;
+}
+.cr-board-modes,
+.cr-board-layers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  pointer-events: auto;
+}
+.cr-board-modes {
+  padding: 0.15rem;
+  background: rgba(251, 245, 230, 0.9);
+  border: 0.1rem solid var(--iw-ink);
+  border-radius: 0.45rem 0.3rem 0.5rem 0.3rem;
+  box-shadow: 0.06rem 0.12rem 0 rgba(42, 43, 51, 0.18);
+}
+.vw .cr-board-mode {
+  padding: 0.12rem 0.55rem 0.08rem;
+  font-size: 0.92rem;
+  line-height: 1.2;
+  border-radius: 0.3rem;
+  white-space: nowrap;
+}
+.vw .cr-board-mode[aria-pressed='true'] {
+  background: var(--iw-ink);
+  color: var(--iw-paper-bright);
+}
+.cr-board-caret {
+  margin-left: 0.25rem;
+  font-size: 0.75rem;
+}
+.vw .cr-board-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.14rem 0.6rem 0.1rem 0.45rem;
+  font-size: 0.84rem;
+  line-height: 1.2;
+  white-space: nowrap;
+  color: var(--iw-ink-soft);
+  background: rgba(251, 245, 230, 0.86);
+  border: 0.09rem solid var(--iw-ink-soft);
+  border-radius: 1rem;
+}
+.vw .cr-board-pill[aria-pressed='true'] {
+  color: var(--iw-ink);
+  border-color: var(--iw-ink);
+  background: rgba(251, 245, 230, 0.96);
+}
+.cr-board-dot {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  border: 0.09rem solid var(--iw-ink-soft);
+  background: transparent;
+}
+.cr-board-pill[aria-pressed='true'] .cr-board-dot {
+  border-color: var(--iw-sage-deep);
+  background: var(--iw-sage-deep);
+}
+.cr-board-quests {
+  position: absolute;
+  top: 2.3rem;
+  left: 0;
+  width: min(19rem, 100%);
+  max-height: min(25rem, 62vh);
+  overflow-y: auto;
+  padding: 0.55rem 0.6rem 0.5rem;
+  pointer-events: auto;
+  --tilt: 0deg;
+}
+.cr-board-quests[hidden] {
+  display: none;
+}
+.cr-board-quests-note {
+  margin: 0 0 0.35rem;
+  font-family: var(--iw-hand);
+  font-size: 0.78rem;
+  color: var(--iw-ink-soft);
+}
+.cr-board-quest-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cr-board-quest {
+  display: grid;
+  grid-template-columns: 1.4rem 1fr auto;
+  gap: 0.4rem;
+  align-items: baseline;
+  padding: 0.16rem 0.35rem;
+  color: var(--iw-ink);
+  text-decoration: none;
+  border-radius: 0.3rem;
+}
+.cr-board-quest:hover,
+.cr-board-quest:focus-visible {
+  background: var(--iw-paper-bright);
+  box-shadow: inset 0.2rem 0 0 var(--iw-rust);
+}
+.cr-board-quest b {
+  font-family: var(--iw-hand);
+  color: var(--iw-rust-deep);
+  text-align: right;
+}
+.cr-board-quest small {
+  font-family: var(--iw-hand);
+  font-size: 0.76rem;
+  color: var(--iw-ink-soft);
+}
+.cr-board-legend {
+  position: absolute;
+  left: 0.45rem;
+  bottom: 0.45rem;
+  max-width: min(21rem, calc(100% - 0.9rem));
+  padding: 0.25rem 0.55rem 0.2rem;
+  background: rgba(251, 245, 230, 0.9);
+  border: 0.09rem solid var(--iw-ink-soft);
+  border-radius: 0.4rem 0.3rem 0.45rem 0.3rem;
+  cursor: default;
+}
+.cr-board-legend.cr-board-legend-under {
+  position: static;
+  align-self: flex-start;
+  max-width: 100%;
+}
+.cr-board-legend[hidden] {
+  display: none;
+}
+.cr-board-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.05rem 0.75rem;
+  margin: 0;
+  padding: 0.08rem 0;
+  list-style: none;
+  font-size: 0.78rem;
+  line-height: 1.25;
+}
+.cr-board-keys + .cr-board-keys {
+  border-top: 0.06rem solid var(--iw-ink-faint);
+}
+.cr-board-key {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  white-space: nowrap;
+}
+.cr-board-swatch {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 1.4rem;
+  height: 0.9rem;
+}
+.cr-board-swatch-line::before {
+  content: '';
+  width: 100%;
+  border-top: 0.2rem solid var(--c);
+}
+.cr-board-swatch-dashed::before {
+  border-top-style: dashed;
+}
+.cr-board-swatch-dot::before {
+  content: '';
+  width: 0.62rem;
+  height: 0.62rem;
+  border-radius: 50%;
+  background: var(--c);
+}
+.cr-board-swatch-diamond::before {
+  border-radius: 0;
+  transform: rotate(45deg) scale(0.85);
+}
+.cr-board-swatch-stop {
+  font-family: var(--iw-hand);
+  font-size: 0.66rem;
+  font-weight: 700;
+}
+.cr-board-swatch-stop::before {
+  display: none;
+}
+.cr-board-swatch-stop {
+  width: 0.95rem;
+  height: 0.95rem;
+  margin: 0 0.22rem;
+  border: 0.12rem solid var(--c);
+  border-radius: 50%;
+  background: var(--iw-paper-bright);
+}
+.cr-board-swatch-name {
+  font-size: 0.72rem;
+  font-style: italic;
+  background: rgba(251, 245, 230, 0.9);
+  border: 0.06rem solid var(--iw-ink-faint);
+  border-radius: 0.2rem;
+}
+.cr-board-swatch-start {
+  font-style: normal;
+  font-family: var(--iw-hand);
+  color: var(--iw-rust-deep);
+}
+.cr-stage[data-mode='walk'] {
+  cursor: grab;
+}
+
+/* Narrower than three columns hold: the picture first, full width, the lists under it. */
+@media (max-width: 1200px) {
   .cr-main {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: 'centre centre' 'goto side';
     height: auto;
   }
+  .cr-centre {
+    grid-area: centre;
+  }
+  .cr-goto {
+    grid-area: goto;
+    max-height: 70vh;
+  }
+  .cr-side {
+    grid-area: side;
+    max-height: 70vh;
+  }
   .cr-stage {
-    height: 60vh;
+    flex: none;
+    height: max(22rem, calc(100vh - 9.5rem));
+  }
+}
+/* The legend sits under the picture here (boardview.ts): the picture leaves it room on the first screen. */
+@media (max-width: 860px) {
+  .cr-stage {
+    height: max(20rem, calc(100vh - 15rem));
+  }
+}
+@media (max-width: 640px) {
+  .cr-main {
+    grid-template-columns: 1fr;
+    grid-template-areas: 'centre' 'goto' 'side';
   }
 }
