@@ -353,7 +353,9 @@ export class SoftWorldView extends InkWashWorldView {
     renderer.shadowMap.autoUpdate = false;
     renderer.setRenderTarget(target);
     renderer.clear();
+    this.softSky?.mirrorPass(true);
     renderer.render(this.scene, mirror);
+    this.softSky?.mirrorPass(false);
     renderer.setRenderTarget(null);
     renderer.shadowMap.autoUpdate = shadows;
     renderer.clippingPlanes = [];

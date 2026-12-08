@@ -187,7 +187,7 @@ export function createSoftWater(oldUniforms: Record<string, THREE.IUniform>, rai
         vec3 halfway = normalize(uKey + toEye);
         // The sun's glint: sharp sparks on the ripples and a faint sheen round them, never a white blotch.
         float facing = max(dot(normal, halfway), 0.0);
-        c += uKeyColour * min(1.0, pow(facing, 900.0) * 0.7 + pow(facing, 80.0) * 0.06) * uKeyShown;
+        c += uKeyColour * min(1.0, pow(facing, 1600.0) * 0.5 + pow(facing, 160.0) * 0.02) * uKeyShown;
         // Foam: a thin line at the shore, the wake behind the canoe, whitecaps in a storm.
         float shoreFoam = smoothstep(0.05, 0.0, deep) * (0.55 + 0.45 * textureLod(tSoftNoise, (vWorld.xz * 2.0 + uTime * 0.3) / 256.0, 0.0).r);
         vec2 wk = (vWorld.xz - uWakeRect.xy) / uWakeRect.z + 0.5;
