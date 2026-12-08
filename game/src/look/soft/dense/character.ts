@@ -106,7 +106,7 @@ const BASE: Record<CharacterId, Omit<Character, 'id'>> = {
   burn: {
     low: { grass: 4, fireweed: 1.5, pebble: 0.6, moss: 0.4 },
     middle: { fireweed: 5, grass: 2, shrub: 0.8, fern: 0.6 },
-    edge: { log: 3, fireweed: 3, birchling: 2, stump: 1.5, shrub: 1 },
+    edge: { log: 3, fireweed: 2, birchling: 2, stump: 1.5, shrub: 1.5 },
     beach: { sedge: 2, grass: 2, pebble: 2, log: 1 },
     clumps: 0.07, reeds: 0.3, lilies: 0.05, blooms: [PINK], grassTint: [1.12, 1.02, 0.78], logTint: [0.32, 0.3, 0.3],
     scenes: { fallen: 3, tangle: 2, cutover: 2, rockpile: 1 }, sceneCount: 4, clumpSize: 1.1,
@@ -145,7 +145,7 @@ const BASE: Record<CharacterId, Omit<Character, 'id'>> = {
   },
   rock: {
     low: { moss: 3, pebble: 2, grass: 2.5, sedge: 1, stone: 0.8 },
-    middle: { bush: 3, grass: 2, fern: 1.5, stone: 2, sedge: 1 },
+    middle: { bush: 3, stone: 3, grass: 1.8, fern: 1.2, sedge: 1 },
     edge: { rock: 3, spruceling: 2.5, bush: 2, log: 1, fern: 1 },
     beach: { pebble: 3, stone: 1.5, sedge: 1, log: 0.4 },
     clumps: 0.08, reeds: 0.1, lilies: 0, blooms: [YELLOW, WHITE], grassTint: [1.05, 1, 0.82], logTint: [0.85, 0.85, 0.85],

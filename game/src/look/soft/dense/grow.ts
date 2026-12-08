@@ -40,6 +40,8 @@ export const LILY_CALM = 0.35;
 export const CAMP_RING_TUFTS = 420;
 /** Metres between the carpet's short tufts. */
 export const TUFT_STEP = 0.95;
+/** Rise over run past which a hillside grows thicker. */
+export const HILL_SLOPE = 0.18;
 /** Metres into the thick bush the edge belt reaches. */
 const BELT = 9;
 
@@ -90,6 +92,8 @@ export function growIsland(island: IslandDefinition): Grown {
       case 'grass': case 'sedge': case 'tuft': return tint(character.grassTint, 0.07);
       case 'fern': return tint(character.id === 'burn' ? [1.1, 1, 0.75] : [1, 1, 1], 0.08);
       case 'flowers': return bloom;
+      // Fireweed at three stages side by side (in bloom, gone over, still in bud), so a stand never reads as one colour.
+      case 'fireweed': { const stage = random(); return tint(stage < 0.55 ? [1, 1, 1] : stage < 0.8 ? [0.8, 0.7, 0.82] : [0.72, 1.02, 0.72], 0.1); }
       case 'moss': return character.id === 'rock' || character.id === 'gravel' ? tint([1.25, 1.2, 1.02], 0.08) : tint([1, 1, 1], 0.1);
       case 'log': return tint(character.logTint, 0.1);
       case 'shrub': case 'bush': return tint([0.7, 0.78, 0.62], 0.08);
@@ -206,7 +210,10 @@ export function growIsland(island: IslandDefinition): Grown {
       const edge = inPlan ? Math.max(0, (planReach(island, x, z) - 0.72) / 0.28) * 0.3 : 0.3;
       const solidGap = ground.solids.edge(x, z);
       const bySolid = solidGap < 3 ? 0.3 * (1 - Math.max(0, solidGap) / 3) : 0;
-      const thickness = Math.max(0.1, 0.5 + edge + bySolid + (flow - 0.45) * 1.1);
+      // A hillside grows thicker than flat ground (low shrub holds a slope; a hill is seen from below, side on).
+      const slope = Math.hypot(ground.height(x + 1, z) - ground.height(x - 1, z), ground.height(x, z + 1) - ground.height(x, z - 1)) / 2;
+      const onHill = slope > HILL_SLOPE ? Math.min(0.7, (slope - HILL_SLOPE) * 2) : 0;
+      const thickness = Math.max(0.1, 0.5 + edge + bySolid + onHill + (flow - 0.45) * 1.1);
 
       // Ground cover: one low thing almost everywhere, two where it is thick.
       const covers = rolls[0] < 0.55 + thickness * 0.35 ? (rolls[1] < thickness * 0.35 ? 2 : 1) : 0;
@@ -265,7 +272,8 @@ export function growIsland(island: IslandDefinition): Grown {
       if (past > GROWN_PAST_RIM) continue;
       if (roll > tufts * (0.75 + drift(x / 13, z / 13) * 0.5) * (ground.open.edge(x, z) < 0 ? 0.9 : 1)) continue;
       const height = ground.height(x, z);
-      if (height < 0.3) continue;
+      // Down to just above the wet edge: the bank a canoe lands on is grass too.
+      if (height < 0.14) continue;
       if (past > 0 && (placeNear(x, z) !== island.id || !walkable(x, z))) continue;
       put('tuft', x, z, 0.75 + random() * 0.6, tint(character.grassTint, 0.1));
     }
