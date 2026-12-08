@@ -102,7 +102,8 @@ describe('dense islands: play stays readable', () => {
     for (const island of ISLANDS) {
       for (const placement of of(island)) {
         if (placement.kind !== 'log' || !walkable(placement.x, placement.z) || bodyBlocked(placement.x, placement.z, 0.02)) continue;
-        lying += 1;
+        // A log bigger than a step lies here only sunk.
+        if (KINDS.log.tallest * placement.scale > 0.4) lying += 1;
         expect(placement.y).toBeLessThan(terrainHeight(placement.x, placement.z));
         expect(shown(placement)).toBeLessThanOrEqual(0.32 + 1e-6);
       }
