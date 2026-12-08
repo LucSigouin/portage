@@ -4,7 +4,8 @@ import { carrySlot } from '../src/client/carrystore.ts';
 import { FEEDBACK_DRAFT_SLOT } from '../src/client/feedback.ts';
 import { CAST_PICK_SLOT } from '../src/client/viewmodels/cast.ts';
 import { PROTOCOL_VERSION, answerVersion, isOtherVersion, readClientMessage, readHostMessage } from '../src/net/messages.ts';
-import { SAVE_KEY_PREFIX } from '../src/save/index.ts';
+import { SAVE_KEY_PREFIX, SAVE_VERSION } from '../src/save/index.ts';
+import { STATE_VERSION } from '../src/sim/index.ts';
 import { SETTINGS_KEY } from '../src/settings/index.ts';
 
 const sources = import.meta.glob('../src/**/*.ts', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
@@ -31,6 +32,11 @@ describe('the names the game keeps in browser storage', () => {
     expect(FEEDBACK_DRAFT_SLOT).toBe('portage.feedback.draft');
     expect(CAST_PICK_SLOT).toBe('portage.cast.pick');
     expect(carrySlot('Ada')).toBe('portage.crew.carry.Ada');
+  });
+
+  it('go with the save, state and co-op versions they were last proven with (cut 2 of 2026-12-07)', () => {
+    // Before that date a one-off check outside the repo (`scratch/revamp/cut1/tools/names.test.ts`) held these together.
+    expect({ keys: STORAGE_KEYS, PROTOCOL_VERSION, SAVE_VERSION, STATE_VERSION }).toEqual({ keys: LIVE_KEYS, PROTOCOL_VERSION: 14, SAVE_VERSION: 8, STATE_VERSION: 8 });
   });
 
   it('are written nowhere but storagekeys.ts', () => {
