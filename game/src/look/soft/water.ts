@@ -13,7 +13,29 @@ import type { SoftPalette } from './palette.ts';
 export interface SoftWater {
   material: THREE.ShaderMaterial;
   /** The palette's water, the light, and the mirror (null: none, the sky's colour instead). */
-  update(palette: SoftPalette, reflection: THREE.Texture | null, mirror: THREE.Matrix4 | null, fog: THREE.Color, fogDensity: number): void;
+  update(palette: SoftPalette, reflection: THREE.Texture | null, mirror: THREE.Matrix4 | null, fog: THREE.Color, fogDensity: number, lamps?: readonly THREE.PointLight[]): void;
+}
+
+/** How many of the view's lamps light the water (all of them: `LAMP_SLOTS`). */
+export const WATER_LAMPS = 4;
+/** A lamp's strength on the water, against three's own units on the ground (the water's body is dark: it needs more). */
+export const WATER_LAMP_SHARE = 0.35 / Math.PI;
+
+/**
+ * The water's lamp uniforms from the view's point lights: where each is and where it ends (`at`), its colour times its
+ * strength and its fall-off (`tint`); a light that is off leaves its slot dark.
+ */
+export function setWaterLamps(lamps: readonly THREE.PointLight[], at: THREE.Vector4[], tint: THREE.Vector4[]): void {
+  for (let slot = 0; slot < at.length; slot += 1) {
+    const lamp = lamps[slot];
+    if (!lamp || !lamp.visible || lamp.intensity <= 0) {
+      tint[slot].set(0, 0, 0, 2);
+      continue;
+    }
+    at[slot].set(lamp.position.x, lamp.position.y, lamp.position.z, lamp.distance || 1e4);
+    const strength = lamp.intensity * WATER_LAMP_SHARE;
+    tint[slot].set(lamp.color.r * strength, lamp.color.g * strength, lamp.color.b * strength, lamp.decay);
+  }
 }
 
 const colour = (target: THREE.Color, value: readonly [number, number, number]): THREE.Color => target.setRGB(value[0], value[1], value[2], THREE.SRGBColorSpace);
@@ -80,6 +102,9 @@ export function createSoftWater(oldUniforms: Record<string, THREE.IUniform>, rai
     uFogColour: { value: new THREE.Color() },
     uFogDensity: { value: 0.001 },
     uNight: { value: 0 },
+    // The lamps and fires (the view's point lights): where each is and how far it reaches, its colour times its strength.
+    uLampAt: { value: Array.from({ length: WATER_LAMPS }, () => new THREE.Vector4(0, -1e4, 0, 1)) },
+    uLampTint: { value: Array.from({ length: WATER_LAMPS }, () => new THREE.Vector4(0, 0, 0, 2)) },
   };
   const material = new THREE.ShaderMaterial({
     transparent: true,
@@ -107,6 +132,23 @@ export function createSoftWater(oldUniforms: Record<string, THREE.IUniform>, rai
       varying vec3 vWorld;
       varying vec4 vMirror;
       uniform sampler2D tRipples;
+      uniform vec4 uLampAt[${WATER_LAMPS}];
+      uniform vec4 uLampTint[${WATER_LAMPS}];
+      // A lamp on the water: the lake under it lit as the ground is (with the square of the distance), and its glint.
+      vec3 lampsOn(vec3 body, vec3 normal, vec3 toEye) {
+        vec3 lit = vec3(0.0);
+        for (int i = 0; i < ${WATER_LAMPS}; i++) {
+          vec3 toLamp = uLampAt[i].xyz - vWorld;
+          float range = length(toLamp);
+          if (range >= uLampAt[i].w || uLampTint[i].r + uLampTint[i].g + uLampTint[i].b <= 0.0) continue;
+          vec3 l = toLamp / range;
+          float cut = pow(clamp(1.0 - pow(range / uLampAt[i].w, 4.0), 0.0, 1.0), 2.0);
+          float reach = cut / pow(max(range, 0.3), uLampTint[i].w);
+          float shine = pow(max(dot(normal, normalize(l + toEye)), 0.0), 60.0);
+          lit += uLampTint[i].rgb * reach * (max(dot(normal, l), 0.0) * (body * 0.6 + 0.015) + shine * 1.2);
+        }
+        return lit;
+      }
       vec3 rippleNormal(vec2 p, float scale, vec2 flow) {
         vec2 n = texture2D(tRipples, p * scale + flow).xy * 2.0 - 1.0;
         return vec3(n.x, 0.0, n.y);
@@ -141,6 +183,7 @@ export function createSoftWater(oldUniforms: Record<string, THREE.IUniform>, rai
         vec3 body = mix(uShallow, uDeep, smoothstep(0.0, 0.55, deep));
         float through = 1.0 - smoothstep(0.0, 0.3, deep);
         vec3 c = mix(body, mirrored, clamp(fresnel * 1.1 + 0.18, 0.0, 0.92));
+        c += lampsOn(body, normal, toEye);
         vec3 halfway = normalize(uKey + toEye);
         // The sun's glint: sharp sparks on the ripples and a faint sheen round them, never a white blotch.
         float facing = max(dot(normal, halfway), 0.0);
@@ -166,7 +209,7 @@ export function createSoftWater(oldUniforms: Record<string, THREE.IUniform>, rai
   material.userData.soft = true;
   return {
     material,
-    update(palette, reflection, mirror, fog, fogDensity) {
+    update(palette, reflection, mirror, fog, fogDensity, lamps) {
       colour(uniforms.uDeep.value, palette.waterDeep);
       colour(uniforms.uShallow.value, palette.waterShallow);
       colour(uniforms.uFoam.value, palette.foam);
@@ -181,6 +224,7 @@ export function createSoftWater(oldUniforms: Record<string, THREE.IUniform>, rai
       if (mirror) uniforms.uReflectionMatrix.value.copy(mirror);
       uniforms.uFogColour.value.copy(fog);
       uniforms.uFogDensity.value = fogDensity;
+      setWaterLamps(lamps ?? [], uniforms.uLampAt.value, uniforms.uLampTint.value);
     },
   };
 }

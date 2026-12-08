@@ -404,7 +404,7 @@ export class SoftWorldView extends InkWashWorldView {
       LINE_UNIFORM.value.set(-1e6, -1e6);
       if (this.mirrorTarget) this.drawMirror(camera);
       subjectInEye();
-      this.softWater!.update(palette, this.mirrorTarget?.texture ?? null, this.mirrorTarget ? this.mirrorMatrix : null, this.fog.color, this.fog.density);
+      this.softWater!.update(palette, this.mirrorTarget?.texture ?? null, this.mirrorTarget ? this.mirrorMatrix : null, this.fog.color, this.fog.density, this.lamps);
       renderer.setRenderTarget(null);
       renderer.clear(true, true, false);
       renderer.render(this.scene, camera);
