@@ -5,6 +5,7 @@
 //     [--port <n>]                    the port for that child (default: a free port the system gives)
 //     [--keys "KeyW:2000,KeyD:600"]   hold keys after the script (inside it: keys:KeyW:2000)
 //     [--gpu | --soft]                draw on the graphics card (the default) or in software
+//     [--look soft] [--setting full|middle|phone]  the soft look (`?look=soft`), at a pinned setting
 //     [--width 1280] [--height 720]
 //     [--quiet]                       print only the state and the problems
 //     [--selftest]                    run a fixed script and check its own output; exit 0 only if it all holds
@@ -21,7 +22,7 @@ import { mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  holdKeys, measurePicture, openBench, openBrowser, parseScript, pictureFault, readArguments, runVerb, showViewerThing, startServer, takePicture,
+  holdKeys, lookParameters, measurePicture, openBench, openBrowser, parseScript, pictureFault, readArguments, runVerb, showViewerThing, startServer, takePicture,
 } from './benchlib.mjs';
 
 const { value, flag } = readArguments();
@@ -120,7 +121,7 @@ try {
   const opened = await openBrowser({ gpu: !flag('soft'), width: Number(value('width', 1280)), height: Number(value('height', 720)) });
   browser = opened.browser;
   const { page, problems } = opened;
-  await openBench(page, server.base);
+  await openBench(page, server.base, lookParameters(value));
   if (selftest) {
     const checks = await runSelftest(page, problems);
     for (const entry of checks) console.log(`${entry.holds ? 'ok  ' : 'FAIL'} ${entry.name}${entry.holds || !entry.detail ? '' : `: ${entry.detail}`}`);
