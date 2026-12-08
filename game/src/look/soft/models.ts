@@ -39,6 +39,14 @@ export const ALIASES: Readonly<Record<string, string>> = {
   'dense/fern': 'fern', 'dense/deadfall': 'deadfall', 'dense/bush': 'bush', 'dense/rock': 'rock-a', 'dense/reeds': 'reeds',
 };
 
+/**
+ * Models that landed but do not fit what the rules hold: drawn as their coded stand-in until remade, with the reason.
+ * Seen in the soft atlas (`places/quarry_face-close`).
+ */
+export const MISFITS: Readonly<Record<string, string>> = {
+  'landmark/quarry_cut': 'the play camera at the quarry face ends inside the model: the picture is a dark box',
+};
+
 export interface TableEntry {
   row: ModelRow;
   /** True when the row named this id itself; false when it came by `ALIASES` (then it is fitted to the coded height). */
@@ -49,7 +57,7 @@ export interface TableEntry {
 export function buildTable(rows: readonly ModelRow[]): Map<string, TableEntry> {
   const table = new Map<string, TableEntry>();
   for (const row of rows) {
-    if (typeof row.id === 'string' && row.id.includes('/') && !table.has(row.id)) table.set(row.id, { row, exact: true });
+    if (typeof row.id === 'string' && row.id.includes('/') && !table.has(row.id) && !(row.id in MISFITS)) table.set(row.id, { row, exact: true });
   }
   const byName = new Map<string, ModelRow>();
   for (const row of rows) {
