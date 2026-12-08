@@ -58,7 +58,7 @@ const figureOf = (view: CanoeView, playerId: number): Figure =>
 
 describe('every attachment', () => {
   it('has its own drawing: many pieces, many colours, no stand-in box', () => {
-    expect(ATTACHMENT_IDS).toHaveLength(22);
+    expect(ATTACHMENT_IDS).toHaveLength(16); // 22 until wave B: the six stations stand ashore (`tests/look/stations.test.ts`)
     expect(PLACEHOLDER_ATTACHMENTS).toEqual([]);
     for (const attachmentId of ATTACHMENT_IDS) {
       const ids = new Set<number>();
@@ -136,10 +136,7 @@ describe('pieces seen from their plain side', () => {
     return found;
   };
 
-  it('the workbench shows a saw and a coil of line on the back of its tool board, which is what the port side sees', () => {
-    // The bench is on the port deck: outboard is -x. The board's back is 22 cm out from the mount, the bench top 62 cm up.
-    expect(count('workbench', (x, y) => x < -0.223 && y > 0.66)).toBeGreaterThan(300);
-  });
+  // The workbench's tool board, seen from the port side, went with the workbench ashore (wave B).
 
   it('the radio shack has a window, its name and the lead-in on its aft wall, which is what shows from astern', () => {
     // The wall is 14 cm aft of the mount, the shack 30 cm wide about a centre 6 cm to starboard, 32 cm tall.
@@ -247,23 +244,7 @@ describe('pieces with a state', () => {
     expect(spanShown()).toBeGreaterThan(0.9);
   });
 
-  it('the water in the rain pail stands at the rain progress', () => {
-    const state = fitted();
-    const piece = build('rain_catcher', 3);
-    const level = (): number => {
-      const water = meshesOf(piece.object).find((mesh) => mesh.position.lengthSq() > 0 || mesh.geometry.getAttribute('position').count < 200)!;
-      // The mount is tilted 0.2 rad about z; in canoe space the water only ever moves straight up.
-      const turned = water.position.clone().applyEuler(new THREE.Euler(0, 0, 0.2));
-      expect(Math.abs(turned.x)).toBeLessThan(1e-6);
-      return turned.y;
-    };
-    state.canoe.rainProgress = 0;
-    piece.update!(state.canoe, 0);
-    const empty = level();
-    state.canoe.rainProgress = 1;
-    piece.update!(state.canoe, 0);
-    expect(level() - empty).toBeGreaterThan(0.12);
-  });
+  // The rain pail's water by the rain progress went with the rain catcher ashore (wave B): it fills its own store now.
 });
 
 describe('the fully fitted long canoe with a crew of four', () => {
@@ -336,10 +317,10 @@ describe('the fully fitted long canoe with a crew of four', () => {
     expect(told(hits(2, ['rest', 'paddle'], true, 1))).toEqual([]);
   });
 
-  it('on the ribbed hull, a bow paddler fits too, but for the firebox the rules mount on the bow seat', () => {
-    // Tier 2: the bow seat is at z = -1.269 and the firebox mount at z = -1.25. In the report.
+  it('on the ribbed hull, a bow paddler fits too, now the firebox that sat on the bow seat has gone ashore', () => {
+    // Tier 2: the bow seat is at z = -1.269 and the firebox mount was at z = -1.25 until wave B.
     const found = hits(2, ['rest', 'paddle', 'bail', 'sleep'], false, 2);
-    expect([...new Set(found.map((hit) => `seat ${hit.seat} in ${hit.part}`))].sort()).toEqual(['seat 1 in firebox']);
+    expect([...new Set(found.map((hit) => `seat ${hit.seat} in ${hit.part}`))].sort()).toEqual([]);
   });
 
   it('lets the two kneelers swing their paddles clear of every piece too, the outrigger decks included', () => {
@@ -361,7 +342,7 @@ describe('the fully fitted long canoe with a crew of four', () => {
       seen[crew] = [...new Set(found.map((hit) => `seat ${hit.seat} in ${hit.part}`))].sort();
     }
     // The fourth, kneeling forward, has the mast's foot at their back as well.
-    expect(seen).toEqual({ 3: ['seat 1 in firebox', ...kneeler], 4: ['seat 1 in firebox', ...kneeler, 'seat 3 in mast_sail'] });
+    expect(seen).toEqual({ 3: kneeler, 4: [...kneeler, 'seat 3 in mast_sail'] }); // the bow seat's firebox went ashore in wave B
   });
 
   it('on the ribbed hull, three or four paddles are clear of every piece as well', () => {

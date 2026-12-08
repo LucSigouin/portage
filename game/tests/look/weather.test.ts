@@ -142,9 +142,13 @@ describe('the lights', () => {
     expect(lampsOf({ ...fitted, canoe: { ...fitted.canoe, lanternLit: true } }, { ...aboard, lantern: null })[0].strength).toBe(0);
   });
 
-  it('burns the firebox whenever it is fitted, the Beacon by its flag, and a fire at every camp', () => {
+  it('burns a firebox set down where it stands (the last one set down), the Beacon by its flag, and a fire at every camp', () => {
     expect(lampsOf(state, aboard)[1].strength).toBe(0);
-    expect(lampsOf({ ...state, canoe: { ...state.canoe, attachments: ['firebox'] } }, aboard)[1].strength).toBe(1);
+    const firebox = { id: 1, kind: 'firebox' as const, x: 12, z: 1100, turn: 0, islandId: 'home_knoll' as const, store: [], progress: 0 };
+    const set = lampsOf({ ...state, placed: [{ ...firebox, kind: 'workbench' as const, id: 2 }, firebox] }, aboard)[1];
+    expect(set.strength).toBe(1);
+    expect([set.position[0], set.position[2]]).toEqual([12, 1100]);
+    expect(lampsOf({ ...state, placed: [{ ...firebox, kind: 'workbench' as const }] }, aboard)[1].strength).toBe(0);
     expect(lampsOf(state, aboard)[2].strength).toBe(0);
     const lit = lampsOf({ ...state, flags: { ...state.flags, beacon_lit: true } }, aboard);
     expect(lit[2].strength).toBe(1);

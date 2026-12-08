@@ -113,22 +113,19 @@ describe('each chest stands clear of every other piece', () => {
 });
 
 describe('where each chest stands', () => {
-  it('the two deck chests stand on the planks of their own deck, between its two stations', () => {
+  it('the two deck chests stand on the planks of their own deck (its two stations went ashore in wave B)', () => {
     for (const tier of [2, 3]) {
       const state = fitted(tier);
       const { holder } = viewOf(state);
       const inner = deckInner(HULL_TIERS[tier].dimensions.beam / 2);
       const outer = Math.abs(ATTACHMENTS.outrigger_port.transform.position[0]) - DECK.kerb;
-      for (const [chest, side, fore, aft] of [['plank_chest', -1, 'workbench', 'smoker'], ['tin_trunk', 1, 'planter', 'forge']] as const) {
+      for (const [chest, side] of [['plank_chest', -1], ['tin_trunk', 1]] as const) {
         const box = boxOf(holder(chest));
         const deckTop = ATTACHMENTS[chest].transform.position[1];
         expect(box.min.y, `${chest} stands on the deck, tier ${tier}`).toBeGreaterThan(deckTop - 0.002);
         expect(box.min.y, `${chest} stands on the deck, tier ${tier}`).toBeLessThan(deckTop + 0.01);
         expect(Math.min(side * box.min.x, side * box.max.x), `${chest} inner edge`).toBeGreaterThan(inner);
         expect(Math.max(side * box.min.x, side * box.max.x), `${chest} outer edge`).toBeLessThan(outer);
-        // Aft of the forward station's mount and forward of the aft one's.
-        expect(box.min.z, chest).toBeGreaterThan(attachmentTransformForHull(fore, tier).position[2] + 0.25);
-        expect(box.max.z, chest).toBeLessThan(attachmentTransformForHull(aft, tier).position[2] - 0.25);
       }
     }
   });

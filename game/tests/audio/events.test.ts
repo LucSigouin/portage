@@ -18,8 +18,9 @@ describe('event cues', () => {
     // SAMPLE_EVENTS is compiler-checked against the event union; the table must match it key for key.
     expect(Object.keys(EVENT_CUES).sort()).toEqual([...EVENT_TYPES].sort());
     expect([...SEAM_TYPES].sort()).toEqual([...SEAM_EVENTS].sort());
-    // 53: the portage's four (51, was 47), then the last act's two (`tom_met`, `plane_passed`, wave 7, now in the union).
-    expect(EVENT_TYPES.length).toBe(53);
+    // 53: the portage's four (51, was 47), then the last act's two (`tom_met`, `plane_passed`, wave 7, now in the union);
+    // 56 with the camp things' three (placed, picked up, emptied: wave B).
+    expect(EVENT_TYPES.length).toBe(56);
   });
 
   it('gives every event a known cue or a deliberate silence', () => {

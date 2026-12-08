@@ -11,6 +11,8 @@ import type { LayerInputs, LayerName } from '../../src/audio/layers.ts';
 import { fakeGain, fakeParam } from './fake-audio-context.ts';
 import type { Rig } from './support.ts';
 import { openWater } from '../country-support.ts';
+import { standingBeside } from '../ashore-support.ts';
+import { standOn } from '../support.ts';
 import { createRig, newGame, nodeOfType } from './support.ts';
 
 const CALM: LayerInputs = { ...LOBBY_INPUTS, roughness: 1, windSpeed: 2, hour: 12, openWater: 0.5 };
@@ -339,11 +341,15 @@ describe('layers from the game state', () => {
     rig.engine.update(state, 1);
     expect(settledLayer(rig, 'fire')).toBe(0);
 
-    state.canoe.attachments.push('firebox');
+    // A firebox set down beside the player on foot, away from the camp (wave B: it stands ashore, not on the canoe).
+    standOn(state, 'cabin_roofs');
+    rig.engine.update(state, 1);
+    expect(settledLayer(rig, 'fire')).toBe(0);
+    standingBeside(state, ['firebox']);
     rig.engine.update(state, 1);
     expect(settledLayer(rig, 'fire')).toBeGreaterThan(0);
 
-    state.canoe.attachments.length = 0;
+    state.placed = [];
     rig.engine.update(state, 1);
     expect(settledLayer(rig, 'fire')).toBe(0);
 
