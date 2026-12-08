@@ -9,7 +9,7 @@ import { keepOutCircles } from '../../../src/sim/index.ts';
 import type { WeatherLook } from '../../../src/look/weather.ts';
 import { softPalette, sunAt } from '../../../src/look/soft/palette.ts';
 import { SOFT_SETTINGS, SOFT_TIERS, TIER_RUNGS, overBudget, pinnedTier, softTier } from '../../../src/look/soft/settings.ts';
-import { ALIASES, buildTable } from '../../../src/look/soft/models.ts';
+import { ALIASES, MISFITS, buildTable } from '../../../src/look/soft/models.ts';
 import type { ModelRow } from '../../../src/look/soft/models.ts';
 import { DENSE_MOST, densePlacements } from '../../../src/look/soft/dense.ts';
 import { MISSING_CLIPS, clipFor } from '../../../src/look/soft/figure.ts';
@@ -124,6 +124,11 @@ describe('soft model table', () => {
     expect(table.get('node/flint')?.row.file).toBe('a.glb');
     expect(table.has('prop/spruce-2')).toBe(false);
     expect(buildTable([]).size).toBe(0);
+  });
+
+  it('leaves a misfit model out: its coded stand-in is drawn', () => {
+    const misfit = Object.keys(MISFITS)[0];
+    expect(buildTable([row('m.glb', { id: misfit })]).has(misfit)).toBe(false);
   });
 
   it('matches an alias by the row name before the file name', () => {

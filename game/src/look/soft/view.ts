@@ -16,6 +16,7 @@ import { islandCharted } from '../../sim/index.ts';
 import { NPCS, NPC_IDS } from '../../data/index.ts';
 import { lampsOf, poolLamps, LAMP_SLOTS } from '../lamps.ts';
 import { forestForm, qualityAt, windowPixelRatio } from '../quality.ts';
+import type { ForestForm } from '../quality.ts';
 import { rainVelocity, wetFor } from '../weather.ts';
 import { InkWashWorldView } from '../world-view.ts';
 import type { LookProbe } from '../world-view.ts';
@@ -86,6 +87,8 @@ export class SoftWorldView extends InkWashWorldView {
   private dense: DenseLayer | null = null;
   /** True once the world is built and dressed: the bench waits for it before its first picture. */
   softReady = false;
+  /** The fog wall's banks (`world/dressing.ts`, `fog_heap`), see-through in the haze's colour. */
+  private readonly fogBanks = Object.assign(new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.42, depthWrite: false, fog: true }), { name: 'soft-fog-bank', userData: { soft: true } });
 
   private readonly library: ModelLibrary;
 
@@ -157,6 +160,14 @@ export class SoftWorldView extends InkWashWorldView {
     this.figures.syncSurvivors(this.survivorRoots, this.paintSeconds);
   }
 
+  /**
+   * The soft look keeps the whole forest on every rung: its own settings thin it (`dress.ts`). The old look's last
+   * rung trades it for the shore's stands, which would leave the bush bare in the soft picture.
+   */
+  protected override showForest(form: ForestForm): void {
+    super.showForest(this.forestForced === 'stands' ? form : 'full');
+  }
+
   /** Size everything for a rung: the ladder's own, or one the chip test is timing. The old look's pen buffers are never sized. */
   protected override applyQuality(rung = this.ladder.rung): void {
     const renderer = this.renderer;
@@ -198,6 +209,14 @@ export class SoftWorldView extends InkWashWorldView {
       if (!mesh.isMesh || !mesh.material || Array.isArray(mesh.material)) return;
       const material = mesh.material;
       if (material.userData.soft || material.userData.softKept) return;
+      // The fog wall's banks: soft and see-through in the haze's own colour, not a solid pale heap.
+      if (mesh.name === 'fog_heap') {
+        mesh.material = this.fogBanks;
+        mesh.castShadow = false;
+        mesh.receiveShadow = false;
+        mesh.renderOrder = 2;
+        return;
+      }
       const soft = softSurface(material);
       if (soft) {
         mesh.material = soft;
@@ -230,6 +249,7 @@ export class SoftWorldView extends InkWashWorldView {
     const renderer = this.renderer!;
     renderer.toneMappingExposure = palette.exposure;
     colourOf(this.fog.color, palette.haze);
+    this.fogBanks.color.copy(this.fog.color);
     this.fog.density = palette.fogDensity;
     renderer.setClearColor(this.fog.color, 1);
     colourOf(this.key.color, palette.keyColour);
@@ -379,6 +399,16 @@ export class SoftWorldView extends InkWashWorldView {
       modelIds: this.library.ids(),
       failures: [...this.library.failures],
     };
+  }
+
+  /** What the eye sees through a point of the screen (-1 to 1 each way): the meshes hit, nearest first. For the bench. */
+  softPick(x: number, y: number): { name: string; parent: string; material: string; distance: number }[] {
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2(x, y), this.camera);
+    return ray.intersectObject(this.scene, true).slice(0, 6).map((hit) => {
+      const material = (hit.object as THREE.Mesh).material as THREE.Material | undefined;
+      return { name: hit.object.name || hit.object.type, parent: hit.object.parent?.name ?? '', material: `${material?.name ?? ''} ${material?.type ?? ''}`, distance: Math.round(hit.distance) };
+    });
   }
 
   override probe(): LookProbe & { soft: SoftProbe } {
