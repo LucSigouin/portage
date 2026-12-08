@@ -12,6 +12,9 @@ import * as THREE from 'three';
 import { NODES_BY_ISLAND, spotPosition } from '../../data/index.ts';
 import type { IslandDefinition } from '../../data/index.ts';
 import { hashText, islandHectares, keepOutCircles, seededRandom, terrainHeight } from '../../sim/index.ts';
+import { CAMP_CLEARING } from '../../sim/scatter.ts';
+import { COUNTRY } from '../../data/country.ts';
+import { dryRows, trailRows } from '../portage-trails.ts';
 import type { ModelLibrary, Model } from './models.ts';
 
 export type DenseKind = 'fern' | 'grass' | 'flowers' | 'bush' | 'pebble' | 'reeds';
@@ -39,7 +42,10 @@ const MODEL_OF: Readonly<Record<DenseKind, { id: string; scale: number } | null>
 /** The undergrowth of one island. Pure: the same island always gives the same list. */
 export function densePlacements(island: IslandDefinition): DensePlacement[] {
   const random = seededRandom(hashText(`${island.id}.dense`));
-  const circles = keepOutCircles(island);
+  // The camp's clearing (`CAMP_CLEARING` round its fire) is no longer bare: low cover grows in it, but never on the way
+  // up, round the fire and the camp's furniture, nor on a node (those circles stay).
+  const camp = island.camp ? spotPosition(island, island.camp.spot) : null;
+  const circles = keepOutCircles(island).filter((circle) => !(camp && circle.x === camp.x && circle.z === camp.z && circle.radius === CAMP_CLEARING));
   const nodes = NODES_BY_ISLAND[island.id] ?? [];
   const count = Math.min(DENSE_MOST, Math.round(islandHectares(island) * DENSE_PER_HECTARE));
   const placements: DensePlacement[] = [];
@@ -69,9 +75,55 @@ export function densePlacements(island: IslandDefinition): DensePlacement[] {
       kind = pick < 0.34 ? 'fern' : pick < 0.74 ? 'grass' : pick < 0.84 ? 'flowers' : pick < 0.93 ? 'bush' : 'pebble';
     }
     if (!kind) continue;
-    placements.push({ kind, x: point.x, y: Math.max(height, kind === 'reeds' ? -0.3 : height), z: point.z, yaw, scale: size, roll: random() });
+    // Inside the camp's ring: only what is walked through ankle-deep (grass, flowers, ferns), smaller, half as thick.
+    const inRing = camp !== null && Math.hypot(camp.x - point.x, camp.z - point.z) < CAMP_CLEARING;
+    if (inRing && (kind === 'bush' || kind === 'pebble' || kind === 'reeds' || roll > 0.5)) continue;
+    placements.push({ kind, x: point.x, y: Math.max(height, kind === 'reeds' ? -0.3 : height), z: point.z, yaw, scale: inRing ? size * 0.75 : size, roll: random() });
   }
   return placements;
+}
+
+/** Metres either side of a carry's trail its undergrowth grows in, past the trail's own edge. */
+export const CARRY_BAND = { from: 0.7, to: 9 };
+
+/**
+ * The mainland by the carries: undergrowth either side of each carry's trail (`portage-trails.ts` rows, as the old look
+ * lays the trail), off the trail itself and on dry ground only, thicker near it. The rules' thick bush already stops a
+ * walker a few metres off the trail, so nothing here stands where a walker goes. Pure and seeded, per carry.
+ */
+export function carryPlacements(): { id: string; placements: DensePlacement[]; centre: { x: number; z: number }; radius: number }[] {
+  const out: { id: string; placements: DensePlacement[]; centre: { x: number; z: number }; radius: number }[] = [];
+  COUNTRY.links.forEach((link, linkIndex) => {
+    if (link.kind !== 'portage') return;
+    const rows = dryRows(trailRows(link, 7300 + linkIndex * 97), (x, z) => terrainHeight(x, z));
+    if (rows.length < 3) return;
+    const random = seededRandom(hashText(`carry.${linkIndex}.dense`));
+    const placements: DensePlacement[] = [];
+    let west = Infinity;
+    let east = -Infinity;
+    let north = Infinity;
+    let south = -Infinity;
+    for (const row of rows) {
+      for (let each = 0; each < 7; each += 1) {
+        const side = random() < 0.5 ? -1 : 1;
+        // Thicker by the trail: the square of a share puts most of it close in.
+        const off = row.half + CARRY_BAND.from + random() * random() * (CARRY_BAND.to - CARRY_BAND.from);
+        const x = row.x + row.acrossX * side * off + (random() - 0.5) * 0.8;
+        const z = row.z + row.acrossZ * side * off + (random() - 0.5) * 0.8;
+        const height = terrainHeight(x, z);
+        const pick = random();
+        if (height < 0.3) continue;
+        const kind: DenseKind = pick < 0.36 ? 'fern' : pick < 0.7 ? 'grass' : pick < 0.8 ? 'flowers' : pick < 0.94 ? 'bush' : 'pebble';
+        placements.push({ kind, x, y: height, z, yaw: random() * Math.PI * 2, scale: 0.9 + random() * 0.7, roll: random() });
+        west = Math.min(west, x);
+        east = Math.max(east, x);
+        north = Math.min(north, z);
+        south = Math.max(south, z);
+      }
+    }
+    out.push({ id: `carry-${linkIndex}`, placements, centre: { x: (west + east) / 2, z: (north + south) / 2 }, radius: Math.hypot(east - west, south - north) / 2 });
+  });
+  return out;
 }
 
 /** A coded tuft for a kind with no model: crossed blades (grass) or the same with bright heads (flowers). Plain colour. */
@@ -112,7 +164,7 @@ function codedGeometry(kind: DenseKind): THREE.BufferGeometry {
 }
 
 interface Drawn { kind: DenseKind; meshes: THREE.InstancedMesh[]; placements: DensePlacement[]; scale: number }
-interface IslandLayer { island: IslandDefinition; holder: THREE.Group; drawn: Drawn[]; centre: THREE.Vector3; radius: number }
+interface IslandLayer { id: string; holder: THREE.Group; drawn: Drawn[]; centre: THREE.Vector3; radius: number }
 
 const matrix = new THREE.Matrix4();
 const position = new THREE.Vector3();
@@ -132,7 +184,7 @@ export class DenseLayer {
   readonly kinds = new Map<DenseKind, 'model' | 'coded'>();
   private readonly coded = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, side: THREE.DoubleSide });
 
-  constructor(library: ModelLibrary, islands: readonly { definition: IslandDefinition; group: THREE.Group }[]) {
+  constructor(library: ModelLibrary, islands: readonly { definition: IslandDefinition; group: THREE.Group }[], world: THREE.Object3D | null = null) {
     this.coded.userData.soft = true;
     this.coded.name = 'soft-dense';
     const models = new Map<DenseKind, Model | null>(DENSE_KINDS.map((kind) => [kind, MODEL_OF[kind] ? library.get(MODEL_OF[kind]!.id) : null]));
@@ -141,13 +193,12 @@ export class DenseLayer {
       this.kinds.set(kind, models.get(kind) ? 'model' : 'coded');
       if (!models.get(kind)) geometries.set(kind, codedGeometry(kind));
     }
-    for (const { definition, group } of islands) {
-      const placements = densePlacements(definition);
+    const add = (id: string, placements: DensePlacement[], parent: THREE.Object3D, centre: { x: number; z: number }, radius: number): void => {
       this.placedCount += placements.length;
       const holder = new THREE.Group();
-      holder.name = `dense:${definition.id}`;
+      holder.name = `dense:${id}`;
       holder.matrixAutoUpdate = false;
-      group.add(holder);
+      parent.add(holder);
       const drawn: Drawn[] = [];
       for (const kind of DENSE_KINDS) {
         const ofKind = placements.filter((placement) => placement.kind === kind);
@@ -167,8 +218,13 @@ export class DenseLayer {
         });
         drawn.push({ kind, meshes, placements: ofKind, scale: model ? MODEL_OF[kind]!.scale * fitTo(model, kind) : 1 });
       }
-      this.layers.push({ island: definition, holder, drawn, centre: new THREE.Vector3(definition.center.x, 0, definition.center.z), radius: Math.max(definition.radiusX, definition.radiusZ) });
+      this.layers.push({ id, holder, drawn, centre: new THREE.Vector3(centre.x, 0, centre.z), radius });
+    };
+    for (const { definition, group } of islands) {
+      add(definition.id, densePlacements(definition), group, definition.center, Math.max(definition.radiusX, definition.radiusZ));
     }
+    // The carries' undergrowth hangs on the world itself (it belongs to no island).
+    if (world) for (const carry of carryPlacements()) add(carry.id, carry.placements, world, carry.centre, carry.radius);
   }
 
   /** The setting's reach and the share of the undergrowth planted. */
