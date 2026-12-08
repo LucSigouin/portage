@@ -17,6 +17,9 @@ export { ALIASES, FIT_TOLERANCE, MISFITS, SITE_FITTED, buildTable, groundFit } f
 export type { Box6, GroundFit, ModelRow, TableEntry } from './table.ts';
 
 /** One part of a model: its geometry in the model's own metres (base at y = 0, front to -z) and its material. */
+/** A model part that is a chimney's smoke, by its name in the file. */
+export const SMOKE_PART = /smoke/i;
+
 export interface ModelPart {
   geometry: THREE.BufferGeometry;
   material: THREE.MeshStandardMaterial;
@@ -66,7 +69,10 @@ async function readFile(url: string): Promise<{ parts: ModelPart[]; scene: THREE
       map: source.map ?? null, color: source.color ?? new THREE.Color(0xffffff), vertexColors: source.vertexColors,
       roughness: Math.max(0.6, source.roughness ?? 0.88), metalness: 0, side: THREE.DoubleSide,
     });
-    parts.push({ geometry, material, name: mesh.name || object.parent?.name || '' });
+    const name = mesh.name || object.parent?.name || '';
+    // A chimney's smoke (farmhouse, forge, ranger hut, scrap stack): drawn as soft smoke, not solid balls (`softSmoke`).
+    if (SMOKE_PART.test(name)) material.userData.softSmoke = true;
+    parts.push({ geometry, material, name });
   });
   return { parts, scene: root, clips: gltf.animations, skinned };
 }

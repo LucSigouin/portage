@@ -381,6 +381,37 @@ export function nightWash(material: THREE.Material): void {
   material.needsUpdate = true;
 }
 
+/**
+ * A chimney's smoke (wave B): the models carry it as round puffs, drawn solid they read as a stack of grey balls. Here
+ * see-through, pale, thinning to nothing at each puff's rim (where the eye looks along its surface),
+ * no shadow, a little light of its own (`SMOKE.glow`: smoke against the sky is pale, not a dark stain): a soft plume.
+ */
+export const SMOKE = { opacity: 0.6, rim: 1.5, colour: '#e6e4de', glow: 0.35 } as const;
+let smokeMaterial: THREE.MeshStandardMaterial | null = null;
+export function softSmoke(): THREE.MeshStandardMaterial {
+  if (smokeMaterial) return smokeMaterial;
+  const material = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(SMOKE.colour), roughness: 1, metalness: 0, transparent: true, opacity: SMOKE.opacity, depthWrite: false,
+    side: THREE.FrontSide, emissive: new THREE.Color(SMOKE.colour).multiplyScalar(SMOKE.glow),
+  });
+  material.name = 'soft-smoke';
+  material.userData = { soft: true, softSmokeDrawn: true };
+  material.customProgramCacheKey = () => 'soft-smoke';
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vSoftRim;\nvarying vec3 vSoftLook;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\n  vSoftRim = normalize(normalMatrix * objectNormal);\n  vSoftLook = -mvPosition.xyz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vSoftRim;\nvarying vec3 vSoftLook;')
+      .replace('#include <alphamap_fragment>', `#include <alphamap_fragment>\n${SMOKE_FRAGMENT}`);
+  };
+  smokeMaterial = material;
+  return material;
+}
+export const SMOKE_FRAGMENT = /* glsl */ `
+  diffuseColor.a *= pow(abs(dot(normalize(vSoftRim), normalize(vSoftLook))), ${SMOKE.rim.toFixed(2)});
+`;
+
 /** What a source material becomes: a soft one, or null when the soft look leaves it as it is (effects, marks, the sky). */
 export function softSurface(source: THREE.Material): THREE.Material | null {
   if (source.userData.soft) return source;
@@ -399,6 +430,8 @@ export function disposeSoftMaterials(): void {
   for (const material of thingMaterials?.values() ?? []) material.dispose();
   for (const material of terrainCache.values()) material.dispose();
   for (const material of seeThroughCache.values()) material.dispose();
+  smokeMaterial?.dispose();
+  smokeMaterial = null;
   thingMaterials = null;
   terrainCache.clear();
   seeThroughCache.clear();
