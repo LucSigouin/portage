@@ -277,6 +277,31 @@ export function railAt(profile: RailProfile, z: number): { outer: number; top: n
   return { outer: Math.max(...slices.map((slice) => profile.outer[slice])), top: Math.max(...slices.map((slice) => profile.top[slice])) };
 }
 
+/** How far inside the rails' outer edge, and under their top, the water lid lies. */
+const LID_INSET = 0.04;
+const LID_DROP = 0.02;
+
+/**
+ * The hull's water lid: a sheet across the hull just under the rails, drawn into depth only, after everything solid and
+ * before the lake (`WATER_LID_ORDER`), so the lake is never painted inside the hull (its floor stands only 5 cm over
+ * the waterline, and a wave or a heel would put the lake over it). In canoe space. Pure.
+ */
+export function waterLid(profile: RailProfile): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const slices = profile.outer.map((outer, slice) => ({ z: profile.start + (slice + 0.5) * profile.step, half: outer - LID_INSET, y: profile.top[slice] - LID_DROP }))
+    .filter((slice) => slice.half > 0.02 && Number.isFinite(slice.y));
+  for (let at = 0; at + 1 < slices.length; at += 1) {
+    const [a, b] = [slices[at], slices[at + 1]];
+    positions.push(-a.half, a.y, a.z, a.half, a.y, a.z, -b.half, b.y, b.z, a.half, a.y, a.z, b.half, b.y, b.z, -b.half, b.y, b.z);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  return geometry;
+}
+
+/** The lid draws among the see-through things, before the lake (the soft water's `renderOrder` is 5). */
+export const WATER_LID_ORDER = 4;
+
 /**
  * How far to roll a paddle outboard about its grip (radians, about the canoe's length; + takes the tip to +x) so it
  * crosses the gunwale's height outside the rails: the clip was made on one hull, the rails stand wider on others.
@@ -401,6 +426,7 @@ export class SoftCanoe {
   private readonly parentInverse = new THREE.Matrix4();
   private readonly canoeInverse = new THREE.Matrix4();
   private readonly rails = new Map<number, RailProfile | null>();
+  private readonly lidMaterial = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: true, transparent: true, side: THREE.DoubleSide });
   private blade: { top: number; half: number } | null = null;
   private gripHeight = 1.4;
   private carried = false;
@@ -465,7 +491,17 @@ export class SoftCanoe {
       drawn = made;
       drawn.root.position.y = -HULL_TIERS[tier].dimensions.draft;
       const rails = this.library.get(hullIdOf(tier))?.parts.find((part) => part.name === 'rails');
-      this.rails.set(tier, rails ? railProfile(rails.geometry, HULL_TIERS[tier].dimensions.draft) : null);
+      const profile = rails ? railProfile(rails.geometry, HULL_TIERS[tier].dimensions.draft) : null;
+      this.rails.set(tier, profile);
+      if (profile) {
+        // In the hull's frame, as the profile is (canoe space lifted by the draft).
+        const lid = new THREE.Mesh(waterLid(profile), this.lidMaterial);
+        lid.name = 'water-lid';
+        lid.position.y = HULL_TIERS[tier].dimensions.draft;
+        lid.renderOrder = WATER_LID_ORDER;
+        lid.userData.softCanoe = true;
+        drawn.root.add(lid);
+      }
       this.hulls.set(tier, drawn);
       this.hullRoot.add(drawn.root);
     }
@@ -655,5 +691,6 @@ export class SoftCanoe {
     this.hullRoot.removeFromParent();
     this.paddleRoot.removeFromParent();
     for (const material of this.glowLit.values()) material.dispose();
+    this.lidMaterial.dispose();
   }
 }

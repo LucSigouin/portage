@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { ATTACHMENT_IDS, HULL_TIERS, attachmentTransformForHull } from '../../../src/data/canoe.ts';
 import {
-  ASHORE, CENTRE_CLEAR, HULL_IDS, attachmentIdOf, movingPartsOf, bilge, bladeOf, drawModel, hullIdOf, outboardTilt, railAt, railProfile, rudderTurn, shownParts, sparShift, stationFit,
+  ASHORE, CENTRE_CLEAR, HULL_IDS, attachmentIdOf, movingPartsOf, bilge, bladeOf, drawModel, hullIdOf, outboardTilt, railAt, railProfile, waterLid, rudderTurn, shownParts, sparShift, stationFit,
 } from '../../../src/look/soft/canoe.ts';
 import { sparsAlong } from '../../../src/look/canoe/deck-parts.ts';
 import { rowOf, shippedRows } from './canoe-files.ts';
@@ -211,6 +211,28 @@ describe('the paddle crosses the gunwale outside the rails', () => {
     expect(outboardTilt(grip, { x: 0.9, y: -0.1 }, rail, 0.05)).toBe(0);
     expect(outboardTilt({ x: -0.2, y: 1.2 }, { x: -0.45, y: -0.1 }, rail, 0.05)).toBeLessThan(0);
     expect(outboardTilt(grip, { x: 0.3, y: 0.5 }, rail, 0.05)).toBe(0);
+  });
+
+  it('the water lid covers each hull between its rails, under their top and over its floor', async () => {
+    for (const [tier, id] of HULL_IDS.entries()) {
+      const { model, row } = await modelOf(id);
+      const draft = HULL_TIERS[tier].dimensions.draft;
+      const profile = railProfile(model.parts.find((part) => part.name === 'rails')!.geometry, draft);
+      const lid = waterLid(profile);
+      const position = lid.getAttribute('position');
+      expect(position.count, id).toBeGreaterThan(60);
+      const floor = row.pivots!.water[1] - draft;
+      let widest = 0;
+      for (let vertex = 0; vertex < position.count; vertex += 1) {
+        const rail = railAt(profile, position.getZ(vertex))!;
+        expect(Math.abs(position.getX(vertex)), id).toBeLessThan(rail.outer);
+        expect(position.getY(vertex), id).toBeLessThan(rail.top);
+        expect(position.getY(vertex), id).toBeGreaterThan(floor);
+        widest = Math.max(widest, Math.abs(position.getX(vertex)));
+      }
+      // It spans the hull: within a few centimetres of the rules' half beam amidships.
+      expect(widest, id).toBeGreaterThan(HULL_TIERS[tier].dimensions.beam / 2 - 0.06);
+    }
   });
 
   it('the paddle model\'s blade is read from its file', async () => {
