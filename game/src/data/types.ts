@@ -28,7 +28,12 @@ export type ItemId =
   // quest items
   | 'beacon_bearing' | 'bellows' | 'signal_flag' | 'carved_figurehead'
   // Dad's five spots, one keepsake at each (BUILD.md section 6)
-  | 'dads_spoon' | 'berry_pail' | 'chain_link' | 'pilot_compass' | 'dads_tin';
+  | 'dads_spoon' | 'berry_pail' | 'chain_link' | 'pilot_compass' | 'dads_tin'
+  // The camp things, carried (`data/stations.ts`): each the crew's, until it is set down
+  | PlaceableId;
+
+/** The six camp things made by hand and set down on the ground (`data/stations.ts`, wave B). */
+export type PlaceableId = 'firebox' | 'workbench' | 'smoker' | 'forge' | 'planter' | 'rain_catcher';
 
 export type ToolId =
   | 'bailing_can' | 'stone_knife' | 'hatchet' | 'pry_bar' | 'saw' | 'hammer'
@@ -90,7 +95,9 @@ export type RecipeId =
   | 'roast_roots' | 'stew' | 'jam'
   | 'saw' | 'hammer' | 'plank' | 'sailcloth'
   | 'smoked_fish' | 'dried_apple'
-  | 'metal_sheet' | 'hardware';
+  | 'metal_sheet' | 'hardware'
+  // the camp things (`data/stations.ts`): a recipe each, named for what it makes
+  | PlaceableId;
 
 export interface RecipeDefinition {
   id: RecipeId;
@@ -153,8 +160,8 @@ export type MountId =
   | 'port_deck_mid' | 'starboard_deck_mid' | 'midship_thwart';
 
 export type AttachmentId =
-  | 'cargo_rack' | 'rain_catcher' | 'firebox' | 'fishing_rig' | 'outrigger_port'
-  | 'outrigger_starboard' | 'workbench' | 'smoker' | 'planter' | 'forge' | 'mast_sail'
+  | 'cargo_rack' | 'fishing_rig' | 'outrigger_port'
+  | 'outrigger_starboard' | 'mast_sail'
   | 'rudder' | 'lantern_mast' | 'canopy' | 'map_table' | 'winch' | 'radio' | 'flag'
   | 'figurehead'
   | 'plank_chest' | 'tin_trunk' | 'sea_chest';
@@ -182,8 +189,6 @@ export interface AttachmentDefinition {
   cosmetic: boolean;
   stabilityBonus: number;
   cargoSlotsBonus: number;
-  /** Crafting station this attachment provides aboard. */
-  station: StationId | null;
 }
 
 export type RegionId = 'shallows' | 'reach' | 'narrows' | 'fog';
@@ -402,6 +407,8 @@ export type ObjectiveDefinition = { text: string } & (
   | { type: 'craft'; itemIds: ItemId[]; count: number }
   | { type: 'hull'; tier: 1 | 2 | 3 }
   | { type: 'attachment'; attachmentId: AttachmentId }
+  /** A camp thing of this kind set down on the ground (`sim/placed.ts`). Done while one stands. */
+  | { type: 'placed'; thing: PlaceableId }
   | { type: 'sleep' }
   | { type: 'enter_region'; regionId: RegionId }
   | { type: 'talk'; npcId: NpcId }

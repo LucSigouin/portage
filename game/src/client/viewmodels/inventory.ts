@@ -13,7 +13,7 @@
  * there, off, with the reason under it: the same way on every tile. The one exception is Give: with nobody in
  * reach there is no Give line at all. `info` is what the panel on the right says each item is for.
  */
-import { ITEMS, QUESTS, STATIONS } from '../../data/index.ts';
+import { ITEMS, QUESTS, STATIONS, isPlaceable } from '../../data/index.ts';
 import {
   NUMBERED_BELT_SLOTS, beltOf, crewInGiveReach, giveRoom, playerOf, questHolding, roomFor, selectInventory,
 } from '../../sim/index.ts';
@@ -47,6 +47,8 @@ function slotLabel(bindings: KeyBindings, slot: number): string {
 /** Why a tool and a key item have no drop: the rules' own words for it, without the full stop. */
 const KEPT_ON_BELT = failureText('tool_kept', null).replace(/\.$/, '');
 const KEPT_BY_CREW = failureText('key_item_kept', null).replace(/\.$/, '');
+/** Why "Set down" waits aboard: a camp thing stands on land. */
+export const SET_DOWN_ASHORE = 'Step ashore to set it down';
 const OUT_OF_REACH = 'The canoe is out of reach';
 
 /** One Give line for each crewmate in reach: their name, their colour, and whether their backpack has room. */
@@ -174,7 +176,13 @@ export function buildInventoryPanel(state: GameState, playerId: PlayerId = 0, bi
     keyItems: inventory.keyItems.map(({ itemId, count }) => {
       // The rules refuse it and say why: a key item is never dropped. The menu's one line says so.
       const drop = command({ type: 'discard', from: 'backpack', itemId, count });
-      return { itemId, name: itemName(itemId), count, description: ITEMS[itemId].description, drop, buttons: [button('Drop', drop, false, KEPT_BY_CREW)] };
+      const buttons = [button('Drop', drop, false, KEPT_BY_CREW)];
+      // A camp thing is set down on the ground where the player stands (`viewmodels/placing.ts`).
+      if (isPlaceable(itemId)) {
+        const ashore = playerOf(state, playerId).mode === 'foot';
+        buttons.unshift(button('Set down', { type: 'set_down', itemId }, ashore, ashore ? null : SET_DOWN_ASHORE));
+      }
+      return { itemId, name: itemName(itemId), count, description: ITEMS[itemId].description, drop, buttons };
     }),
     info,
     stow: button(

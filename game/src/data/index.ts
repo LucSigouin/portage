@@ -3,6 +3,8 @@ export * from './types.ts';
 export { TUNING } from './tuning.ts';
 export { ITEMS, ITEM_IDS, TOOL_IDS, STOCK_FOOD_IDS, STATIONS, isStackable } from './items.ts';
 export { RECIPES, RECIPE_IDS } from './recipes.ts';
+export { PLACEABLES, PLACEABLE_IDS, isPlaceable, placeableFor, placeableFootprint, placeableReach } from './stations.ts';
+export type { PlaceableDefinition } from './stations.ts';
 export { HULL_TIERS, ATTACHMENTS, ATTACHMENT_IDS, REFERENCE_HULL_TIER, attachmentTransformForHull } from './canoe.ts';
 export {
   REGIONS, REGION_IDS, REGIONS_BY_ID, ISLANDS, ISLAND_IDS, ISLANDS_BY_ID, START, WAVE_TABLE,

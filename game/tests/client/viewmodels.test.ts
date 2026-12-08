@@ -396,7 +396,7 @@ describe('the panels', () => {
       .find((recipe) => recipe.recipeId === 'sailcloth')).toMatchObject({ known: true, name: 'Sailcloth' });
   });
 
-  it('shows the next hull and all nineteen attachments with their missing parts', () => {
+  it('shows the next hull and all sixteen attachments with their missing parts (22 until wave B)', () => {
     const state = newGame();
     standOn(state, 'home_knoll');
     const panel = buildCanoeBuilderPanel(state);
@@ -404,7 +404,7 @@ describe('the panels', () => {
     expect(panel.hull).toMatchObject({ id: 'hull', name: 'Hull: Patched canoe', built: false });
     expect(panel.hull!.missingText).toBe('Needs 2 more pitch, 3 more birch bark');
     expect(panel.hull!.build).toMatchObject({ enabled: false, intent: { type: 'command', command: { type: 'upgrade_hull' } } });
-    expect(panel.attachments).toHaveLength(22);
+    expect(panel.attachments).toHaveLength(16);
     const outrigger = panel.attachments.find((row) => row.id === 'outrigger_port')!;
     expect(outrigger.missingText).toContain('the ribbed canoe');
     expect(outrigger.missingText).toContain('2 more spruce log');

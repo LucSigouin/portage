@@ -69,7 +69,7 @@ describe('a player who is away', () => {
     // crew's chart again (the pin was 5: the fog of war went with the paper map, `sim/types.ts`); version 7 is the
     // portage (the pin was 6: `sim/portage.ts`); version 8 the side lakes (the pin was 7: wave 7, five places and six
     // quests more).
-    expect(STATE_VERSION).toBe(8);
+    expect(STATE_VERSION).toBe(9);
     expect(state.players.map((player) => [player.connected, player.name])).toEqual([[true, ''], [true, ''], [true, '']]);
     expect(connectedPlayers(state)).toHaveLength(3);
   });

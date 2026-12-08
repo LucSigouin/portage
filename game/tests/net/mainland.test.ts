@@ -28,8 +28,8 @@ describe('a beach with no name, kept and sent', () => {
     // moved them from 5 and 10 to 6 and 11 in the same wave, and the lore's places co-op to 12; a null beach must still
     // need no move of its own.
     // The portage moved them again, to 7 and 13; the side lakes (wave 7) to 8 and 14.
-    expect(SAVE_VERSION).toBe(8);
-    expect(PROTOCOL_VERSION % 1000).toBe(14);
+    expect(SAVE_VERSION).toBe(9);
+    expect(PROTOCOL_VERSION % 1000).toBe(15);
   });
 
   it('loads from a save as it was written: null, not a place and not a refusal', () => {

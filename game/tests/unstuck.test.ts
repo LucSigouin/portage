@@ -228,8 +228,10 @@ describe('a save made before these things were solid', () => {
   // country (`lake-*`, written by `tests/fixtures/make-lake-saves.mjs`: the bot's own play, two afloat and two ashore; and
   // `wedged-lake-*`, a walker lodged in a roof's corner, written by `tests/fixtures/make-wedged-save.mjs`).
   it('every island save is refused in the save\'s own word, and every lake save loads with nobody on foot in a solid, once stepped clear', () => {
-    const island = saves.filter(([name]) => !name.includes('lake-'));
-    const lake = saves.filter(([name]) => name.includes('lake-'));
+    // `stations-aboard-v8` is of the lake country too: a save from before the stations went ashore (wave B).
+    const ofTheLakes = (name: string): boolean => name.includes('lake-') || name.includes('stations-aboard');
+    const island = saves.filter(([name]) => !ofTheLakes(name));
+    const lake = saves.filter(([name]) => ofTheLakes(name));
     expect(island.length).toBeGreaterThanOrEqual(9);
     for (const [name, text] of island) expect(deserialize(text), name).toEqual({ ok: false, reason: 'no_migration' });
     expect(lake.length).toBeGreaterThanOrEqual(5);

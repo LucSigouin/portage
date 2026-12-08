@@ -5,11 +5,8 @@
  */
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import type { AttachmentId, LandmarkKind } from '../../src/data/index.ts';
-import { HULL_TIERS } from '../../src/data/index.ts';
-import { attachmentTransformForHull } from '../../src/sim/index.ts';
-import { buildAttachment } from '../../src/look/attachments.ts';
-import { makeHullShape } from '../../src/look/b2/canoe.js';
+import type { LandmarkKind } from '../../src/data/index.ts';
+import { codedStation } from '../../src/look/stations.ts';
 import { landmarkFarGeometry, landmarkGeometry } from '../../src/look/landmarks.ts';
 
 /** The smoke's own wash, as the drawings had it. */
@@ -60,19 +57,11 @@ describe('no fire draws smoke', () => {
     expect(coloursOf(landmarkGeometry('forge_hearth')).size).toBeGreaterThan(5);
   });
 
-  it('the canoe\'s firebox and smoker draw no smoke either', () => {
-    const tier = 3;
-    const shape = makeHullShape(HULL_TIERS[tier].dimensions);
-    for (const attachmentId of ['firebox', 'smoker', 'forge'] as AttachmentId[]) {
-      const transform = attachmentTransformForHull(attachmentId, tier);
-      const dimensions = HULL_TIERS[tier].dimensions;
-      const piece = buildAttachment(attachmentId, {
-        hullTier: tier, shape, halfBeam: dimensions.beam / 2, gunwaleY: dimensions.depth - dimensions.draft,
-        mount: transform.position, rotation: transform.rotation,
-      });
-      piece.object.traverse((object) => {
+  it('the firebox, smoker and forge set down draw no smoke either (on the canoe until wave B)', () => {
+    for (const kind of ['firebox', 'smoker', 'forge'] as const) {
+      codedStation(kind).traverse((object) => {
         const mesh = object as THREE.Mesh;
-        if (mesh.isMesh) expect(coloursOf(mesh.geometry).has(SMOKE), attachmentId).toBe(false);
+        if (mesh.isMesh) expect(coloursOf(mesh.geometry).has(SMOKE), kind).toBe(false);
       });
     }
   });

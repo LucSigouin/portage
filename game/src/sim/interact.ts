@@ -1,5 +1,5 @@
-import type { ItemAmount, LandmarkKind, NodeDefinition, NodeId, NpcId, StationId } from '../data/types.ts';
-import { ATTACHMENTS, attachmentTransformForHull } from '../data/canoe.ts';
+import type { ItemAmount, LandmarkKind, NodeDefinition, NodeId, NpcId, PlaceableId, StationId } from '../data/types.ts';
+import { PLACEABLES } from '../data/stations.ts';
 import { NPCS, NPC_IDS } from '../data/dialogue.ts';
 import { ITEMS } from '../data/items.ts';
 import { LOOT_TABLES, NODES, NODES_BY_ISLAND } from '../data/nodes.ts';
@@ -10,6 +10,7 @@ import {
 } from './inventory.ts';
 import { distanceToWild, forgetRefilledWild, wildNodesNear } from './gathering.ts';
 import { questGateOpen, updateQuests } from './quests.ts';
+import { distanceToThing, storeWords, thingsInReach } from './placed.ts';
 import { nextRandom, randomInteger } from './random.ts';
 import { approachTo, bodyBlocked, freeSpotNear } from './solids.ts';
 import { SWIM_OUT_PROMPT, canSwimOut } from './swimout.ts';
@@ -49,7 +50,19 @@ export type Interactable =
    * A camp's fire is one too (Luc, Round 4: "f at fire should open cooking yes"): `station` says which station the
    * key was pressed at, so the screen can open on what that one makes. Left out, it is the bench.
    */
-  | { kind: 'bench'; name: string; prompt: string; distance: number; station?: StationId };
+  | { kind: 'bench'; name: string; prompt: string; distance: number; station?: StationId; placedId?: number }
+  /**
+   * A camp thing set down on the ground that is no station (the planter, the rain catcher): the key takes what it
+   * holds (`empty_thing`). A station on the ground (the firebox, the workbench, the smoker, the forge) is a `bench`
+   * with its `placedId`, as a camp's fire and bench are: the key opens its menu.
+   */
+  | { kind: 'thing'; placedId: number; thingKind: PlaceableId; name: string; prompt: string; command: Command; distance: number };
+
+/** The words on the interact key at a camp thing that is a station. */
+const THING_PROMPT: Record<PlaceableId, string> = {
+  firebox: 'Cook at the firebox', workbench: 'Use the bench', smoker: 'Use the smoker', forge: 'Use the forge',
+  planter: '', rain_catcher: '',
+};
 
 /** The camp landmarks that are a bench to work at. */
 const BENCH_KINDS: readonly LandmarkKind[] = ['stump_bench'];
@@ -63,16 +76,6 @@ const FIRE_KINDS: Partial<Record<LandmarkKind, { station: StationId; name: strin
   campfire: { station: 'fire', name: 'Campfire', prompt: 'Cook at the fire' },
   forge_hearth: { station: 'forge', name: 'Forge', prompt: 'Use the forge' },
 };
-
-/** Where the workbench stands on the canoe now, in world metres: its mount, turned with the hull. */
-export function workbenchPosition(state: GameState): { x: number; z: number } {
-  const canoe = state.canoe;
-  const [x, , z] = attachmentTransformForHull('workbench', Math.max(canoe.hullTier, ATTACHMENTS.workbench.minimumHullTier)).position;
-  // Canoe space: starboard is +x, the bow is -z.
-  const forwardX = Math.sin(canoe.heading);
-  const forwardZ = -Math.cos(canoe.heading);
-  return { x: canoe.position.x + forwardX * -z - forwardZ * x, z: canoe.position.z + forwardZ * -z + forwardX * x };
-}
 
 export function actionReady(state: GameState, nodeId: NodeId, actionIndex: number): boolean {
   const nodeState = state.nodes[nodeId];
@@ -299,10 +302,19 @@ export function findInteractable(state: GameState, player: PlayerState): Interac
     const bed = distanceToBed(player);
     if (bed !== null) consider({ kind: 'bed', name: 'Camp', prompt: 'Sleep until morning', command: { type: 'sleep' }, distance: bed });
   }
-  if (hasAttachment(state, 'workbench')) {
-    const bench = workbenchPosition(state);
-    const distance = Math.hypot(bench.x - player.position.x, bench.z - player.position.z);
-    if (distance <= TUNING.foot.workbenchRange) consider({ kind: 'bench', name: 'Workbench', prompt: 'Use the bench', distance, station: 'bench' });
+  // The camp things set down on the ground (`placed.ts`): a station opens its menu, the planter and the rain catcher give what they hold.
+  if (player.mode === 'foot') {
+    for (const thing of thingsInReach(state, player)) {
+      const definition = PLACEABLES[thing.kind];
+      const distance = distanceToThing(player, thing);
+      if (definition.station) {
+        consider({ kind: 'bench', name: definition.name, prompt: THING_PROMPT[thing.kind], distance, station: definition.station, placedId: thing.id });
+      } else {
+        const words = storeWords(thing);
+        const prompt = words ? `Take ${words}` : thing.kind === 'planter' ? 'Nothing grown yet' : 'No water in the pail yet';
+        consider({ kind: 'thing', placedId: thing.id, thingKind: thing.kind, name: definition.name, prompt, command: { type: 'empty_thing', placedId: thing.id }, distance });
+      }
+    }
   }
   const hullDistance = distanceToHull(state, player.position.x, player.position.z);
   if (hullDistance <= TUNING.canoe.boardRange) {

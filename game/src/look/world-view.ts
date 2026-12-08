@@ -41,6 +41,7 @@ import { heroMargin, heroWindow, heroWindows } from './hero-windows.ts';
 import type { HeroWindow } from './hero-windows.ts';
 import { disposeLandmarks, landmarkGeometry } from './landmarks.ts';
 import { LAMP_SLOTS, LampGlows, lampsOf, poolLamps } from './lamps.ts';
+import { PlacedThings } from './stations.ts';
 import { canoePieceTime } from './lobby.ts';
 import { atTheShore } from '../client/viewmodels/shore.ts';
 import { Marks } from './marks.ts';
@@ -251,6 +252,8 @@ export class InkWashWorldView implements WorldView {
   /** Dad's fire at the cairn, and the plane that answers it (the last act: `signal-fire.ts`, `bush-plane.ts`). */
   protected readonly signalFire = new SignalFire();
   protected readonly plane = new BushPlane();
+  /** The camp things the crew set down, and the ghost of one being placed (`stations.ts`). */
+  protected readonly placedThings = new PlacedThings();
   protected readonly matrix = new THREE.Matrix4();
   protected readonly mirrorHidden: THREE.Object3D[] = [];
   /** What the pen's buffer leaves out this frame: wholly past the mist's last line (`hideInFog`). Shown again before the next pass. */
@@ -361,7 +364,8 @@ export class InkWashWorldView implements WorldView {
     this.heroes.add(this.canoe.group, this.canoe.ashore);
     this.ground = buildGround();
     this.scene.add(sky.mesh, water.mesh, this.ground.group, this.heroes, this.effects.group, this.beacon, this.glows.mesh);
-    this.scene.add(this.beams.mesh, this.plane.group);
+    // Camp things stand with the world, not the heroes: the heroes are drawn only in windows round the crew and canoe.
+    this.scene.add(this.beams.mesh, this.plane.group, this.placedThings.group);
     this.scene.add(createAnimals({ state: () => this.state, camera: this.camera, rung: () => this.ladder.rung }));
     // The forest over all the dry land, two draw calls a pass (forest.ts), or the shore's 49 stands as before stage 4
     // and nothing inland: in a browser drawing in software, on the ladder's floor, and with ?forest=stands (forestForm).
@@ -572,6 +576,7 @@ export class InkWashWorldView implements WorldView {
     this.signalFire.sync(state);
     this.beacon.visible = this.signalFire.burning;
     this.plane.sync(state, crewOf(state).local.position);
+    this.placedThings.sync(state, frame.placingGhost ?? null);
   }
 
   /** The time-of-day palette and the weather's mist. */

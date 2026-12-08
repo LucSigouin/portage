@@ -441,7 +441,7 @@ function profileAt(trail: CutTrail, at: number): number {
 }
 
 /** Metres from a point to the nearest camp trail's line (Infinity when none is near). */
-function campTrailDistance(x: number, z: number): number {
+export function campTrailDistance(x: number, z: number): number {
   let nearest = Infinity;
   for (const trail of trailsOf()) {
     if (x < trail.westX || x > trail.eastX || z < trail.northZ || z > trail.southZ) continue;

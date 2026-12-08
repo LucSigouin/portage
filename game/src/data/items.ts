@@ -1,4 +1,5 @@
 import type { EdibleEffect, ItemCategory, ItemDefinition, ItemId, StationDefinition, StationId, ToolId } from './types.ts';
+import { PLACEABLE_IDS, PLACEABLES } from './stations.ts';
 
 function item(
   id: ItemId,
@@ -81,6 +82,8 @@ const ITEM_LIST: ItemDefinition[] = [
   item('chain_link', 'Boom chain link', 'quest', 'One link of the drive’s boom chain, rust red.'),
   item('pilot_compass', 'The pilot’s compass', 'quest', 'Brass, from 1961. It still knows north.'),
   item('dads_tin', 'Dad’s tin', 'quest', 'A tobacco tin. A photo of two boys on the cairn, and one line in Dad’s hand.'),
+  // The camp things, carried until set down (`data/stations.ts`): the crew's, like a unique find, so no slot and never lost.
+  ...PLACEABLE_IDS.map((id) => item(id, PLACEABLES[id].name, 'unique', PLACEABLES[id].description)),
 ];
 
 export const ITEMS: Record<ItemId, ItemDefinition> = Object.fromEntries(
@@ -105,8 +108,8 @@ export function isStackable(itemId: ItemId): boolean {
 
 export const STATIONS: Record<StationId, StationDefinition> = {
   hands: { id: 'hands', name: 'Hands', description: 'Anything you can make sitting on a rock.', iconId: 'station_hands' },
-  fire: { id: 'fire', name: 'Fire', description: 'A campfire or the firebox aboard. Cooks, boils and renders.', iconId: 'station_fire' },
-  bench: { id: 'bench', name: 'Bench', description: 'The stump bench or the workbench aboard. Sawing and sewing.', iconId: 'station_bench' },
-  smoker: { id: 'smoker', name: 'Smoker', description: 'A clay smoke box on the port deck. Makes food that keeps.', iconId: 'station_smoker' },
-  forge: { id: 'forge', name: 'Forge', description: 'Tink’s hearth or the forge aboard. Turns scrap into parts.', iconId: 'station_forge' },
+  fire: { id: 'fire', name: 'Fire', description: 'A campfire, or a firebox you set down. Cooks, boils and renders.', iconId: 'station_fire' },
+  bench: { id: 'bench', name: 'Bench', description: 'The stump bench, or a workbench you set down. Sawing and sewing.', iconId: 'station_bench' },
+  smoker: { id: 'smoker', name: 'Smoker', description: 'A clay smoke box you set down. Makes food that keeps.', iconId: 'station_smoker' },
+  forge: { id: 'forge', name: 'Forge', description: 'Tink’s hearth, or a forge you set down. Turns scrap into parts.', iconId: 'station_forge' },
 };

@@ -94,6 +94,9 @@ describe('a command from the wire', () => {
     { type: 'pin_build', piece: 'patched_canoe', pinned: true },
     { type: 'vote_build', yes: true }, { type: 'vote_build', yes: false },
     { type: 'portage_lift' }, { type: 'portage_set_down' },
+    // Wave B: the camp things set down, taken up and emptied (refusals in tests/net/ashore.test.ts).
+    { type: 'place_thing', itemId: 'workbench', x: 12.5, z: -900, turn: 0.75 }, { type: 'pick_up_thing', placedId: 3 },
+    { type: 'empty_thing', placedId: 1 },
   ];
 
   it('reads every command the game has, unchanged', () => {

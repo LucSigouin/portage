@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { dispatch, selectBuildOptions, selectCraftableRecipes, selectInventory } from '../src/sim/index.ts';
-import { build, countIn, floatCanoeAt, give, newGame, standOn, teleport, teleportToCamp } from './support.ts';
+import { dispatch, placeRefusal, selectBuildOptions, selectCraftableRecipes, selectInventory } from '../src/sim/index.ts';
+import { countIn, floatCanoeAt, give, newGame, standOn, teleport, teleportToCamp } from './support.ts';
 
 describe('crafting', () => {
   it('makes a stone knife by hand and puts it on the belt', () => {
@@ -35,18 +35,34 @@ describe('crafting', () => {
     expect(recipe.maximumCount).toBe(0);
   });
 
-  it('needs the right station: the Home Knoll campfire, then the firebox aboard', () => {
+  it('needs the right station: the Home Knoll campfire, then a firebox set down', () => {
     const state = newGame();
     standOn(state, 'cabin_roofs');
     give(state, 'spruce_gum', 4);
     give(state, 'driftwood', 2);
     expect(dispatch(state, { type: 'craft', recipeId: 'pitch' })).toMatchObject({ ok: false, missing: { station: 'fire' } });
-    build(state, 'firebox');
-    state.canoe.hullTier = 2;
+    // Carried, it is no fire: it is one once set down where the player stands (wave B).
+    state.keyItems.firebox = 1;
+    expect(selectInventory(state).stations).not.toContain('fire');
+    const player = state.players[0];
+    let placedAt: { x: number; z: number } | null = null;
+    for (let ring = 3; ring <= 40 && !placedAt; ring += 1) {
+      for (let turn = 0; turn < 16 && !placedAt; turn += 1) {
+        const x = player.position.x + Math.sin((turn / 16) * Math.PI * 2) * ring;
+        const z = player.position.z - Math.cos((turn / 16) * Math.PI * 2) * ring;
+        const probe = { ...player, position: { ...player.position, x, z: z + 2 } };
+        if (placeRefusal(state, probe, 'firebox', x, z, 0) === null) {
+          player.position = probe.position;
+          placedAt = { x, z };
+        }
+      }
+    }
+    expect(placedAt).not.toBeNull();
+    expect(dispatch(state, { type: 'place_thing', itemId: 'firebox', x: placedAt!.x, z: placedAt!.z, turn: 0 }).ok).toBe(true);
     expect(selectInventory(state).stations).toContain('fire');
     expect(dispatch(state, { type: 'craft', recipeId: 'pitch' }).ok).toBe(true);
     teleport(state, 'cabin_roofs', -330, 985);
-    expect(selectInventory(state).stations).toEqual(['hands']); // the canoe is out of reach up here
+    expect(selectInventory(state).stations).toEqual(['hands']); // the firebox is out of reach up here
 
     const home = newGame();
     standOn(home, 'home_knoll');
@@ -132,25 +148,28 @@ describe('the canoe builder', () => {
     standOn(state, 'home_knoll');
     give(state, 'hammer');
     give(state, 'saw');
-    give(state, 'plank', 20);
+    give(state, 'plank', 30);
     give(state, 'nails', 20);
     give(state, 'scrap_metal', 5);
     give(state, 'log', 4);
-    give(state, 'rope', 6);
+    give(state, 'rope', 8);
     expect(dispatch(state, { type: 'build_attachment', attachmentId: 'outrigger_port' }))
       .toMatchObject({ ok: false, reason: 'missing_requirements', missing: { hullTier: 2 } });
     state.canoe.hullTier = 2;
-    expect(dispatch(state, { type: 'build_attachment', attachmentId: 'workbench' }))
+    expect(dispatch(state, { type: 'build_attachment', attachmentId: 'cargo_rack' }).ok).toBe(true);
+    expect(dispatch(state, { type: 'build_attachment', attachmentId: 'plank_chest' }))
       .toMatchObject({ ok: false, missing: { attachments: ['outrigger_port'] } });
     expect(dispatch(state, { type: 'build_attachment', attachmentId: 'outrigger_port' }).ok).toBe(true);
     expect(dispatch(state, { type: 'build_attachment', attachmentId: 'outrigger_port' })).toMatchObject({ ok: false, reason: 'already_built' });
-    expect(dispatch(state, { type: 'build_attachment', attachmentId: 'workbench' }).ok).toBe(true);
-    expect(countIn(state.players[0].backpack, 'plank')).toBe(10);
+    const planks = countIn(state.players[0].backpack, 'plank') + countIn(state.canoe.cargo, 'plank');
+    expect(dispatch(state, { type: 'build_attachment', attachmentId: 'plank_chest' }).ok).toBe(true);
+    expect(countIn(state.players[0].backpack, 'plank') + countIn(state.canoe.cargo, 'plank')).toBe(planks - 8);
     expect(dispatch(state, { type: 'build_attachment', attachmentId: 'radio' })).toMatchObject({ ok: false, missing: { hullTier: 3 } });
     const options = selectBuildOptions(state);
-    expect(options.attachments.find((entry) => entry.attachmentId === 'workbench')).toMatchObject({ built: true, buildable: false });
-    expect(options.attachments.find((entry) => entry.attachmentId === 'cargo_rack')).toMatchObject({ built: false, buildable: true });
-    expect(options.attachments).toHaveLength(22);
+    expect(options.attachments.find((entry) => entry.attachmentId === 'plank_chest')).toMatchObject({ built: true, buildable: false });
+    expect(options.attachments.find((entry) => entry.attachmentId === 'fishing_rig')).toMatchObject({ built: false });
+    // The sixteen that stay on the canoe; the six of wave B are made by hand and set down.
+    expect(options.attachments).toHaveLength(16);
   });
 
   it('builds cosmetic rewards from their key item, and cannot build afloat', () => {

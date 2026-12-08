@@ -1,11 +1,11 @@
 /**
- * The lights that matter at night: the canoe's lantern, the firebox aboard,
+ * The lights that matter at night: the canoe's lantern, the last firebox set down ashore,
  * the camp fires and the lit Beacon. Each throws a warm pool on what is near
  * it (the surface shaders, through `GU.uLamp`) and has a glow round its flame
  * (a wash on a card that faces the eye).
  *
  * Every one follows the rules: the lantern by `canoe.lanternLit`, the firebox
- * by being fitted (the rules have it burn whenever it is aboard), a camp fire
+ * by standing on the ground (the rules have it burn whenever it stands), a camp fire
  * by its island having a camp (the rules keep it lit), Dad's signal fire by its flag.
  * The signal fire's light grows as it catches and flickers (no motion rule since Luc, 2026-11-17); the rest hold steady.
  */
@@ -67,6 +67,16 @@ export function signalFireLight(state: GameState): number {
 
 const lamp = (kind: keyof typeof LAMP_KINDS, position: Point, burning: boolean): Lamp => ({ position, strength: burning ? 1 : 0, ...LAMP_KINDS[kind] });
 
+/** The flame of the last firebox set down, about knee high over the ground, or an unlit lamp when none stands. */
+function fireboxLamp(state: GameState): Lamp {
+  const firebox = [...(state.placed ?? [])].reverse().find((thing) => thing.kind === 'firebox');
+  if (!firebox) return lamp('firebox', [0, 0, 0], false);
+  return lamp('firebox', [firebox.x, Math.max(0, terrainHeight(firebox.x, firebox.z)) + FIREBOX_FLAME_HEIGHT, firebox.z], true);
+}
+
+/** How high the firebox's flame stands over the ground, metres: its hearth on the slab. */
+const FIREBOX_FLAME_HEIGHT = 0.45;
+
 /**
  * Every light in the game right now. `aboard` is where the look drew the lantern's flame and the firebox's,
  * or null where the canoe has none. The order is fixed: lantern, firebox, Beacon, then every camp fire.
@@ -75,7 +85,8 @@ export function lampsOf(state: GameState, aboard: { lantern: Point | null; fireb
   const origin: Point = [0, 0, 0];
   return [
     lamp('lantern', aboard.lantern ?? origin, aboard.lantern !== null && state.canoe.lanternLit && state.canoe.attachments.includes('lantern_mast')),
-    lamp('firebox', aboard.firebox ?? origin, aboard.firebox !== null && state.canoe.attachments.includes('firebox')),
+    // The firebox stands ashore since wave B: the last one set down burns where it stands (`sim/placed.ts`).
+    fireboxLamp(state),
     { ...lamp('beacon', beaconPoint(), state.flags.beacon_lit === true), strength: signalFireLight(state) },
     ...CAMP_FIRES.map((fire) => lamp('campfire', fire, true)),
   ];

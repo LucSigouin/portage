@@ -32,7 +32,8 @@ import { stageVote } from '../client/debug/votestage.ts';
 import { populate } from '../look/animals/habits.ts';
 import type { Habit } from '../look/animals/habits.ts';
 import { carryIds, list, placeIds, screenIds } from './catalog.ts';
-import { buildPiece, handOver, jumpToQuest, playBot, questStep, settleRules, standAtNode, standBy, toCanoe, upgradeHull, waterNear } from './play.ts';
+import { buildPiece, handOver, jumpToQuest, playBot, questStep, setDownThing, settleRules, standAtNode, standBy, toCanoe, upgradeHull, waterNear } from './play.ts';
+import { placeableFor } from '../data/stations.ts';
 import { SCENES } from './scenes.ts';
 import { readState } from './state.ts';
 import type { AnimalSeen } from './state.ts';
@@ -809,9 +810,10 @@ export class Bench {
   }
 
   /**
-   * Build a station (list().stations) the way play does: the canoe piece that carries it, through `build_attachment`,
-   * at the canoe on the beach of `near` (a place id) or of where the player is. The hands need nothing built; a camp's
-   * fire and stump bench stand at every camp already.
+   * Build a station (list().stations) the way play does: the camp thing that is it (firebox, workbench, smoker, forge)
+   * made by hand and set down through `place_thing` a few steps from the canoe, beached on the landing of `near` (a
+   * place id) or of where the player is, the player beside it. The hands need nothing built; a camp's fire and stump
+   * bench stand at every camp already.
    */
   async build(station: StationId, options: { near?: string } = {}): Promise<Record<string, unknown>> {
     if (!(station in STATIONS)) throw new Error(`build: no station ${station} (list().stations)`);
@@ -821,14 +823,13 @@ export class Bench {
       beachAt(state, options.near as IslandId);
     }
     if (station === 'hands') return { ok: true, station, how: ['the hands need nothing built'] };
-    const attachmentId = ATTACHMENT_IDS.find((id) => ATTACHMENTS[id].station === station);
-    if (!attachmentId) throw new Error(`build: no canoe piece carries the ${station}`);
+    const kind = placeableFor(station);
+    if (!kind) throw new Error(`build: no camp thing is the ${station}`);
     const how: string[] = [];
-    const built = buildPiece(state, attachmentId, how);
-    toCanoe(state);
+    const thing = setDownThing(state, kind, how);
     settleRules(state, 0.05);
     await this.moved();
-    return { ok: built, station, piece: attachmentId, how };
+    return { ok: thing !== null, station, thing: kind, placedId: thing?.id ?? null, how };
   }
 
   // --- The camera, the interface, time --------------------------------------------------------------------------

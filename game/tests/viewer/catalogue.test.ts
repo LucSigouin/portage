@@ -25,10 +25,10 @@ describe('the list matches the game', () => {
     expect(HULL_TIERS.length).toBe(4);
   });
 
-  it('has every attachment, 22 today', () => {
+  it('has every attachment, 16 today (22 until wave B sent six ashore)', () => {
     expect(countOf('attachment')).toBe(ATTACHMENT_IDS.length);
     expect(countOf('attachment')).toBe(Object.keys(ATTACHMENTS).length);
-    expect(ATTACHMENT_IDS.length).toBe(22);
+    expect(ATTACHMENT_IDS.length).toBe(16);
   });
 
   it('has the four crew colours and the three survivors', () => {
@@ -43,8 +43,8 @@ describe('the list matches the game', () => {
     expect(countOf('island')).toBe(ISLANDS.length);
     expect(countOf('prop')).toBe(propsExpected);
     expect(countOf('icon')).toBe(ITEM_IDS.length);
-    // 59 since Dad's five keepsakes (the side lakes, wave 7).
-    expect(ITEM_IDS.length).toBe(59);
+    // 59 since Dad's five keepsakes (the side lakes, wave 7); 65 with the six camp things (wave B).
+    expect(ITEM_IDS.length).toBe(65);
   });
 
   it('names each landmark by what it is drawn as, never by a kept id (lore fix 1, the review\'s fix 6)', () => {
@@ -213,7 +213,7 @@ function drawingOf(root: THREE.Object3D): string {
 
 describe('the same picture whatever was opened before', () => {
   it('builds each kind of thing to the same drawing after other things, ink ids and all', () => {
-    const ids = ['hull/ribbed_canoe', 'attachment/forge', 'crew/odile', 'crew/player-2', 'landmark/steeple', 'node/crate', 'prop/spruce-1', 'island/steeple_rock'];
+    const ids = ['hull/ribbed_canoe', 'attachment/canopy', 'crew/odile', 'crew/player-2', 'landmark/steeple', 'node/crate', 'prop/spruce-1', 'island/steeple_rock'];
     for (const id of ids) {
       const entry = entryById(id) as Entry;
       const first = entry.build(defaultsOf(entry));

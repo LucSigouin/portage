@@ -1,9 +1,9 @@
 /**
- * The icons of the boat's menu, drawn in the Ink & Wash hand of `icons.ts`: one pen weight on a 24-unit grid, a
- * patch of wash behind, the theme's inks, and nothing that moves. One for the canoe builder and one for each
- * crafting attachment: each is the thing itself as it stands on the canoe, so it reads at a glance.
+ * The icons of the boat's menu and of the camp things, drawn in the Ink & Wash hand of `icons.ts`: one pen weight on
+ * a 24-unit grid, a patch of wash behind, the theme's inks, and nothing that moves. One for the canoe builder and one
+ * for each camp thing (wave B: the six that left the canoe), each the thing itself as it stands, so it reads at a glance.
  */
-import type { AttachmentId } from '../data/index.ts';
+import type { AttachmentId, PlaceableId } from '../data/index.ts';
 
 const RUST = 'var(--iw-rust)';
 const OCHRE = 'var(--iw-ochre)';
@@ -31,8 +31,12 @@ export const BUILDER_ICON = drawn(
   line(HULL) + tint(HAMMER_HEAD, GREY), RUST,
 );
 
-/** One per crafting attachment. A part with no drawing here falls back to the builder's (`stationIcon`). */
-const STATION_ICONS: Partial<Record<AttachmentId, string>> = {
+const PLANTER_BOX = 'M4 13.400h16l-1.400 7H5.400Z';
+const FUNNEL = 'M3.400 4.600h17.200L13.400 11.600h-2.800Z';
+const PAIL = 'M8.400 15h7.200l-.8 5.800H9.200Z';
+
+/** One per camp thing (`data/stations.ts`). */
+export const STATION_ICONS: Record<PlaceableId, string> = {
   // A clay hearth on its stone slab, and the fire in it.
   firebox: drawn(
     line(FLAME) + line('M12 8.200c.5.800 1.100 1.200 1.100 2a1.100 1.100 0 0 1-2.200 0c0-.700.600-1 1.100-2Z')
@@ -56,13 +60,24 @@ const STATION_ICONS: Partial<Record<AttachmentId, string>> = {
     line(ANVIL) + line('M9.600 6.400 8.400 4.200M12.600 5.800V3M15.400 6.400l1.400-2.200') + dot(6.400, 5.600) + dot(18.600, 6.400),
     line(ANVIL) + tint('M8 6.800 12.600 2.600l4.600 4.200Z', OCHRE), GREY,
   ),
+  // A box of earth on short legs, three shoots and a berry.
+  planter: drawn(
+    line(PLANTER_BOX) + line('M8 13.400V9.600c0-1.200 1-2 2-2M12 13.400V7.200M16 13.400v-3c0-1 .8-1.800 1.800-1.800') + line('M12 7.200c-1.600-.4-2.400-1.600-2.400-3 1.600 0 2.400 1.200 2.400 3ZM12 7.200c1.600-.4 2.400-1.600 2.400-3-1.600 0-2.400 1.200-2.400 3Z')
+    + line('M6.400 20.400v1.400M17.600 20.400v1.400') + dot(10, 9),
+    line(PLANTER_BOX), OCHRE,
+  ),
+  // A cloth funnel on a frame, a drop falling, the pail under it.
+  rain_catcher: drawn(
+    line(FUNNEL) + line('M3.400 4.600 4.600 21M20.600 4.600 19.400 21') + line(PAIL) + line('M12 11.600v1.200') + dot(12, 13.600),
+    line(FUNNEL) + line(PAIL), GREY,
+  ),
 };
 
-/** The attachments that have a drawing of their own, for the tests. */
-export const STATION_ICON_IDS = Object.keys(STATION_ICONS) as AttachmentId[];
+/** The camp things that have a drawing of their own, for the tests. */
+export const STATION_ICON_IDS = Object.keys(STATION_ICONS) as PlaceableId[];
 
-/** The icon of a tab of the boat's menu: the canoe builder, or a crafting attachment. */
-export const stationIcon = (tab: 'builder' | AttachmentId): string => (tab === 'builder' ? BUILDER_ICON : STATION_ICONS[tab] ?? BUILDER_ICON);
+/** The icon of a tab of the boat's menu: the canoe builder (the only tab since wave B). */
+export const stationIcon = (_tab: 'builder' | AttachmentId): string => BUILDER_ICON;
 
 /** An open hand, for what is made with no station at all (the crafting panel, Round 4). */
 const HAND = 'M9.500 21v-3.600L6.600 13.800c-.800-1.100.700-2.300 1.600-1.400l1.500 1.500V6c0-1.300 1.900-1.300 1.900 0v5.200V4.300c0-1.300 1.900-1.300 1.900 0v6.900V4.900'

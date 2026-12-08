@@ -24,6 +24,7 @@ import { dropFromStacks, takeBack } from './takeback.ts';
 import { give } from './give.ts';
 import { pinBuild, pinRecipe } from './pins.ts';
 import { liftCanoe, portageRefusal, setDownCanoe } from './portage.ts';
+import { emptyThing, pickUpThing, placeThing } from './placed.ts';
 import type { Command, CommandResult, Container, GameState, PlayerId, PlayerState } from './types.ts';
 import { groundHeight, islandAt, regionAt, terrainHeight } from './world.ts';
 
@@ -150,6 +151,25 @@ export function dispatch(state: GameState, command: Command, playerId: PlayerId 
       return setDownCanoe(state, player);
     case 'craft':
       return craft(state, player, command.recipeId, command.count ?? 1);
+    // The camp things on the ground (`placed.ts`).
+    case 'place_thing': {
+      const placed = placeThing(state, player, command.itemId, command.x, command.z, command.turn);
+      if (typeof placed === 'string') return failure(placed);
+      updateQuests(state, player);
+      return success([], [{ itemId: placed.kind, count: 1 }]);
+    }
+    case 'pick_up_thing': {
+      const taken = pickUpThing(state, player, command.placedId);
+      if (typeof taken === 'string') return failure(taken);
+      updateQuests(state, player);
+      return success([{ itemId: taken.kind, count: 1 }]);
+    }
+    case 'empty_thing': {
+      const taken = emptyThing(state, player, command.placedId);
+      if (typeof taken === 'string') return failure(taken);
+      updateQuests(state, player);
+      return success(taken);
+    }
     // A build on the canoe: at once alone, by the crew's vote with two or more here (`vote.ts`).
     case 'upgrade_hull':
     case 'build_attachment':

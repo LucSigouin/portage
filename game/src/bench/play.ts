@@ -15,11 +15,13 @@ import { createBotDriver } from '../bot/bot.ts';
 import {
   ATTACHMENTS, HULL_TIERS, ISLANDS_BY_ID, NODES, NPCS, QUESTS, RECIPES, RECIPE_IDS, TUNING, spotPosition,
 } from '../data/index.ts';
-import type { AttachmentId, ItemAmount, NodeDefinition, NpcId, QuestId } from '../data/index.ts';
+import { placeableReach } from '../data/stations.ts';
+import type { AttachmentId, ItemAmount, NodeDefinition, NpcId, PlaceableId, QuestId } from '../data/index.ts';
 import {
   FIXED_STEP, NEUTRAL_INPUT, approachTo, createGame, dispatch, drainEvents, freeSpotNear, step, terrainHeight,
 } from '../sim/index.ts';
-import type { CommandResult, GameState, PlayerState } from '../sim/index.ts';
+import type { CommandResult, GameState, PlacedThing, PlayerState } from '../sim/index.ts';
+import { distanceToThing, placeRefusal, placedThings, USE_RANGE } from '../sim/placed.ts';
 import { grantItems } from '../sim/inventory.ts';
 import { objectiveRequired, updateQuests } from '../sim/quests.ts';
 import { beachAt, floatAt, teleport } from '../client/debug/staging.ts';
@@ -177,6 +179,49 @@ export function buildPiece(state: GameState, attachmentId: AttachmentId, how: st
   return result.ok;
 }
 
+/**
+ * Set a camp thing down the way play does, through `place_thing`: made by hand if the crew has none, then set down on
+ * open ground a few steps from the canoe, beached on the landing of the place the player is at, with the player
+ * standing beside it in reach. One of its kind already in reach is used as it is.
+ */
+export function setDownThing(state: GameState, kind: PlaceableId, how: string[] = []): PlacedThing | null {
+  toCanoe(state);
+  const player = lead(state);
+  const standing = placedThings(state).find((thing) => thing.kind === kind && distanceToThing(player, thing) <= USE_RANGE);
+  if (standing) return standing;
+  if ((state.keyItems[kind] ?? 0) < 1) {
+    const recipe = RECIPES[kind];
+    handOver(state, [...recipe.inputs, ...recipe.tools.map((toolId) => ({ itemId: toolId, count: 1 }))]);
+    const made = dispatch(state, { type: 'craft', recipeId: kind });
+    if (!made.ok) {
+      how.push(`could not make the ${recipe.name}: ${made.reason}`);
+      return null;
+    }
+    how.push(`made a ${recipe.name} (craft)`);
+  }
+  const canoe = state.canoe.position;
+  const islandId = player.islandId;
+  const reach = placeableReach(kind);
+  for (const radius of [5, 6.5, 8, 9.5, 11, 12.5]) {
+    for (let index = 0; index < 16; index += 1) {
+      const angle = (index / 16) * Math.PI * 2;
+      const x = canoe.x + Math.cos(angle) * radius;
+      const z = canoe.z + Math.sin(angle) * radius;
+      const stand = { x: x - Math.cos(angle) * (reach + 1), z: z - Math.sin(angle) * (reach + 1) };
+      const at = { ...player, position: { x: stand.x, y: terrainHeight(stand.x, stand.z), z: stand.z } };
+      if (!islandId || placeRefusal(state, at, kind, x, z, 0) !== null) continue;
+      player.position = at.position;
+      const result = dispatch(state, { type: 'place_thing', itemId: kind, x, z, turn: 0 });
+      if (!result.ok) continue;
+      how.push(`set down the ${kind} (place_thing) at ${x.toFixed(1)},${z.toFixed(1)}`);
+      settleRules(state, 0.05);
+      return placedThings(state).find((thing) => thing.kind === kind && distanceToThing(player, thing) <= USE_RANGE) ?? null;
+    }
+  }
+  how.push(`no open ground for the ${kind} by the canoe on ${islandId}`);
+  return null;
+}
+
 /** Bring the hull up to `tier` through `upgrade_hull`, one tier at a time. */
 export function upgradeHull(state: GameState, tier: number, how: string[] = []): boolean {
   while (state.canoe.hullTier < tier) {
@@ -208,6 +253,10 @@ function doObjective(state: GameState, questId: QuestId, index: number, how: str
     case 'attachment':
       buildPiece(state, objective.attachmentId, how);
       break;
+    case 'placed':
+      // Made if need be, then set down by the beached canoe (wave B).
+      setDownThing(state, objective.thing, how);
+      break;
     case 'bottles':
     case 'caches': {
       const wanted = (node: NodeDefinition): boolean => (objective.type === 'bottles'
@@ -226,8 +275,7 @@ function doObjective(state: GameState, questId: QuestId, index: number, how: str
       break;
     }
     case 'smoke': {
-      if (!buildPiece(state, 'smoker', how)) return false;
-      toCanoe(state);
+      if (!setDownThing(state, 'smoker', how)) return false;
       const recipeId = RECIPE_IDS.find((id) => RECIPES[id].station === 'smoker');
       if (!recipeId) return false;
       const recipe = RECIPES[recipeId];
@@ -241,7 +289,7 @@ function doObjective(state: GameState, questId: QuestId, index: number, how: str
           return false;
         }
       }
-      how.push(`smoked ${rounds} times at the smoker (craft ${recipe.name})`);
+      how.push(`smoked ${rounds} times at the smoker set down (craft ${recipe.name})`);
       break;
     }
     default:

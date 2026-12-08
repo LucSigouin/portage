@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { TUNING, WEATHER, WEATHER_KINDS } from '../src/data/index.ts';
-import { bearingDifference, selectCanoeStats, selectWeather } from '../src/sim/index.ts';
-import type { GameEvent, GameState } from '../src/sim/index.ts';
+import { bearingDifference, dispatch, selectCanoeStats, selectWeather } from '../src/sim/index.ts';
+import type { GameEvent, GameState, PlacedThing } from '../src/sim/index.ts';
 import { updateWeather } from '../src/sim/weather.ts';
 import { build, countIn, newGame, run, standOn } from './support.ts';
+import { openGround } from './ashore-support.ts';
 
 /** Run only the weather for a number of seconds and collect what it emitted. */
 function forecast(state: GameState, seconds: number): { kinds: string[]; events: GameEvent[] } {
@@ -165,33 +166,43 @@ describe('weather', () => {
   });
 });
 
-describe('weather and attachments', () => {
-  it('turns rain into clean water with the rain catcher', () => {
+describe('weather, the rig and the camp things', () => {
+  /** One `kind` set down on open ground on Home Knoll (wave B: the planter and the rain catcher stand ashore). */
+  function setDown(state: GameState, kind: 'planter' | 'rain_catcher'): PlacedThing {
+    state.keyItems[kind] = 1;
+    const spot = openGround(state, kind);
+    expect(dispatch(state, { type: 'place_thing', itemId: kind, x: spot.x, z: spot.z, turn: 0 }).ok).toBe(true);
+    return state.placed!.find((thing) => thing.kind === kind)!;
+  }
+
+  it('turns rain into clean water in a rain catcher set down, held in its own pail', () => {
     const state = newGame(4);
-    state.canoe.hullTier = 2;
     standOn(state, 'home_knoll');
-    build(state, 'rain_catcher');
+    const catcher = setDown(state, 'rain_catcher');
     state.weather.kind = 'rain';
     state.weather.secondsRemaining = 9999;
     const events = run(state, {}, TUNING.canoe.rainCatcherSecondsPerWater * 3 + 1);
-    expect(countIn(state.canoe.cargo, 'clean_water')).toBe(3);
+    expect(countIn(catcher.store, 'clean_water')).toBe(3);
+    expect(countIn(state.canoe.cargo, 'clean_water')).toBe(0);
     expect(events.filter((event) => event.type === 'rain_collected')).toHaveLength(3);
     state.weather.kind = 'clear';
     run(state, {}, 120);
-    expect(countIn(state.canoe.cargo, 'clean_water')).toBe(3);
+    expect(countIn(catcher.store, 'clean_water')).toBe(3);
   });
 
-  it('fishes with the rig while beached and plants berries and roots each morning', () => {
+  it('fishes with the rig while beached, and a planter set down grows berries and roots each morning', () => {
     const state = newGame(4);
     state.canoe.hullTier = 2;
     standOn(state, 'home_knoll');
-    build(state, 'fishing_rig', 'planter');
+    build(state, 'fishing_rig');
     run(state, {}, TUNING.canoe.fishingRigSecondsPerFish * 2 + 1);
     expect(countIn(state.canoe.cargo, 'raw_fish')).toBe(2);
+    const planter = setDown(state, 'planter');
     state.time = 2 * TUNING.time.daySeconds + 6 * 60 - 5; // five seconds before dawn
     const events = run(state, {}, 10);
     expect(events.some((event) => event.type === 'planter_harvested')).toBe(true);
-    expect(countIn(state.canoe.cargo, 'berries')).toBe(TUNING.canoe.planterBerries);
-    expect(countIn(state.canoe.cargo, 'cattail_root')).toBe(TUNING.canoe.planterRoots);
+    expect(countIn(planter.store, 'berries')).toBe(TUNING.canoe.planterBerries);
+    expect(countIn(planter.store, 'cattail_root')).toBe(TUNING.canoe.planterRoots);
   });
 });
+

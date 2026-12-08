@@ -203,6 +203,7 @@ export { endTakeBacksOf } from './takeback.ts';
 
 // --- State, input, commands, events -----------------------------------------
 export { STATE_VERSION, MAXIMUM_PLAYERS, MAXIMUM_NAME_LENGTH } from './types.ts';
+export type { PlacedThing } from './types.ts';
 export type {
   GameState, GameOptions, PlayerState, Leap, CanoeState, WeatherState, QuestState, NodeState, DialogueState,
   Statistics, ItemStack, Vector3, StepInput, CrewInput, PlayerId, Command, Container, CommandResult, CommandSuccess,
@@ -221,8 +222,11 @@ export type {
 } from './selectors.ts';
 export { islandCharted } from './charted.ts';
 export { questWords } from './quests.ts';
-export { canoeStations } from './crafting.ts';
-export type { CanoeStation } from './crafting.ts';
+export { accessibleStations, cargoCountsAt } from './crafting.ts';
+export {
+  CARGO_NEAR, FIREBOX_WARMTH, LANDING_KEEP, PLACE_GAP, PLACE_REACH, PLANTER_MORNINGS, RAIN_PAIL, USE_RANGE,
+  distanceToThing, footprintPoints, onTheWay, placeRefusal, placedBlocked, placedThing, placedThings, storeWords, thingsInReach,
+} from './placed.ts';
 export type { Interactable } from './interact.ts';
 export type { SleepBlock } from './survival.ts';
 

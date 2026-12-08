@@ -50,6 +50,10 @@ import { applySettingChange } from './viewmodels/settings.ts';
 import type { Tone } from './viewmodels/types.ts';
 import { boatOpensOn } from './viewmodels/stations.ts';
 import { stationDoor } from './viewmodels/handcraft.ts';
+import { TURN_KEY, TURN_STEP, canPlace, placeCommand, placingGhost, takeUpCommand } from './viewmodels/placing.ts';
+import type { Placing, PlacingGhost } from './viewmodels/placing.ts';
+import type { PlaceableId } from '../data/index.ts';
+import { actionForKey } from '../settings/index.ts';
 
 export type SessionStorage = StorageLike & SettingsStorage;
 
@@ -143,6 +147,8 @@ export class Session {
   crew: CrewLobby | null = null;
   /** The feedback desk: a play tester's note for Luc (`feedback.ts`). Null until `main.ts` makes one: then the panel does not open. */
   feedback: FeedbackDesk | null = null;
+  /** A camp thing being set down: its ghost walks ahead of the player until it is set down or put away (`viewmodels/placing.ts`). */
+  placing: Placing | null = null;
   /** Full screen (`fullscreen.ts`). Null until `main.ts` makes one: then no menu has the line. */
   fullscreen: FullscreenSwitch | null = null;
   /**
@@ -530,6 +536,7 @@ export class Session {
   advance(frameSeconds: number, cameraYaw: number): GameEvent[] {
     this.simulatedSeconds = 0;
     this.followBuiltView(frameSeconds);
+    this.followPlacing();
     if (this.guest) return this.advanceAsGuest(this.guest, frameSeconds, cameraYaw);
     if (!this.game) {
       this.driftBackdrop(frameSeconds);
@@ -822,6 +829,59 @@ export class Session {
     this.builtView = null;
   }
 
+  // --- Setting a camp thing down ------------------------------------------------
+
+  /** Begin placing a carried camp thing: every panel closes, and its ghost walks ahead of the player. */
+  startPlacing(kind: PlaceableId): void {
+    const game = this.game;
+    if (!game || this.screen !== 'game' || this.driver) return;
+    if (!canPlace(game, this.localPlayerId, kind)) {
+      this.notice(failureText('place_not_on_land', null), 'warning');
+      this.sound('error');
+      return;
+    }
+    this.applyPanels({ type: 'close_all' });
+    this.placing = { kind, turn: 0 };
+    this.sound('click');
+  }
+
+  /** The ghost of the thing being placed, for the slip and the look. Null when nothing is. */
+  get placingGhost(): PlacingGhost | null {
+    const game = this.game;
+    if (!this.placing || !game || this.screen !== 'game') return null;
+    return placingGhost(game, this.localPlayerId, this.placing);
+  }
+
+  /** Once a frame: placing ends by itself when the player boards or the thing is no longer carried (a crewmate set it down). */
+  private followPlacing(): void {
+    if (this.placing && (!this.game || !canPlace(this.game, this.localPlayerId, this.placing.kind))) this.placing = null;
+  }
+
+  /**
+   * A key while placing, with no panel open: R turns the ghost, the interact key or Enter sets it down, Esc puts it
+   * away. True when the key was the placing's; every other key goes on as in play, so the player walks the ghost about.
+   */
+  private placingKey(keyCode: string): boolean {
+    const ghost = this.placingGhost;
+    if (!this.placing || !ghost || !allowsGameplayInput(this.panels)) return false;
+    const action = actionForKey(this.settings.controls.keyBindings, keyCode, 'foot');
+    if (keyCode === TURN_KEY) {
+      this.placing = { ...this.placing, turn: this.placing.turn + TURN_STEP };
+      return true;
+    }
+    if (keyCode === 'Escape' || action === 'pause') {
+      this.placing = null;
+      this.sound('close');
+      return true;
+    }
+    if (keyCode === 'Enter' || keyCode === 'NumpadEnter' || action === 'interact') {
+      // A refusal is said by the rules' own words; the ghost stays for another try.
+      if (this.dispatch(placeCommand(ghost)).ok) this.placing = null;
+      return true;
+    }
+    return false;
+  }
+
   // --- Keys -------------------------------------------------------------------
 
   /** What the input layer needs from the game, or null when keys do not drive it. */
@@ -833,7 +893,8 @@ export class Session {
       // Under the canoe the walk keys walk, the interact key rests, and the portage key sets it down (`sim/portage.ts`).
       mode: player.mode === 'canoe' ? 'canoe' : 'foot',
       interactable: player.mode === 'portage' ? null : selectInteractable(game, this.localPlayerId),
-      portage: portageCommand(game, this.localPlayerId),
+      // By a thing set down, and nothing to lift: the portage key takes it up.
+      portage: portageCommand(game, this.localPlayerId) ?? takeUpCommand(game, this.localPlayerId),
       sailRaised: game.canoe.sailRaised,
       tools: beltOf(game, player),
       selectedTool: player.selectedTool,
@@ -854,6 +915,7 @@ export class Session {
       const switched = this.input.autoPaddleKeyInInventory(keyCode);
       if (switched) return void this.applyOutcome(switched);
     }
+    if (!repeat && !this.driver && this.placingKey(keyCode)) return;
     for (const outcome of this.input.keyDown(keyCode, repeat, this.inputSnapshot())) this.applyOutcome(outcome);
   }
 
@@ -1068,6 +1130,9 @@ export class Session {
         break;
       case 'command':
         if (this.dispatch(intent.command).ok) this.sound('click');
+        break;
+      case 'set_down':
+        this.startPlacing(intent.itemId);
         break;
       case 'change_setting':
         this.updateSettings(applySettingChange(this.settings, intent.setting, intent.value));

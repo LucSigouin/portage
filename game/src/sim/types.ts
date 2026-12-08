@@ -2,7 +2,7 @@ import type { Ping } from './pings.ts';
 import type { DropLedger } from './takeback.ts';
 import type { BuildVote, VoteEnded } from './vote.ts';
 import type {
-  AttachmentId, BottleId, Difficulty, FlagId, HullTierId, IslandId, ItemAmount, ItemId, NodeId, NpcId, QuestId,
+  AttachmentId, BottleId, Difficulty, FlagId, HullTierId, IslandId, ItemAmount, ItemId, NodeId, NpcId, PlaceableId, QuestId,
   QuestStatus, RecipeId, RegionId, StationId, ToolId, WeatherKind,
 } from '../data/types.ts';
 import type { CharacterId } from '../data/cast.ts';
@@ -16,8 +16,11 @@ import type { CharacterId } from '../data/cast.ts';
  * 7: the portage: a player may carry the canoe over land (`PlayerState.mode` 'portage', `CanoeState.portagedBy`).
  * 8: the side lakes (wave 7): five places more (`IslandId`), six quests more (`QuestId`, a key in `quests`), five
  *    keepsakes (`ItemId`), and the world `lakes-c-3` (Trout Dam moved to Hourglass Pond, Supper Rock took its seat).
+ * 9: stations ashore (wave B): the firebox, workbench, smoker, forge, planter and rain catcher leave the canoe
+ *    (`CanoeState.attachments` never holds them); made by hand, they are the crew's key items until set down, and
+ *    then `placed` on the ground.
  */
-export const STATE_VERSION = 8;
+export const STATE_VERSION = 9;
 
 /** The crew: one to four players share the canoe. */
 export const MAXIMUM_PLAYERS = 4;
@@ -189,6 +192,27 @@ export interface PlayerState {
   pinnedRecipeIds?: RecipeId[];
 }
 
+/**
+ * A camp thing set down on the ground (`src/sim/placed.ts`): a place, a turn and a kind, so it can be picked up whole
+ * and (a later wave) packed with the rest of a camp and pitched again elsewhere with its layout kept.
+ */
+export interface PlacedThing {
+  /** Unique in this game, never reused while it stands. */
+  id: number;
+  kind: PlaceableId;
+  /** Where its middle stands, world metres. */
+  x: number;
+  z: number;
+  /** The bearing its front faces, radians (0 = north, clockwise), as a heading. */
+  turn: number;
+  /** The place it stands on. */
+  islandId: IslandId;
+  /** What it holds for the taking: the planter's crop, the rain catcher's water. Empty for the rest. */
+  store: ItemStack[];
+  /** The rain catcher's share toward its next clean water, 0 to 1. 0 for the rest. */
+  progress: number;
+}
+
 /** A canoe piece the crew keeps on every screen until it is built (`src/sim/pins.ts`). */
 export interface PinnedBuild {
   /** An attachment, or the hull tier to build up to. */
@@ -311,6 +335,11 @@ export interface GameState {
   pings?: Ping[];
   /** The crew's open vote on a canoe build (`src/sim/vote.ts`). Absent unless one is open. Never saved. */
   vote?: BuildVote;
+  /**
+   * The camp things the crew has set down on the ground, in the order they were placed (`src/sim/placed.ts`). Absent
+   * until the first, and in every save from before wave B. Read it with `placedThings`, never raw.
+   */
+  placed?: PlacedThing[];
   /** The crew's tool belt: a tool anyone finds, makes or is given is everyone's at once. Takes no slot, never lost. */
   tools: ToolId[];
   /** Unique finds and quest items, held by the crew as one. Take no slot, never lost. */
@@ -388,7 +417,13 @@ export type Command =
   /** Lift the beached canoe to carry it over land, or take hold of it while a crewmate carries (`src/sim/portage.ts`). */
   | { type: 'portage_lift' }
   /** The leader sets the carried canoe down where it is; anyone else holding it lets go. */
-  | { type: 'portage_set_down' };
+  | { type: 'portage_set_down' }
+  /** Set a carried camp thing down on the ground at (x, z), its front to `turn` (`src/sim/placed.ts`). */
+  | { type: 'place_thing'; itemId: PlaceableId; x: number; z: number; turn: number }
+  /** Take a placed camp thing up again whole: it is carried again, and what it held goes to the pack. */
+  | { type: 'pick_up_thing'; placedId: number }
+  /** Take what a placed planter or rain catcher holds. */
+  | { type: 'empty_thing'; placedId: number };
 
 export type FailureReason =
   | 'unknown_id'
@@ -450,7 +485,22 @@ export type FailureReason =
   | 'crew_aboard'
   | 'canoe_carried'
   | 'hands_full'
-  | 'not_carrying';
+  | 'not_carrying'
+  /**
+   * Setting a camp thing down (`src/sim/placed.ts`): not standing on a place, on the water, on the landing, the way
+   * up or a carry trail, in the thick bush, inside something solid, too close to another camp thing, out of reach.
+   */
+  | 'place_not_on_land'
+  | 'place_on_water'
+  | 'place_on_way'
+  | 'place_in_bush'
+  | 'place_blocked'
+  | 'place_too_close'
+  | 'place_too_far'
+  /** A placed camp thing that is not there, or not within reach; and one with nothing in it to take. */
+  | 'no_such_thing'
+  | 'thing_too_far'
+  | 'nothing_in_it';
 
 /**
  * What a failed command still needs. The UI turns this into
@@ -545,6 +595,10 @@ type GameEventBody =
   | { type: 'rain_collected' }
   | { type: 'fish_caught' }
   | { type: 'planter_harvested' }
+  /** A camp thing was set down, taken up again, or emptied (`src/sim/placed.ts`). Crew-wide when set down or taken up: every screen draws it. */
+  | { type: 'thing_placed'; placedId: number; kind: PlaceableId; by: PlayerId }
+  | { type: 'thing_picked_up'; placedId: number; kind: PlaceableId; by: PlayerId }
+  | { type: 'thing_emptied'; placedId: number; kind: PlaceableId; items: ItemAmount[] }
   | { type: 'rewards_pending' }
   | { type: 'autosave_requested'; reason: 'landing' | 'sleeping' }
   | { type: 'game_completed' }

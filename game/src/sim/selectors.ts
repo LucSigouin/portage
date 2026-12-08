@@ -156,9 +156,8 @@ export function selectCanoeStats(state: GameState): CanoeStats {
     floodPerSecond: state.canoe.beached ? 0 : floodRate(state),
     bailPerSecond: TUNING.canoe.bailPerSecond,
     canCrossFog: canCrossFog(state),
-    stations: state.canoe.attachments
-      .map((attachmentId) => ATTACHMENTS[attachmentId].station)
-      .filter((station): station is StationId => station !== null),
+    // Since wave B the canoe carries no station: the firebox, the workbench, the smoker and the forge stand ashore.
+    stations: [] as StationId[],
   };
 }
 

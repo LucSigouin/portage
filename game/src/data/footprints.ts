@@ -29,6 +29,16 @@ export interface Footprint {
   rows: string[];
 }
 
+/**
+ * A plain block `width` by `depth` metres centred on its own origin, in whole cells: the footprint of a camp thing
+ * set down on the ground (`data/stations.ts`). Its drawing stands inside it.
+ */
+export function rectangleFootprint(width: number, depth: number): Footprint {
+  const columns = Math.max(1, Math.round(width / FOOTPRINT_CELL));
+  const rows = Math.max(1, Math.round(depth / FOOTPRINT_CELL));
+  return { x: (-columns * FOOTPRINT_CELL) / 2, z: (-rows * FOOTPRINT_CELL) / 2, rows: Array.from({ length: rows }, () => '#'.repeat(columns)) };
+}
+
 /** Landmarks you walk on or lie on: no footprint. */
 export const WALK_ON_LANDMARKS: readonly LandmarkKind[] = ['dock', 'quarry_cut', 'reed_bed', 'bedroll', 'beaver_dam'];
 

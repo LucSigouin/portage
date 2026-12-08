@@ -43,9 +43,9 @@ const answer = (options: Options, controls: Control[], key: string): string => o
 const CANOE_FILES = ['src/look/canoe.ts (CanoeView)', 'src/look/b2/canoe.js (buildHull, buildBilge, buildStarterKit, createCrew)'];
 /** Which file of `look/canoe/` draws an attachment. A newcomer falls back to the folder. */
 const ATTACHMENT_FILE: Record<string, string> = {
-  outrigger_port: 'deck-parts', outrigger_starboard: 'deck-parts', workbench: 'deck-parts', smoker: 'deck-parts', planter: 'deck-parts', forge: 'deck-parts',
-  cargo_rack: 'hull-parts', firebox: 'hull-parts', fishing_rig: 'hull-parts', canopy: 'hull-parts', map_table: 'hull-parts',
-  mast_sail: 'rig-parts', rudder: 'rig-parts', lantern_mast: 'rig-parts', rain_catcher: 'rig-parts', winch: 'rig-parts', radio: 'rig-parts', flag: 'rig-parts', figurehead: 'rig-parts',
+  outrigger_port: 'deck-parts', outrigger_starboard: 'deck-parts',
+  cargo_rack: 'hull-parts', fishing_rig: 'hull-parts', canopy: 'hull-parts', map_table: 'hull-parts',
+  mast_sail: 'rig-parts', rudder: 'rig-parts', lantern_mast: 'rig-parts', winch: 'rig-parts', radio: 'rig-parts', flag: 'rig-parts', figurehead: 'rig-parts',
   plank_chest: 'chest-parts', tin_trunk: 'chest-parts', sea_chest: 'chest-parts',
 };
 /** The outrigger whose deck a chest stands on: "Mounted on a hull" shows the two together. */
@@ -65,7 +65,6 @@ function stateControl(attachmentId: AttachmentId): Control | null {
     case 'mast_sail': return control('state', 'Sail', [choice('down', 'Lowered'), choice('up', 'Raised')]);
     case 'lantern_mast': return control('state', 'Lantern', [choice('dark', 'Dark'), choice('lit', 'Lit')]);
     case 'canopy': return control('state', 'Canopy', [choice('rolled', 'Rolled'), choice('closed', 'Closed (beached)')]);
-    case 'rain_catcher': return control('state', 'Pail', [choice('empty', 'Empty'), choice('half', 'Half full'), choice('full', 'Full')]);
     default: return null;
   }
 }

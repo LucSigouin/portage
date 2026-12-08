@@ -1108,6 +1108,10 @@ export const EVENT_CUES: EventCueTable = {
   rain_collected: 'rain_collected',
   fish_caught: 'fish_caught',
   planter_harvested: 'planter_harvested',
+  // The camp things on the ground (`sim/placed.ts`): set down with the build's knock, taken up and emptied as a find.
+  thing_placed: 'attachment_built',
+  thing_picked_up: 'item_gained_special',
+  thing_emptied: 'item_gained',
   // Silent: it always follows a quest_completed, which already plays; the toast is the client's.
   rewards_pending: null,
   // Silent: saving is bookkeeping, not something the player should hear.

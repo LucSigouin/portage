@@ -20,7 +20,7 @@
  * | guest | `ping` | Still here, and what I have. The host sends it straight back. |
  * | both | `leave` | Going, or (from the host) why you cannot stay. |
  */
-import { ATTACHMENTS, ITEMS, NPCS, QUESTS, RECIPES, TOOL_IDS, isCharacterId } from '../data/index.ts';
+import { ATTACHMENTS, ITEMS, NPCS, PLACEABLES, QUESTS, RECIPES, TOOL_IDS, isCharacterId } from '../data/index.ts';
 import type { CharacterId } from '../data/index.ts';
 import type { Command, CommandResult, GameEvent, GameState, PlayerId, StepInput } from '../sim/index.ts';
 import { isBuildPiece } from '../sim/index.ts';
@@ -55,8 +55,11 @@ import type { WireRun } from './walk.ts';
  *     neither aboard nor ashore and draw the hull on the ground, so it must reload.
  * 14: the side lakes (wave 7): the state is save version 8 (`WORLD_ID` lakes-c-3), with five places, six quests and
  *     five keepsakes a tab on 13 has no words or ground for, and Trout Dam stands on Hourglass Pond. It must reload.
+ * 15: stations ashore (wave B): the state is save version 9 (`GameState.placed`, six camp things that are no canoe
+ *     attachments), and a guest may send `place_thing`, `pick_up_thing` and `empty_thing`. A tab on 14 would draw the
+ *     firebox on the canoe from a list that no longer holds it, and nothing on the ground, so it must reload.
  */
-export const PROTOCOL_VERSION = 14;
+export const PROTOCOL_VERSION = 15;
 
 export interface JoinMessage {
   v: number; type: 'join'; name: string; key: string;
@@ -198,6 +201,15 @@ const COMMAND_READERS: { [Type in Command['type']]: (raw: Raw) => Command | null
   build_attachment: (raw) => (hasOnly(raw, ['type', 'attachmentId']) && isIdOf(ATTACHMENTS, raw.attachmentId)
     ? { type: 'build_attachment', attachmentId: raw.attachmentId } as Command : null),
   // A yes or a no and nothing else: which vote, and whose answer counts, is the host's to say (`src/sim/vote.ts`).
+  // The camp things (`src/sim/placed.ts`): which thing and where. Whether it is carried, and whether the ground takes
+  // it, is the host's to say.
+  place_thing: (raw) => (hasOnly(raw, ['type', 'itemId', 'x', 'z', 'turn']) && isIdOf(PLACEABLES, raw.itemId)
+    && isAxis(raw.x) && isAxis(raw.z) && isAxis(raw.turn) && Math.abs(raw.x) < 1e6 && Math.abs(raw.z) < 1e6 && Math.abs(raw.turn) < 1e3
+    ? { type: 'place_thing', itemId: raw.itemId, x: raw.x, z: raw.z, turn: raw.turn } as Command : null),
+  pick_up_thing: (raw) => (hasOnly(raw, ['type', 'placedId']) && isWhole(raw.placedId, 1, Number.MAX_SAFE_INTEGER)
+    ? { type: 'pick_up_thing', placedId: raw.placedId } : null),
+  empty_thing: (raw) => (hasOnly(raw, ['type', 'placedId']) && isWhole(raw.placedId, 1, Number.MAX_SAFE_INTEGER)
+    ? { type: 'empty_thing', placedId: raw.placedId } : null),
   vote_build: (raw) => (hasOnly(raw, ['type', 'yes']) && typeof raw.yes === 'boolean' ? { type: 'vote_build', yes: raw.yes } : null),
   stow_backpack: bare('stow_backpack'),
   transfer: (raw) => readMove(raw, 'transfer'),

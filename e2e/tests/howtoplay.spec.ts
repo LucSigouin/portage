@@ -81,7 +81,7 @@ test('How to Play has the round\'s new lines and fits its panel at 1920x1080 and
     expect(top.addedKeys, where).toEqual(['Tab', 'Click', 'Shift+click', 'Q', 'Z', 'C', 'B', 'J', 'M', 'K', 'Esc']);
     expect(top.addedLabels, where).toEqual([
       'Inventory', 'A stack: eat, drop, give to crew', 'A stack to the other side', 'Pointer on a stack: drop it', 'Take a drop back, within 5 s', "Crafting by hand. A camp's fire and bench are on it too",
-      'The canoe: its builder (beached), its stations (afloat too)', 'Quest log: track up to three quests', 'Map: a click marks a spot for the crew',
+      'The canoe builder (beached)', 'Quest log: track up to three quests', 'Map: a click marks a spot for the crew',
       'Notebook: the trip plan and every jar of Tom’s found', 'Pause, or close a panel',
     ]);
     expect({ cut: top.cut, sideways: top.sideways, broken: top.broken, columns: top.columns, addedColumn: top.addedColumn, panelInside: top.panelInside, pageScrolls: top.pageScrolls, running: top.running }, where)

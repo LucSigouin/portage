@@ -88,6 +88,8 @@ export interface FrameInfo {
    * the place is not charted yet (`selectTrackedQuestTarget`).
    */
   trackedQuestTarget: Vector3 | null;
+  /** A camp thing being set down: the look draws its ghost there, pale when it may stand, red when not. Absent: none. */
+  placingGhost?: { kind: import('../data/index.ts').PlaceableId; x: number; z: number; turn: number; refused: boolean } | null;
 }
 
 /**

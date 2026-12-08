@@ -70,7 +70,7 @@ describe('How to Play says what round 3 added', () => {
   });
 
   it('B opens the builder and the station menus, afloat too', () => {
-    expect(keysOf('The canoe: its builder (beached), its stations (afloat too)')).toBe('B');
+    expect(keysOf('The canoe builder (beached)')).toBe('B');
   });
 });
 

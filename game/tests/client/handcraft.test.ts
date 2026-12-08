@@ -2,7 +2,7 @@
  * The crafting key lists hand crafts only (Luc, Round 4: "The craft menu with c should only show you what you can
  * craft without the benchs/tools").
  *
- * - C lists what the hands make and nothing a station makes, at a camp, aboard a canoe full of stations, anywhere.
+ * - C lists what the hands make and nothing a station makes, at a camp, by camp things set down, aboard, anywhere.
  * - A hand recipe that needs a tool is listed once the crew owns the tool.
  * - Nothing became unreachable: every recipe is on a menu a player can open, wherever its station is.
  * - A camp's stations have menus of their own: a row of cards in C, and the interact key at the station.
@@ -18,7 +18,7 @@ import { createPanelState, topPanel } from '../../src/client/panels.ts';
 import {
   HOW_TO_PLAY_CRAFT_LABEL, buildCraftNotes, buildCraftingPanel, buildHowToPlayPanel, campStationsHere, craftRestText, stationDoor,
 } from '../../src/client/viewmodels/index.ts';
-import { ATTACHMENTS, ATTACHMENT_IDS, CAMP_LAYOUTS, ISLANDS, QUEST_LIST, RECIPES, RECIPE_IDS } from '../../src/data/index.ts';
+import { CAMP_LAYOUTS, ISLANDS, PLACEABLES, PLACEABLE_IDS, QUEST_LIST, RECIPES, RECIPE_IDS } from '../../src/data/index.ts';
 import type { IslandId, ItemId, QuestId, StationId } from '../../src/data/index.ts';
 import { CRAFT_DOOR_ICON } from '../../src/interface/craftdoors.ts';
 import { collectText } from '../../src/interface/dom.ts';
@@ -26,10 +26,11 @@ import type { ViewNode } from '../../src/interface/dom.ts';
 import { BUILDER_ICON, STATION_KIND_ICON } from '../../src/interface/stationicons.ts';
 import { panelView } from '../../src/interface/views.ts';
 import { DEFAULT_KEY_BINDINGS, cloneKeyBindings, createDefaultSettings } from '../../src/settings/index.ts';
-import { FIXED_STEP, dispatch, drainEvents, islandAt, selectInteractable, selectInventory, terrainHeight } from '../../src/sim/index.ts';
+import { FIXED_STEP, dispatch, drainEvents, islandAt, selectInteractable, selectInventory } from '../../src/sim/index.ts';
 import type { GameState } from '../../src/sim/index.ts';
 import { FakeStorage, build, countIn, floatCanoeAt, give, newGame, standOn, teleport, teleportToCamp } from '../support.ts';
 import { act, craftMenus, craftingPanel, panelOf } from './craftmenus.ts';
+import { standingBeside } from '../ashore-support.ts';
 
 // The project has no Node types, and Vite hands a test an emptied stylesheet: read the file itself, as icons.test.ts does.
 const fileSystemModule = 'node:fs';
@@ -44,13 +45,25 @@ const NO_WANTS = { items: new Map(), attachments: new Map(), hullTiers: new Map(
 
 const recipesOf = (stationId: StationId): string[] => RECIPE_IDS.filter((recipeId) => RECIPES[recipeId].station === stationId);
 const idsOf = (rows: { recipeId: string }[]): string[] => rows.map((row) => row.recipeId);
+/** The hand recipes listed with only the stone knife on the belt: the six camp things wait for the hammer and saw. */
+const knifeHands = (): string[] => recipesOf('hands').filter((recipeId) => RECIPES[recipeId as keyof typeof RECIPES].tools.every((toolId: string) => toolId === 'stone_knife'));
+const FOUR: ('firebox' | 'workbench' | 'smoker' | 'forge')[] = ['firebox', 'workbench', 'smoker', 'forge'];
 
-/** A long canoe on open water with these parts built, player 0 aboard. */
+/** A long canoe on open water with these parts built, player 0 aboard, the crew carrying all six camp things. */
 function afloat(...attachmentIds: Parameters<typeof build>[1][]): GameState {
   const state = newGame();
   state.canoe.hullTier = 3;
   build(state, ...attachmentIds);
+  for (const kind of PLACEABLE_IDS) state.keyItems[kind] = 1;
   floatCanoeAt(state, MID_LAKE.x, MID_LAKE.z);
+  return state;
+}
+
+/** On Cabin Roofs (no camp), on foot, with these camp things set down beside player 0 (wave B). */
+function besideThings(...kinds: Parameters<typeof standingBeside>[1]): GameState {
+  const state = newGame();
+  standOn(state, 'cabin_roofs');
+  standingBeside(state, kinds);
   return state;
 }
 
@@ -84,8 +97,8 @@ describe('C lists hand crafts only', () => {
     ['on a beach with no station', () => { const state = newGame(); standOn(state, 'cabin_roofs'); return state; }],
     ['in Home Knoll\'s camp, by its fire and its stump bench', () => inCamp('home_knoll')],
     ['in Tink\'s yard, by her hearth and her forge', () => inCamp('scrapyard_bar')],
-    ['aboard a canoe that carries all four stations, on open water', () => afloat('firebox', 'workbench', 'smoker', 'forge')],
-    ['on foot beside that canoe, landed', () => { const state = afloat('firebox', 'workbench', 'smoker', 'forge'); standOn(state, 'cabin_roofs'); return state; }],
+    ['aboard, the crew carrying all six camp things, on open water', () => afloat()],
+    ['on foot by all four stations set down', () => besideThings(...FOUR)],
   ];
   for (const [where, stage] of places) {
     it(`${where}: every row is a hand recipe, and no station has a section`, () => {
@@ -94,7 +107,7 @@ describe('C lists hand crafts only', () => {
       const panel = craftingPanel(state);
       expect(panel).toMatchObject({ title: 'Crafting', tab: 'hands', about: '' });
       expect(panel.stations.map((station) => station.name)).toEqual(['Hands']);
-      expect(idsOf(panel.stations[0].recipes)).toEqual(recipesOf('hands'));
+      expect(idsOf(panel.stations[0].recipes)).toEqual(knifeHands());
       const text = collectText(panelView(panel));
       for (const recipeId of RECIPE_IDS) {
         if (RECIPES[recipeId].station !== 'hands') expect(text, recipeId).not.toContain(RECIPES[recipeId].description);
@@ -107,7 +120,7 @@ describe('C lists hand crafts only', () => {
   });
 
   it('has more in reach than it lists: the rules still put the stations in reach, C just does not list them', () => {
-    const state = afloat('firebox', 'workbench', 'smoker', 'forge');
+    const state = besideThings(...FOUR);
     expect(selectInventory(state).stations).toEqual(STATION_ORDER);
     expect(craftingPanel(state).stations.flatMap((station) => station.recipes).map((row) => RECIPES[row.recipeId].station)).toEqual(['hands', 'hands']);
   });
@@ -198,22 +211,18 @@ function placesOf(stationId: StationId): { name: string; stage: (state: GameStat
   const camps = CAMP_ISLANDS.filter((island) => island.camp!.stations.includes(stationId)).map((island) => ({
     name: `the camp on ${island.name}`, stage: (state: GameState) => void inCamp(island.id, state),
   }));
-  const parts = ATTACHMENT_IDS.filter((attachmentId) => ATTACHMENTS[attachmentId].station === stationId).flatMap((attachmentId) => [
-    {
-      name: `the ${ATTACHMENTS[attachmentId].name.toLowerCase()} aboard, on open water`,
-      stage: (state: GameState): void => { state.canoe.hullTier = 3; build(state, attachmentId); floatCanoeAt(state, MID_LAKE.x, MID_LAKE.z); },
-    },
-    {
-      name: `the ${ATTACHMENTS[attachmentId].name.toLowerCase()} on the landed canoe, on foot beside it`,
-      stage: (state: GameState): void => { state.canoe.hullTier = 3; build(state, attachmentId); standOn(state, 'cabin_roofs'); },
-    },
-  ]);
-  return [...camps, ...parts];
+  // Wave B: the camp thing that is this station, set down, the player on foot by it.
+  const things = PLACEABLE_IDS.filter((kind) => PLACEABLES[kind].station === stationId).map((kind) => ({
+    name: `a ${PLACEABLES[kind].name.toLowerCase()} set down, on foot by it`,
+    stage: (state: GameState): void => { standOn(state, 'cabin_roofs'); standingBeside(state, [kind]); },
+  }));
+  return [...camps, ...things];
 }
 
-/** How many of an item the crew holds: in the pack, in the cargo, or on the tool belt. */
+/** How many of an item the crew holds: in the pack, in the cargo, on the tool belt, or among the key items (a camp thing). */
 const held = (state: GameState, itemId: ItemId): number =>
-  countIn(state.players[0].backpack, itemId) + countIn(state.canoe.cargo, itemId) + (state.tools.includes(itemId as never) ? 1 : 0);
+  countIn(state.players[0].backpack, itemId) + countIn(state.canoe.cargo, itemId) + (state.tools.includes(itemId as never) ? 1 : 0)
+  + (state.keyItems[itemId] ?? 0);
 
 describe('nothing is unreachable', () => {
   it('walks every recipe: wherever its station is, a menu the player can open lists it, and its Make button makes it', () => {
@@ -247,19 +256,16 @@ describe('nothing is unreachable', () => {
       }
     }
     // Every recipe, and every kind of station at every place it stands: 7 camps (Supper Rock's since the side lakes,
-    // wave 7), 4 parts on the canoe.
+    // wave 7), and one camp thing set down for each station but the hands (wave B; aboard and beside the canoe before).
     expect(new Set(walked.map((label) => label.split(' at ')[0])).size).toBe(RECIPE_IDS.length);
-    expect(STATION_ORDER.map((stationId) => placesOf(stationId).length)).toEqual([3, 7 + 2, 1 + 2, 2, 1 + 2]);
+    expect(STATION_ORDER.map((stationId) => placesOf(stationId).length)).toEqual([3, 7 + 1, 1 + 1, 1, 1 + 1]);
   });
 
-  it('keeps a camp\'s menus when the canoe beside it carries the same stations', () => {
-    // The camp is read from the rules, not guessed from what the canoe lacks.
+  it('keeps a camp\'s own cards when a firebox and a workbench are set down in it: one card a station, named for the camp\'s', () => {
     const state = inCamp('home_knoll');
-    state.canoe.hullTier = 3;
-    build(state, 'firebox', 'workbench');
-    Object.assign(state.canoe.position, { x: state.players[0].position.x + 2, z: state.players[0].position.z });
-    expect(campStationsHere(state)).toEqual(['fire', 'bench']);
-    expect(craftMenus(state).map((menu) => menu.name)).toEqual(['C: Hands', 'C: Campfire', 'C: Stump bench', 'B: Firebox', 'B: Workbench']);
+    standingBeside(state, ['firebox', 'workbench', 'forge']);
+    expect(campStationsHere(state)).toEqual(['fire', 'bench', 'forge']);
+    expect(craftMenus(state).map((menu) => menu.name)).toEqual(['C: Hands', 'C: Campfire', 'C: Stump bench', 'C: Forge']);
   });
 
   it('knows a camp by the rules: its stations in it, none on its beach, none on the water', () => {
@@ -268,7 +274,7 @@ describe('nothing is unreachable', () => {
       expect(campStationsHere(state), island.name).toEqual(island.camp!.stations);
       // The same answer the rules give for a canoe with nothing built on it.
       expect(['hands', ...campStationsHere(state)], island.name).toEqual(selectInventory(state).stations);
-      build(state, 'firebox', 'workbench', 'smoker', 'forge');
+      for (const kind of PLACEABLE_IDS) state.keyItems[kind] = 1;
       floatCanoeAt(state, MID_LAKE.x, MID_LAKE.z);
       expect(campStationsHere(state), island.name).toEqual([]);
     }
@@ -277,7 +283,7 @@ describe('nothing is unreachable', () => {
     expect(campStationsHere(beach)).toEqual([]);
     // Asking does not touch the game.
     const state = inCamp('home_knoll');
-    build(state, 'firebox');
+    standingBeside(state, ['firebox']);
     const before = JSON.stringify(state);
     campStationsHere(state);
     expect(JSON.stringify(state)).toBe(before);
@@ -301,15 +307,19 @@ describe('a camp\'s stations have menus of their own', () => {
     }
   });
 
-  it('has no row away from a camp: on a beach, on the water, beside a canoe full of stations', () => {
+  it('has no row away from a camp and from camp things set down: on a beach, on the water, with all six carried', () => {
     const beach = newGame();
     standOn(beach, 'home_knoll');
     expect(craftingPanel(beach).doors).toEqual([]);
     expect(find(panelView(craftingPanel(beach)), hasClass('iw-craft-doors'))).toEqual([]);
-    const aboard = afloat('firebox', 'workbench', 'smoker', 'forge');
+    const aboard = afloat();
     expect(craftingPanel(aboard).doors).toEqual([]);
     standOn(aboard, 'cabin_roofs');
     expect(craftingPanel(aboard).doors).toEqual([]);
+    // Set down beside the player: a card each, drawn as the thing itself (wave B).
+    expect(craftingPanel(besideThings(...FOUR)).doors.map((door) => [door.tab, door.kind, door.label])).toEqual([
+      ['hands', 'hands', 'Hands'], ['fire', 'firebox', 'Firebox'], ['bench', 'workbench', 'Workbench'], ['smoker', 'smoker', 'Smoker'], ['forge', 'forge', 'Forge'],
+    ]);
   });
 
   it('shows a station\'s own recipes and nothing else on its card, under the station\'s name', () => {
@@ -328,7 +338,7 @@ describe('a camp\'s stations have menus of their own', () => {
 
   it('falls back to the hands for a station that is not in this camp', () => {
     expect(craftingPanel(inCamp('home_knoll'), 0, 'forge')).toMatchObject({ title: 'Crafting', tab: 'hands' });
-    const aboard = afloat('firebox');
+    const aboard = afloat();
     expect(craftingPanel(aboard, 0, 'fire')).toMatchObject({ title: 'Crafting', tab: 'hands' });
   });
 
@@ -394,14 +404,16 @@ describe('a camp\'s stations have menus of their own', () => {
 
   it('has a drawing for every card: the hand, the campfire and the stump are their own', () => {
     const drawings = Object.values(CRAFT_DOOR_ICON);
-    expect(drawings).toHaveLength(6);
+    // Eight cards since wave B (the firebox and the workbench set down); the firebox is drawn as the hearth is.
+    expect(drawings).toHaveLength(8);
+    expect(CRAFT_DOOR_ICON.firebox).toBe(CRAFT_DOOR_ICON.hearth);
     for (const drawing of drawings) {
       expect(drawing).toMatch(/^<svg class="iw-ico" viewBox="0 0 24 24"/);
       expect(drawing).toContain('class="iw-pen"');
       expect(drawing).toContain('class="iw-wash"');
       expect(drawing).not.toMatch(/animate|transition/);
     }
-    expect(new Set(drawings).size).toBe(6);
+    expect(new Set(drawings).size).toBe(7);
     for (const own of [CRAFT_DOOR_ICON.hands, CRAFT_DOOR_ICON.campfire, CRAFT_DOOR_ICON.bench]) {
       expect([BUILDER_ICON, STATION_KIND_ICON.fire, STATION_KIND_ICON.bench]).not.toContain(own);
     }
@@ -424,39 +436,24 @@ describe('a camp\'s stations have menus of their own', () => {
 });
 
 describe('where the rest is made', () => {
-  it('says one quiet line when the canoe\'s stations are in reach, with the boat\'s key as it is bound', () => {
-    const state = afloat('firebox', 'workbench');
-    const panel = craftingPanel(state);
-    expect(panel.restText).toBe('The firebox and the workbench have their own menus on the boat (B).');
-    expect(collectText(find(panelView(panel), hasClass('iw-craft-rest')))).toBe(panel.restText);
-    expect(craftingPanel(afloat('smoker')).restText).toBe('The smoker has its own menu on the boat (B).');
-    const settings = createDefaultSettings();
-    settings.controls.keyBindings = { ...settings.controls.keyBindings, canoeBuilder: ['KeyN'] };
-    expect(craftingPanel(afloat('smoker'), 0, undefined, settings).restText).toBe('The smoker has its own menu on the boat (N).');
-    // Nothing aboard, or the canoe out of reach: nothing to say.
+  it('says nothing of the boat: the canoe carries no station, and one set down has its card above', () => {
     expect(craftingPanel(afloat()).restText).toBe('');
     expect(find(panelView(craftingPanel(afloat())), hasClass('iw-craft-rest'))).toEqual([]);
-    const walkedOff = inCamp('home_knoll');
-    build(walkedOff, 'smoker');
-    expect(craftingPanel(walkedOff).restText).toBe('');
+    expect(craftingPanel(besideThings('firebox', 'workbench')).restText).toBe('');
   });
 
-  it('sends a quest to the boat\'s menu for what a station aboard makes', () => {
-    const state = atQuest(afloat('firebox'), 'stop_the_leak');
-    expect(craftingPanel(state).elsewhere).toEqual([
-      { stationId: 'fire', questText: 'For Stop the leak', text: 'Pitch is made at the firebox: the boat\'s menu (B).' },
-    ]);
-    const eat = atQuest(afloat('firebox'), 'something_to_eat');
-    expect(craftingPanel(eat).elsewhere.map((line) => line.text)).toEqual([
-      'Clean water, cooked fish, roast roots and stew are made at the firebox: the boat\'s menu (B).',
-    ]);
+  it('puts the red ! on the card of a station set down for what a quest wants made there, and writes no line', () => {
+    const state = atQuest(besideThings('firebox'), 'stop_the_leak');
+    const panel = craftingPanel(state);
+    expect(panel.elsewhere).toEqual([]);
+    expect(panel.doors.map((door) => [door.label, door.questText])).toEqual([['Hands', ''], ['Firebox', 'For Stop the leak']]);
   });
 
   it('keeps round 3\'s line for a station that is nowhere near', () => {
     const state = atQuest(newGame(), 'stop_the_leak');
     standOn(state, 'cabin_roofs');
     expect(craftingPanel(state).elsewhere).toEqual([
-      { stationId: 'fire', questText: 'For Stop the leak', text: 'Pitch needs a fire: any camp, or a firebox built on the canoe.' },
+      { stationId: 'fire', questText: 'For Stop the leak', text: 'Pitch needs a fire: any camp, or a firebox you make and set down.' },
     ]);
   });
 
@@ -464,11 +461,11 @@ describe('where the rest is made', () => {
     const none = (state: GameState): string => craftRestText(state, 0, 0, STATION_ORDER, DEFAULT_KEY_BINDINGS);
     const beach = newGame();
     standOn(beach, 'cabin_roofs');
-    expect(none(beach)).toBe('Nothing to make by hand yet. The rest is made at a fire, a bench, a smoker or a forge: at a camp, or built on the canoe.');
+    expect(none(beach)).toBe('Nothing to make by hand yet. The rest is made at a fire, a bench, a smoker or a forge: at a camp, or one you make and set down.');
     expect(none(inCamp('home_knoll'))).toBe('Nothing to make by hand yet. The campfire and the stump bench have their own menus, above.');
     expect(none(inCamp('orchard_hill'))).toBe('Nothing to make by hand yet. The campfire has its own menu, above.');
-    expect(none(afloat('firebox'))).toBe('Nothing to make by hand yet. The firebox has its own menu on the boat (B).');
-    // With something to make it is quiet, unless the boat's stations are in reach.
+    expect(none(besideThings('firebox'))).toBe('Nothing to make by hand yet. The firebox has its own menu, above.');
+    // With something to make it is quiet.
     expect(craftRestText(beach, 0, 2, STATION_ORDER, DEFAULT_KEY_BINDINGS)).toBe('');
     // Drawn: the heading, the line, and no empty list.
     const empty = { ...buildCraftingPanel(beach), restText: none(beach) };
@@ -482,12 +479,15 @@ describe('where the rest is made', () => {
   it('puts that line where the list would be, before the quest lines; with a list, the quiet line comes last', () => {
     const order = (panel: ReturnType<typeof buildCraftingPanel>): string[] => find(draw(panel), hasClass('iw-body'))[0].children
       .map((child) => child.classes.split(' ').find((name) => name === 'iw-craft-rest' || name === 'iw-elsewhere') ?? child.tag);
-    // A quest that wants pitch, a firebox aboard: a quest line and the line about the boat, under two hand recipes.
-    const listed = buildCraftingPanel(atQuest(afloat('firebox'), 'stop_the_leak'));
+    // A quest that wants pitch, on a beach with no fire: a quest line under the hand recipes.
+    const beach = atQuest(newGame(), 'stop_the_leak');
+    standOn(beach, 'cabin_roofs');
+    const listed = buildCraftingPanel(beach);
     expect(listed.stations[0].recipes.length).toBeGreaterThan(0);
-    expect(order(listed)).toEqual(['section', 'iw-elsewhere', 'iw-craft-rest']);
+    expect(order(listed)).toEqual(['section', 'iw-elsewhere']);
+    expect(order({ ...listed, restText: 'A quiet line.' })).toEqual(['section', 'iw-elsewhere', 'iw-craft-rest']);
     // The same panel with nothing to make by hand.
-    const empty = { ...listed, stations: [{ name: 'Hands', recipes: [] }], restText: 'Nothing to make by hand yet. The firebox has its own menu on the boat (B).' };
+    const empty = { ...listed, stations: [{ name: 'Hands', recipes: [] }], restText: 'Nothing to make by hand yet. The rest is made at a fire.' };
     expect(order(empty)).toEqual(['section', 'iw-craft-rest', 'iw-elsewhere']);
   });
 });
@@ -500,7 +500,7 @@ describe('the words that send a player to C or to a station stay true', () => {
     expect(crafting.label).toBe('Crafting by hand. A camp\'s fire and bench are on it too');
     expect(crafting.label).toBe(HOW_TO_PLAY_CRAFT_LABEL);
     // The line after it is the canoe's: its stations are on the boat's key, as C's own line says.
-    expect(controls[controls.indexOf(crafting) + 1]).toMatchObject({ label: 'The canoe: its builder (beached), its stations (afloat too)', keys: 'B' });
+    expect(controls[controls.indexOf(crafting) + 1]).toMatchObject({ label: 'The canoe builder (beached)', keys: 'B' });
     // The key follows the player's binding.
     settings.controls.keyBindings = { ...settings.controls.keyBindings, craft: ['KeyK'] };
     expect(buildHowToPlayPanel(settings).sections.flatMap((section) => section.controls).find((control) => control.label === HOW_TO_PLAY_CRAFT_LABEL)!.keys).toBe('K');
@@ -535,7 +535,7 @@ describe('the words that send a player to C or to a station stay true', () => {
     give(third, 'spruce_gum', 4);
     give(third, 'driftwood', 2);
     expect(make(third, 'pitch')).toBe('nowhere');
-    expect(craftingPanel(third).elsewhere.map((line) => line.text)).toEqual(['Pitch needs a fire: any camp, or a firebox built on the canoe.']);
+    expect(craftingPanel(third).elsewhere.map((line) => line.text)).toEqual(['Pitch needs a fire: any camp, or a firebox you make and set down.']);
     // In the camp the quest names the campfire, and C has a card of that name, with the red ! on it.
     teleportToCamp(third, 'home_knoll');
     const card = craftingPanel(third).doors.find((door) => door.tab === 'fire')!;
@@ -617,28 +617,19 @@ describe('the interact key at a station opens that station\'s own menu', () => {
     expect(models.at(-1)!.panel).toMatchObject({ id: 'crafting', title: 'Campfire', tab: 'fire' });
   });
 
-  it('opens the workbench\'s menu on the boat at the canoe\'s workbench', () => {
+  it('opens a workbench\'s menu on its card in C at a workbench set down (wave B; on the boat\'s menu before)', () => {
+    // Up on Cabin Roofs, away from the canoe at the landing (whose own prompt is to board it).
     const game = newGame();
-    game.canoe.hullTier = 3;
-    build(game, 'firebox', 'workbench');
     standOn(game, 'cabin_roofs');
+    teleport(game, 'cabin_roofs', -330, 985);
+    standingBeside(game, ['workbench']);
     const { app, models } = client(game);
-    // Walk the player onto the workbench's own spot, wherever the hull puts it.
-    let found = false;
-    for (let dx = -4; dx <= 4 && !found; dx += 0.5) {
-      for (let dz = -4; dz <= 4 && !found; dz += 0.5) {
-        const x = game.canoe.position.x + dx;
-        const z = game.canoe.position.z + dz;
-        Object.assign(game.players[0].position, { x, y: terrainHeight(x, z), z });
-        found = selectInteractable(game)?.kind === 'bench';
-      }
-    }
-    expect(found).toBe(true);
+    expect(selectInteractable(game)?.kind).toBe('bench');
     frames(app, 0.1);
     expect(models.at(-1)!.hud!.prompt).toMatchObject({ text: 'Use the bench' });
     press(app, 'KeyF');
-    expect(app.session.panels).toMatchObject({ stack: ['canoe_builder'], boatTab: 'workbench' });
-    expect(models.at(-1)!.panel).toMatchObject({ id: 'canoe_builder', title: 'Workbench', station: { attachmentId: 'workbench' } });
+    expect(app.session.panels).toMatchObject({ stack: ['crafting'], craftTab: 'bench' });
+    expect(models.at(-1)!.panel).toMatchObject({ id: 'crafting', title: 'Workbench', tab: 'bench' });
   });
 
   it('opens the menu of the station a prompt names: a fire to cook at opens the campfire\'s menu, not the bench\'s', () => {
@@ -661,16 +652,17 @@ describe('the interact key at a station opens that station\'s own menu', () => {
     expect(models.at(-1)!.panel).toMatchObject({ id: 'crafting', title: 'Campfire', tab: 'fire' });
   });
 
-  it('leads each kind of station to its menu: the camp\'s own first, then the part on the canoe, else nothing', () => {
+  it('leads each kind of station to its menu: the camp\'s own, or a camp thing set down, else nothing', () => {
     const home = inCamp('home_knoll');
     expect(stationDoor(home, 0, 'fire')).toEqual({ panel: 'crafting', tab: 'fire' });
     expect(stationDoor(home, 0, 'bench')).toEqual({ panel: 'crafting', tab: 'bench' });
     expect(stationDoor(home, 0, 'forge')).toBeNull();
     expect(stationDoor(inCamp('scrapyard_bar'), 0, 'forge')).toEqual({ panel: 'crafting', tab: 'forge' });
-    const aboard = afloat('firebox', 'forge');
-    expect(stationDoor(aboard, 0, 'fire')).toEqual({ panel: 'canoe_builder', tab: 'firebox' });
-    expect(stationDoor(aboard, 0, 'forge')).toEqual({ panel: 'canoe_builder', tab: 'forge' });
-    expect(stationDoor(aboard, 0, 'bench')).toBeNull();
+    const placed = besideThings('firebox', 'forge');
+    expect(stationDoor(placed, 0, 'fire')).toEqual({ panel: 'crafting', tab: 'fire' });
+    expect(stationDoor(placed, 0, 'forge')).toEqual({ panel: 'crafting', tab: 'forge' });
+    expect(stationDoor(placed, 0, 'bench')).toBeNull();
+    expect(stationDoor(afloat(), 0, 'fire')).toBeNull();
   });
 
   it('never lands on the hands: at every camp, whatever the rules offer to work at opens a station\'s menu', () => {

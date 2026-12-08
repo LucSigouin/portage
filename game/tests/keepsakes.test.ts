@@ -105,7 +105,8 @@ describe('one-time items', () => {
   it('is spent only into a tool or an attachment, and those are never lost', () => {
     for (const itemId of ONE_TIME_ITEMS) {
       for (const recipe of Object.values(RECIPES)) {
-        if (recipe.inputs.some((input) => input.itemId === itemId)) expect(ITEMS[recipe.output.itemId].category, `${recipe.id} uses ${itemId}`).toBe('tool');
+        // Into a tool, or a camp thing the crew keeps (wave B: the forge, which takes the bellows).
+        if (recipe.inputs.some((input) => input.itemId === itemId)) expect(['tool', 'unique'], `${recipe.id} uses ${itemId}`).toContain(ITEMS[recipe.output.itemId].category);
       }
       for (const tier of HULL_TIERS) expect(tier.cost.some((cost) => cost.itemId === itemId), `hull ${tier.tier} uses ${itemId}`).toBe(false);
       const products = productsOf(itemId);
@@ -115,6 +116,13 @@ describe('one-time items', () => {
     const state = newGame(7);
     state.tools.push('hatchet');
     expect(keepsakeHeld(state, 'hatchet_head')).toBe(true);
+    // The bellows are in the forge, carried or set down.
+    expect(keepsakeHeld(state, 'bellows')).toBe(false);
+    state.keyItems.forge = 1;
+    expect(keepsakeHeld(state, 'bellows')).toBe(true);
+    delete state.keyItems.forge;
+    state.placed = [{ id: 1, kind: 'forge', x: 0, z: 0, turn: 0, islandId: 'home_knoll', store: [], progress: 0 }];
+    expect(keepsakeHeld(state, 'bellows')).toBe(true);
   });
 });
 

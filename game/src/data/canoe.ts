@@ -1,6 +1,6 @@
 import type {
   AttachmentDefinition, AttachmentId, HullTierDefinition, ItemAmount, ItemId, MountAnchor, MountId,
-  StationId, ToolId, Transform,
+  ToolId, Transform,
 } from './types.ts';
 
 const amount = (itemId: ItemId, count: number): ItemAmount => ({ itemId, count });
@@ -61,7 +61,6 @@ interface AttachmentOptions {
   cosmetic?: boolean;
   stabilityBonus?: number;
   cargoSlotsBonus?: number;
-  station?: StationId;
 }
 
 function attachment(
@@ -84,23 +83,19 @@ function attachment(
     cosmetic: options.cosmetic ?? false,
     stabilityBonus: options.stabilityBonus ?? 0,
     cargoSlotsBonus: options.cargoSlotsBonus ?? 0,
-    station: options.station ?? null,
   };
 }
 
 const NO_ROTATION: [number, number, number] = [0, 0, 0];
 const OUTRIGGER_COST = [amount('log', 2), amount('plank', 4), amount('rope', 2), amount('nails', 4)];
 
+// The firebox, the workbench, the smoker, the forge, the planter and the rain catcher were bolted on here until wave B
+// (Luc, 2026-12-08): they are camp things now, made by hand and set down on the ground (`data/stations.ts`). Their
+// decks on the outriggers stand empty: the packed camp will ride there.
 const ATTACHMENT_LIST: AttachmentDefinition[] = [
   attachment('cargo_rack', 'Cargo rack', 'mid_aft_hull', 'centre', [0, 0.1, 0.55], NO_ROTATION,
     [amount('plank', 4), amount('rope', 2), amount('nails', 2)], ['hammer'],
     'Slatted shelves low in the hull. Six more stacks.', { cargoSlotsBonus: 6 }),
-  attachment('rain_catcher', 'Rain catcher', 'stern_quarter_frame', 'stern', [-0.3, 0.75, 1.95], [0, 0, 0.2],
-    [amount('cloth', 2), amount('plank', 2), amount('rope', 1), amount('tin_can', 1)], ['hammer'],
-    'A cloth funnel on a frame. Rain becomes clean water.'),
-  attachment('firebox', 'Firebox', 'mid_forward_slab', 'centre', [0, 0.12, -1.25], NO_ROTATION,
-    [amount('stone', 6), amount('clay', 4), amount('scrap_metal', 2)], ['hammer'],
-    'A clay-lined hearth on a stone slab. Fire aboard, and warmth.', { station: 'fire' }),
   attachment('fishing_rig', 'Fishing rig', 'starboard_gunwale', 'centre', [0.5, 0.42, 0.2], [0, Math.PI / 2, 0],
     [amount('plank', 1), amount('rope', 2), amount('wire', 1)], ['hammer', 'fishing_rod'],
     'Two set lines on the gunwale. Fishes while you are beached or asleep.'),
@@ -110,22 +105,6 @@ const ATTACHMENT_LIST: AttachmentDefinition[] = [
   attachment('outrigger_starboard', 'Starboard outrigger', 'starboard_float', 'centre', [1.9, 0, 0], NO_ROTATION,
     OUTRIGGER_COST, ['hammer', 'saw'],
     'The matching float. Now nothing short of a storm will tip her.', { stabilityBonus: 1 }),
-  attachment('workbench', 'Workbench', 'port_deck_forward', 'centre', [-1.1, 0.35, -0.6], NO_ROTATION,
-    [amount('plank', 6), amount('nails', 4), amount('scrap_metal', 1)], ['hammer', 'saw'],
-    'A bench and vice on the port deck. Saw and sew anywhere.',
-    { requiresAttachments: ['outrigger_port'], station: 'bench' }),
-  attachment('smoker', 'Smoker', 'port_deck_aft', 'centre', [-1.1, 0.35, 0.6], NO_ROTATION,
-    [amount('plank', 3), amount('clay', 3), amount('stone', 2), amount('scrap_metal', 2)], ['hammer'],
-    'A clay smoke box. Turns fish and apples into food that keeps.',
-    { requiresAttachments: ['outrigger_port'], station: 'smoker' }),
-  attachment('planter', 'Planter', 'starboard_deck_forward', 'centre', [1.1, 0.35, -0.6], NO_ROTATION,
-    [amount('plank', 3), amount('clay', 2), amount('seeds', 3)], ['hammer'],
-    'A box of earth on the starboard deck. Berries and roots each morning.',
-    { requiresAttachments: ['outrigger_starboard'] }),
-  attachment('forge', 'Forge', 'starboard_deck_aft', 'centre', [1.1, 0.35, 0.6], NO_ROTATION,
-    [amount('stone', 6), amount('clay', 4), amount('metal_sheet', 1), amount('bellows', 1)], ['hammer'],
-    'A hearth with Tink’s bellows. Work metal without sailing back to her.',
-    { requiresAttachments: ['outrigger_starboard'], station: 'forge' }),
   attachment('mast_sail', 'Mast and sail', 'mast_step', 'centre', [0, 0.2, -0.4], NO_ROTATION,
     [amount('log', 2), amount('sailcloth', 2), amount('rope', 3), amount('nails', 2)], ['hammer', 'hatchet'],
     'A spruce mast and a square of sailcloth. The wind does the paddling.'),

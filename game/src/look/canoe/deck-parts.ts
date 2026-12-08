@@ -7,7 +7,6 @@
  * and the deck starts a paddle's width out from the hull: a well of open
  * water runs between hull and deck.
  */
-import { ATTACHMENTS } from '../../data/index.ts';
 import { seatTransformForHull } from '../../sim/index.ts';
 import {
   BAMBOO, BERRY, BOLT, BRASS, CLAY, CLAY_DARK, EMBER, FISH, IRON, KIND, LEATHER, PAL, RIG, ROPE, SOOT, STEEL, THIN, WATER,
@@ -53,12 +52,16 @@ export function sparsAlong(hullTier: number): number[] {
   return [forward - 0.055, forward + 0.055, aftSpar(hullTier)];
 }
 
+/** Height of the outrigger decks over the waterline, canoe space, metres. */
+export const OUTRIGGER_DECK_Y = 0.35;
+
 export function outriggerPart(side: -1 | 1): AttachmentBuilder {
   return (context) => {
     const b = partBuilder(context, side < 0 ? 101 : 117);
     const hull = hullOf(context);
     const floatX = Math.abs(context.mount[0]);
-    const deckY = ATTACHMENTS.workbench.transform.position[1];
+    // The outrigger decks' height: where the workbench, smoker, planter and forge stood until wave B took them ashore.
+    const deckY = OUTRIGGER_DECK_Y;
     const sparY = deckY - 0.08;
     const inner = deckInner(context.halfBeam);
     const outer = floatX - DECK.kerb;

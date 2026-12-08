@@ -95,15 +95,9 @@ const LANDMARK_LOOKS: Record<LandmarkKind, Primitive> = {
 /** Width, height, depth of each attachment's box, metres. */
 const ATTACHMENT_SIZES: Record<AttachmentId, [number, number, number]> = {
   cargo_rack: [0.7, 0.25, 0.9],
-  rain_catcher: [0.7, 0.5, 0.6],
-  firebox: [0.5, 0.35, 0.5],
   fishing_rig: [0.8, 0.5, 0.15],
   outrigger_port: [0.4, 0.35, 3.4],
   outrigger_starboard: [0.4, 0.35, 3.4],
-  workbench: [0.8, 0.45, 0.8],
-  smoker: [0.6, 0.8, 0.6],
-  planter: [0.8, 0.3, 0.8],
-  forge: [0.7, 0.6, 0.7],
   mast_sail: [0.12, 3.4, 0.12],
   rudder: [0.08, 0.7, 0.5],
   lantern_mast: [0.08, 1.7, 0.08],

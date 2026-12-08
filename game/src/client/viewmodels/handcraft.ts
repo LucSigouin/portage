@@ -2,30 +2,33 @@
  * The crafting panel (key C) lists hand crafts only (Luc, Round 4: "The craft menu with c should only show you what
  * you can craft without the benchs/tools").
  *
- * - A recipe that needs a station is not in C's list. It lives in its station's menu: the boat's menu (key B) for a
- *   station built on the canoe, and a menu of its own for a station of the camp the player stands in (the campfire,
- *   the stump bench, Tink's hearth and forge).
+ * - A recipe that needs a station is not in C's list. It lives in its station's menu: a menu of its own for a station
+ *   of the camp the player stands in (the campfire, the stump bench, Tink's hearth and forge) or for a camp thing set
+ *   down within reach (a firebox, a workbench, a smoker, a forge: wave B, `sim/placed.ts`).
  * - A camp station's menu opens from its card in the row across the top of C, and from the interact key at the
  *   station itself where the rules give a prompt there. C always opens on the hands.
  * - A hand recipe that needs a tool is listed once the crew owns the tool, and hidden before. It has no other menu.
  * - So that hiding never strands anyone, C keeps one line for whatever an open quest needs and this list does not
- *   show, and one line that says where the canoe's stations are.
+ *   show.
  */
-import { ATTACHMENTS, CAMP_LAYOUTS, ITEMS, RECIPES, RECIPE_IDS, STATIONS } from '../../data/index.ts';
+import { CAMP_LAYOUTS, ITEMS, RECIPES, RECIPE_IDS, STATIONS } from '../../data/index.ts';
 import type { AttachmentId, StationId } from '../../data/index.ts';
-import { canoeStations, playerOf, selectInventory } from '../../sim/index.ts';
+import { playerOf, selectInventory } from '../../sim/index.ts';
 import type { GameState, PlayerId, RecipeAvailability } from '../../sim/index.ts';
 import type { KeyBindings } from '../../settings/index.ts';
 import type { InterfaceIntent } from '../intents.ts';
-import { itemName, primaryKey } from './format.ts';
+import { itemName } from './format.ts';
 import { buildCraftElsewhere, stationAbout } from './stations.ts';
 import type { BoatWants, CraftElsewhereModel } from './stations.ts';
 
 /** The menu the crafting panel shows: the hands, or a station of the camp the player stands in. */
 export type CraftTabId = StationId;
 
-/** What a card stands for, as it is drawn in the camp: a camp's fire is a campfire, and Tink's is the hearth of her forge. */
-export type CraftDoorKind = Exclude<StationId, 'fire'> | 'campfire' | 'hearth';
+/**
+ * What a card stands for, as it is drawn where it stands: a camp's fire is a campfire, Tink's is the hearth of her
+ * forge, a fire set down is a firebox, a bench set down a workbench.
+ */
+export type CraftDoorKind = Exclude<StationId, 'fire'> | 'campfire' | 'hearth' | 'firebox' | 'workbench';
 
 /** One card of the row across the top of the crafting panel. */
 export interface CraftDoorModel {
@@ -44,6 +47,7 @@ export interface CraftDoorModel {
 /** What each is called on its card and on its menu. */
 const DOOR_NAME: Record<CraftDoorKind, string> = {
   hands: 'Hands', campfire: 'Campfire', hearth: 'Hearth', bench: 'Stump bench', smoker: 'Smoker', forge: 'Forge',
+  firebox: 'Firebox', workbench: 'Workbench',
 };
 
 const lower = (text: string): string => text.toLowerCase();
@@ -56,17 +60,17 @@ const listOf = (names: string[]): string =>
 /** "Pitch is", "Saw and hammer are": a list, capitalised, with the verb that fits its count. */
 const subject = (names: string[], one: string, many: string): string => `${capital(listOf(names))} ${names.length === 1 ? one : many}`;
 
-/** The crafting attachments built on the canoe that the player can use right now. */
-const boatStationsInReach = (state: GameState, playerId: PlayerId): { attachmentId: AttachmentId; station: StationId }[] =>
-  canoeStations(state, playerOf(state, playerId)).filter((entry) => entry.inReach);
-
 /**
- * The stations of the camp the player stands in, in the camp's own order. Empty away from a camp. Asked of the
- * rules themselves: what they put in reach with nothing built on the canoe is the hands and the camp.
+ * The stations in reach on foot, in the camp's own order and then the camp things set down within reach (wave B).
+ * Empty away from both. Asked of the rules themselves.
  */
 export function campStationsHere(state: GameState, playerId: PlayerId = 0): StationId[] {
-  const bare: GameState = { ...state, canoe: { ...state.canoe, attachments: [] } };
-  return selectInventory(bare, playerId).stations.filter((stationId) => stationId !== 'hands');
+  return selectInventory(state, playerId).stations.filter((stationId) => stationId !== 'hands');
+}
+
+/** The stations of the camp itself the player stands in, without the camp things set down. */
+function realCampStations(state: GameState, playerId: PlayerId): StationId[] {
+  return campStationsHere({ ...state, placed: [] }, playerId);
 }
 
 /** The menu the crafting panel shows for a tab: the tab itself while its camp station is here, the hands otherwise. */
@@ -76,7 +80,10 @@ export function craftTabShown(state: GameState, playerId: PlayerId, tab: CraftTa
 
 /** What a menu's card shows in the camp the player stands in. Only Tink's yard has a hearth for its fire. */
 export function craftDoorKind(state: GameState, playerId: PlayerId, tab: CraftTabId): CraftDoorKind {
+  const camp = realCampStations(state, playerId);
+  if (tab === 'bench') return camp.includes('bench') ? 'bench' : 'workbench';
   if (tab !== 'fire') return tab;
+  if (!camp.includes('fire')) return 'firebox';
   const islandId = playerOf(state, playerId).islandId;
   const campfire = islandId !== null && CAMP_LAYOUTS[islandId]?.landmarks.some((landmark) => landmark.kind === 'campfire');
   return campfire ? 'campfire' : 'hearth';
@@ -126,8 +133,7 @@ export function buildCraftDoors(state: GameState, playerId: PlayerId, shown: Cra
 /**
  * The lines under the hand crafts, for what an open quest needs and this list does not show:
  * - a hand recipe hidden for want of a tool: "Hatchet needs a stone knife first.";
- * - a station on the canoe, in reach: "Pitch is made at the firebox: the boat's menu (B).";
- * - a station that is not here: "Pitch needs a fire: any camp, or a firebox built on the canoe." (`stations.ts`).
+ * - a station that is not here: "Pitch needs a fire: any camp, or a firebox you make and set down." (`stations.ts`).
  * A camp station that is here has its card in the row, with the red ! on it, and no line.
  */
 export function buildCraftNotes(
@@ -154,22 +160,11 @@ export function buildCraftNotes(
     });
   }
   const atCamp = campStationsHere(state, playerId);
-  const aboard = boatStationsInReach(state, playerId);
   const elsewhere = buildCraftElsewhere(state, selectInventory(state, playerId).stations, order, wants);
+  void bindings;
   for (const stationId of order) {
     if (stationId === 'hands' || atCamp.includes(stationId)) continue;
-    const part = aboard.find((entry) => entry.station === stationId);
-    if (!part) {
-      lines.push(...elsewhere.filter((entry) => entry.stationId === stationId));
-      continue;
-    }
-    const { names, questText } = wantedAt(state, stationId, wants);
-    if (names.length === 0) continue;
-    lines.push({
-      stationId,
-      text: `${subject(names, 'is', 'are')} made at the ${lower(ATTACHMENTS[part.attachmentId].name)}: the boat's menu (${primaryKey(bindings, 'canoeBuilder')}).`,
-      questText,
-    });
+    lines.push(...elsewhere.filter((entry) => entry.stationId === stationId));
   }
   return lines;
 }
@@ -182,7 +177,6 @@ const everyStation = (order: readonly StationId[]): string => {
 
 /**
  * The quiet line under the hand crafts: where the rest is made. `shown` is how many hand recipes the list holds.
- * - With a station on the canoe in reach: "The firebox and the workbench have their own menus on the boat (B)."
  * - With nothing to make by hand it always speaks, and starts "Nothing to make by hand yet."
  * - Otherwise it is empty: a camp's stations have their cards in the row, and the list speaks for itself.
  */
@@ -191,25 +185,23 @@ export function craftRestText(
 ): string {
   const ownMenu = (names: string[]): string => subject(names, 'has its own menu', 'have their own menus');
   const camp = campStationsHere(state, playerId).map((stationId) => `the ${lower(craftTabName(state, playerId, stationId))}`);
-  const aboard = boatStationsInReach(state, playerId).map((entry) => `the ${lower(ATTACHMENTS[entry.attachmentId].name)}`);
   const parts: string[] = [];
+  void bindings;
   if (shown === 0) parts.push('Nothing to make by hand yet.');
   if (shown === 0 && camp.length > 0) parts.push(`${ownMenu(camp)}, above.`);
-  if (aboard.length > 0) parts.push(`${ownMenu(aboard)} on the boat (${primaryKey(bindings, 'canoeBuilder')}).`);
-  if (shown === 0 && camp.length === 0 && aboard.length === 0) {
-    parts.push(`The rest is made at ${everyStation(order)}: at a camp, or built on the canoe.`);
+  if (shown === 0 && camp.length === 0) {
+    parts.push(`The rest is made at ${everyStation(order)}: at a camp, or one you make and set down.`);
   }
   return parts.join(' ');
 }
 
 /**
- * Where the interact key at a station leads: the camp station's own menu in the crafting panel, or the menu of the
- * part that carries that station on the canoe. Null when no such station is in reach.
+ * Where the interact key at a station leads: its own menu in the crafting panel, whether it is a camp's or a camp
+ * thing set down. Null when no such station is in reach.
  */
 export function stationDoor(
   state: GameState, playerId: PlayerId, stationId: StationId,
 ): { panel: 'crafting'; tab: CraftTabId } | { panel: 'canoe_builder'; tab: AttachmentId } | null {
   if (campStationsHere(state, playerId).includes(stationId)) return { panel: 'crafting', tab: stationId };
-  const part = boatStationsInReach(state, playerId).find((entry) => entry.station === stationId);
-  return part ? { panel: 'canoe_builder', tab: part.attachmentId } : null;
+  return null;
 }

@@ -433,7 +433,7 @@ test('at night the lantern makes a clear difference, and the canoe shows without
   expect(lit.weather.pools).toBe(dark.weather.pools + 1);
   expect(lit.weather.stars).toBe(1);
   // The lantern lights the canoe, the crew and the water near it, and nothing far off.
-  // (the staged canoe has a firebox aboard, which the rules keep burning: it is not black with the lantern out)
+  // (the canoe carries no firebox since wave B: with the lantern out only the moon and the pen show it)
   expect(canoeLit.brightness).toBeGreaterThan(canoeDark.brightness * 1.2);
   expect(waterLit.brightness).toBeGreaterThan(waterDark.brightness * 1.3);
   expect(Math.abs(farLit.brightness - farDark.brightness)).toBeLessThan(1);

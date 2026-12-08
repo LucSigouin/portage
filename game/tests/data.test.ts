@@ -47,7 +47,8 @@ describe('items and recipes', () => {
   it('makes each thing at the station the brief gives it', () => {
     const made: Record<StationId, string[]> = { hands: [], fire: [], bench: [], smoker: [], forge: [] };
     for (const recipeId of RECIPE_IDS) made[RECIPES[recipeId].station].push(RECIPES[recipeId].output.itemId);
-    expect(new Set(made.hands)).toEqual(new Set(['stone_knife', 'rope', 'hatchet', 'fishing_rod']));
+    // The six camp things of wave B are made by hand, then set down.
+    expect(new Set(made.hands)).toEqual(new Set(['stone_knife', 'rope', 'hatchet', 'fishing_rod', 'firebox', 'workbench', 'smoker', 'forge', 'planter', 'rain_catcher']));
     expect(new Set(made.fire)).toEqual(new Set(['pitch', 'charcoal', 'clean_water', 'cooked_fish', 'roast_roots', 'stew', 'jam']));
     expect(new Set(made.bench)).toEqual(new Set(['saw', 'hammer', 'plank', 'sailcloth']));
     expect(new Set(made.smoker)).toEqual(new Set(['smoked_fish', 'dried_apple']));
@@ -102,10 +103,11 @@ describe('the canoe', () => {
     }
   });
 
-  it('gives each of the 22 attachments its own mount on a hull that offers it', () => {
-    expect(ATTACHMENT_IDS).toHaveLength(22);
+  it('gives each of the 16 attachments its own mount on a hull that offers it', () => {
+    // 22 until wave B, when the six stations went ashore.
+    expect(ATTACHMENT_IDS).toHaveLength(16);
     const mounts = ATTACHMENT_IDS.map((id) => ATTACHMENTS[id].mountId);
-    expect(new Set(mounts).size).toBe(22);
+    expect(new Set(mounts).size).toBe(16);
     for (const attachmentId of ATTACHMENT_IDS) {
       const attachment = ATTACHMENTS[attachmentId];
       expect(HULL_TIERS[attachment.minimumHullTier].mountIds, attachmentId).toContain(attachment.mountId);
@@ -144,15 +146,13 @@ describe('the canoe', () => {
     const growth = (HULL_TIERS[3].dimensions.length - HULL_TIERS[2].dimensions.length) / 2;
     expect(attachmentTransformForHull('lantern_mast', 3).position[2]).toBeCloseTo(ATTACHMENTS.lantern_mast.transform.position[2] - growth, 9);
     expect(attachmentTransformForHull('rudder', 3).position[2]).toBeCloseTo(ATTACHMENTS.rudder.transform.position[2] + growth, 9);
-    expect(attachmentTransformForHull('firebox', 3).position).toEqual(ATTACHMENTS.firebox.transform.position);
+    expect(attachmentTransformForHull('canopy', 3).position).toEqual(ATTACHMENTS.canopy.transform.position);
     expect(ATTACHMENTS.outrigger_port.transform.position[0]).toBe(-ATTACHMENTS.outrigger_starboard.transform.position[0]);
     // Port deck attachments sit to port, starboard deck ones to starboard.
-    expect(ATTACHMENTS.workbench.transform.position[0]).toBeLessThan(0);
-    expect(ATTACHMENTS.smoker.transform.position[0]).toBeLessThan(0);
-    expect(ATTACHMENTS.planter.transform.position[0]).toBeGreaterThan(0);
-    expect(ATTACHMENTS.forge.transform.position[0]).toBeGreaterThan(0);
-    expect(ATTACHMENTS.workbench.requiresAttachments).toEqual(['outrigger_port']);
-    expect(ATTACHMENTS.forge.requiresAttachments).toEqual(['outrigger_starboard']);
+    expect(ATTACHMENTS.plank_chest.transform.position[0]).toBeLessThan(0);
+    expect(ATTACHMENTS.tin_trunk.transform.position[0]).toBeGreaterThan(0);
+    expect(ATTACHMENTS.plank_chest.requiresAttachments).toEqual(['cargo_rack', 'outrigger_port']);
+    expect(ATTACHMENTS.tin_trunk.requiresAttachments).toEqual(['plank_chest', 'outrigger_starboard']);
   });
 });
 

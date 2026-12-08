@@ -228,7 +228,7 @@ describe('take_back on the wire and in a save', () => {
     expect('drops' in newGame().players[0]).toBe(false);
     // The four lake fixtures (it was the seven island saves, none with a drop in it: those are refused now,
     // `save.test.ts`). The lake country's bot drops what it cannot carry, so two of the four were saved with drops
-    // (seed 3 at 32 minutes, seed 7 at 47) and two with none: loading adds the field to neither kind and takes it from neither.
+    // (seed 3 at 32 minutes, seed 7 at 57) and two with none: loading adds the field to neither kind and takes it from neither.
     const without: string[] = [];
     for (const [path, state] of loadLakeSaves()) {
       const saved = JSON.parse(LAKE_SAVES[path]!).state.players as { drops?: unknown }[];

@@ -50,7 +50,7 @@ describe('solvability', () => {
     const reach = analyseReach(data);
     expect([...reach.items].sort()).toEqual([...ITEM_IDS].sort());
     expect([...reach.recipes].sort()).toEqual([...RECIPE_IDS].sort());
-    expect(reach.attachments.size).toBe(22);
+    expect(reach.attachments.size).toBe(16); // 22 until wave B: the six stations are made by hand and set down
     expect(reach.hullTier).toBe(3);
     // 25 since the side lakes (wave 7): their five places over the carries.
     expect(reach.islands.size).toBe(25);

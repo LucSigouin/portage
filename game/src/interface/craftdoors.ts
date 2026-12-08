@@ -42,8 +42,10 @@ const STUMP_ICON = drawn(
   line(`${STUMP_SIDE}Z`), OCHRE,
 );
 
-/** A card's drawing: the thing as it stands in the camp. The hearth, the smoker and the forge are the boat menu's. */
+/** A card's drawing: the thing as it stands, in a camp or where it was set down. */
 export const CRAFT_DOOR_ICON: Record<CraftDoorKind, string> = {
+  firebox: STATION_KIND_ICON.fire,
+  workbench: STATION_KIND_ICON.bench,
   hands: STATION_KIND_ICON.hands,
   campfire: CAMPFIRE_ICON,
   hearth: STATION_KIND_ICON.fire,

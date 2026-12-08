@@ -1,8 +1,9 @@
 /**
- * The boat's menu and the stations, with real keys and real clicks (Luc's list, Round 3):
- * B opens one panel with an icon for the canoe builder and one for each station built on the canoe, each icon
- * shows that station's own menu, the menus craft on open water, and a crafting list never shows a recipe whose
- * station is out of reach. Needs the dev server on http://localhost:5220.
+ * The boat's menu and the stations, with real keys and real clicks (Luc's list, Round 3; wave B, 2026-12-08):
+ * B opens the canoe builder alone, afloat too: the firebox, the workbench, the smoker and the forge left the canoe
+ * (made by hand, set down on the ground). C lists hand crafts; a camp's stations and the stations set down by the
+ * player are cards on it, each with its own menu, whose Make crafts from the pack. A crafting list never shows a
+ * recipe whose station is out of reach. Needs the dev server on http://localhost:5220.
  */
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
@@ -53,12 +54,42 @@ async function read(page: Page): Promise<Seen> {
   });
 }
 
-/** Put stacks in the canoe's cargo, as a haul would. */
-async function stock(page: Page, items: [string, number][]): Promise<void> {
+/** Put stacks in the player's pack, as a walk round the island would. */
+async function pack(page: Page, items: [string, number][]): Promise<void> {
   await page.evaluate((stacks) => {
     const { session } = (window as unknown as { portage: { session: any } }).portage;
-    for (const [itemId, count] of stacks) session.game.canoe.cargo.push({ itemId, count });
+    for (const [itemId, count] of stacks) session.game.players[0].backpack.push({ itemId, count });
   }, items);
+}
+
+/**
+ * On Home Knoll on foot, well off the camp and the landing on ground the rules would take a forge on (their own
+ * check), with the four stations standing in a ring round the player, as if set down there one by one.
+ */
+async function byFourSetDown(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const sim = await import('/src/sim/index.ts');
+    const { session } = (window as unknown as { portage: { session: any } }).portage;
+    const game = session.game;
+    const player = game.players[0];
+    const middle = { x: player.position.x, z: player.position.z };
+    for (let ring = 20; ring <= 70; ring += 2) {
+      for (let step = 0; step < 24; step += 1) {
+        const x = middle.x + Math.sin((step / 24) * Math.PI * 2) * ring;
+        const z = middle.z - Math.cos((step / 24) * Math.PI * 2) * ring;
+        Object.assign(player, { mode: 'foot', position: { x, y: sim.terrainHeight(x, z + 2.2), z: z + 2.2 }, heading: 0 });
+        if (sim.placeRefusal(game, player, 'forge', x, z, 0) !== null) continue;
+        if (sim.selectInventory(game).stations.length > 1) continue; // no camp here
+        game.placed = ['firebox', 'workbench', 'smoker', 'forge'].map((kind, index) => {
+          const angle = (index / 4) * Math.PI * 2 + Math.PI / 4;
+          return { id: index + 1, kind, x: player.position.x + Math.cos(angle) * 1.6, z: player.position.z + Math.sin(angle) * 1.6, turn: 0, islandId: player.islandId, store: [], progress: 0 };
+        });
+        return;
+      }
+    }
+    throw new Error('no open ground on Home Knoll');
+  });
+  await page.waitForTimeout(300);
 }
 
 const card = (page: Page, tab: string) => page.locator(`.iw-boat-tab[data-boat-tab="${tab}"]`);
@@ -67,66 +98,38 @@ const cards = (page: Page) => page.locator('.iw-boat-tab .iw-label');
 const entries = (page: Page) => page.locator('.iw-panel-canoe_builder .iw-entry');
 const title = (page: Page) => page.locator('.iw-panel-canoe_builder h2');
 
-test('B on open water opens the boat\'s menu on the first station, each icon shows its own menu, and Make crafts afloat', async ({ page }) => {
+test('B on open water opens the canoe builder alone, with the six carried: no station rides the canoe now', async ({ page }) => {
   const problems = await open(page, '?shot=upgraded&live=1');
   expect(await read(page)).toMatchObject({ mode: 'canoe', beached: false, panels: [] });
-  await stock(page, [['spruce_gum', 4], ['driftwood', 6]]);
   await tap(page, 'KeyB');
-  expect(await read(page)).toMatchObject({ panels: ['canoe_builder'], boatTab: 'firebox' });
-  // The canoe builder, then the four stations, in the builder's order. The firebox is the one open.
-  await expect(cards(page)).toHaveText(['Canoe builder', 'Firebox', 'Workbench', 'Smoker', 'Forge']);
-  await expect(page.locator('.iw-boat-tab.iw-on .iw-label')).toHaveText(['Firebox']);
-  await expect(title(page)).toHaveText('Firebox');
-  await expect(entries(page)).toHaveCount(8);
-  // Each icon shows its own station's recipes and nothing else. The row keeps its place: nothing jumps.
-  const row = await page.locator('.iw-boat-tabs').boundingBox();
-  for (const [tab, name, recipes] of [['workbench', 'Workbench', 4], ['smoker', 'Smoker', 2], ['forge', 'Forge', 2]] as const) {
-    await card(page, tab).click();
-    await expect(title(page)).toHaveText(name);
-    await expect(entries(page)).toHaveCount(recipes);
-    await expect(page.locator('.iw-panel-canoe_builder .iw-stats')).toHaveCount(0);
-    const now = await page.locator('.iw-boat-tabs').boundingBox();
-    expect(Math.abs(now!.y - row!.y), `${tab}: the row of icons moved`).toBeLessThan(1);
-    expect(Math.abs(now!.x - row!.x), `${tab}: the row of icons moved`).toBeLessThan(1);
-  }
-  // The canoe builder is one of the icons. Afloat it lists every part and says why nothing can be built.
-  await card(page, 'builder').click();
+  expect(await read(page)).toMatchObject({ panels: ['canoe_builder'], boatTab: 'builder' });
+  await expect(cards(page)).toHaveText(['Canoe builder']);
   await expect(title(page)).toHaveText('Canoe builder');
+  await expect(page.locator('.iw-boat-hint')).toContainText('made by hand now (C) and set down ashore');
+  // Afloat it lists every part and says why nothing can be built.
   await expect(page.locator('.iw-panel-canoe_builder .iw-blocked')).toHaveText('Beach the canoe to work on it.');
   await expect(page.locator('.iw-panel-canoe_builder .iw-stats')).toBeVisible();
-  // Back at the firebox, Make cooks pitch on the water.
-  await card(page, 'firebox').click();
-  const before = (await read(page)).pitch;
-  await entries(page).filter({ hasText: 'Melt spruce gum' }).getByRole('button', { name: 'Make', exact: true }).click();
-  await expect.poll(async () => (await read(page)).pitch).toBe(before + 1);
-  expect(await read(page)).toMatchObject({ beached: false, mode: 'canoe', panels: ['canoe_builder'], boatTab: 'firebox' });
+  for (const name of ['Firebox', 'Workbench', 'Smoker', 'Forge', 'Planter', 'Rain catcher']) {
+    await expect(entries(page).filter({ hasText: new RegExp(`^${name}`) }), name).toHaveCount(0);
+  }
   // B closes it, and the game goes on.
   await tap(page, 'KeyB');
   expect((await read(page)).panels).toEqual([]);
   expect(problems).toEqual([]);
 });
 
-test('a canoe with no station shows the canoe builder alone, and says what would add a menu', async ({ page }) => {
-  await open(page, '?shot=play&live=1');
-  await tap(page, 'KeyB');
-  expect(await read(page)).toMatchObject({ panels: ['canoe_builder'], boatTab: 'builder', beached: false });
-  await expect(cards(page)).toHaveText(['Canoe builder']);
-  await expect(page.locator('.iw-boat-hint')).toContainText('No station aboard yet.');
-  await expect(page.locator('.iw-panel-canoe_builder .iw-blocked')).toHaveText('Beach the canoe to work on it.');
-});
-
-test('C lists hand crafts only: a camp\'s stations are cards on it, the canoe\'s stations are on B', async ({ page }) => {
+test('C lists hand crafts only: a camp\'s stations and the stations set down are cards on it, and Make crafts there', async ({ page }) => {
   // Round 4 (Luc: "The craft menu with c should only show you what you can craft without the benchs/tools").
   const sections = page.locator('.iw-panel-crafting .iw-body section:not(.iw-elsewhere) > h3');
   const doors = page.locator('.iw-panel-crafting .iw-craft-door');
-  // Afloat with no station aboard: hands, and nothing else. No row of cards away from a camp.
-  await open(page, '?shot=play&live=1');
+  // Afloat with all six carried: hands, and nothing else. No row of cards, and no line about the boat.
+  await open(page, '?shot=upgraded&live=1');
   await tap(page, 'KeyC');
   expect((await read(page)).panels).toEqual(['crafting']);
-  await expect(page.locator('.iw-panel-crafting .iw-body section:not(.iw-elsewhere) > h3')).toHaveText(['Hands']);
+  await expect(sections).toHaveText(['Hands']);
   await expect(page.locator('.iw-panel-crafting')).not.toContainText('not in reach');
-  await expect(page.locator('.iw-panel-crafting .iw-entry')).toHaveCount(4);
   await expect(doors).toHaveCount(0);
+  await expect(page.locator('.iw-panel-crafting .iw-craft-rest')).toHaveCount(0);
   // At Home Knoll's camp: the hands' list, and a card each for the hands, the campfire and the stump bench.
   await open(page, '?shot=crafting&live=1');
   await expect(sections).toHaveText(['Hands']);
@@ -136,31 +139,26 @@ test('C lists hand crafts only: a camp\'s stations are cards on it, the canoe\'s
   // Here the open quest is made at the stump bench: that card alone carries the mark, and the mark names the quest.
   expect(await doors.evaluateAll((cards) => cards.map((each) => [...each.querySelectorAll('.iw-quest-mark')].map((mark) => mark.textContent)))).toEqual([[], [], ['!']]);
   await expect(doors.nth(2).locator('.iw-quest-mark')).toHaveAttribute('title', /^For \S/);
-  // And a card holds nothing but its name and that mark.
   expect(await doors.evaluateAll((cards) => cards.map((each) => each.textContent))).toEqual(['Hands', 'Campfire', 'Stump bench!']);
-  await expect(page.locator('.iw-panel-crafting')).not.toContainText('not in reach');
   for (const name of ['Pitch', 'Plank', 'Smoked fish', 'Metal sheet']) await expect(page.locator('.iw-panel-crafting'), name).not.toContainText(name);
   // The campfire's card shows the campfire's own menu: its eight recipes, under its name.
   await doors.nth(1).click();
-  expect((await read(page)).panels).toEqual(['crafting']);
   await expect(page.locator('.iw-panel-crafting h2')).toHaveText('Campfire');
-  await expect(page.locator('.iw-panel-crafting .iw-craft-door.iw-on')).toHaveText('Campfire');
   await expect(page.locator('.iw-panel-crafting .iw-entry')).toHaveCount(8);
-  await expect(page.locator('.iw-panel-crafting')).toContainText('Pitch');
-  // The stump bench's: four.
-  await doors.nth(2).click();
-  await expect(page.locator('.iw-panel-crafting h2')).toHaveText('Stump bench');
-  await expect(page.locator('.iw-panel-crafting .iw-entry')).toHaveCount(4);
-  // C again is the hands again.
   await tap(page, 'KeyC');
+  // On open ground by the four set down: a card for each, in one order, each its own menu; Make cooks from the pack.
+  await open(page, '?shot=island&live=1');
+  await byFourSetDown(page);
+  await pack(page, [['spruce_gum', 2], ['driftwood', 1]]);
   await tap(page, 'KeyC');
-  await expect(page.locator('.iw-panel-crafting h2')).toHaveText('Crafting');
-  await expect(sections).toHaveText(['Hands']);
-  // Afloat with all four aboard: still the hands alone, and one line that says where the rest is.
-  await open(page, '?shot=upgraded&live=1');
-  await tap(page, 'KeyC');
-  await expect(sections).toHaveText(['Hands']);
-  await expect(page.locator('.iw-panel-crafting .iw-entry')).toHaveCount(4);
-  await expect(doors).toHaveCount(0);
-  await expect(page.locator('.iw-panel-crafting .iw-craft-rest')).toHaveText('The firebox, the workbench, the smoker and the forge have their own menus on the boat (B).');
+  await expect(doors.locator('.iw-label')).toHaveText(['Hands', 'Firebox', 'Workbench', 'Smoker', 'Forge']);
+  for (const [index, name, recipes] of [[2, 'Workbench', 4], [3, 'Smoker', 2], [4, 'Forge', 2], [1, 'Firebox', 8]] as const) {
+    await doors.nth(index).click();
+    await expect(page.locator('.iw-panel-crafting h2')).toHaveText(name);
+    await expect(page.locator('.iw-panel-crafting .iw-entry'), name).toHaveCount(recipes);
+  }
+  const before = (await read(page)).pitch;
+  await page.locator('.iw-panel-crafting .iw-entry').filter({ hasText: 'Melt spruce gum' }).getByRole('button', { name: 'Make', exact: true }).click();
+  await expect.poll(async () => (await read(page)).pitch).toBe(before + 1);
+  expect((await read(page)).panels).toEqual(['crafting']);
 });
