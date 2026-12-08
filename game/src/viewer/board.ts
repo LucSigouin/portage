@@ -462,6 +462,11 @@ export interface QuestEntry {
   name: string;
   /** The first place its card names, or '' when it names none. */
   placeName: string;
+  /**
+   * What the menu says of where: "to <the place it heads for>". Not the place the game opens at: `?at=quest<N>` opens
+   * where the bot ended the quest before (quest 12 opens at Tower Landing, heading to Whistle Rock).
+   */
+  where: string;
   /** The game's own switch for it (`client/debug/parameters.ts`): `?at=quest<N>`. */
   query: string;
 }
@@ -469,6 +474,7 @@ export interface QuestEntry {
 export function questEntries(): QuestEntry[] {
   return [...MAIN_QUESTS].sort((a, b) => a.order - b.order).map((quest) => {
     const first = questPlaces(quest.id)[0];
-    return { order: quest.order, name: quest.name, placeName: first ? ISLANDS_BY_ID[first].name : '', query: `?at=quest${quest.order}` };
+    const placeName = first ? ISLANDS_BY_ID[first].name : '';
+    return { order: quest.order, name: quest.name, placeName, where: placeName ? `to ${placeName}` : '', query: `?at=quest${quest.order}` };
   });
 }

@@ -575,6 +575,9 @@ test('the map board: layer switches kept in the address, Walk at a walker\'s eye
   const start = await room();
   expect(start.mode).toBe('walk');
   expect(start.flight.y).toBeLessThan(40);
+  // the key strip names a walker's keys only: no flying up or down, no wheel
+  await expect(page.locator('.cr-keys')).toContainText('W A S D walk');
+  for (const key of ['E Q', 'Wheel', 'Right drag', 'fly']) await expect(page.locator('.cr-keys')).not.toContainText(key);
   await page.locator('.cr-stage').focus();
   await page.keyboard.down('KeyW');
   await page.waitForTimeout(1500);
@@ -595,12 +598,71 @@ test('the map board: layer switches kept in the address, Walk at a walker\'s eye
   const back = await room();
   expect(back.mode).toBe('overview');
   expect(back.flight.y).toBeGreaterThan(2000);
+  await expect(page.locator('.cr-keys')).toContainText('W A S D fly');
+  await expect(page.locator('.cr-keys')).toContainText('E Q');
   // Play quest: twelve quests, each the game's own switch; one click opens the game started at that quest
   await page.locator('.cr-board-mode', { hasText: 'Play quest' }).click();
   await expect(page.locator('.cr-board-quest')).toHaveCount(12);
+  // a quest says where it heads, not where the game opens (quest 12 opens at Tower Landing)
+  await expect(page.locator('.cr-board-quest[data-quest="12"] small')).toHaveText('to Whistle Rock');
   for (let order = 1; order <= 12; order += 1) await expect(page.locator(`.cr-board-quest[data-quest="${order}"]`)).toHaveAttribute('href', `/?at=quest${order}`);
   expect(problems).toEqual([]);
   await page.locator('.cr-board-quest[data-quest="2"]').click();
   await page.waitForURL(/\?at=quest2$/);
   await expect(page.getByText('started at quest 2', { exact: false })).toBeVisible({ timeout: 120_000 });
+});
+
+test('the map board\'s marks lie on the picture\'s own pixels, and no quest stop sits under a place\'s name, at 707 and 1070', async ({ page }) => {
+  type Room = { probe(): { frames: number }; redraw(): void };
+  const problems = watchConsole(page);
+  for (const width of [1070, 707]) {
+    await page.setViewportSize({ width, height: 760 });
+    await page.goto(`${BASE}/viewer.html?room=country&layers=labels,carries,route,jars`, { waitUntil: 'load' });
+    await page.waitForFunction(() => ((window as unknown as { country?: Room }).country?.probe().frames ?? 0) > 0 && (window as unknown as { board?: unknown }).board !== undefined, null, { timeout: 60_000 });
+    // a frame drawn after the layout has settled
+    const frames = await page.evaluate(() => {
+      const country = (window as unknown as { country: Room }).country;
+      country.redraw();
+      return country.probe().frames;
+    });
+    await page.waitForFunction((before) => (window as unknown as { country: Room }).country.probe().frames > before, frames, { timeout: 30_000 });
+    const found = await page.evaluate(() => {
+      type Matrix = { elements: number[] };
+      const country = window as unknown as {
+        country: { world: { camera: { matrixWorldInverse: Matrix; projectionMatrix: Matrix } } };
+        board: { probeMarks(): { layer: string; at: { x: number; y: number; z: number }; screen: { x: number; y: number } }[] };
+      };
+      // Where the world's own camera puts a spot on the canvas: the picture's pixel, by the drawing's own matrices.
+      const camera = country.country.world.camera;
+      const canvas = document.querySelector('.cr-stage canvas') as HTMLCanvasElement;
+      const rect = canvas.getBoundingClientRect();
+      const times = (m: number[], v: number[]): number[] => [0, 1, 2, 3].map((row) => m[row] * v[0] + m[row + 4] * v[1] + m[row + 8] * v[2] + m[row + 12] * v[3]);
+      const pixel = (at: { x: number; y: number; z: number }): { x: number; y: number } => {
+        const clip = times(camera.projectionMatrix.elements, times(camera.matrixWorldInverse.elements, [at.x, at.y, at.z, 1]));
+        return { x: rect.left + ((clip[0] / clip[3] + 1) / 2) * rect.width, y: rect.top + ((1 - clip[1] / clip[3]) / 2) * rect.height };
+      };
+      const marks = country.board.probeMarks();
+      const errors = marks.map((mark) => {
+        const want = pixel(mark.at);
+        return Math.hypot(mark.screen.x - want.x, mark.screen.y - want.y);
+      });
+      // Each quest stop's badge against each place's name shown
+      const names = [...document.querySelectorAll<HTMLElement>('.cr-name')].filter((name) => !name.hidden).map((name) => ({ text: name.textContent, box: name.getBoundingClientRect() }));
+      const badges = [...document.querySelectorAll<SVGGElement>('.cr-board-stop')].filter((stop) => stop.style.display !== 'none').map((stop) => ({
+        quest: stop.querySelector('text')?.textContent ?? '',
+        box: (stop.querySelector('.cr-board-badge circle') as SVGCircleElement).getBoundingClientRect(),
+      }));
+      const hit = (a: DOMRect, b: DOMRect): boolean => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+      const covered = badges.flatMap((badge) => names.filter((name) => hit(badge.box, name.box)).map((name) => `${badge.quest} under ${name.text}`));
+      return { count: marks.length, worst: Math.max(...errors), stops: badges.length, names: names.length, covered };
+    });
+    // the layers drawn: jars and quest stops, each within half a pixel of the picture's pixel for its spot
+    expect(found.count, `${width} px`).toBeGreaterThan(20);
+    expect(found.worst, `${width} px`).toBeLessThan(0.5);
+    // every quest stop in view, clear of every name
+    expect(found.stops, `${width} px`).toBeGreaterThan(5);
+    expect(found.names, `${width} px`).toBeGreaterThan(5);
+    expect(found.covered, `${width} px`).toEqual([]);
+  }
+  expect(problems).toEqual([]);
 });

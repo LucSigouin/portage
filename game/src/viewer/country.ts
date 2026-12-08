@@ -131,6 +131,23 @@ export const KEY_HELP: [string, string][] = [
   ['Esc', PINS ? 'leave Walk; let go of a pin' : 'leave Walk'],
 ];
 
+/** The key strip in Walk: only the keys a walker's eye answers (E, Q, the wheel and a right drag do nothing there). */
+export const WALK_KEY_HELP: [string, string][] = [
+  ['W A S D', 'walk'],
+  ['Arrows', 'turn, look up and down'],
+  ['Shift', 'run'],
+  ['Alt', 'a quarter as fast'],
+  ['Drag', 'look round'],
+  ['Click', PINS ? 'drop a pin (dev server)' : 'name the spot'],
+  ['O', 'overview'],
+  ['N', 'names'],
+  ['M', 'mist'],
+  ['/', 'find a spot'],
+  ['Esc', 'leave Walk'],
+];
+
+const keyItems = (help: [string, string][]): string => help.map(([key, does]) => `<li><kbd>${key}</kbd> ${does}</li>`).join('');
+
 const DUE = 1 / 60;
 const query = <T extends Element>(root: ParentNode, selector: string): T => {
   const found = root.querySelector<T>(selector);
@@ -237,7 +254,7 @@ class Country implements CountryRoom, BoardRoom {
   private skeleton(): string {
     const rooms = ROOMS.map((room) => `<a class="iw-tab${room.id === 'country' ? ' iw-on' : ''}" href="${room.href}" title="${room.note}"${room.id === 'country' ? ' aria-current="page"' : ''}>${room.label}</a>`).join('');
     const tools = TOOLS.map((tool) => `<a class="vw-link" href="${tool.href}" title="${tool.note}">${tool.label}</a>`).join('');
-    const keys = KEY_HELP.map(([key, does]) => `<li><kbd>${key}</kbd> ${does}</li>`).join('');
+    const keys = keyItems(KEY_HELP);
     return `
       <header class="vw-bar">
         <div class="vw-brand"><span class="vw-logo">Portage</span><span class="vw-sub">${COUNTRY_ONLY ? 'beta map' : 'workshop'}</span></div>
@@ -677,6 +694,7 @@ class Country implements CountryRoom, BoardRoom {
     if (mode === this.modeNow) return;
     this.modeNow = mode;
     this.host.dataset.mode = mode;
+    query<HTMLElement>(this.root, '.cr-keys').innerHTML = keyItems(mode === 'walk' ? WALK_KEY_HELP : KEY_HELP);
     for (const listener of this.changed) listener();
   }
 
