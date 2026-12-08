@@ -3,6 +3,7 @@ import { defineConfig } from 'vitest/config';
 import { PIN_ROUTE, answerPins } from './src/viewer/pinbook.ts';
 import type { PinStore } from './src/viewer/pinbook.ts';
 import { MARK_ROUTE, answerMark } from './src/bench/marks.ts';
+import { softModelsShipped } from './src/look/soft/shipped.ts';
 
 // No Node typings are installed in this project, so the one Node module needed is asked for by a plain string.
 const { execFileSync } = (await import('node:child_process' as string)) as {
@@ -58,6 +59,29 @@ function buildStamp(command: string): string {
   if (commit === '') return 'unknown';
   const changed = git('status', '--porcelain') !== '';
   return `${commit} (${git('log', '-1', '--format=%cs')})${changed ? ' with uncommitted changes' : ''}, ${command === 'build' ? 'built' : 'dev server'}`;
+}
+
+/**
+ * A build without the soft models (PORTAGE_SOFT not set, `src/look/soft/shipped.ts`): `public/soft/` is taken back
+ * out of the finished copy, nothing else is touched.
+ */
+function leaveOutSoftModels() {
+  let outDir = '';
+  let root = '';
+  return {
+    name: 'portage-no-soft-models',
+    apply: 'build' as const,
+    configResolved(config: { root: string; build: { outDir: string } }) {
+      root = config.root.replace(/\/$/, '');
+      outDir = (config.build.outDir.startsWith('/') ? config.build.outDir : `${root}/${config.build.outDir}`).replace(/\/$/, '');
+    },
+    async closeBundle() {
+      const files = (await import('node:fs' as string)) as { rmSync(path: string, options: { recursive: boolean; force: boolean }): void };
+      // Only ever a copy's own folder: never the game's own `public/soft/`.
+      if (outDir === '' || outDir === root || outDir === `${root}/public`) throw new Error(`not a build folder: ${outDir}`);
+      files.rmSync(`${outDir}/soft`, { recursive: true, force: true });
+    },
+  };
 }
 
 /** Where the relay runs on this computer (`relay/`, `npm run dev`). The dev server passes `/relay` on to it. */
@@ -264,8 +288,9 @@ export default defineConfig(({ command, mode }) => {
   // (Read from the environment. The folder named here is this one, so no `.env` file elsewhere is ever opened.)
   const settings = loadEnv(mode, decodeURIComponent(new URL('.', import.meta.url).pathname), 'PORTAGE_');
   const channel = buildChannel(settings.PORTAGE_CHANNEL);
+  const soft = softModelsShipped(settings.PORTAGE_SOFT, command);
   return {
-  plugins: [...(channel === 'beta' ? [betaTitle] : []), pinsPlugin(settings.PORTAGE_PINS || PINS_FOLDER), modelsPlugin(settings.PORTAGE_MODELS || MODELS_FOLDER), benchMarksPlugin(settings.PORTAGE_BENCH_MARKS || scratchFolder('revamp/bench/marks'))],
+  plugins: [...(channel === 'beta' ? [betaTitle] : []), ...(soft ? [] : [leaveOutSoftModels()]), pinsPlugin(settings.PORTAGE_PINS || PINS_FOLDER), modelsPlugin(settings.PORTAGE_MODELS || MODELS_FOLDER), benchMarksPlugin(settings.PORTAGE_BENCH_MARKS || scratchFolder('revamp/bench/marks'))],
   define: {
     __PORTAGE_BUILD__: JSON.stringify(buildStamp(command)),
     __PORTAGE_VERSION__: JSON.stringify(buildVersion(channel === 'beta')),
@@ -274,6 +299,8 @@ export default defineConfig(({ command, mode }) => {
     // The one setting that says where the relay is: PORTAGE_RELAY, a `wss://` address or a path on the site's
     // own host (`/relay`). A build made without it has no relay: no crew entries in the lobby and no
     // relay code in the bundle. The dev server points at the relay on this computer.
+    // Whether `public/soft/` (the soft look's models) is in this copy: PORTAGE_SOFT=1, or the dev server.
+    __PORTAGE_SOFT__: JSON.stringify(soft),
     __PORTAGE_RELAY__: JSON.stringify(settings.PORTAGE_RELAY ?? (command === 'serve' ? '/relay' : '')),
   },
   server: { port: 5220, strictPort: true, proxy: relayProxy },
