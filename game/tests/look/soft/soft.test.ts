@@ -159,7 +159,7 @@ describe('soft model table', () => {
 });
 
 describe('soft undergrowth', () => {
-  it('is never inside the ground the game keeps clear, nor on a resource node, on every island; low cover only in a camp', () => {
+  it('is never inside the ground the game keeps clear but for short tufts and moss, nor on a resource node, on every island; low cover only in a camp', () => {
     let total = 0;
     let inRing = 0;
     for (const island of ISLANDS) {
@@ -173,10 +173,11 @@ describe('soft undergrowth', () => {
       const nodes = NODES_BY_ISLAND[island.id] ?? [];
       for (const placed of placements) {
         if (camp && Math.hypot(camp.x - placed.x, camp.z - placed.z) < CAMP_CLEARING) {
-          expect(['grass', 'flowers', 'fern']).toContain(placed.kind);
+          expect(['grass', 'flowers', 'fern', 'moss', 'tuft']).toContain(placed.kind);
           inRing += 1;
         }
-        for (const circle of circles) expect(Math.hypot(circle.x - placed.x, circle.z - placed.z)).toBeGreaterThanOrEqual(circle.radius);
+        // Wave B: the open ground takes a short tuft or moss (`dense.test.ts` holds where); nothing else.
+        if (placed.kind !== 'tuft' && placed.kind !== 'moss') for (const circle of circles) expect(Math.hypot(circle.x - placed.x, circle.z - placed.z)).toBeGreaterThanOrEqual(circle.radius);
         for (const node of nodes) expect(Math.hypot(node.position.x - placed.x, node.position.z - placed.z)).toBeGreaterThanOrEqual(2.4);
       }
     }
