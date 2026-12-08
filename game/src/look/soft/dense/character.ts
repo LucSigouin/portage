@@ -11,7 +11,7 @@
  * | birch | a birch grove | ferns in drifts, white and yellow flowers, young birch, moss under the trees: light and soft |
  * | meadow | apple rows or a farmhouse | grass and flowers, bushes along its edges, few rocks |
  * | clearing | a hunt shack or a bell post | fireweed, cut stumps, raspberry-like shrub, grass: ground once cleared |
- * | works | a cook shack, a jammer winch, a tool shed or boom timbers | pebbles and gravel, weeds, fireweed, old timbers, sedge |
+ * | works | a cook shack, a jammer winch, a tool shed or boom timbers | pebbles and gravel, sedge and weeds, old timbers, a little fireweed |
  * | rock | granite or ridge ground, a cairn, or 40+ boulders a hectare on high ground | lichen and moss, pebbles and stones, juniper-low shrub, young spruce; few flowers |
  * | gravel | 25+ boulders a hectare, or a fish rack | pebbles, sedge, driftwood on a long shore, low bush |
  * | mossy | the Fog | moss, ferns, sedge, damp and dark |
@@ -129,7 +129,7 @@ const BASE: Record<CharacterId, Omit<Character, 'id'>> = {
   },
   clearing: {
     low: { grass: 4, fireweed: 0.8, flowers: 1, moss: 0.6, stump: 0.12 },
-    middle: { fireweed: 3, shrub: 2, grass: 2, fern: 1 },
+    middle: { shrub: 2.5, grass: 2.2, fireweed: 1.6, fern: 1.2 },
     edge: { shrub: 3, birchling: 2, log: 1.5, stump: 1, fern: 1 },
     beach: { sedge: 2, grass: 2, pebble: 1, log: 0.6 },
     clumps: 0.065, reeds: 0.5, lilies: 0.2, blooms: [WHITE, PINK, YELLOW], grassTint: [1.04, 1, 0.86], logTint: [0.85, 0.82, 0.78],
@@ -137,7 +137,7 @@ const BASE: Record<CharacterId, Omit<Character, 'id'>> = {
   },
   works: {
     low: { grass: 3, pebble: 3, sedge: 1.5, fireweed: 0.4, moss: 0.4 },
-    middle: { grass: 2, fireweed: 2, sedge: 2, bush: 1 },
+    middle: { grass: 2.5, sedge: 2.5, bush: 1.2, shrub: 0.8, fireweed: 0.6 },
     edge: { shrub: 2, log: 2, stone: 1.5, birchling: 1, bush: 1 },
     beach: { pebble: 3, sedge: 2, log: 1.2, stone: 1 },
     clumps: 0.065, reeds: 0.3, lilies: 0.05, blooms: [YELLOW, WHITE], grassTint: [1.08, 1.02, 0.82], logTint: [0.75, 0.68, 0.6],

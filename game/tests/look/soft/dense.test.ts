@@ -12,7 +12,8 @@ import { landingPath, walkable } from '../../../src/sim/country.ts';
 import { scatterIsland } from '../../../src/sim/scatter.ts';
 import { placementSolids } from '../../../src/sim/solids.ts';
 import { floraMixFor } from '../../../src/data/flora.ts';
-import { DenseLayer, densePlacements } from '../../../src/look/soft/dense.ts';
+import { DENSE_MOST, DenseLayer, densePlacements } from '../../../src/look/soft/dense.ts';
+import { growIsland } from '../../../src/look/soft/dense/grow.ts';
 import type { DensePlacement } from '../../../src/look/soft/dense.ts';
 import { KINDS } from '../../../src/look/soft/dense/kinds.ts';
 import { characterOf } from '../../../src/look/soft/dense/character.ts';
@@ -129,6 +130,10 @@ describe('dense islands: full, and each its own', () => {
       expect(density.barePatch).toBeLessThanOrEqual(8);
     });
   }
+
+  it('draws every island whole: no island grows more than the cap keeps, so no strip loses its carpet', () => {
+    for (const island of ISLANDS) expect(growIsland(island).placements.length, island.id).toBeLessThanOrEqual(DENSE_MOST);
+  });
 
   it('reads each island\'s character from its data', () => {
     const expected: Record<string, string> = {

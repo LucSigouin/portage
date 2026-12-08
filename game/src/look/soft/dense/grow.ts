@@ -263,7 +263,7 @@ export function growIsland(island: IslandDefinition): Grown {
       const roll = random();
       const past = pastRim(island, x, z);
       if (past > GROWN_PAST_RIM) continue;
-      if (roll > tufts * (0.55 + drift(x / 13, z / 13) * 0.7) * (ground.open.edge(x, z) < 0 ? 0.6 : 1)) continue;
+      if (roll > tufts * (0.75 + drift(x / 13, z / 13) * 0.5) * (ground.open.edge(x, z) < 0 ? 0.9 : 1)) continue;
       const height = ground.height(x, z);
       if (height < 0.3) continue;
       if (past > 0 && (placeNear(x, z) !== island.id || !walkable(x, z))) continue;

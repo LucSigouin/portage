@@ -26,7 +26,7 @@ export { DENSE_KINDS };
 export type { DenseKind, DensePlacement };
 
 /** The most an island gets. */
-export const DENSE_MOST = 26000;
+export const DENSE_MOST = 34000;
 
 /** The tallest a thing a walker passes through stands, metres: low enough that walking through it reads as undergrowth. */
 export const DENSE_TALLEST = 1.15;
