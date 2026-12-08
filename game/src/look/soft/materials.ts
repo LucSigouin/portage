@@ -270,6 +270,78 @@ export function softTerrain(source: THREE.ShaderMaterial): THREE.MeshStandardMat
   return material;
 }
 
+/**
+ * The fade a landmark the walker stands on keeps (the quarry's benches, a dock, a dam's crest): it never fades for
+ * being near the eye (the play camera rides inside the bench a row up and sees out through the block's back faces), but
+ * a block that stands between the eye and the player, above the line of sight, fades as any model does: a loose block
+ * never hides the player (wave B: the player was half hidden at the quarry where today's look shows them whole).
+ */
+/** On a walk-on landmark, only what lies this share of the way or more from the eye to the player fades for the player. */
+export const WALK_ON_SEE_FROM = 0.45;
+/** ... and only what lies right on the line of sight: a cliff face beside it stays whole (it showed the hill through). */
+export const WALK_ON_CLEAR = { gone: 0.25, whole: 0.6 } as const;
+export const SUBJECT_FADE_FRAGMENT = /* glsl */ `
+  {
+    float reach = dot(uSoftSubject, uSoftSubject);
+    float along = reach > 0. ? dot(vSoftView, uSoftSubject) / reach : 2.;
+    // Only the stretch nearer the player than the eye (WALK_ON_SEE_FROM of the way): the bench the camera rides in,
+    // or the wall it hugs, stays whole; a block in front of the player fades.
+    if (along > ${WALK_ON_SEE_FROM.toFixed(2)} && along < 1. - 0.8 / max(sqrt(reach), 0.8) && vSoftHeight > mix(uSoftLine.x, uSoftLine.y, along) - ${LINE_FLOOR.toFixed(2)}) {
+      float keep = smoothstep(${WALK_ON_CLEAR.gone.toFixed(2)}, ${WALK_ON_CLEAR.whole.toFixed(2)}, length(vSoftView - uSoftSubject * along));
+      vec2 cell = mod(floor(gl_FragCoord.xy), 4.);
+      float bayer = mod(cell.x * 4. + cell.y * 9., 16.) / 16. + 1. / 32.;
+      if (keep < bayer) discard;
+    }
+  }
+`;
+
+/**
+ * Cut stone, not one flat grey: the quarry's blocks shaded by world-placed strata (the rock's beds, a few centimetres
+ * to half a metre) and a slow mottle, as today's look draws its rock with marks. Shares of the model's own colour.
+ */
+export const STONE = { beds: 0.08, mottle: 0.1, bedMetres: 0.42 } as const;
+const STONE_FRAGMENT = /* glsl */ `
+  {
+    float bed = sin(vSoftStone.y / ${STONE.bedMetres.toFixed(2)} * 6.2832 + sin(vSoftStone.x * 0.37 + vSoftStone.z * 0.23) * 1.7);
+    float mottle = sin(vSoftStone.x * 1.3 + sin(vSoftStone.z * 0.9) * 2.0) * sin(vSoftStone.z * 1.1 - vSoftStone.y * 0.7);
+    diffuseColor.rgb *= 1. + bed * ${STONE.beds.toFixed(2)} + mottle * ${STONE.mottle.toFixed(2)};
+  }
+`;
+
+const seeThroughCache = new Map<string, THREE.MeshStandardMaterial>();
+
+/**
+ * A walk-on landmark's model material (`dress.ts` gives these `SOFT_SOLID`: no fade at all) with the subject's fade put
+ * back (`SUBJECT_FADE_FRAGMENT`) and, for stone (`stone`), the quarry's strata. Cached by source.
+ */
+export function seeThrough(source: THREE.MeshStandardMaterial, stone: boolean): THREE.MeshStandardMaterial {
+  const key = `${source.uuid}#${stone ? 's' : ''}`;
+  const known = seeThroughCache.get(key);
+  if (known) return known;
+  const material = source.clone();
+  // A standard material's copy puts its own defines back (`STANDARD` alone): the source's (SOFT_SOLID, SOFT_GONE) kept.
+  material.defines = { ...source.defines };
+  material.name = `${source.name}-see-through${stone ? '-stone' : ''}`;
+  material.userData = { ...source.userData, soft: true, softSeeThrough: true };
+  const base = source.onBeforeCompile.bind(source);
+  const baseKey = source.customProgramCacheKey.bind(source);
+  material.customProgramCacheKey = () => `${baseKey()}-see-through${stone ? '-stone' : ''}`;
+  material.onBeforeCompile = (shader, renderer) => {
+    base(shader, renderer);
+    if (stone) {
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vSoftStone;')
+        .replace('#include <project_vertex>', '#include <project_vertex>\n  vSoftStone = (modelMatrix * vec4(transformed, 1.)).xyz;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vSoftStone;')
+        .replace('#include <color_fragment>', `#include <color_fragment>\n${STONE_FRAGMENT}`);
+    }
+    shader.fragmentShader = shader.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\n${SUBJECT_FADE_FRAGMENT}`);
+  };
+  seeThroughCache.set(key, material);
+  return material;
+}
+
 /** What a source material becomes: a soft one, or null when the soft look leaves it as it is (effects, marks, the sky). */
 export function softSurface(source: THREE.Material): THREE.Material | null {
   if (source.userData.soft) return source;
@@ -287,6 +359,8 @@ export function softSurface(source: THREE.Material): THREE.Material | null {
 export function disposeSoftMaterials(): void {
   for (const material of thingMaterials?.values() ?? []) material.dispose();
   for (const material of terrainCache.values()) material.dispose();
+  for (const material of seeThroughCache.values()) material.dispose();
   thingMaterials = null;
   terrainCache.clear();
+  seeThroughCache.clear();
 }

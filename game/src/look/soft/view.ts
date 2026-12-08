@@ -27,7 +27,7 @@ import { DenseLayer } from './dense.ts';
 import { LINE_UNIFORM, SUBJECT_UNIFORM } from './materials.ts';
 import { Dressing } from './dress.ts';
 import { SoftFigures } from './figure.ts';
-import { setWetGround, softSurface } from './materials.ts';
+import { seeThrough, setWetGround, softSurface } from './materials.ts';
 import type { ModelLibrary } from './models.ts';
 import { softPalette } from './palette.ts';
 import type { SoftPalette } from './palette.ts';
@@ -245,6 +245,11 @@ export class SoftWorldView extends InkWashWorldView {
       const mesh = object as THREE.Mesh;
       if (!mesh.isMesh || !mesh.material || Array.isArray(mesh.material)) return;
       const material = mesh.material;
+      // A walk-on landmark's model (`dress.ts`, SOFT_SOLID): the subject's fade put back, the quarry's stone given beds.
+      if (material.userData.soft && (material as THREE.ShaderMaterial).defines?.SOFT_SOLID && !material.userData.softSeeThrough && mesh.name.startsWith('model:landmark/')) {
+        mesh.material = seeThrough(material as THREE.MeshStandardMaterial, mesh.name.startsWith('model:landmark/quarry_cut'));
+        return;
+      }
       if (material.userData.soft || material.userData.softKept) return;
       // The fog wall's banks: soft and see-through in the haze's own colour, not a solid pale heap.
       if (mesh.name === 'fog_heap') {
