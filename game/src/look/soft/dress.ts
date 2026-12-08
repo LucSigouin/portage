@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { NODE_TYPE_IDS, nodeGeometry } from '../nodes.ts';
 import { coarsePropLibrary, farPropLibrary, finePropLibrary } from '../props.ts';
-import { HIDE_GONE, softThing } from './materials.ts';
+import { HIDE_GONE, NEAR_FADE_FRAGMENT, NEAR_FADE_VERTEX, softThing } from './materials.ts';
 import type { Model, ModelLibrary, ModelPart } from './models.ts';
 import { SITE_FITTED, fitsByGround, groundFit } from './table.ts';
 import { layDock } from './dock.ts';
@@ -55,11 +55,12 @@ function modelMaterial(part: ModelPart, gone: boolean, index: number, file: stri
   material.customProgramCacheKey = () => `soft-model-${gone ? 'g' : ''}${material.map ? 'm' : ''}${material.vertexColors ? 'v' : ''}`;
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 aInst;\n#ifdef SOFT_GONE\nattribute float aGone;\n#endif\nvarying float vSoftSpent;')
+      .replace('#include <common>', '#include <common>\nattribute vec4 aInst;\n#ifdef SOFT_GONE\nattribute float aGone;\n#endif\nvarying float vSoftSpent;\nvarying float vSoftEye;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vSoftSpent = aInst.y;')
-      .replace('#include <project_vertex>', `#include <project_vertex>\n${HIDE_GONE}`);
+      .replace('#include <project_vertex>', `#include <project_vertex>\n${HIDE_GONE}\n${NEAR_FADE_VERTEX}`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vSoftSpent;')
+      .replace('#include <common>', '#include <common>\nvarying float vSoftSpent;\nvarying float vSoftEye;')
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\n${NEAR_FADE_FRAGMENT}`)
       .replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.3, .55, .15))) * .9 + .04, vSoftSpent * .7);');
   };
   materials.set(key, material);
@@ -125,12 +126,12 @@ export function keepTree(index: number, distance: number, keepAll: number, keep:
 }
 
 /**
- * Metres from the eye inside which a prop's instance is left out: a tree model's crown is wider than the coded one,
- * and a camera that stands in it sees only leaves. A far prop (an island's distant stand-in) never draws by the eye.
+ * Metres from the eye inside which a prop's instance is left out: only a far prop (an island's distant stand-in),
+ * which never draws by the eye. Near things are no longer left out (trees popped out of sight): every model fades
+ * out by the eye instead (`materials.ts` `NEAR_FADE`).
  */
 export function propNearest(id: string): number {
-  if (!id.startsWith('prop/')) return 0;
-  return id.endsWith('-far') ? 60 : 4.5;
+  return id.startsWith('prop/') && id.endsWith('-far') ? 60 : 0;
 }
 
 /** The dressing of the whole world, kept up as the eye moves. */
@@ -231,7 +232,7 @@ export class Dressing {
         else this.refuse(id, count, 'its model could not be laid along the coded one');
         continue;
       }
-      const fit = model.exact && fitsByGround(id) ? fitFor(mesh, model, false) : null;
+      const fit = model.exact && fitsByGround(id) ? fitFor(mesh, id, model, false) : null;
       if (fit && 'refused' in fit) {
         this.refuse(id, count, fit.refused);
         continue;
@@ -289,7 +290,8 @@ export class Dressing {
     const instanced = (original as THREE.InstancedMesh).isInstancedMesh;
     const node = id.startsWith('node/');
     const hasSpent = model.parts.some((part) => SPENT_PART.test(part.name));
-    const fit = fitFor(original, model, farIsOriginal) as Fit;
+    const chosen = fitFor(original, id, model, farIsOriginal);
+    const fit = chosen && 'scale' in chosen ? chosen : null;
     const capacity = instanced ? (original as THREE.InstancedMesh).instanceMatrix.count : 1;
     const make = (which: 'full' | 'far'): { meshes: THREE.Mesh[]; instances: THREE.InstancedBufferAttribute | null } => {
       const instances = instanced ? new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4) : null;
@@ -466,7 +468,7 @@ const scratch = new THREE.Vector3();
  * exact prop, node or landmark: its ground fitted to the coded box and origin (`groundFit`), or refused with why when
  * it is more than 15% off. Others (the far tier, people): as made.
  */
-function fitFor(original: THREE.Mesh, model: Model, farIsOriginal: boolean): Fit | null | { refused: string } {
+function fitFor(original: THREE.Mesh, id: string, model: Model, farIsOriginal: boolean): Fit | null | { refused: string } {
   const geometry = (original.geometry.userData.full as THREE.BufferGeometry | undefined) ?? original.geometry;
   geometry.computeBoundingBox();
   const box = geometry.boundingBox!;
@@ -474,7 +476,7 @@ function fitFor(original: THREE.Mesh, model: Model, farIsOriginal: boolean): Fit
     const scale = Math.max(0.05, box.max.y - Math.max(0, box.min.y)) / model.height;
     return { scale: [scale, scale, scale], shift: [0, 0, 0] };
   }
-  if (!fitsByGround(model.id)) return null;
+  if (!fitsByGround(id)) return null;
   const fit = groundFit(model.box, [...box.min.toArray(), ...box.max.toArray()]);
   if (!fit.ok) return { refused: `its ground is ${fit.ratios.map((ratio) => `${ratio.toFixed(2)}x`).join(' by ')} its coded shape's (more than 15% off)` };
   return { scale: fit.scale, shift: fit.shift };
