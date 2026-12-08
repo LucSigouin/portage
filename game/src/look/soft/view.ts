@@ -66,6 +66,11 @@ export class SoftWorldView extends InkWashWorldView {
   private readonly key = new THREE.DirectionalLight(0xffffff, 3);
   private readonly hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1.5);
   private readonly lamps: THREE.PointLight[] = [];
+  /**
+   * The moon's fill: a cold, dim light from over the eye's shoulder, as strong as the night is deep, so a figure, the
+   * canoe and the ground near them read at night whichever way the moon is (the old look keeps them pale at night).
+   */
+  private readonly moonFill = new THREE.DirectionalLight(0xa9bde6, 0);
   private readonly fog = new THREE.FogExp2(0xcccccc, 0.001);
   private readonly mirrorCamera = new THREE.PerspectiveCamera();
   private mirrorTarget: THREE.WebGLRenderTarget | null = null;
@@ -100,8 +105,10 @@ export class SoftWorldView extends InkWashWorldView {
   }
 
   protected override makeRenderer(): THREE.WebGLRenderer {
-    // The soft look draws straight to the canvas: it needs the canvas's own depth and multisampling.
-    return new THREE.WebGLRenderer({ antialias: true, alpha: false, depth: true, stencil: false, powerPreference: 'high-performance' });
+    // The soft look draws straight to the canvas: it needs the canvas's own depth, and multisampling at full only (the
+    // middle and phone settings save their time there: the setting the game starts at decides, as a pin does).
+    const startTier = softTier(this.graphics ?? null, 0, pinnedTier(new URLSearchParams(window.location.search).get('soft')));
+    return new THREE.WebGLRenderer({ antialias: SOFT_SETTINGS[startTier].msaa, alpha: false, depth: true, stencil: false, powerPreference: 'high-performance' });
   }
 
   override mount(container: HTMLElement): void {
@@ -129,12 +136,13 @@ export class SoftWorldView extends InkWashWorldView {
     this.key.shadow.camera.near = 1;
     this.key.shadow.camera.far = 600;
     for (let slot = 0; slot < LAMP_SLOTS; slot += 1) {
-      const lamp = new THREE.PointLight(0xffc78a, 0, 10, 1.4);
+      // A pool as wide as the old look's (its `reach`): falling off with distance, not with its square.
+      const lamp = new THREE.PointLight(0xffc78a, 0, 10, 1);
       lamp.castShadow = false;
       this.lamps.push(lamp);
       this.scene.add(lamp);
     }
-    this.scene.add(sky.mesh, this.key, this.key.target, this.hemi, this.softRain.mesh);
+    this.scene.add(sky.mesh, this.key, this.key.target, this.hemi, this.moonFill, this.moonFill.target, this.softRain.mesh);
     this.restyle();
     for (const island of this.islands) {
       this.dressing.dress(island.group);
@@ -145,7 +153,7 @@ export class SoftWorldView extends InkWashWorldView {
         this.survivorRoots.push(root);
       });
     }
-    this.dense = new DenseLayer(this.library, this.islands);
+    this.dense = new DenseLayer(this.library, this.islands, this.scene);
     if (this.trees) this.dressing.dressForest(this.trees.near, this.trees.far);
     this.softReady = true;
   }
@@ -286,11 +294,19 @@ export class SoftWorldView extends InkWashWorldView {
       light.visible = strength > 0.01;
       if (!light.visible || !lamp) return;
       lit += 1;
-      light.position.set(...lamp.position);
+      // Hung higher than the flame: the pool spreads as wide as the old look's painted one instead of a hot spot.
+      light.position.set(lamp.position[0], lamp.position[1] + (lamp.reach > 30 ? 0 : 2.5), lamp.position[2]);
       light.color.setRGB(lamp.tint[0], lamp.tint[1] * 0.92, lamp.tint[2] * 0.8, THREE.SRGBColorSpace);
-      light.distance = lamp.reach * 2.2;
-      light.intensity = strength * (lamp.reach > 30 ? 40 : 9);
+      // Lit to the old look's pool and past it (it fades out by three reaches); the beacon is seen from far off.
+      light.distance = lamp.reach * 3.5;
+      light.intensity = strength * (lamp.reach > 30 ? 60 : 70);
     });
+    // The moon's fill, from behind and above the eye toward what it looks at, cold, only at night (and less in cloud).
+    this.moonFill.intensity = palette.night * 0.45;
+    this.moonFill.position.set(eye.x + (eye.x - subject.x) * 0.5, eye.y + 25, eye.z + (eye.z - subject.z) * 0.5);
+    this.moonFill.target.position.set(subject.x, subject.y, subject.z);
+    this.moonFill.target.updateMatrixWorld();
+    this.moonFill.visible = palette.night > 0.02;
     this.lampsLit = lit;
     return palette;
   }
