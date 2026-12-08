@@ -194,6 +194,7 @@ export class App {
       this.builtPose = null;
     }
 
+    const ghost = built ? null : session.placingGhost;
     const frame: FrameInfo = {
       frameSeconds,
       ...(dueSeconds === undefined ? {} : { dueSeconds }),
@@ -202,6 +203,7 @@ export class App {
       paused: session.paused,
       panelOpen: built === null && coversPlayView(session.panels),
       trackedQuestTarget: session.game ? selectTrackedQuestTarget(session.game, session.localPlayerId)?.position ?? null : null,
+      placingGhost: ghost ? { kind: ghost.kind, x: ghost.x, z: ghost.z, turn: ghost.turn, refused: ghost.refusal !== null } : null,
     };
     // The chase camera is kept up either way, so the cut back from the built view lands where the view was left.
     const chase = this.updateCamera(state, frameSeconds, steppedSeconds, built !== null);
@@ -228,6 +230,7 @@ export class App {
       playerId: session.localPlayerId,
       hostId: session.hostId,
       hostQuiet: session.hostQuiet,
+      placing: ghost,
       paused: session.paused,
       cameraYaw: this.camera.yaw,
       toasts: this.toasts.models((dropId) => session.game !== null && standingDrop(session.game, session.localPlayerId, dropId) !== null),

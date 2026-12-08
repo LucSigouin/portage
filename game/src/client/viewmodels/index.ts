@@ -59,6 +59,8 @@ export interface InterfaceModelInput {
   hostId?: PlayerId | null;
   /** True on a guest's screen while it has had no word from the host: the HUD says so until it has. */
   hostQuiet?: boolean;
+  /** The ghost of a camp thing being set down (`viewmodels/placing.ts`): its slip stands in for the prompt. */
+  placing?: import('./placing.ts').PlacingGhost | null;
   paused: boolean;
   /** Bearing the camera looks along, radians. */
   cameraYaw: number;
@@ -171,7 +173,7 @@ export function buildInterfaceModel(input: InterfaceModelInput): InterfaceModel 
     patternedMeters: settings.accessibility.patternedMeters,
     paused: input.paused,
     lobby: panels.screen === 'lobby' ? withLobbyFeedback(withLobbyFullscreen(buildLobbyModel(input.slots, input.latestSlot, input.crew ?? null), input.fullscreen)) : null,
-    hud: game ? buildHudModel(game, settings, input.cameraYaw, input.playerId ?? 0, input.hostId ?? null, input.hostQuiet ?? false) : null,
+    hud: game ? buildHudModel(game, settings, input.cameraYaw, input.playerId ?? 0, input.hostId ?? null, input.hostQuiet ?? false, input.placing ?? null) : null,
     toasts: input.toasts,
     panel: beneath ? buildPanelModel(beneath, input) : null,
     openPanels: [...panels.stack],

@@ -7,7 +7,7 @@ import type { CharacterId } from '../data/index.ts';
 import type { InputAction } from '../settings/index.ts';
 import type { Command } from '../sim/index.ts';
 import type { BoatTabId, PanelId, SettingsTabId } from './panels.ts';
-import type { StationId } from '../data/index.ts';
+import type { PlaceableId, StationId } from '../data/index.ts';
 import type { NoteId } from '../data/bottles.ts';
 
 /** Panels the UI may ask to open. Dialogue and confirm dialogs open by themselves. */
@@ -46,6 +46,8 @@ export type InterfaceIntent =
   | { type: 'dismiss_note' }
   // the rules engine
   | { type: 'command'; command: Command }
+  /** "Set down" on a carried camp thing: the ghost walks ahead until it is set down or put away (`viewmodels/placing.ts`). */
+  | { type: 'set_down'; itemId: PlaceableId }
   // settings
   | { type: 'change_setting'; setting: SettingId; value: SettingValue }
   | { type: 'begin_rebind'; action: InputAction; slot: number }

@@ -11,6 +11,8 @@ import { HOST_QUIET_TEXT } from './crew.ts';
 import { atTheShore } from './shore.ts';
 import { buildPinCards } from './pins.ts';
 import { portageLine, portagePrompt } from './portage.ts';
+import { placingPrompt, takeUpPrompt } from './placing.ts';
+import type { PlacingGhost } from './placing.ts';
 import { SLEEP_FROM_TEXT, bearingDegrees, cardinalName, distanceText, durationText, primaryKey } from './format.ts';
 import type {
   CompassMarkModel, CompassModel, CrewRowModel, HotbarSlotModel, HudModel, MeterModel,
@@ -193,10 +195,13 @@ function buildCompass(state: GameState, cameraYaw: number, trackedQuestId: strin
 /** The prompt aboard a canoe beached where the thick bush comes down to the water. */
 export const BUSH_TO_THE_WATER_TEXT = 'Thick bush to the water: no way ashore here';
 
-function buildPrompt(state: GameState, settings: Settings, playerId: PlayerId, time: TimeOfDay): PromptModel | null {
+function buildPrompt(state: GameState, settings: Settings, playerId: PlayerId, time: TimeOfDay, placing: PlacingGhost | null = null): PromptModel | null {
+  // Setting a camp thing down (`viewmodels/placing.ts`): its slip is the only one.
+  if (placing) return placingPrompt(placing, settings);
   // The portage (`viewmodels/portage.ts`): under the canoe its key is the only prompt; by a carried canoe, taking hold
-  // stands where boarding would; by one that may be lifted, the portage key goes on the slip beside the other.
-  const portage = portagePrompt(state, settings, playerId);
+  // stands where boarding would; by one that may be lifted, the portage key goes on the slip beside the other. By a
+  // camp thing set down, with no canoe to lift, the same key takes it up.
+  const portage = portagePrompt(state, settings, playerId) ?? takeUpPrompt(state, settings, playerId);
   if (portage && (playerOf(state, playerId).mode === 'portage' || state.canoe.portagedBy.length > 0)) return { ...portage, mode: 'press' };
   const withPortage = (prompt: PromptModel | null): PromptModel | null => (portage === null ? prompt : prompt ? { ...prompt, also: portage } : { ...portage, mode: 'press' });
   return withPortage(buildInteractPrompt(state, settings, playerId, time));
@@ -278,6 +283,7 @@ function buildHint(state: GameState, settings: Settings, playerId: PlayerId): st
  */
 export function buildHudModel(
   state: GameState, settings: Settings, cameraYaw: number, playerId: PlayerId = 0, hostId: PlayerId | null = null, hostQuiet = false,
+  placing: PlacingGhost | null = null,
 ): HudModel {
   const player = playerOf(state, playerId);
   const time = selectTimeOfDay(state, playerId);
@@ -295,7 +301,7 @@ export function buildHudModel(
     trackers,
     pins: buildPinCards(state, playerId),
     compass: buildCompass(state, cameraYaw, tracker?.questId ?? null, playerId),
-    prompt: buildPrompt(state, settings, playerId, time),
+    prompt: buildPrompt(state, settings, playerId, time, placing),
     clockText: `Day ${time.day}, ${time.clock}`,
     night: time.isNight,
     weatherText: weather.nextKind === weather.kind
