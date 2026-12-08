@@ -52,17 +52,58 @@ interface Dressed {
   /** The model's right hand, and a soft copy of each coded tool the old look has put in the figure's hand. */
   hand: THREE.Object3D | null;
   tools: Map<THREE.Object3D, THREE.Mesh>;
-  /** The right arm's bones, raised to hold a tool ahead while the clip would let it hang; the last pose set, so it is never set twice on one the clip did not write. */
+  /** The right arm's bones, posed for the carry while the clip would let them hang; the last pose set, so it is never set twice on one the clip did not write. */
   arm: { upper: THREE.Object3D; fore: THREE.Object3D; set: THREE.Quaternion[] } | null;
 }
 
-/** How far the right arm is raised to hold a tool ahead (radians about each bone's own x): the upper arm forward, the forearm bent up. */
-export const HOLD_RAISE = { upper: 0.9, fore: 1.2 };
-/** Clips whose right arm hangs: a tool held in them is held up ahead instead. */
+/**
+ * The carry with a tool in hand, in the figure's own frame (it faces +z, its right side is -x): the upper arm hangs a
+ * little forward, the forearm points ahead and a little down across the body, so the tool rides ahead of the hip.
+ * `swing` is the share of the clip's own upper-arm swing kept in the walk.
+ */
+export const CARRY = {
+  upper: new THREE.Vector3(-0.06, -0.95, 0.28).normalize(),
+  fore: new THREE.Vector3(0.2, -0.32, 1).normalize(),
+  swing: 0.35,
+} as const;
+/** Clips whose right arm hangs: a tool held in them is carried ahead instead. */
 export const HANGING_CLIPS: ReadonlySet<string> = new Set(['idle', 'walk']);
 
-const raise = new THREE.Quaternion();
-const X_AXIS = new THREE.Vector3(1, 0, 0);
+const boneAt = new THREE.Vector3();
+const childAt = new THREE.Vector3();
+const want = new THREE.Vector3();
+const turn = new THREE.Quaternion();
+const worldTurn = new THREE.Quaternion();
+const parentTurn = new THREE.Quaternion();
+const rootTurn = new THREE.Quaternion();
+
+/** Turn `bone` the least way so the line from it to `child` points along `direction` (world, unit). */
+function aim(bone: THREE.Object3D, child: THREE.Object3D, direction: THREE.Vector3): void {
+  bone.getWorldPosition(boneAt);
+  child.getWorldPosition(childAt);
+  turn.setFromUnitVectors(childAt.sub(boneAt).normalize(), direction);
+  bone.getWorldQuaternion(worldTurn).premultiply(turn);
+  if (bone.parent) bone.parent.getWorldQuaternion(parentTurn);
+  else parentTurn.identity();
+  bone.quaternion.copy(parentTurn.invert().multiply(worldTurn));
+  bone.updateMatrixWorld(true);
+}
+
+/**
+ * Pose the right arm for the carry (`CARRY`) over what the clip set: the upper arm, then the forearm, aimed in the
+ * figure's frame (`root`). `swing` keeps that share of the clip's own upper-arm direction (the walk's swing).
+ */
+export function carryArm(root: THREE.Object3D, upper: THREE.Object3D, fore: THREE.Object3D, hand: THREE.Object3D, swing = 0): void {
+  root.updateMatrixWorld(true);
+  root.getWorldQuaternion(rootTurn);
+  upper.getWorldPosition(boneAt);
+  fore.getWorldPosition(childAt);
+  const clipDirection = childAt.sub(boneAt).normalize();
+  want.copy(CARRY.upper).applyQuaternion(rootTurn).lerp(clipDirection, swing).normalize();
+  aim(upper, fore, want);
+  want.copy(CARRY.fore).applyQuaternion(rootTurn);
+  aim(fore, hand, want);
+}
 
 /** Turn a figure's coded parts off and put the model on in their place. */
 function hideCoded(root: THREE.Object3D, keep: THREE.Object3D): void {
@@ -172,11 +213,10 @@ export class SoftFigures {
     const holding = [...entry.root.children].some((child) => child.name.startsWith('tool:') && child.visible);
     if (entry.arm) {
       const { upper, fore, set } = entry.arm;
-      // The clip writes the arm each frame; where it did not (the same pose as last set), it is not raised again.
+      // The clip writes the arm each frame; where it did not (the same pose as last set), it is not posed again.
       const written = set.length === 0 || !upper.quaternion.equals(set[0]) || !fore.quaternion.equals(set[1]);
       if (holding && HANGING_CLIPS.has(entry.clip) && written) {
-        upper.quaternion.multiply(raise.setFromAxisAngle(X_AXIS, HOLD_RAISE.upper));
-        fore.quaternion.multiply(raise.setFromAxisAngle(X_AXIS, HOLD_RAISE.fore));
+        carryArm(entry.root, upper, fore, entry.hand, entry.clip === 'walk' ? CARRY.swing : 0);
         entry.arm.set = [upper.quaternion.clone(), fore.quaternion.clone()];
       }
     }

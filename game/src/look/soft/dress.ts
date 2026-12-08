@@ -10,10 +10,11 @@
 import * as THREE from 'three';
 import { NODE_TYPE_IDS, nodeGeometry } from '../nodes.ts';
 import { coarsePropLibrary, farPropLibrary, finePropLibrary } from '../props.ts';
-import { HIDE_GONE, NEAR_FADE_FRAGMENT, NEAR_FADE_PARS, NEAR_FADE_VERTEX, SUBJECT_UNIFORM, softThing } from './materials.ts';
+import { HIDE_GONE, LINE_UNIFORM, NEAR_FADE_FRAGMENT, NEAR_FADE_PARS, NEAR_FADE_VERTEX, SUBJECT_UNIFORM, softThing } from './materials.ts';
 import type { Model, ModelLibrary, ModelPart } from './models.ts';
-import { SITE_FITTED, fitsByGround, groundFit } from './table.ts';
+import { SITE_FITTED, fitsByGround, groundFit, walkedOn } from './table.ts';
 import { layDock } from './dock.ts';
+import { groundHeight } from '../../sim/index.ts';
 
 export const HIDDEN_LAYER = 31;
 
@@ -44,24 +45,25 @@ const SPENT_PART = /spent|used|empty|stump|gone|bare/i;
 
 /** A model's material, with the old look's per-instance wash and the node's two halves. Shared per part and kind. */
 const materials = new Map<string, THREE.MeshStandardMaterial>();
-function modelMaterial(part: ModelPart, gone: boolean, index: number, file: string): THREE.MeshStandardMaterial {
-  const key = `${file}#${index}#${gone ? 'g' : ''}`;
+function modelMaterial(part: ModelPart, gone: boolean, index: number, file: string, solid = false): THREE.MeshStandardMaterial {
+  const key = `${file}#${index}#${gone ? 'g' : ''}${solid ? 's' : ''}`;
   const known = materials.get(key);
   if (known) return known;
   const material = part.material.clone();
   material.name = `soft-model-${file}`;
   material.userData.soft = true;
-  material.defines = { ...(gone ? { SOFT_GONE: 1 } : {}) };
-  material.customProgramCacheKey = () => `soft-model-${gone ? 'g' : ''}${material.map ? 'm' : ''}${material.vertexColors ? 'v' : ''}`;
+  material.defines = { ...(gone ? { SOFT_GONE: 1 } : {}), ...(solid ? { SOFT_SOLID: 1 } : {}) };
+  material.customProgramCacheKey = () => `soft-model-${gone ? 'g' : ''}${solid ? 's' : ''}${material.map ? 'm' : ''}${material.vertexColors ? 'v' : ''}`;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uSoftSubject = SUBJECT_UNIFORM;
+    shader.uniforms.uSoftLine = LINE_UNIFORM;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 aInst;\n#ifdef SOFT_GONE\nattribute float aGone;\n#endif\nvarying float vSoftSpent;\nvarying float vSoftEye;\nvarying vec3 vSoftView;')
+      .replace('#include <common>', '#include <common>\nattribute vec4 aInst;\n#ifdef SOFT_GONE\nattribute float aGone;\n#endif\nvarying float vSoftSpent;\nvarying float vSoftEye;\nvarying vec3 vSoftView;\nvarying float vSoftHeight;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vSoftSpent = aInst.y;')
       .replace('#include <project_vertex>', `#include <project_vertex>\n${HIDE_GONE}\n${NEAR_FADE_VERTEX}`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying float vSoftSpent;\n${NEAR_FADE_PARS}`)
-      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\n${NEAR_FADE_FRAGMENT}`)
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\n#ifndef SOFT_SOLID\n${NEAR_FADE_FRAGMENT}\n#endif`)
       .replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.3, .55, .15))) * .9 + .04, vSoftSpent * .7);');
   };
   materials.set(key, material);
@@ -303,7 +305,9 @@ export class Dressing {
         shared.setIndex(geometry.index);
         shared.boundingSphere = geometry.boundingSphere;
         if (instances) shared.setAttribute('aInst', instances);
-        const material = modelMaterial(part, node, index, model.file);
+        const lift = instanced ? 0 : benchLift(original, id, part.name, geometry);
+        if (lift !== 0) shared.setAttribute('position', geometry.getAttribute('position').clone().applyMatrix4(new THREE.Matrix4().makeTranslation(0, lift, 0)));
+        const material = modelMaterial(part, node, index, model.file, walkedOn(id));
         const mesh = instanced ? new THREE.InstancedMesh(shared, material, capacity) : new THREE.Mesh(shared, material);
         if (instanced) {
           const instancedMesh = mesh as THREE.InstancedMesh;
@@ -507,6 +511,42 @@ function fitFor(original: THREE.Mesh, id: string, model: Model, farIsOriginal: b
   const fit = groundFit(model.box, [...box.min.toArray(), ...box.max.toArray()]);
   if (!fit.ok) return { refused: `its ground is ${fit.ratios.map((ratio) => `${ratio.toFixed(2)}x`).join(' by ')} its coded shape's (more than 15% off)` };
   return { scale: fit.scale, shift: fit.shift };
+}
+
+/**
+ * The quarry's benches: the model's block tops lie on a plane (the places fixer's reading of the hill), the rules'
+ * on the hill itself plus a lip (`sim/world.ts` `groundHeight`), up to 0.9 m apart on the top row. Each block is
+ * lifted so its floor, its widest up-facing face, is the rules' bench top: feet stand on the drawn stone.
+ */
+export const BENCH_PART = /^block_r(\d+)_c(\d+)$/;
+function benchLift(original: THREE.Mesh, id: string, part: string, geometry: THREE.BufferGeometry): number {
+  if (id !== 'landmark/quarry_cut' || !BENCH_PART.test(part)) return 0;
+  const floor = widestFloor(geometry);
+  if (!floor) return 0;
+  original.updateWorldMatrix(true, false);
+  const at = original.localToWorld(new THREE.Vector3(floor.x, floor.y, floor.z));
+  const lift = groundHeight(at.x, at.z) - at.y;
+  return Math.abs(lift) < 2 ? lift : 0;
+}
+
+/** The middle and height of a geometry's widest up-facing triangle (a block's top), or null. */
+export function widestFloor(geometry: THREE.BufferGeometry): { x: number; y: number; z: number } | null {
+  const position = geometry.getAttribute('position');
+  const index = geometry.index;
+  const count = index ? index.count : position.count;
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), cross = new THREE.Vector3();
+  let best: { x: number; y: number; z: number } | null = null;
+  let widest = 0;
+  for (let i = 0; i + 2 < count; i += 3) {
+    const at = (k: number): number => (index ? index.getX(i + k) : i + k);
+    a.fromBufferAttribute(position, at(0)); b.fromBufferAttribute(position, at(1)); c.fromBufferAttribute(position, at(2));
+    cross.subVectors(b, a).cross(c.clone().sub(a));
+    const area = cross.length() / 2;
+    if (area <= widest || cross.y / (2 * area) < 0.95) continue;
+    widest = area;
+    best = { x: (a.x + b.x + c.x) / 3, y: (a.y + b.y + c.y) / 3, z: (a.z + b.z + c.z) / 3 };
+  }
+  return best;
 }
 
 /** Copy one instance's matrix, its two ground axes scaled by `widen`. */

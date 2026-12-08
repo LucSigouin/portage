@@ -15,13 +15,14 @@ import { atTheShore } from '../../client/viewmodels/shore.ts';
 import { islandCharted } from '../../sim/index.ts';
 import { NPCS, NPC_IDS } from '../../data/index.ts';
 import { lampsOf, poolLamps, LAMP_SLOTS } from '../lamps.ts';
+import { lampLight, LAMP_OFF } from './lamplight.ts';
 import { forestForm, qualityAt, windowPixelRatio } from '../quality.ts';
 import type { ForestForm } from '../quality.ts';
 import { rainVelocity, wetFor } from '../weather.ts';
 import { InkWashWorldView } from '../world-view.ts';
 import type { LookProbe } from '../world-view.ts';
 import { DenseLayer } from './dense.ts';
-import { SUBJECT_UNIFORM } from './materials.ts';
+import { LINE_UNIFORM, SUBJECT_UNIFORM } from './materials.ts';
 import { Dressing } from './dress.ts';
 import { SoftFigures } from './figure.ts';
 import { setWetGround, softSurface } from './materials.ts';
@@ -88,7 +89,7 @@ export class SoftWorldView extends InkWashWorldView {
    * The moon's fill: a cold, dim light from over the eye's shoulder, as strong as the night is deep, so a figure, the
    * canoe and the ground near them read at night whichever way the moon is (the old look keeps them pale at night).
    */
-  private readonly moonFill = new THREE.DirectionalLight(0xa9bde6, 0);
+  private readonly moonFill = new THREE.DirectionalLight(0x8aa2e6, 0);
   private readonly fog = new THREE.FogExp2(0xcccccc, 0.001);
   private readonly mirrorCamera = new THREE.PerspectiveCamera();
   private mirrorTarget: THREE.WebGLRenderTarget | null = null;
@@ -154,8 +155,8 @@ export class SoftWorldView extends InkWashWorldView {
     this.key.shadow.camera.near = 1;
     this.key.shadow.camera.far = 600;
     for (let slot = 0; slot < LAMP_SLOTS; slot += 1) {
-      // A pool as wide as the old look's (its `reach`): falling off with distance, not with its square.
-      const lamp = new THREE.PointLight(0xffc78a, 0, 10, 1);
+      // Set each frame by `lampLight`: a warm pool that falls off with the square of the distance.
+      const lamp = new THREE.PointLight(0xff9a50, 0, 10, 2);
       lamp.castShadow = false;
       this.lamps.push(lamp);
       this.scene.add(lamp);
@@ -305,19 +306,18 @@ export class SoftWorldView extends InkWashWorldView {
     // Lamps and fires: the nearest four throw real light, as much as the hour lets show.
     const lamps = lampsOf(state, this.stage === 'lobby' ? { lantern: null, firebox: null } : this.canoe.lights());
     const pools = poolLamps(lamps, subject.x, subject.z);
-    let lit = 0;
+    let litCount = 0;
     this.lamps.forEach((light, slot) => {
       const lamp = pools[slot];
-      const strength = lamp ? lamp.strength * Math.max(0.15, palette.lampShare) : 0;
-      light.visible = strength > 0.01;
-      if (!light.visible || !lamp) return;
-      lit += 1;
-      // Hung higher than the flame: the pool spreads as wide as the old look's painted one instead of a hot spot.
-      light.position.set(lamp.position[0], lamp.position[1] + (lamp.reach > 30 ? 0 : 2.5), lamp.position[2]);
-      light.color.setRGB(lamp.tint[0], lamp.tint[1] * 0.92, lamp.tint[2] * 0.8, THREE.SRGBColorSpace);
-      // Lit to the old look's pool and past it (it fades out by three reaches); the beacon is seen from far off.
-      light.distance = lamp.reach * 3.5;
-      light.intensity = strength * (lamp.reach > 30 ? 60 : 70);
+      const lit = lamp ? lampLight(lamp, palette.lampShare) : null;
+      light.visible = lit !== null && lit.intensity > LAMP_OFF;
+      if (!light.visible || !lamp || !lit) return;
+      litCount += 1;
+      light.position.set(lamp.position[0], lamp.position[1] + lit.lift, lamp.position[2]);
+      light.color.setRGB(lit.colour[0], lit.colour[1], lit.colour[2], THREE.SRGBColorSpace);
+      light.distance = lit.distance;
+      light.decay = lit.decay;
+      light.intensity = lit.intensity;
     });
     // The moon's fill, from behind and above the eye toward what it looks at, cold, only at night (and less in cloud).
     this.moonFill.intensity = palette.night * 0.45;
@@ -325,7 +325,7 @@ export class SoftWorldView extends InkWashWorldView {
     this.moonFill.target.position.set(subject.x, subject.y, subject.z);
     this.moonFill.target.updateMatrixWorld();
     this.moonFill.visible = palette.night > 0.02;
-    this.lampsLit = lit;
+    this.lampsLit = litCount;
     return palette;
   }
 
@@ -353,7 +353,9 @@ export class SoftWorldView extends InkWashWorldView {
     renderer.shadowMap.autoUpdate = false;
     renderer.setRenderTarget(target);
     renderer.clear();
+    this.softSky?.mirrorPass(true);
     renderer.render(this.scene, mirror);
+    this.softSky?.mirrorPass(false);
     renderer.setRenderTarget(null);
     renderer.shadowMap.autoUpdate = shadows;
     renderer.clippingPlanes = [];
@@ -396,13 +398,15 @@ export class SoftWorldView extends InkWashWorldView {
     camera.updateMatrixWorld();
     const subjectInEye = (): void => {
       SUBJECT_UNIFORM.value.set(subject.x, subject.y + 1.1, subject.z).applyMatrix4(camera.matrixWorldInverse);
+      LINE_UNIFORM.value.set(camera.position.y, subject.y + 1.1);
     };
     const draw = (): void => {
       renderer.setRenderTarget(null);
       SUBJECT_UNIFORM.value.set(0, 0, 0);
+      LINE_UNIFORM.value.set(-1e6, -1e6);
       if (this.mirrorTarget) this.drawMirror(camera);
       subjectInEye();
-      this.softWater!.update(palette, this.mirrorTarget?.texture ?? null, this.mirrorTarget ? this.mirrorMatrix : null, this.fog.color, this.fog.density);
+      this.softWater!.update(palette, this.mirrorTarget?.texture ?? null, this.mirrorTarget ? this.mirrorMatrix : null, this.fog.color, this.fog.density, this.lamps);
       renderer.setRenderTarget(null);
       renderer.clear(true, true, false);
       renderer.render(this.scene, camera);
