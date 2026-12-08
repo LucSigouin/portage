@@ -17,7 +17,7 @@
  *   `CARGO_NEAR` metres of them (`cargoAtPlacedStation`).
  */
 import { ITEMS } from '../data/items.ts';
-import { PLACEABLES, isPlaceable, placeableFootprint, placeableReach } from '../data/stations.ts';
+import { PLACEABLES, PLACEABLE_IDS, isPlaceable, placeableFootprint, placeableReach } from '../data/stations.ts';
 import { FOOTPRINT_CELL } from '../data/footprints.ts';
 import type { Footprint } from '../data/footprints.ts';
 import { TUNING } from '../data/tuning.ts';
@@ -215,12 +215,16 @@ export function thingsInReach(state: GameState, player: PlayerState): PlacedThin
     .map((entry) => entry.thing);
 }
 
-/** The crafting stations the placed things in reach give a player (the firebox a fire, and so on). */
+/**
+ * The crafting stations the placed things in reach give a player (the firebox a fire, and so on), always in the one
+ * order of the camp things (fire, bench, smoker, forge), whichever stands nearer: the cards in C keep their places.
+ */
 export function placedStationsInReach(state: GameState, player: PlayerState): StationId[] {
+  const near = new Set(thingsInReach(state, player).map((thing) => thing.kind));
   const stations: StationId[] = [];
-  for (const thing of thingsInReach(state, player)) {
-    const station = PLACEABLES[thing.kind].station;
-    if (station && !stations.includes(station)) stations.push(station);
+  for (const kind of PLACEABLE_IDS) {
+    const station = PLACEABLES[kind].station;
+    if (near.has(kind) && station && !stations.includes(station)) stations.push(station);
   }
   return stations;
 }

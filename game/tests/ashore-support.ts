@@ -33,13 +33,17 @@ export function openGround(state: GameState, kind: PlaceableId = 'workbench', sk
 
 /**
  * Stages camp things standing right beside a player, with no check of the ground (for tests of something else:
- * quests, menus, crafting). Each stands 1 m further along x than the last, on the player's own place.
+ * quests, menus, crafting). They stand in a ring 1.6 m round the player, on the player's own place, all in reach.
  */
 export function standingBeside(state: GameState, kinds: PlaceableId[], playerId = 0): void {
   const player = playerOf(state, playerId);
   const things = (state.placed ??= []);
   kinds.forEach((kind, index) => {
     const id = things.reduce((highest, thing) => Math.max(highest, thing.id), 0) + 1;
-    things.push({ id, kind, x: player.position.x + 1 + index, z: player.position.z + 1, turn: 0, islandId: player.islandId!, store: [], progress: 0 });
+    const angle = (index / kinds.length) * Math.PI * 2 + Math.PI / 4;
+    things.push({
+      id, kind, x: player.position.x + Math.cos(angle) * 1.6, z: player.position.z + Math.sin(angle) * 1.6, turn: 0,
+      islandId: player.islandId!, store: [], progress: 0,
+    });
   });
 }
