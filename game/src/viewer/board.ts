@@ -6,7 +6,8 @@
  * - Main route: the main quest's way up the chain, lake to lake, as one line on the water. Its stops are the places
  *   the main quests name, in quest order (`QUEST_WORDS`, `land` objectives), from the spawn's water to the cairn's;
  *   between two stops the line is the way a canoe goes, found over the rules' own ground (water deep enough to paddle),
- *   kept to the middle of the water.
+ *   kept to the middle of the water. A quest whose goal is a water (`enter_region`, quest 7's "Cross into Whitecap
+ *   Lake") has its stop where the line first enters that water's region, named by the water word on its card.
  * - Jars: Tom's 27 jars, at their nodes (`NODES`, `message_bottle`).
  * - Keepsakes: Dad's five, each at the node whose cache holds the item `dads_envelope` asks for.
  * - Animals: where each kind lives (`populate` in `look/animals/habits.ts`: the same list the game draws from).
@@ -16,10 +17,10 @@ import { NODES, LOOT_TABLES } from '../data/nodes.ts';
 import { DADS_SPOT_QUESTS, MAIN_QUESTS, QUEST_WORDS, placeWordsOf } from '../data/quests.ts';
 import { ISLANDS_BY_ID } from '../data/world.ts';
 import { ITEMS } from '../data/items.ts';
-import type { IslandId, ItemId } from '../data/types.ts';
+import type { IslandId, ItemId, RegionId } from '../data/types.ts';
 import { LAKE_BOX } from '../data/lakes.ts';
 import type { LakePoint } from '../data/lakes.ts';
-import { terrainHeight } from '../sim/index.ts';
+import { regionAt, terrainHeight } from '../sim/index.ts';
 import { ANIMAL_KINDS, populate } from '../look/animals/habits.ts';
 import type { AnimalKind } from '../look/animals/habits.ts';
 import { surfaceAt } from './marks.ts';
@@ -110,10 +111,12 @@ export function carryLines(): CarryLine[] {
 export interface RouteStop {
   /** The main quest that first names it (0 for the spawn). */
   quest: number;
-  /** The place (`null` for the spawn). */
+  /** The place (`null` for the spawn and for a water). */
   placeId: IslandId | null;
+  /** For a water stop, the region its quest asks to enter (`null` otherwise). */
+  regionId: RegionId | null;
   name: string;
-  /** The water a canoe comes in on: the place's `approach`, or the spawn's landing. */
+  /** The water a canoe comes in on: the place's `approach`, the spawn's landing, or where the route enters a water. */
   x: number;
   z: number;
 }
@@ -132,19 +135,50 @@ export function questPlaces(questId: string): IslandId[] {
   return named;
 }
 
+export interface QuestWater {
+  /** The region its `enter_region` objective asks for. */
+  regionId: RegionId;
+  /** The water word's id on the card (`whitecap`). */
+  waterId: string;
+  /** The water's name as the card says it once named (`Whitecap Lake`). */
+  name: string;
+}
+
+/**
+ * The waters a main quest asks to enter: each `enter_region` objective, named by the first water word of its own text
+ * (else of the card's description). An objective with no water word on the card is passed: it has no name to show.
+ */
+export function questWaters(questId: string): QuestWater[] {
+  const quest = MAIN_QUESTS.find((candidate) => candidate.id === questId);
+  if (!quest) return [];
+  const words = QUEST_WORDS[quest.id];
+  const waters: QuestWater[] = [];
+  quest.objectives.forEach((objective, index) => {
+    if (objective.type !== 'enter_region') return;
+    const word = [words.objectives[index] ?? '', words.description].flatMap((text) => placeWordsOf(text)).find((candidate) => candidate.kind === 'water');
+    if (word) waters.push({ regionId: objective.regionId, waterId: word.id, name: word.after });
+  });
+  return waters;
+}
+
 /** The spawn's water, then each place the main quests name, in quest order, each once (a place named again is passed). */
-export function routeStops(): RouteStop[] {
-  const stops: RouteStop[] = [{ quest: 0, placeId: null, name: 'Spawn', x: COUNTRY.spawn.landing.x, z: COUNTRY.spawn.landing.z }];
+function placeStops(): RouteStop[] {
+  const stops: RouteStop[] = [{ quest: 0, placeId: null, regionId: null, name: 'Spawn', x: COUNTRY.spawn.landing.x, z: COUNTRY.spawn.landing.z }];
   const seen = new Set<IslandId>();
   for (const quest of [...MAIN_QUESTS].sort((a, b) => a.order - b.order)) {
     for (const placeId of questPlaces(quest.id)) {
       if (seen.has(placeId)) continue;
       seen.add(placeId);
       const place = ISLANDS_BY_ID[placeId];
-      stops.push({ quest: quest.order, placeId, name: place.name, x: place.approach.x, z: place.approach.z });
+      stops.push({ quest: quest.order, placeId, regionId: null, name: place.name, x: place.approach.x, z: place.approach.z });
     }
   }
   return stops;
+}
+
+/** Every stop of the main route, in quest order: the spawn, the places, and the waters (`mainRoute().stops`). */
+export function routeStops(): RouteStop[] {
+  return mainRoute().stops;
 }
 
 /** Water a canoe paddles: this deep or more, metres (a laden hull draws less; the margin keeps the line off the shallows). */
@@ -337,7 +371,7 @@ let routeCache: MainRoute | null = null;
 export function mainRoute(): MainRoute {
   if (routeCache) return routeCache;
   const grid = waterGrid();
-  const stops = routeStops();
+  const stops = placeStops();
   const cellPoint = (cell: number): { x: number; z: number } => {
     const column = cell % grid.columns;
     return { x: grid.west + column * ROUTE_CELL, z: grid.north + ((cell - column) / grid.columns) * ROUTE_CELL };
@@ -370,6 +404,28 @@ export function mainRoute(): MainRoute {
     }
     for (const point of leg.slice(1)) points.push({ x: point.x, y: 0, z: point.z });
     stopAt.push(points.length - 1);
+  }
+  // The waters a quest asks to enter: a stop where the line first enters the region, after the stops of the quests
+  // before it.
+  for (const quest of [...MAIN_QUESTS].sort((a, b) => a.order - b.order)) {
+    for (const water of questWaters(quest.id)) {
+      let after = 0;
+      stops.forEach((stop, index) => {
+        if (stop.quest < quest.order) after = Math.max(after, stopAt[index]);
+      });
+      let at = -1;
+      for (let index = after + 1; index < points.length; index += 1) {
+        if (regionAt(points[index].x, points[index].z).id === water.regionId && regionAt(points[index - 1].x, points[index - 1].z).id !== water.regionId) {
+          at = index;
+          break;
+        }
+      }
+      if (at < 0) throw new Error(`The main route never enters ${water.name} after quest ${quest.order - 1}`);
+      let slot = stops.findIndex((stop, index) => stop.quest > quest.order || stopAt[index] > at);
+      if (slot < 0) slot = stops.length;
+      stops.splice(slot, 0, { quest: quest.order, placeId: null, regionId: water.regionId, name: water.name, x: points[at].x, z: points[at].z });
+      stopAt.splice(slot, 0, at);
+    }
   }
   routeCache = { stops, points, stopAt };
   return routeCache;
@@ -460,7 +516,7 @@ export { ANIMAL_KINDS };
 export interface QuestEntry {
   order: number;
   name: string;
-  /** The first place its card names, or '' when it names none. */
+  /** The first place its card names, else the first water it asks to enter (`Whitecap Lake`), or '' when neither. */
   placeName: string;
   /**
    * What the menu says of where: "to <the place it heads for>". Not the place the game opens at: `?at=quest<N>` opens
@@ -474,7 +530,7 @@ export interface QuestEntry {
 export function questEntries(): QuestEntry[] {
   return [...MAIN_QUESTS].sort((a, b) => a.order - b.order).map((quest) => {
     const first = questPlaces(quest.id)[0];
-    const placeName = first ? ISLANDS_BY_ID[first].name : '';
+    const placeName = first ? ISLANDS_BY_ID[first].name : (questWaters(quest.id)[0]?.name ?? '');
     return { order: quest.order, name: quest.name, placeName, where: placeName ? `to ${placeName}` : '', query: `?at=quest${quest.order}` };
   });
 }

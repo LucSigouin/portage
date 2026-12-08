@@ -605,6 +605,8 @@ test('the map board: layer switches kept in the address, Walk at a walker\'s eye
   await expect(page.locator('.cr-board-quest')).toHaveCount(12);
   // a quest says where it heads, not where the game opens (quest 12 opens at Tower Landing)
   await expect(page.locator('.cr-board-quest[data-quest="12"] small')).toHaveText('to Whistle Rock');
+  // a quest whose goal is a water says the water its card names
+  await expect(page.locator('.cr-board-quest[data-quest="7"] small')).toHaveText('to Whitecap Lake');
   for (let order = 1; order <= 12; order += 1) await expect(page.locator(`.cr-board-quest[data-quest="${order}"]`)).toHaveAttribute('href', `/?at=quest${order}`);
   expect(problems).toEqual([]);
   await page.locator('.cr-board-quest[data-quest="2"]').click();
@@ -612,7 +614,7 @@ test('the map board: layer switches kept in the address, Walk at a walker\'s eye
   await expect(page.getByText('started at quest 2', { exact: false })).toBeVisible({ timeout: 120_000 });
 });
 
-test('the map board\'s marks lie on the picture\'s own pixels, and no quest stop sits under a place\'s name, at 707 and 1070', async ({ page }) => {
+test('the map board\'s marks lie on the picture\'s own pixels, and no quest stop sits under a place\'s name or touches another, at 707 and 1070', async ({ page }) => {
   type Room = { probe(): { frames: number }; redraw(): void };
   const problems = watchConsole(page);
   for (const width of [1070, 707]) {
@@ -654,7 +656,8 @@ test('the map board\'s marks lie on the picture\'s own pixels, and no quest stop
       }));
       const hit = (a: DOMRect, b: DOMRect): boolean => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
       const covered = badges.flatMap((badge) => names.filter((name) => hit(badge.box, name.box)).map((name) => `${badge.quest} under ${name.text}`));
-      return { count: marks.length, worst: Math.max(...errors), stops: badges.length, names: names.length, covered };
+      const touching = badges.flatMap((badge, index) => badges.slice(index + 1).filter((other) => hit(badge.box, other.box)).map((other) => `${badge.quest} touches ${other.quest}`));
+      return { count: marks.length, worst: Math.max(...errors), stops: badges.length, quests: badges.map((badge) => badge.quest), names: names.length, covered, touching };
     });
     // the layers drawn: jars and quest stops, each within half a pixel of the picture's pixel for its spot
     expect(found.count, `${width} px`).toBeGreaterThan(20);
@@ -663,6 +666,9 @@ test('the map board\'s marks lie on the picture\'s own pixels, and no quest stop
     expect(found.stops, `${width} px`).toBeGreaterThan(5);
     expect(found.names, `${width} px`).toBeGreaterThan(5);
     expect(found.covered, `${width} px`).toEqual([]);
+    // no two badges touch, and quest 7's stop (where the route enters Whitecap Lake) is among them
+    expect(found.touching, `${width} px`).toEqual([]);
+    expect(found.quests, `${width} px`).toContain('7');
   }
   expect(problems).toEqual([]);
 });

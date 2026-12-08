@@ -51,23 +51,33 @@ interface Box {
 const overlaps = (a: Box, b: Box): boolean => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 const around = (x: number, y: number, half: number): Box => ({ left: x - half, top: y - half, right: x + half, bottom: y + half });
 
+/** The box a badge placed at a point fills: its circle. */
+export const badgeBox = (x: number, y: number): Box => around(x, y, STOP_RADIUS);
+
 /**
- * Where a quest stop's badge goes, as an offset from its spot: on the spot when it is clear of every place's name,
- * else the nearest place just off the name it would sit under (below, above, left or right), clear of all names.
- * A stop's spot is its landing water and a place's name stands over the place, so in Overview the two meet. Pure.
+ * Where a quest stop's badge goes, as an offset from its spot: on the spot when it is clear of every place's name and
+ * every badge already placed, else the nearest place just off what it would meet (below, above, left or right of it),
+ * clear of all of them; failing that, the nearest clear place on rings round the spot. A stop's spot is its landing
+ * water and a place's name stands over the place, so in Overview the two meet; two stops on one lake can meet too.
+ * Pure.
  */
-export function stopOffset(x: number, y: number, names: readonly Box[]): { x: number; y: number } {
-  const clear = (dx: number, dy: number): boolean => !names.some((name) => overlaps(around(x + dx, y + dy, STOP_CLEAR), name));
+export function stopOffset(x: number, y: number, names: readonly Box[], badges: readonly Box[] = []): { x: number; y: number } {
+  const avoid = [...names, ...badges];
+  const clear = (dx: number, dy: number): boolean => !avoid.some((box) => overlaps(around(x + dx, y + dy, STOP_CLEAR), box));
   if (clear(0, 0)) return { x: 0, y: 0 };
   const tries: { x: number; y: number }[] = [];
-  for (const name of names) {
-    if (!overlaps(around(x, y, STOP_CLEAR), name)) continue;
+  for (const box of avoid) {
+    if (!overlaps(around(x, y, STOP_CLEAR), box)) continue;
     tries.push(
-      { x: 0, y: name.bottom + STOP_CLEAR - y },
-      { x: 0, y: name.top - STOP_CLEAR - y },
-      { x: name.left - STOP_CLEAR - x, y: 0 },
-      { x: name.right + STOP_CLEAR - x, y: 0 },
+      { x: 0, y: box.bottom + STOP_CLEAR - y },
+      { x: 0, y: box.top - STOP_CLEAR - y },
+      { x: box.left - STOP_CLEAR - x, y: 0 },
+      { x: box.right + STOP_CLEAR - x, y: 0 },
     );
+  }
+  // Rings round the spot, every 6 px out to 90, sixteen ways each: for a badge hemmed in on every side.
+  for (let ring = 6; ring <= 90; ring += 6) {
+    for (let way = 0; way < 16; way += 1) tries.push({ x: Math.cos((way / 16) * Math.PI * 2) * ring, y: Math.sin((way / 16) * Math.PI * 2) * ring });
   }
   tries.sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y));
   return tries.find((offset) => clear(offset.x, offset.y)) ?? tries[0] ?? { x: 0, y: 0 };
@@ -428,6 +438,8 @@ class Board {
     let lines = 0;
     let marks = 0;
     let names: Box[] | null = null;
+    // The badges placed so far this frame: a later one keeps clear of them.
+    const placed: Box[] = [];
     for (const line of this.lines) {
       if ((line.paths[0].parentNode as SVGGElement).style.display === 'none') continue;
       let d = '';
@@ -457,7 +469,8 @@ class Board {
         if (mark.word) mark.word.style.display = low ? '' : 'none';
         if (mark.badge) {
           names ??= this.nameBoxes();
-          const offset = stopOffset(at.x, at.y, names);
+          const offset = stopOffset(at.x, at.y, names, placed);
+          placed.push(badgeBox(at.x + offset.x, at.y + offset.y));
           mark.badge.node.setAttribute('transform', `translate(${offset.x.toFixed(1)} ${offset.y.toFixed(1)})`);
           mark.badge.leader.setAttribute('x2', offset.x.toFixed(1));
           mark.badge.leader.setAttribute('y2', offset.y.toFixed(1));
