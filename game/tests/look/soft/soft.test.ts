@@ -127,8 +127,11 @@ describe('soft model table', () => {
   });
 
   it('leaves a misfit model out: its coded stand-in is drawn', () => {
-    const misfit = Object.keys(MISFITS)[0];
-    expect(buildTable([row('m.glb', { id: misfit })]).has(misfit)).toBe(false);
+    const quarry = row('m.glb', { id: 'landmark/quarry_cut' });
+    expect(buildTable([quarry], { 'landmark/quarry_cut': 'the camera ends inside it' }).has('landmark/quarry_cut')).toBe(false);
+    // The refitted quarry passes the ground check and is off the list: it is drawn as its model.
+    expect(MISFITS).not.toHaveProperty('landmark/quarry_cut');
+    expect(buildTable([quarry]).has('landmark/quarry_cut')).toBe(true);
   });
 
   it('matches an alias by the row name before the file name', () => {
