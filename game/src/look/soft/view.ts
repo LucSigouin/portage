@@ -19,6 +19,7 @@ import { forestForm, qualityAt, windowPixelRatio } from '../quality.ts';
 import { rainVelocity, wetFor } from '../weather.ts';
 import { InkWashWorldView } from '../world-view.ts';
 import type { LookProbe } from '../world-view.ts';
+import { DenseLayer } from './dense.ts';
 import { Dressing } from './dress.ts';
 import { SoftFigures } from './figure.ts';
 import { setWetGround, softSurface } from './materials.ts';
@@ -51,6 +52,8 @@ export interface SoftProbe {
   /** Things drawn as models and as coded stand-ins (instances, by catalogue id), the model files in use, and load failures. */
   dressing: ReturnType<Dressing['report']>;
   figures: ReturnType<SoftFigures['report']>;
+  /** The undergrowth: placed on every island, drawn now, and each kind as a model or coded. */
+  dense: { placed: number; drawn: number; kinds: Record<string, string> };
   modelIds: string[];
   failures: string[];
 }
@@ -80,6 +83,7 @@ export class SoftWorldView extends InkWashWorldView {
   private readonly dressing: Dressing;
   private readonly figures: SoftFigures;
   private readonly survivorRoots: THREE.Object3D[] = [];
+  private dense: DenseLayer | null = null;
   /** True once the world is built and dressed: the bench waits for it before its first picture. */
   softReady = false;
 
@@ -138,6 +142,8 @@ export class SoftWorldView extends InkWashWorldView {
         this.survivorRoots.push(root);
       });
     }
+    this.dense = new DenseLayer(this.library, this.islands);
+    if (this.trees) this.dressing.dressForest(this.trees.near);
     this.softReady = true;
   }
 
@@ -284,7 +290,7 @@ export class SoftWorldView extends InkWashWorldView {
     mirror.projectionMatrix.copy(camera.projectionMatrix);
     this.mirrorMatrix.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1)
       .multiply(mirror.projectionMatrix).multiply(mirror.matrixWorldInverse);
-    const hidden = [this.water!.mesh, this.softRain.mesh, this.glows.mesh, this.beams.mesh].filter((object) => object.visible);
+    const hidden = [this.water!.mesh, this.softRain.mesh, this.glows.mesh, this.beams.mesh, ...(this.dense?.holders() ?? [])].filter((object) => object.visible);
     for (const object of hidden) object.visible = false;
     // The mirror sees far islands as bare ground, as the old look's does (`thinForMirror`).
     this.thinForMirror(true);
@@ -324,6 +330,8 @@ export class SoftWorldView extends InkWashWorldView {
     water.follow(camera, subject.x, subject.z);
     this.dressing.setReach(this.softSettings.full, this.softSettings.far);
     this.dressing.update(camera.position);
+    this.dense?.setReach(this.softSettings.under, this.softSettings.underShare);
+    this.dense?.update(camera.position);
     const local = crewOf(state).local;
     marks.update(camera, subject, local.mode === 'canoe', this.ready, this.stage === 'game', atTheShore(local), (islandId) => islandCharted(state, islandId));
     this.restyle();
@@ -367,6 +375,7 @@ export class SoftWorldView extends InkWashWorldView {
       kept: [...this.kept].sort(),
       dressing: this.dressing.report(),
       figures: this.figures.report(),
+      dense: { placed: this.dense?.placedCount ?? 0, drawn: this.dense?.drawnCount ?? 0, kinds: Object.fromEntries(this.dense?.kinds ?? []) },
       modelIds: this.library.ids(),
       failures: [...this.library.failures],
     };
