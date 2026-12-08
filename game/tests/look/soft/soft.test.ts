@@ -8,7 +8,7 @@ import { ISLANDS, NODES_BY_ISLAND } from '../../../src/data/index.ts';
 import { keepOutCircles } from '../../../src/sim/index.ts';
 import type { WeatherLook } from '../../../src/look/weather.ts';
 import { softPalette, sunAt } from '../../../src/look/soft/palette.ts';
-import { MIRROR_JUMP, SOFT_SETTINGS, SOFT_TIERS, TIER_RUNGS, mirrorDue, overBudget, pinnedTier, softTier } from '../../../src/look/soft/settings.ts';
+import { SOFT_SETTINGS, SOFT_TIERS, TIER_RUNGS, overBudget, pinnedTier, softTier } from '../../../src/look/soft/settings.ts';
 import { ALIASES, MISFITS, buildTable } from '../../../src/look/soft/models.ts';
 import type { ModelRow } from '../../../src/look/soft/models.ts';
 import { DENSE_MOST, carryPlacements, densePlacements } from '../../../src/look/soft/dense.ts';
@@ -263,23 +263,3 @@ describe('soft props by the eye', () => {
     expect(NEAR_FADE.whole).toBeLessThan(5);
   });
 });
-
-describe('the middle setting is cheaper than full', () => {
-  it('draws the mirror (a second drawing of the world) every second frame; full every frame', () => {
-    expect(SOFT_SETTINGS.full.mirrorEvery).toBe(1);
-    expect(SOFT_SETTINGS.middle.mirrorEvery).toBe(2);
-    expect(SOFT_SETTINGS.middle.mirror).toBeGreaterThan(0);
-    const drawn = (every: number): number => Array.from({ length: 60 }, (_, frame) => mirrorDue(frame, every, false, 0.05, 0.01)).filter(Boolean).length;
-    expect(drawn(SOFT_SETTINGS.full.mirrorEvery)).toBe(60);
-    expect(drawn(SOFT_SETTINGS.middle.mirrorEvery)).toBe(30);
-  });
-
-  it('redraws a skipped mirror at once on a fresh target, a jump or a sharp turn, so a reflection is never from elsewhere', () => {
-    expect(mirrorDue(1, 2, true, 0, 0)).toBe(true);
-    expect(mirrorDue(1, 2, false, MIRROR_JUMP.metres + 0.1, 0)).toBe(true);
-    expect(mirrorDue(1, 2, false, 0, MIRROR_JUMP.radians + 0.01)).toBe(true);
-    expect(mirrorDue(1, 2, false, 0.1, 0.01)).toBe(false);
-    expect(mirrorDue(2, 2, false, 0.1, 0.01)).toBe(true);
-  });
-});
-

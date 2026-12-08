@@ -16,11 +16,6 @@ export interface SoftSettings {
   tier: SoftTier;
   /** The mirror's share of the screen each way; 0 draws none. */
   mirror: number;
-  /**
-   * The mirror is drawn every this many frames (1: each frame). Between, the water keeps the last mirror with the
-   * matrix it was drawn with, so a reflection is at most a frame old; a fresh target or a jump redraws it at once.
-   */
-  mirrorEvery: number;
   /** Shadow map texels a side, and metres round the subject it covers; 0 casts none. */
   shadowMap: number;
   shadowReach: number;
@@ -45,9 +40,9 @@ export interface SoftSettings {
 }
 
 export const SOFT_SETTINGS: Readonly<Record<SoftTier, SoftSettings>> = {
-  full: { tier: 'full', mirror: 0.5, mirrorEvery: 1, shadowMap: 2048, shadowReach: 60, full: 70, far: 220, forestAll: Infinity, forestKeep: 1, under: 110, underShare: 1, pixelRatio: 2, animalsMove: 140, budget: 2_000_000, msaa: true },
-  middle: { tier: 'middle', mirror: 0.25, mirrorEvery: 2, shadowMap: 1024, shadowReach: 45, full: 40, far: 130, forestAll: 400, forestKeep: 0.5, under: 70, underShare: 0.5, pixelRatio: 1, animalsMove: 80, budget: 1_000_000, msaa: false },
-  light: { tier: 'light', mirror: 0, mirrorEvery: 1, shadowMap: 1024, shadowReach: 30, full: 24, far: 80, forestAll: 200, forestKeep: 0.22, under: 32, underShare: 0.2, pixelRatio: 1, animalsMove: 45, budget: 450_000, msaa: false },
+  full: { tier: 'full', mirror: 0.5, shadowMap: 2048, shadowReach: 60, full: 70, far: 220, forestAll: Infinity, forestKeep: 1, under: 110, underShare: 1, pixelRatio: 2, animalsMove: 140, budget: 2_000_000, msaa: true },
+  middle: { tier: 'middle', mirror: 0.25, shadowMap: 1024, shadowReach: 45, full: 40, far: 130, forestAll: 400, forestKeep: 0.5, under: 70, underShare: 0.5, pixelRatio: 1, animalsMove: 80, budget: 1_000_000, msaa: false },
+  light: { tier: 'light', mirror: 0, shadowMap: 1024, shadowReach: 30, full: 24, far: 80, forestAll: 200, forestKeep: 0.22, under: 32, underShare: 0.2, pixelRatio: 1, animalsMove: 45, budget: 450_000, msaa: false },
 };
 
 /** The rung of the frame-rate ladder from which a setting is shed: rung 4 drops full to middle, rung 9 middle to light. */
@@ -70,12 +65,4 @@ export function softTier(graphics: Pick<Settings['graphics'], 'qualityPreset'> |
 export function overBudget(tier: SoftTier, triangles: number): string | null {
   const budget = SOFT_SETTINGS[tier].budget;
   return triangles > budget ? `OVER BUDGET (${tier}): ${triangles} triangles a frame against ${budget}` : null;
-}
-
-/** Metres the eye may move, or radians it may turn, before a skipped mirror is redrawn at once (a jump, a cut). */
-export const MIRROR_JUMP = { metres: 1.5, radians: 0.12 };
-
-/** Whether this frame draws the mirror: each `every` frames, and at once on a fresh target or after a jump. */
-export function mirrorDue(frame: number, every: number, fresh: boolean, moved: number, turned: number): boolean {
-  return fresh || every <= 1 || moved > MIRROR_JUMP.metres || turned > MIRROR_JUMP.radians || frame % every === 0;
 }

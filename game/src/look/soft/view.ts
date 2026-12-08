@@ -32,7 +32,7 @@ import type { ModelLibrary } from './models.ts';
 import { softPalette } from './palette.ts';
 import type { SoftPalette } from './palette.ts';
 import { SoftRain } from './rain.ts';
-import { SOFT_SETTINGS, mirrorDue, overBudget, pinnedTier, softTier } from './settings.ts';
+import { SOFT_SETTINGS, overBudget, pinnedTier, softTier } from './settings.ts';
 import type { SoftSettings, SoftTier } from './settings.ts';
 import { createSoftSky } from './sky.ts';
 import type { SoftSky } from './sky.ts';
@@ -98,8 +98,6 @@ export class SoftWorldView extends InkWashWorldView {
   private readonly mirrorCamera = new THREE.PerspectiveCamera();
   private mirrorTarget: THREE.WebGLRenderTarget | null = null;
   private readonly mirrorMatrix = new THREE.Matrix4();
-  /** Where the eye was, and which way it looked, when the mirror was last drawn; null: the target holds no mirror yet. */
-  private mirrorFrom: { position: THREE.Vector3; forward: THREE.Vector3 } | null = null;
   private readonly waterLevel = [new THREE.Plane(new THREE.Vector3(0, 1, 0), 0.02)];
   private softSettings: SoftSettings = SOFT_SETTINGS.full;
   private pinned: SoftTier | null = null;
@@ -227,7 +225,6 @@ export class SoftWorldView extends InkWashWorldView {
       const height = Math.max(64, Math.round(canvas.y * mirror));
       if (!this.mirrorTarget) this.mirrorTarget = new THREE.WebGLRenderTarget(width, height, { type: THREE.HalfFloatType });
       else this.mirrorTarget.setSize(width, height);
-      this.mirrorFrom = null;
     } else {
       this.mirrorTarget?.dispose();
       this.mirrorTarget = null;
@@ -359,16 +356,6 @@ export class SoftWorldView extends InkWashWorldView {
     return palette;
   }
 
-  /** Whether this frame redraws the mirror (`settings.ts` `mirrorDue`): the middle setting draws it every second frame. */
-  private mirrorWanted(camera: THREE.PerspectiveCamera): boolean {
-    const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
-    const from = this.mirrorFrom;
-    const due = mirrorDue(this.frameCount, this.softSettings.mirrorEvery, from === null,
-      from ? from.position.distanceTo(camera.position) : 0, from ? from.forward.angleTo(forward) : 0);
-    if (due) this.mirrorFrom = { position: camera.position.clone(), forward };
-    return due;
-  }
-
   /** The mirrored world for the water, from under the water's level. */
   private drawMirror(camera: THREE.PerspectiveCamera): void {
     const renderer = this.renderer!;
@@ -444,7 +431,7 @@ export class SoftWorldView extends InkWashWorldView {
       renderer.setRenderTarget(null);
       SUBJECT_UNIFORM.value.set(0, 0, 0);
       LINE_UNIFORM.value.set(-1e6, -1e6);
-      if (this.mirrorTarget && this.mirrorWanted(camera)) this.drawMirror(camera);
+      if (this.mirrorTarget) this.drawMirror(camera);
       subjectInEye();
       this.softWater!.update(palette, this.mirrorTarget?.texture ?? null, this.mirrorTarget ? this.mirrorMatrix : null, this.fog.color, this.fog.density, this.lamps);
       renderer.setRenderTarget(null);
