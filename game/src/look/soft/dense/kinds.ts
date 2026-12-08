@@ -37,13 +37,13 @@ export const LOD_SHARE = 0.34;
 export const STEP_OVER = 0.32;
 
 export const KINDS: Readonly<Record<DenseKind, KindSpec>> = {
-  tuft: { model: null, coded: 'tuft', tallest: 0.42, hard: false, reach: 0.28 },
-  grass: { model: 'prop/sedge-1', coded: 'tuft', tallest: 0.5, hard: false, reach: 0.6, lod: 'tuft' },
-  sedge: { model: 'prop/sedge-2', coded: 'tuft', tallest: 0.55, hard: false, reach: 0.6, lod: 'tuft' },
+  tuft: { model: null, coded: 'tuft', tallest: 0.42, hard: false, reach: 0.34 },
+  grass: { model: 'prop/sedge-1', coded: 'tuft', tallest: 0.5, hard: false, reach: 0.85, lod: 'tuft' },
+  sedge: { model: 'prop/sedge-2', coded: 'tuft', tallest: 0.55, hard: false, reach: 0.85, lod: 'tuft' },
   fern: { model: 'dense/fern', coded: 'fan', tallest: 0.55, hard: false, reach: 1, lod: 'fan' },
-  flowers: { model: null, coded: 'flowers', tallest: 0.4, hard: false, reach: 0.45 },
-  fireweed: { model: null, coded: 'fireweed', tallest: 1.15, hard: false, reach: 0.8 },
-  moss: { model: null, coded: 'moss', tallest: 0.1, hard: false, reach: 0.45 },
+  flowers: { model: null, coded: 'flowers', tallest: 0.4, hard: false, reach: 0.6 },
+  fireweed: { model: null, coded: 'fireweed', tallest: 1.15, hard: false, reach: 1 },
+  moss: { model: null, coded: 'moss', tallest: 0.1, hard: false, reach: 0.5 },
   pebble: { model: 'prop/boulder-1', coded: 'lump', tallest: 0.18, hard: true, reach: 0.4, far: true },
   stone: { model: 'prop/boulder-2', coded: 'lump', tallest: 0.3, hard: true, reach: 0.7, far: true },
   rock: { model: 'prop/boulder-3', coded: 'lump', tallest: 0.9, hard: true, reach: 1, far: true },

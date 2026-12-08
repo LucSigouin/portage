@@ -140,15 +140,15 @@ const BASE: Record<CharacterId, Omit<Character, 'id'>> = {
     middle: { grass: 2, fireweed: 2, sedge: 2, bush: 1 },
     edge: { shrub: 2, log: 2, stone: 1.5, birchling: 1, bush: 1 },
     beach: { pebble: 3, sedge: 2, log: 1.2, stone: 1 },
-    clumps: 0.05, reeds: 0.3, lilies: 0.05, blooms: [YELLOW, WHITE], grassTint: [1.08, 1.02, 0.82], logTint: [0.75, 0.68, 0.6],
+    clumps: 0.065, reeds: 0.3, lilies: 0.05, blooms: [YELLOW, WHITE], grassTint: [1.08, 1.02, 0.82], logTint: [0.75, 0.68, 0.6],
     scenes: { rockpile: 2, fallen: 1, firepit: 1, cutover: 1 }, sceneCount: 3, clumpSize: 0.9,
   },
   rock: {
-    low: { moss: 4, pebble: 2.5, grass: 1.5, sedge: 0.8, stone: 0.5 },
-    middle: { bush: 2.5, grass: 1.5, fern: 1, stone: 1, sedge: 1 },
+    low: { moss: 3, pebble: 2, grass: 2.5, sedge: 1, stone: 0.8 },
+    middle: { bush: 3, grass: 2, fern: 1.5, stone: 2, sedge: 1 },
     edge: { rock: 3, spruceling: 2.5, bush: 2, log: 1, fern: 1 },
     beach: { pebble: 3, stone: 1.5, sedge: 1, log: 0.4 },
-    clumps: 0.045, reeds: 0.1, lilies: 0, blooms: [YELLOW, WHITE], grassTint: [1.05, 1, 0.82], logTint: [0.85, 0.85, 0.85],
+    clumps: 0.08, reeds: 0.1, lilies: 0, blooms: [YELLOW, WHITE], grassTint: [1.05, 1, 0.82], logTint: [0.85, 0.85, 0.85],
     scenes: { rockpile: 3, mossy: 2, ring: 1, tangle: 1 }, sceneCount: 4, clumpSize: 0.85,
   },
   gravel: {
@@ -156,7 +156,7 @@ const BASE: Record<CharacterId, Omit<Character, 'id'>> = {
     middle: { sedge: 3, grass: 2, bush: 2, fireweed: 0.4 },
     edge: { shrub: 2, bush: 2, log: 1.5, stone: 1.5, birchling: 1 },
     beach: { pebble: 4, log: 1.5, sedge: 1.5, stone: 1 },
-    clumps: 0.05, reeds: 0.2, lilies: 0.05, blooms: [YELLOW, WHITE], grassTint: [1.06, 1.02, 0.86], logTint: [1.15, 1.12, 1.08],
+    clumps: 0.065, reeds: 0.2, lilies: 0.05, blooms: [YELLOW, WHITE], grassTint: [1.06, 1.02, 0.86], logTint: [1.15, 1.12, 1.08],
     scenes: { rockpile: 2, fallen: 1, firepit: 2 }, sceneCount: 3, clumpSize: 0.9,
   },
   mossy: {

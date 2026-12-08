@@ -33,6 +33,8 @@ import { scenesFor } from './scenes.ts';
 export const STEP = 1.7;
 /** How far past the plan's rim the walkable ground round an island is grown, metres. */
 export const GROWN_PAST_RIM = 30;
+/** The calmest water lily pads lie on (the lake's roughness, `baseRoughnessAt`); see the shallows below. */
+export const LILY_CALM = 0.35;
 /** Metres between the carpet's short tufts. */
 export const TUFT_STEP = 0.95;
 /** Metres into the thick bush the edge belt reaches. */
@@ -42,7 +44,7 @@ const BELT = 9;
 const CLUMP: Partial<Record<DenseKind, { most: number; spread: number }>> = {
   fern: { most: 8, spread: 1.7 }, bush: { most: 4, spread: 1.4 }, shrub: { most: 3, spread: 1.8 }, grass: { most: 7, spread: 1.2 },
   flowers: { most: 7, spread: 1.1 }, fireweed: { most: 9, spread: 1.6 }, sedge: { most: 7, spread: 1.1 }, reeds: { most: 6, spread: 1.2 },
-  stone: { most: 3, spread: 1 }, moss: { most: 4, spread: 1.2 },
+  stone: { most: 3, spread: 1 }, moss: { most: 4, spread: 1.2 }, pebble: { most: 6, spread: 0.9 },
 };
 
 /** A slow value noise, 0 to 1, seeded: the drifts growth gathers in. */
@@ -174,8 +176,11 @@ export function growIsland(island: IslandDefinition): Grown {
 
       // The shallows: reed beds and lily pads.
       if (height < -0.05) {
-        if (height > -0.85 && rolls[0] < 0.16 * character.reeds * (0.4 + flow * 1.4)) clump('reeds', x, z, 1, bloom);
-        else if (height < -0.45 && rolls[1] < 0.09 * character.lilies * (0.3 + flow * 1.6) && baseRoughnessAt(x, z) < 0.35) put('lily', x, z, 0.8 + rolls[2] * 0.6, undefined);
+        if (height > -0.85 && rolls[0] < 0.3 * character.reeds * (0.4 + flow * 1.4)) clump('reeds', x, z, 1, bloom);
+        // Lily pads only on water that never moves more than a hand's width (`LILY_CALM`): the water's waves would
+        // drown and lift a pad that lies still. No lake of the game is that calm yet (roughness 1 to 3, waves of
+        // 0.18 m and more), so none is drawn: wanted in `scratch/revamp/dense/wanted.md`.
+        else if (height < -0.45 && rolls[1] < 0.09 * character.lilies * (0.3 + flow * 1.6) && baseRoughnessAt(x, z) <= LILY_CALM) put('lily', x, z, 0.8 + rolls[2] * 0.6, undefined);
         continue;
       }
       // The edge belt, in the thick bush: only near walkable ground (what can be seen from it).
@@ -210,11 +215,18 @@ export function growIsland(island: IslandDefinition): Grown {
         const colour = kind === 'log' && beach ? tint([1.45, 1.4, 1.32], 0.06) : colourFor(kind, bloom);
         put(kind, x + (random() - 0.5) * STEP * 0.6, z + (random() - 0.5) * STEP * 0.6, scale, colour);
       }
+      // The water's edge: reeds where it is wettest, pebbles washed together, now and then a bleached log.
+      if (wet) {
+        if (height < 0.12 && rolls[2] < 0.28 * character.reeds * (0.5 + flow)) clump('reeds', x, z, 0.8, bloom);
+        else if (rolls[2] < 0.16) clump('pebble', x, z, 1, bloom);
+        else if (rolls[3] < 0.05 * ((character.beach.log ?? 0) + 0.3)) put('log', x, z, 0.5 + random() * 0.35, tint([1.45, 1.4, 1.32], 0.06));
+        continue;
+      }
       // A clump of the middle layer.
-      if (wet || inScene(x, z)) continue;
+      if (inScene(x, z)) continue;
       // In the thickest drifts a clump at nearly every point: a carpet of one kind.
       const carpet = flow > 0.62 ? 2.4 : 1;
-      if (rolls[2] < character.clumps * STEP * STEP * thickness * 1.6 * carpet) {
+      if (rolls[2] < character.clumps * STEP * STEP * thickness * 2 * carpet) {
         const lead = random() < 0.75 ? leads(x / 16, z / 16) : rolls[3];
         const kind = pick(beach ? { ...character.beach, sedge: (character.beach.sedge ?? 0) + 2, grass: (character.beach.grass ?? 0) + 1 } : character.middle, lead) ?? 'grass';
         if (CLUMP[kind]) clump(kind, x, z, thickness, bloom);

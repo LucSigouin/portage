@@ -117,6 +117,9 @@ interface Source { centre: THREE.Vector3; radius: number; byKind: Map<DenseKind,
 interface Draw { meshes: THREE.InstancedMesh[]; matrices: THREE.InstancedBufferAttribute; colours: THREE.InstancedBufferAttribute; capacity: number; count: number }
 interface KindDraw { kind: DenseKind; near: Draw; far: Draw | null; reach: number }
 
+/** The share of a kind's reach it is drawn whole to; past it, thinner to nothing at the reach. */
+const THIN_FROM = 0.6;
+
 /** The most of one kind drawn at once. */
 const KIND_CAPACITY = 30000;
 /** Kinds that cast a shadow: what stands up and is solid-looking. */
@@ -288,8 +291,8 @@ export class DenseLayer {
             const dz = filed.zs[index] - eye.z;
             const distance2 = dx * dx + dz * dz;
             if (distance2 > reach2) continue;
-            // Full to half the reach, then thinner to nothing at the reach; the setting's share on top.
-            const keep = Math.min(1, 2 - (2 * Math.sqrt(distance2)) / reach) * this.share;
+            // Full to `THIN_FROM` of the reach, then thinner to nothing at the reach; the setting's share on top.
+            const keep = Math.min(1, (1 - Math.sqrt(distance2) / reach) / (1 - THIN_FROM)) * this.share;
             if (filed.rolls[index] > keep) continue;
             const isFar = distance2 > split2 && draw.far !== null;
             const at = isFar ? farCount : nearCount;
