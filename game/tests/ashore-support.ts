@@ -30,3 +30,16 @@ export function openGround(state: GameState, kind: PlaceableId = 'workbench', sk
   throw new Error('no open ground on Home Knoll');
 }
 
+
+/**
+ * Stages camp things standing right beside a player, with no check of the ground (for tests of something else:
+ * quests, menus, crafting). Each stands 1 m further along x than the last, on the player's own place.
+ */
+export function standingBeside(state: GameState, kinds: PlaceableId[], playerId = 0): void {
+  const player = playerOf(state, playerId);
+  const things = (state.placed ??= []);
+  kinds.forEach((kind, index) => {
+    const id = things.reduce((highest, thing) => Math.max(highest, thing.id), 0) + 1;
+    things.push({ id, kind, x: player.position.x + 1 + index, z: player.position.z + 1, turn: 0, islandId: player.islandId!, store: [], progress: 0 });
+  });
+}

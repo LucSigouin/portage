@@ -16,12 +16,15 @@ describe('canoe stats', () => {
       floodPerSecond: 0, bailPerSecond: 3, canCrossFog: false, stations: [],
     });
     state.canoe.hullTier = 3;
-    build(state, 'outrigger_port', 'outrigger_starboard', 'cargo_rack', 'firebox', 'workbench', 'mast_sail', 'rudder', 'lantern_mast', 'radio');
+    build(state, 'outrigger_port', 'outrigger_starboard', 'cargo_rack', 'mast_sail', 'rudder', 'lantern_mast', 'radio');
+    // Carried camp things are no station on the canoe (wave B): the canoe carries none.
+    state.keyItems.firebox = 1;
+    state.keyItems.workbench = 1;
     give(state, 'plank', 20, 'cargo');
     give(state, 'plank', 10, 'cargo');
     expect(selectCanoeStats(state)).toMatchObject({
       hullTier: 3, hullName: 'Long canoe', stability: 3, cargoSlots: 22, cargoUsed: 2, hasSail: true,
-      leakPerSecond: 0, canCrossFog: true, stations: ['fire', 'bench'], turnRate: TUNING.canoe.rudderTurnRate,
+      leakPerSecond: 0, canCrossFog: true, stations: [], turnRate: TUNING.canoe.rudderTurnRate,
     });
   });
 });

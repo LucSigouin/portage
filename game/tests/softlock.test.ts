@@ -11,6 +11,7 @@ import { objectiveRequired } from '../src/sim/quests.ts';
 import {
   build, countIn, floatCanoeAt, give, newGame, run, scavenge, standOn, teleport, teleportToBed, teleportToNode,
 } from './support.ts';
+import { standingBeside } from './ashore-support.ts';
 import { openWater } from './country-support.ts';
 
 /**
@@ -213,6 +214,9 @@ function doStep(state: GameState, objective: Step, events: GameEvent[]): void {
     case 'attachment':
       build(state, objective.attachmentId);
       break;
+    case 'placed':
+      standingBeside(state, [objective.thing]);
+      break;
     case 'enter_region': {
       // By canoe, afloat on the region's open water: a region is not entered on foot (`tests/region-quest.test.ts`).
       const water = openWater(objective.regionId);
@@ -239,8 +243,9 @@ function doStep(state: GameState, objective: Step, events: GameEvent[]): void {
     case 'craft': {
       const recipe = Object.values(RECIPES).find((candidate) => objective.itemIds.includes(candidate.output.itemId))!;
       const times = Math.ceil(objective.count / recipe.output.count);
-      build(state, 'firebox', 'workbench', 'smoker', 'forge');
+      // The four stations set down beside the player on Home Knoll (wave B: they stand ashore, not on the canoe).
       standOn(state, 'home_knoll');
+      standingBeside(state, ['firebox', 'workbench', 'smoker', 'forge']);
       for (const toolId of recipe.tools) give(state, toolId);
       for (const input of recipe.inputs) give(state, input.itemId, input.count * times);
       if (recipe.requiresFlag) state.flags[recipe.requiresFlag] = true;
@@ -403,9 +408,9 @@ describe('a quest that arrives already finished', () => {
     expect(entry.objectives.every((objective) => objective.done)).toBe(true);
   });
 
-  it('shows a step ticked on arrival: the planter built before Odile asks for it', () => {
+  it('shows a step ticked on arrival: the planter set down before Odile asks for it', () => {
     const state = newGame(7);
-    build(state, 'outrigger_starboard', 'planter');
+    standingBeside(state, ['planter']);
     state.quests.odile_windfall.status = 'completed';
     standOn(state, 'orchard_hill');
     run(state, {}, 0.4);
