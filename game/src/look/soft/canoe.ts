@@ -10,7 +10,7 @@
  * - a hull is in the hull frame (keel amidships at y 0, bow -z) and sits at y = -draft in canoe space;
  * - each of the sixteen has its origin at its mount on the reference hull, unturned: a child of the old look's mount
  *   holder, with no offset (the long hull's shifted mounts are the holder's own);
- * - a station is in the ground frame: on the canoe it is fitted to its coded piece's box (`groundFit`);
+ * - a station is in the ground frame: on the canoe it is fitted inside its coded piece's footprint (`stationFit`);
  * - the paddle stands with its grip's pivot where the figure's own prop has it (`grip`).
  * Every moving part's point (a hinge, the glow, the aft spar) is read from the file (`pivots`, written by the sync).
  */
@@ -22,7 +22,6 @@ import type { CanoeView } from '../canoe.ts';
 import { sparsAlong } from '../canoe/deck-parts.ts';
 import { HIDDEN_LAYER } from './dress.ts';
 import type { Model, ModelLibrary } from './models.ts';
-import { groundFit } from './table.ts';
 
 /** The four hulls, by tier. */
 export const HULL_IDS = ['hull/leaky_canoe', 'hull/patched_canoe', 'hull/ribbed_canoe', 'hull/long_canoe'] as const;
@@ -90,6 +89,39 @@ export interface Drawn {
   triangles: number;
 }
 
+/** A paddler's half width and a margin: a station beside the centreline keeps this far out from it. */
+export const CENTRE_CLEAR = 0.25;
+
+/**
+ * A station model on the canoe, while the rules still bolt it on (DESIGN.md 11 sends the six ashore): kept in its
+ * own proportions, turned a quarter when that fits the coded piece's footprint better, made as large as fits inside
+ * that footprint (so it clears what the coded piece cleared), centred on it and standing on its floor. `coded` is in
+ * the holder's frame; a holder off the centreline at `mountX` keeps its station out of the middle of the hull, where
+ * the paddlers sit (`CENTRE_CLEAR`). Sets and returns `root`.
+ */
+export function stationFit(modelBox: readonly number[], codedBox: THREE.Box3, root: THREE.Object3D, mountX = 0): THREE.Object3D {
+  const coded = codedBox.clone();
+  if (mountX < 0) coded.max.x = Math.max(coded.min.x + 0.05, Math.min(coded.max.x, -CENTRE_CLEAR - mountX));
+  if (mountX > 0) coded.min.x = Math.min(coded.max.x - 0.05, Math.max(coded.min.x, CENTRE_CLEAR - mountX));
+  const modelX = Math.max(1e-6, modelBox[3] - modelBox[0]);
+  const modelZ = Math.max(1e-6, modelBox[5] - modelBox[2]);
+  const codedX = coded.max.x - coded.min.x;
+  const codedZ = coded.max.z - coded.min.z;
+  const straight = Math.min(codedX / modelX, codedZ / modelZ);
+  const quarter = Math.min(codedX / modelZ, codedZ / modelX);
+  const turn = quarter > straight * 1.05 ? Math.PI / 2 : 0;
+  const scale = turn ? quarter : straight;
+  // The model's footprint centre, turned as the root turns it (a turn about y takes x, z to x cos + z sin, z cos - x sin).
+  const centreX = (modelBox[0] + modelBox[3]) / 2;
+  const centreZ = (modelBox[2] + modelBox[5]) / 2;
+  const turnedX = centreX * Math.cos(turn) + centreZ * Math.sin(turn);
+  const turnedZ = centreZ * Math.cos(turn) - centreX * Math.sin(turn);
+  root.rotation.set(0, turn, 0);
+  root.scale.setScalar(scale);
+  root.position.set((coded.min.x + coded.max.x) / 2 - turnedX * scale, coded.min.y - modelBox[1] * scale, (coded.min.z + coded.max.z) / 2 - turnedZ * scale);
+  return root;
+}
+
 /** Build one model's meshes, sharing its geometry and materials. A part with a pivot turns and lifts about it. */
 export function drawModel(model: Model, pivots: Pivots, shadows = true): Drawn {
   const root = new THREE.Group();
@@ -127,7 +159,7 @@ function hide(object: THREE.Object3D): void {
 }
 
 /** The box of an object's meshes in `space`'s frame (the old pieces, to fit a station to). */
-function boxIn(object: THREE.Object3D, space: THREE.Object3D): THREE.Box3 {
+export function boxIn(object: THREE.Object3D, space: THREE.Object3D): THREE.Box3 {
   const box = new THREE.Box3();
   const toSpace = new THREE.Matrix4().copy(space.matrixWorld).invert();
   const piece = new THREE.Box3();
@@ -141,6 +173,122 @@ function boxIn(object: THREE.Object3D, space: THREE.Object3D): THREE.Box3 {
   return box;
 }
 
+/** The gunwale rails along the hull, in canoe space: for each slice of `step` metres from `start`, the rails' outer half width and top. */
+export interface RailProfile {
+  start: number;
+  step: number;
+  outer: number[];
+  top: number[];
+}
+
+/** A hull model's rails as a profile, read from its `rails` part (hull frame) set at y = -draft. Pure. */
+export function railProfile(rails: THREE.BufferGeometry, draft: number, step = 0.1): RailProfile {
+  const position = rails.getAttribute('position');
+  let low = Infinity;
+  let high = -Infinity;
+  for (let vertex = 0; vertex < position.count; vertex += 1) {
+    low = Math.min(low, position.getZ(vertex));
+    high = Math.max(high, position.getZ(vertex));
+  }
+  const count = Math.max(1, Math.ceil((high - low) / step) + 1);
+  const outer = new Array<number>(count).fill(0);
+  const top = new Array<number>(count).fill(-Infinity);
+  // Every edge of every triangle, walked in half slices: a long rail has few corners along it.
+  const index = rails.index;
+  const corners = index ? index.count : position.count;
+  const from = new THREE.Vector3();
+  const to = new THREE.Vector3();
+  const point = new THREE.Vector3();
+  for (let corner = 0; corner < corners; corner += 1) {
+    const first = index ? index.getX(corner) : corner;
+    const next = corner % 3 === 2 ? corner - 2 : corner + 1;
+    const second = index ? index.getX(next) : next;
+    from.fromBufferAttribute(position, first);
+    to.fromBufferAttribute(position, second);
+    const steps = Math.max(1, Math.ceil(from.distanceTo(to) / (step / 2)));
+    for (let along = 0; along <= steps; along += 1) {
+      point.lerpVectors(from, to, along / steps);
+      const slice = Math.max(0, Math.min(count - 1, Math.floor((point.z - low) / step)));
+      outer[slice] = Math.max(outer[slice], Math.abs(point.x));
+      top[slice] = Math.max(top[slice], point.y - draft);
+    }
+  }
+  return { start: low, step, outer, top };
+}
+
+/** The rails at a point along the hull (the wider and higher of the slices either side); null past the ends. Pure. */
+export function railAt(profile: RailProfile, z: number): { outer: number; top: number } | null {
+  const at = (z - profile.start) / profile.step;
+  if (at < -0.5 || at > profile.outer.length - 0.5) return null;
+  const slices = [Math.floor(at - 0.5), Math.floor(at + 0.5)].filter((slice) => slice >= 0 && slice < profile.outer.length);
+  return { outer: Math.max(...slices.map((slice) => profile.outer[slice])), top: Math.max(...slices.map((slice) => profile.top[slice])) };
+}
+
+/**
+ * How far to roll a paddle outboard about its grip (radians, about the canoe's length; + takes the tip to +x) so it
+ * crosses the gunwale's height outside the rails: the clip was made on one hull, the rails stand wider on others.
+ * `grip` and `tip` are canoe space (x across, y up); `margin` is the paddle's own half width where it crosses.
+ * Zero when it already clears, or when the tip is above the rails. Pure.
+ */
+export function outboardTilt(grip: { x: number; y: number }, tip: { x: number; y: number }, rail: { outer: number; top: number }, margin: number): number {
+  const side = Math.sign(tip.x - grip.x) || Math.sign(tip.x) || 1;
+  const crossing = (angle: number): number | null => {
+    const dx = tip.x - grip.x;
+    const dy = tip.y - grip.y;
+    const turnedX = dx * Math.cos(angle) - dy * Math.sin(angle);
+    const turnedY = dx * Math.sin(angle) + dy * Math.cos(angle);
+    if (grip.y + turnedY >= rail.top || grip.y <= rail.top) return null;
+    return grip.x + turnedX * ((rail.top - grip.y) / turnedY);
+  };
+  for (let step = 0; step <= 60; step += 1) {
+    const angle = side * step * 0.01;
+    const x = crossing(angle);
+    if (x === null || side * x >= rail.outer + margin) return angle;
+  }
+  return side * 0.6;
+}
+
+/** The paddle model's blade (the wide part of its lower half; the grip at the top is wide too): how high it reaches from the tip, and its half width. Pure. */
+export function bladeOf(model: Pick<Model, 'parts'>): { top: number; half: number } {
+  const positions = model.parts.map((part) => part.geometry.getAttribute('position'));
+  let length = 0;
+  for (const position of positions) for (let vertex = 0; vertex < position.count; vertex += 1) length = Math.max(length, position.getY(vertex));
+  let half = 0;
+  for (const position of positions) for (let vertex = 0; vertex < position.count; vertex += 1) if (position.getY(vertex) < length / 2) half = Math.max(half, Math.abs(position.getX(vertex)));
+  let top = 0;
+  for (const position of positions) for (let vertex = 0; vertex < position.count; vertex += 1) if (position.getY(vertex) < length / 2 && Math.abs(position.getX(vertex)) > half * 0.5) top = Math.max(top, position.getY(vertex));
+  return { top, half };
+}
+
+const tiltGrip = new THREE.Vector3();
+const tiltTip = new THREE.Vector3();
+const tiltTurn = new THREE.Matrix4();
+
+/** A paddle's shaft is thinner than its blade by this much at the crossing, and keeps this far off the rails. */
+const SHAFT_HALF = 0.025;
+const RAIL_GAP = 0.015;
+
+/**
+ * Roll a paddle's matrix (canoe space, model frame: tip at the origin, grip up y) outboard about its grip, by
+ * `outboardTilt` at the rails where it crosses their height. Returns the angle (0 when it clears). Pure but for `matrix`.
+ */
+export function clearRails(matrix: THREE.Matrix4, gripHeight: number, blade: { top: number; half: number }, profile: RailProfile): number {
+  const grip = tiltGrip.set(0, gripHeight, 0).applyMatrix4(matrix);
+  const tip = tiltTip.set(0, 0, 0).applyMatrix4(matrix);
+  if (tip.y >= grip.y) return 0;
+  const middle = railAt(profile, (grip.z + tip.z) / 2);
+  if (!middle) return 0;
+  const share = Math.max(0, Math.min(1, (grip.y - middle.top) / (grip.y - tip.y)));
+  const rail = railAt(profile, grip.z + share * (tip.z - grip.z)) ?? middle;
+  const onBlade = (1 - share) * gripHeight <= blade.top + 0.02;
+  const angle = outboardTilt(grip, tip, rail, (onBlade ? blade.half : SHAFT_HALF) + RAIL_GAP);
+  if (angle !== 0) {
+    tiltTurn.makeTranslation(grip.x, grip.y, grip.z).multiply(new THREE.Matrix4().makeRotationZ(angle)).multiply(new THREE.Matrix4().makeTranslation(-grip.x, -grip.y, -grip.z));
+    matrix.premultiply(tiltTurn);
+  }
+  return angle;
+}
+
 interface Paddle {
   drawn: Drawn;
   skinned: THREE.SkinnedMesh;
@@ -150,6 +298,23 @@ interface Paddle {
 /** The figure's prop: shrunk to a thousandth about this point in its chest at rest, its pivot (the grip) placed by the clip (`blender/src/figure.py`). */
 const PROP_REST = new THREE.Vector3(0, 1.25, 0);
 const PROP_SHRINK = 0.001;
+
+/** The figure's prop frame for the paddle model: its grip (from the file) put where the figure's shrunk prop has its pivot. Pure. */
+export function propFrameOf(grip: readonly number[], target = new THREE.Matrix4()): THREE.Matrix4 {
+  return target.makeTranslation(PROP_REST.x, PROP_REST.y, PROP_REST.z)
+    .multiply(new THREE.Matrix4().makeScale(PROP_SHRINK, PROP_SHRINK, PROP_SHRINK))
+    .multiply(new THREE.Matrix4().makeTranslation(-grip[0], -grip[1], -grip[2]));
+}
+
+/**
+ * Where the skin puts the paddle model, in the world: the mesh, its bind, the bone the clip moves and its inverse
+ * bind, then the prop frame. The bones' world matrices must be current.
+ */
+export function paddleMatrix(skinned: THREE.SkinnedMesh, bone: number, propFrame: THREE.Matrix4, target = new THREE.Matrix4()): THREE.Matrix4 {
+  return target.copy(skinned.matrixWorld).multiply(skinned.bindMatrixInverse)
+    .multiply(skinned.skeleton.bones[bone].matrixWorld).multiply(skinned.skeleton.boneInverses[bone])
+    .multiply(skinned.bindMatrix).multiply(propFrame);
+}
 
 export interface SoftCanoeReport {
   hull: string | null;
@@ -181,6 +346,12 @@ export class SoftCanoe {
   private readonly matrix = new THREE.Matrix4();
   private readonly propFrame = new THREE.Matrix4();
   private readonly parentInverse = new THREE.Matrix4();
+  private readonly canoeInverse = new THREE.Matrix4();
+  private readonly rails = new Map<number, RailProfile | null>();
+  private blade: { top: number; half: number } | null = null;
+  private gripHeight = 1.4;
+  private carried = false;
+  private tier = 0;
 
   constructor(library: ModelLibrary, canoe: CanoeView) {
     this.library = library;
@@ -191,9 +362,8 @@ export class SoftCanoe {
     this.paddleRoot.matrixAutoUpdate = false;
     // The figure's prop frame: its pivot (the grip) from the file, shrunk about the rest point as the figure holds it.
     const grip = this.pivotsOf('item/paddle').grip ?? [0, 1.4, 0];
-    this.propFrame.makeTranslation(PROP_REST.x, PROP_REST.y, PROP_REST.z)
-      .multiply(new THREE.Matrix4().makeScale(PROP_SHRINK, PROP_SHRINK, PROP_SHRINK))
-      .multiply(new THREE.Matrix4().makeTranslation(-grip[0], -grip[1], -grip[2]));
+    this.gripHeight = grip[1];
+    propFrameOf(grip, this.propFrame);
   }
 
   /** The group the paddles ride in: add it to the scene (their matrices are worked out in the world). */
@@ -216,6 +386,7 @@ export class SoftCanoe {
     const canoe = state.canoe;
     const [hullSpace, attachments] = this.canoe.group.children;
     const carried = canoe.portagedBy.length > 0;
+    this.carried = carried;
     this.syncHull(canoe, hullSpace, carried);
     this.syncThings(canoe, attachments, seconds, time);
     this.syncPaddles();
@@ -233,12 +404,15 @@ export class SoftCanoe {
       });
     }
     const tier = canoe.hullTier;
+    this.tier = tier;
     let drawn = this.hulls.get(tier);
     if (!drawn) {
       const made = this.draw(hullIdOf(tier));
       if (!made) return;
       drawn = made;
       drawn.root.position.y = -HULL_TIERS[tier].dimensions.draft;
+      const rails = drawn.parts.get('rails') as THREE.Mesh | undefined;
+      this.rails.set(tier, rails?.geometry ? railProfile(rails.geometry, HULL_TIERS[tier].dimensions.draft) : null);
       this.hulls.set(tier, drawn);
       this.hullRoot.add(drawn.root);
     }
@@ -329,13 +503,8 @@ export class SoftCanoe {
     if (!drawn) return null;
     if (ASHORE.has(key)) {
       // A station is modelled to stand on the ground: on the canoe it takes its coded piece's place and size.
-      const model = this.library.get(attachmentIdOf(key))!;
       const coded = boxIn(holder, holder);
-      if (!coded.isEmpty()) {
-        const fit = groundFit(model.box, [...coded.min.toArray(), ...coded.max.toArray()]);
-        drawn.root.scale.set(...fit.scale);
-        drawn.root.position.set(fit.shift[0], coded.min.y - model.box[1] * fit.scale[1], fit.shift[2]);
-      }
+      if (!coded.isEmpty()) stationFit(this.library.get(attachmentIdOf(key))!.box, coded, drawn.root, holder.position.x);
     }
     if (key === 'outrigger_port' || key === 'outrigger_starboard') {
       const spar = drawn.parts.get('spar_aft');
@@ -369,10 +538,16 @@ export class SoftCanoe {
       if (!shown) continue;
       skinned.updateMatrixWorld(true);
       skinned.skeleton.bones[bone].updateMatrixWorld(true);
-      // Where the skin puts a point of the prop at rest: the mesh, its bind, the bone and its inverse bind.
-      this.matrix.copy(skinned.matrixWorld).multiply(skinned.bindMatrixInverse)
-        .multiply(skinned.skeleton.bones[bone].matrixWorld).multiply(skinned.skeleton.boneInverses[bone])
-        .multiply(skinned.bindMatrix).multiply(this.propFrame);
+      paddleMatrix(skinned, bone, this.propFrame, this.matrix);
+      // Aboard, the paddle crosses the gunwale outside the rails of whichever hull it is on.
+      const hullSpace = this.canoe.group.children[0];
+      const profile = this.rails.get(this.tier) ?? null;
+      if (profile && this.blade && !this.carried && root.parent === hullSpace) {
+        this.canoe.group.updateMatrixWorld();
+        this.matrix.premultiply(this.canoeInverse.copy(this.canoe.group.matrixWorld).invert());
+        clearRails(this.matrix, this.gripHeight, this.blade, profile);
+        this.matrix.premultiply(this.canoe.group.matrixWorld);
+      }
       this.paddleRoot.parent?.updateMatrixWorld();
       if (this.paddleRoot.parent) this.matrix.premultiply(this.parentInverse.copy(this.paddleRoot.parent.matrixWorld).invert());
       drawn.root.matrix.copy(this.matrix);
@@ -396,6 +571,8 @@ export class SoftCanoe {
     const bone = found.skeleton.bones.findIndex((each) => each.name.replace(/[^a-z]/gi, '').toLowerCase() === 'proppaddle');
     const drawn = this.draw('item/paddle');
     if (bone < 0 || !drawn) return null;
+    const model = this.library.get('item/paddle');
+    if (model && !this.blade) this.blade = bladeOf(model);
     found.layers.set(HIDDEN_LAYER);
     drawn.root.matrixAutoUpdate = false;
     this.paddleRoot.add(drawn.root);
