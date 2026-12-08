@@ -6,7 +6,7 @@
   ],
   "title": "Portage",
   "subtitle": "The workbench: every step so far",
-  "updated": "2026-11-15, 12:10",
+  "updated": "2026-12-08, 11:30",
   "ask": "A flooded world and all you have is a canoe. Scavenge islands, craft, and build a crazy impressive canoe.",
   "now": [
     {
@@ -1003,6 +1003,30 @@
           "alt": "A pin on each canoe piece in the builder"
         }
       ],
+      "report": ""
+    },
+    {
+      "when": "Dec 8",
+      "title": "The revamp, wave A",
+      "state": "done",
+      "asked": "A mega revamp: less code, a new look made with models, islands filled with things.",
+      "built": [
+        "25,695 lines of dead code cut, nothing lost",
+        "A new soft look for the whole game, behind a switch",
+        "98 models made in Blender, by script",
+        "A bench that photographs every place, screen and quest"
+      ],
+      "proof": [
+        "3671 unit tests and 190 in a browser pass on the final tree",
+        "Six bot runs reach the end, 0 fails",
+        "With the switch off, 0 of 531 pictures of the game changed"
+      ],
+      "snags": [
+        "The new look is optional until the next wave is in",
+        "Animals and the canoe are not models yet",
+        "Nobody has seen the new look on a real screen yet"
+      ],
+      "pictures": [],
       "report": ""
     }
   ],
