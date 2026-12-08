@@ -13,7 +13,7 @@ import { ALIASES, MISFITS, buildTable } from '../../../src/look/soft/models.ts';
 import type { ModelRow } from '../../../src/look/soft/models.ts';
 import { DENSE_MOST, densePlacements } from '../../../src/look/soft/dense.ts';
 import { MISSING_CLIPS, clipFor } from '../../../src/look/soft/figure.ts';
-import { keepTree } from '../../../src/look/soft/dress.ts';
+import { keepTree, propNearest } from '../../../src/look/soft/dress.ts';
 
 const weather = (over: Partial<WeatherLook> = {}): WeatherLook => ({
   overcast: 0, visibility: 4000, rain: 0, storm: 0, veil: 0, windX: 0, windZ: 0,
@@ -201,5 +201,14 @@ describe('soft far forest', () => {
     }
     expect(kept / 20000).toBeGreaterThan(0.27);
     expect(kept / 20000).toBeLessThan(0.33);
+  });
+});
+
+describe('soft props by the eye', () => {
+  it('leaves a tree out only when the camera would stand in its crown; never a node, a landmark or the forest', () => {
+    expect(propNearest('prop/birch-1')).toBeGreaterThanOrEqual(4);
+    expect(propNearest('prop/birch-1')).toBeLessThan(6);
+    expect(propNearest('prop/birch-far')).toBeGreaterThan(40);
+    for (const id of ['node/birch', 'landmark/steeple', 'forest/tree', 'figure/crew']) expect(propNearest(id)).toBe(0);
   });
 });

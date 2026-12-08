@@ -115,6 +115,15 @@ export function keepTree(index: number, distance: number, keepAll: number, keep:
   return hash < keep ? 1 / Math.sqrt(keep) : 0;
 }
 
+/**
+ * Metres from the eye inside which a prop's instance is left out: a tree model's crown is wider than the coded one,
+ * and a camera that stands in it sees only leaves. A far prop (an island's distant stand-in) never draws by the eye.
+ */
+export function propNearest(id: string): number {
+  if (!id.startsWith('prop/')) return 0;
+  return id.endsWith('-far') ? 60 : 4.5;
+}
+
 /** The dressing of the whole world, kept up as the eye moves. */
 export class Dressing {
   private readonly dressed: Dressed[] = [];
@@ -307,6 +316,8 @@ export class Dressing {
     const spireMatrices = item.spire?.instanceMatrix.array;
     const fullMatrices = (item.full[0] as THREE.InstancedMesh | undefined)?.instanceMatrix.array;
     const farMatrices = (item.far[0] as THREE.InstancedMesh | undefined)?.instanceMatrix.array;
+    const nearest = propNearest(item.id);
+    const nearest2 = nearest * nearest;
     for (let index = 0; index < original.count; index += 1) {
       const at = index * 16;
       // A matrix of zeros is an instance the old look has put away (the forest's tiles).
@@ -314,6 +325,7 @@ export class Dressing {
       const dx = source[at + 12] - eye.x;
       const dz = source[at + 14] - eye.z;
       const distance2 = dx * dx + dz * dz;
+      if (distance2 < nearest2) continue;
       if (spireMatrices && distance2 >= far2) {
         const widen = keepTree(index, Math.sqrt(distance2), this.forestAll, this.forestKeep);
         if (widen > 0) copyWidened(source, at, spireMatrices, spireCount++ * 16, widen);
