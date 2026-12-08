@@ -525,3 +525,82 @@ test('the country room: fly with the keys, go to a place, drop a pin that lands 
   expect((await panel()).pins).toEqual([]);
   expect(problems).toEqual([]);
 });
+
+test('the map board: layer switches kept in the address, Walk at a walker\'s eye and back by Esc, Play quest opens the game at that quest', async ({ page }) => {
+  type Flight = { x: number; y: number; z: number; yaw: number; pitch: number };
+  type Room = { probe(): { frames: number; failure: string; flight: Flight; mode: string; names: boolean } };
+  type Board = { probe(): { layers: string[]; mode: string; lines: number; marks: number; legend: string[] } };
+  const room = (): Promise<ReturnType<Room['probe']>> => page.evaluate(() => (window as unknown as { country: Room }).country.probe());
+  const board = (): Promise<ReturnType<Board['probe']>> => page.evaluate(() => (window as unknown as { board: Board }).board.probe());
+  // A frame drawn after now: asked for here, so one that already came cannot be taken for it.
+  const nextFrame = async (): Promise<void> => {
+    const frames = await page.evaluate(() => {
+      const country = (window as unknown as { country: Room & { redraw(): void } }).country;
+      country.redraw();
+      return country.probe().frames;
+    });
+    await page.waitForFunction((before) => (window as unknown as { country: Room }).country.probe().frames > before, frames, { timeout: 30_000 });
+  };
+  const problems = watchConsole(page);
+  await page.setViewportSize({ width: 1070, height: 760 });
+  await page.goto(`${BASE}/viewer.html?room=country&layers=route,jars`, { waitUntil: 'load' });
+  await page.waitForFunction(() => ((window as unknown as { country?: Room }).country?.probe().frames ?? 0) > 0 && (window as unknown as { board?: Board }).board !== undefined, null, { timeout: 60_000 });
+  // the address's switches, and only theirs, are on; the names follow the Labels switch
+  expect((await board()).layers).toEqual(['route', 'jars']);
+  expect((await room()).names).toBe(false);
+  expect((await board()).legend).toEqual(['Main route', 'Quest stop', 'Tom’s jar', 'Dad’s keepsake']);
+  await page.locator('.cr-board-pill', { hasText: 'Animals' }).click();
+  await page.locator('.cr-board-pill', { hasText: 'Labels' }).click();
+  await nextFrame();
+  expect((await board()).layers).toEqual(['labels', 'route', 'jars', 'animals']);
+  expect((await room()).names).toBe(true);
+  await expect.poll(() => new URL(page.url()).searchParams.get('layers')).toBe('labels,route,jars,animals');
+  expect((await board()).marks).toBeGreaterThan(30);
+  // N switches the names, and the Labels pill with them
+  await page.locator('.cr-stage').focus();
+  await page.keyboard.press('KeyN');
+  await expect(page.locator('.cr-board-pill[data-layer="labels"]')).toHaveAttribute('aria-pressed', 'false');
+  // a reload keeps them
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForFunction(() => ((window as unknown as { country?: Room }).country?.probe().frames ?? 0) > 0, null, { timeout: 60_000 });
+  expect((await board()).layers).toEqual(['route', 'jars', 'animals']);
+  // Walk: the next click picks the spot, the eye drops to 1.6 m over the ground there, W walks at a walker's pace
+  await page.evaluate(() => (window as unknown as { country: { goTo(id: string): void } }).country.goTo('place/home_knoll'));
+  await page.locator('.cr-board-mode', { hasText: 'Walk' }).click();
+  expect((await room()).mode).toBe('pick');
+  const stage = await page.locator('.cr-stage').boundingBox();
+  if (!stage) throw new Error('no stage');
+  await page.mouse.click(stage.x + stage.width / 2, stage.y + stage.height / 2);
+  await nextFrame();
+  const start = await room();
+  expect(start.mode).toBe('walk');
+  expect(start.flight.y).toBeLessThan(40);
+  await page.locator('.cr-stage').focus();
+  await page.keyboard.down('KeyW');
+  await page.waitForTimeout(1500);
+  await page.keyboard.up('KeyW');
+  await nextFrame();
+  const walked = await room();
+  const moved = Math.hypot(walked.flight.x - start.flight.x, walked.flight.z - start.flight.z);
+  expect(moved).toBeGreaterThan(1);
+  expect(moved).toBeLessThan(8);
+  // the wheel does not lift a walker
+  await page.mouse.move(stage.x + stage.width / 2, stage.y + stage.height / 2);
+  await page.mouse.wheel(0, -800);
+  await page.waitForTimeout(300);
+  expect((await room()).flight.y).toBeCloseTo(walked.flight.y, 6);
+  // Esc: back to the whole country
+  await page.keyboard.press('Escape');
+  await nextFrame();
+  const back = await room();
+  expect(back.mode).toBe('overview');
+  expect(back.flight.y).toBeGreaterThan(2000);
+  // Play quest: twelve quests, each the game's own switch; one click opens the game started at that quest
+  await page.locator('.cr-board-mode', { hasText: 'Play quest' }).click();
+  await expect(page.locator('.cr-board-quest')).toHaveCount(12);
+  for (let order = 1; order <= 12; order += 1) await expect(page.locator(`.cr-board-quest[data-quest="${order}"]`)).toHaveAttribute('href', `/?at=quest${order}`);
+  expect(problems).toEqual([]);
+  await page.locator('.cr-board-quest[data-quest="2"]').click();
+  await page.waitForURL(/\?at=quest2$/);
+  await expect(page.getByText('started at quest 2', { exact: false })).toBeVisible({ timeout: 120_000 });
+});

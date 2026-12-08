@@ -112,7 +112,7 @@ describe('the main route', () => {
     }
     expect(checked).toBeGreaterThan(2000);
     // away from the landings (which are shallow by nature) it keeps to paddling water
-    const deep = route.points.filter((point, index) => route.stopAt.every((stop) => Math.abs(stop - index) > 8));
+    const deep = route.points.filter((_point, index) => route.stopAt.every((stop) => Math.abs(stop - index) > 8));
     const shallow = deep.filter((point) => terrainHeight(point.x, point.z) > -ROUTE_DEPTH);
     expect(shallow.length / deep.length).toBeLessThan(0.02);
   });
@@ -120,7 +120,7 @@ describe('the main route', () => {
   it('keeps to the middle of the water, as a paddler does, not hugging a shore', () => {
     // shoreGap is negative afloat: metres to the nearest shore. Measured 2026-12-08: the least 10.7 m, one in ten under
     // 27.6 m; a route that takes the shortest way hugs the shores (least 1.8 m, one in ten under 8.1 m).
-    const away = route.points.filter((point, index) => route.stopAt.every((stop) => Math.abs(stop - index) > 8));
+    const away = route.points.filter((_point, index) => route.stopAt.every((stop) => Math.abs(stop - index) > 8));
     const gaps = away.map((point) => -shoreGap(point.x, point.z)).sort((a, b) => a - b);
     expect(gaps[0]).toBeGreaterThan(6);
     expect(gaps[Math.floor(gaps.length * 0.1)]).toBeGreaterThan(18);
