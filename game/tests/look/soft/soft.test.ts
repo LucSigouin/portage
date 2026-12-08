@@ -88,6 +88,14 @@ describe('soft settings', () => {
     expect(SOFT_SETTINGS.phone.mirror).toBe(0);
   });
 
+  it('saves time below full, not only triangles: no multisampling and a pixel ratio of 1 at middle and phone', () => {
+    expect(SOFT_SETTINGS.full.msaa).toBe(true);
+    expect(SOFT_SETTINGS.middle.msaa).toBe(false);
+    expect(SOFT_SETTINGS.phone.msaa).toBe(false);
+    expect(SOFT_SETTINGS.middle.pixelRatio).toBeLessThan(SOFT_SETTINGS.full.pixelRatio);
+    expect(SOFT_SETTINGS.middle.pixelRatio).toBeLessThanOrEqual(1);
+  });
+
   it('says when a frame is over its budget, and only then', () => {
     expect(overBudget('phone', 450_000)).toBeNull();
     expect(overBudget('phone', 450_001)).toMatch(/OVER BUDGET \(phone\)/);
