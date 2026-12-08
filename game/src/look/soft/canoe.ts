@@ -136,6 +136,22 @@ function stillParts(model: Model, apart: (name: string) => boolean): { geometry:
   return still;
 }
 
+/**
+ * The still part's material drawn on its outer faces only: the canoe models are closed and wound outward (the hull's
+ * inside is its own skin, facing in), so their backs are never seen, and drawing them twice cost a fifth of a frame
+ * up close. The moving parts keep both faces (a sail, a flag, a cloth is one sheet). One copy per material.
+ */
+const oneSidedOf = new WeakMap<THREE.Material, THREE.Material>();
+function oneSided(material: THREE.Material): THREE.Material {
+  let front = oneSidedOf.get(material);
+  if (!front) {
+    front = material.clone();
+    front.side = THREE.FrontSide;
+    oneSidedOf.set(material, front);
+  }
+  return front;
+}
+
 /** Build one model's meshes, sharing its geometry and materials: its moving parts apart (one with a pivot turns and lifts about it), the rest merged. */
 export function drawModel(model: Model, pivots: Pivots, shadows = true, moving: readonly string[] = movingPartsOf(model.id)): Drawn {
   const root = new THREE.Group();
@@ -149,7 +165,7 @@ export function drawModel(model: Model, pivots: Pivots, shadows = true, moving: 
     mesh.userData.softCanoe = true;
     return mesh;
   };
-  for (const still of stillParts(model, apart)) root.add(dress(new THREE.Mesh(still.geometry, still.material), 'still'));
+  for (const still of stillParts(model, apart)) root.add(dress(new THREE.Mesh(still.geometry, oneSided(still.material)), 'still'));
   for (const part of model.parts) {
     if (!apart(part.name)) continue;
     const mesh = dress(new THREE.Mesh(part.geometry, part.material), part.name);
@@ -560,7 +576,7 @@ export class SoftCanoe {
         if (glow) {
           this.lightGlow(glow, canoe.lanternLit);
           if (holder.visible) {
-            glow.updateMatrixWorld(true);
+            glow.updateWorldMatrix(true, false);
             this.lanternAt = glow.getWorldPosition(this.point).toArray() as [number, number, number];
           }
         }
@@ -625,19 +641,20 @@ export class SoftCanoe {
       const shown = root.visible && skinned.parent !== null && this.visibleUp(root);
       drawn.root.visible = shown;
       if (!shown) continue;
-      skinned.updateMatrixWorld(true);
-      skinned.skeleton.bones[bone].updateMatrixWorld(true);
+      // Each matrix up its own line of parents only: the canoe and the crew are not walked again for every paddle.
+      skinned.updateWorldMatrix(true, false);
+      skinned.skeleton.bones[bone].updateWorldMatrix(true, false);
       paddleMatrix(skinned, bone, this.propFrame, this.matrix);
       // Aboard, the paddle crosses the gunwale outside the rails of whichever hull it is on.
       const hullSpace = this.canoe.group.children[0];
       const profile = this.rails.get(this.tier) ?? null;
       if (profile && this.blade && !this.carried && root.parent === hullSpace) {
-        this.canoe.group.updateMatrixWorld();
+        this.canoe.group.updateWorldMatrix(true, false);
         this.matrix.premultiply(this.canoeInverse.copy(this.canoe.group.matrixWorld).invert());
         clearRails(this.matrix, this.gripHeight, this.blade, profile);
         this.matrix.premultiply(this.canoe.group.matrixWorld);
       }
-      this.paddleRoot.parent?.updateMatrixWorld();
+      this.paddleRoot.parent?.updateWorldMatrix(true, false);
       if (this.paddleRoot.parent) this.matrix.premultiply(this.parentInverse.copy(this.paddleRoot.parent.matrixWorld).invert());
       drawn.root.matrix.copy(this.matrix);
       drawn.root.matrixWorldNeedsUpdate = true;
