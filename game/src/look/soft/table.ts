@@ -4,6 +4,8 @@
  * the unit tests read the same table the game builds.
  */
 
+import { WALK_ON_LANDMARKS } from '../../data/footprints.ts';
+
 /** One row of a folder's `models.json`, as the dev server hands it on. */
 export interface ModelRow {
   id?: string;
@@ -38,7 +40,8 @@ export const ALIASES: Readonly<Record<string, string>> = {
 /**
  * Models that landed but do not fit what the rules hold: drawn as their coded stand-in until remade, with the reason.
  * Empty since 2026-12-07: the quarry cut, out until then (the camera ended inside it), was refitted by the places
- * fixer and now passes the ground check (`groundFit`); a camera that stands in a model is now faded through.
+ * fixer and now passes the ground check (`groundFit`); its blocks are lifted onto the rules' bench tops and never fade
+ * (`walkedOn`, `benchLift` in `dress.ts`).
  */
 export const MISFITS: Readonly<Record<string, string>> = {};
 
@@ -87,6 +90,16 @@ export const SITE_FITTED: ReadonlySet<string> = new Set(['landmark/dock']);
 /** Ids whose exact model is fitted to its coded box by ground (`groundFit`): props, nodes and landmarks, not the site-fitted ones. */
 export function fitsByGround(id: string): boolean {
   return /^(prop|node|landmark)\/[\w-]+$/.test(id) && !id.endsWith('-far') && !SITE_FITTED.has(id);
+}
+
+/**
+ * Landmarks the walker stands on (`data/footprints.ts` `WALK_ON_LANDMARKS`: the quarry's benches, a dam's crest):
+ * their model never fades near the eye. The play camera rides over their floors and, at the quarry, inside the bench
+ * a row up; as in the old look, the eye then sees out through the block's back faces instead of a dithered hole.
+ */
+export function walkedOn(id: string): boolean {
+  const match = /^landmark\/(\w+)$/.exec(id);
+  return match !== null && (WALK_ON_LANDMARKS as readonly string[]).includes(match[1]);
 }
 
 export interface TableEntry {

@@ -22,7 +22,7 @@ import { rainVelocity, wetFor } from '../weather.ts';
 import { InkWashWorldView } from '../world-view.ts';
 import type { LookProbe } from '../world-view.ts';
 import { DenseLayer } from './dense.ts';
-import { SUBJECT_UNIFORM } from './materials.ts';
+import { LINE_UNIFORM, SUBJECT_UNIFORM } from './materials.ts';
 import { Dressing } from './dress.ts';
 import { SoftFigures } from './figure.ts';
 import { setWetGround, softSurface } from './materials.ts';
@@ -396,10 +396,12 @@ export class SoftWorldView extends InkWashWorldView {
     camera.updateMatrixWorld();
     const subjectInEye = (): void => {
       SUBJECT_UNIFORM.value.set(subject.x, subject.y + 1.1, subject.z).applyMatrix4(camera.matrixWorldInverse);
+      LINE_UNIFORM.value.set(camera.position.y, subject.y + 1.1);
     };
     const draw = (): void => {
       renderer.setRenderTarget(null);
       SUBJECT_UNIFORM.value.set(0, 0, 0);
+      LINE_UNIFORM.value.set(-1e6, -1e6);
       if (this.mirrorTarget) this.drawMirror(camera);
       subjectInEye();
       this.softWater!.update(palette, this.mirrorTarget?.texture ?? null, this.mirrorTarget ? this.mirrorMatrix : null, this.fog.color, this.fog.density);
