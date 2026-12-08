@@ -97,6 +97,19 @@ describe('dense islands: play stays readable', () => {
     expect(tall).toBeGreaterThan(500);
   });
 
+  it('lays fallen wood on open ground sunk, a step high at most: rotten logs in the moss', () => {
+    let lying = 0;
+    for (const island of ISLANDS) {
+      for (const placement of of(island)) {
+        if (placement.kind !== 'log' || !walkable(placement.x, placement.z) || bodyBlocked(placement.x, placement.z, 0.02)) continue;
+        lying += 1;
+        expect(placement.y).toBeLessThan(terrainHeight(placement.x, placement.z));
+        expect(shown(placement)).toBeLessThanOrEqual(0.32 + 1e-6);
+      }
+    }
+    expect(lying).toBeGreaterThan(100);
+  });
+
   it('is the same every time for an island, whatever was grown before it', () => {
     const first = densePlacements(ISLANDS_BY_ID.heron_marsh);
     densePlacements(ISLANDS_BY_ID.quarry_face);
