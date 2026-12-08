@@ -332,7 +332,7 @@ describe('the portage: saved on a trail', () => {
     expect(loaded.ok).toBe(true);
     if (!loaded.ok) return;
     const back = loaded.state;
-    expect(back.version).toBe(8);
+    expect(back.version).toBe(9);
     expect(back.canoe.portagedBy).toEqual([]);
     expect(back.canoe.beached).toBe(true);
     expect(back.canoe.position.x).toBeCloseTo(game.canoe.position.x, 6);

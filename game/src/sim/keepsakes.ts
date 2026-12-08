@@ -11,7 +11,8 @@
  *
  * Read from the tables, so a new cache or gift is covered with no work here. A test pins the list.
  */
-import type { AttachmentId, FlagId, ItemId, LootTableId, NodeId, NpcId, ToolId } from '../data/types.ts';
+import type { AttachmentId, FlagId, ItemId, LootTableId, NodeId, NpcId, PlaceableId, ToolId } from '../data/types.ts';
+import { isPlaceable } from '../data/stations.ts';
 import { ATTACHMENT_IDS, ATTACHMENTS } from '../data/canoe.ts';
 import { NPCS, NPC_IDS } from '../data/dialogue.ts';
 import { ITEMS, ITEM_IDS, isStackable } from '../data/items.ts';
@@ -87,12 +88,13 @@ export const ONE_TIME_ITEMS: readonly ItemId[] = ITEM_IDS.filter((itemId) => {
 });
 
 /** What a one-time item is spent into: tools a recipe makes from it, attachments built with it. Never lost. */
-export function productsOf(itemId: ItemId): { tools: ToolId[]; attachments: AttachmentId[] } {
-  const tools = Object.values(RECIPES)
-    .filter((recipe) => recipe.inputs.some((input) => input.itemId === itemId) && ITEMS[recipe.output.itemId].category === 'tool')
-    .map((recipe) => recipe.output.itemId as ToolId);
+export function productsOf(itemId: ItemId): { tools: ToolId[]; attachments: AttachmentId[]; things: PlaceableId[] } {
+  const made = Object.values(RECIPES).filter((recipe) => recipe.inputs.some((input) => input.itemId === itemId));
+  const tools = made.filter((recipe) => ITEMS[recipe.output.itemId].category === 'tool').map((recipe) => recipe.output.itemId as ToolId);
   const attachments = ATTACHMENT_IDS.filter((attachmentId) => ATTACHMENTS[attachmentId].cost.some((cost) => cost.itemId === itemId));
-  return { tools, attachments };
+  // A camp thing (wave B): the forge holds the bellows, carried or set down.
+  const things = made.map((recipe) => recipe.output.itemId).filter((output): output is PlaceableId => isPlaceable(output));
+  return { tools, attachments, things };
 }
 
 const PRODUCTS = new Map(ONE_TIME_ITEMS.map((itemId) => [itemId, productsOf(itemId)]));
@@ -103,7 +105,8 @@ export function keepsakeHeld(state: GameState, itemId: ItemId): boolean {
   const products = PRODUCTS.get(itemId);
   if (!products) return false;
   return products.tools.some((toolId) => state.tools.includes(toolId))
-    || products.attachments.some((attachmentId) => state.canoe.attachments.includes(attachmentId));
+    || products.attachments.some((attachmentId) => state.canoe.attachments.includes(attachmentId))
+    || products.things.some((kind) => (state.keyItems[kind] ?? 0) > 0 || (state.placed ?? []).some((thing) => thing.kind === kind));
 }
 
 /** The caches that give a one-time item, with the items they give: checked a few times a second. */

@@ -35,6 +35,8 @@ function campStationsOf(player: PlayerState): StationId[] {
  */
 export function cargoCountsAt(state: GameState, player: PlayerState, station: StationId): boolean {
   if (station === 'hands' || campStationsOf(player).includes(station)) return true;
+  // No such station here at all: the cargo counts as it always did, so the line names the station alone.
+  if (!placedStationsInReach(state, player).includes(station)) return true;
   return cargoAtPlacedStation(state, player);
 }
 

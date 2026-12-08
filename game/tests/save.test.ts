@@ -303,14 +303,14 @@ describe('saves of the island valley', () => {
 
 describe('saves of the lake country', () => {
   // Made by `fixtures/make-lake-saves.mjs`: the bot's own play on the lake country, saved as the game saves.
-  // Seed 3 at 14 and 32 minutes (afloat), seed 7 at 12 and 47 minutes (ashore).
+  // Seed 3 at 14 and 32 minutes (afloat), seed 7 at 12 and 57 minutes (ashore).
 
   it('has the four to test with, two afloat and two ashore, each of this version and this world', () => {
     expect(Object.keys(LAKE_SAVES).sort()).toEqual(LAKE_SAVE_NAMES);
     const saved = LAKE_SAVE_NAMES.map((name) => JSON.parse(LAKE_SAVES[name]!));
     expect(saved.map((save) => [save.version, save.state.worldId])).toEqual(Array.from({ length: 4 }, () => [SAVE_VERSION, WORLD_ID]));
     expect(saved.map((save) => [save.state.seed, Math.round(save.state.playedSeconds / 60), save.state.players[0].mode]))
-      .toEqual([[3, 14, 'canoe'], [3, 32, 'canoe'], [7, 12, 'foot'], [7, 47, 'foot']]);
+      .toEqual([[3, 14, 'canoe'], [3, 32, 'canoe'], [7, 12, 'foot'], [7, 57, 'foot']]);
     for (const save of saved) expect(save.state.flags.beacon_lit ?? false).toBe(false);
   });
 
@@ -715,7 +715,7 @@ describe('a save of the beta before the fog of war went (version 5)', () => {
     expect(old.state.worldId).toBe('lakes-c-1');
     expect(WORLD_ID).not.toBe('lakes-c-1');
     expect(typeof old.state.seen).toBe('string');
-    expect(SAVE_VERSION).toBe(8);
+    expect(SAVE_VERSION).toBe(9);
     expect(SAVE_MIGRATIONS[5]).toBeUndefined();
   });
 
@@ -756,7 +756,7 @@ describe('a save of the beta before the side lakes (versions 6 and 7)', () => {
     const text = OLD[name]!;
     const old = JSON.parse(text);
     expect(old.version).toBe(version);
-    expect(SAVE_VERSION).toBe(8);
+    expect(SAVE_VERSION).toBe(9);
     expect(SAVE_MIGRATIONS[version]).toBeUndefined();
     expect(deserialize(text)).toEqual({ ok: false, reason: 'no_migration' });
     expect(LOAD_FAILURE_WORDS.no_migration).toBe('The map is new. Your old journey cannot follow.');

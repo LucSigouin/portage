@@ -26,7 +26,7 @@ export const ISLAND_SAVE_NAMES = [
 /** Every lake fixture by name, as `make-lake-saves.mjs` writes them. */
 export const LAKE_SAVE_NAMES = [
   './fixtures/lake-seed3-min014.json', './fixtures/lake-seed3-min032.json',
-  './fixtures/lake-seed7-min012.json', './fixtures/lake-seed7-min047.json',
+  './fixtures/lake-seed7-min012.json', './fixtures/lake-seed7-min057.json',
 ];
 
 /** The last version of the island valley. The lake country is the next one, and no step leads to it. */

@@ -108,7 +108,7 @@ describe('a save of the island valley, from an older build', () => {
       // Even asked for that very slot.
       expect(lastPlayedDress(1, (slot) => store.load(slot))).toBeNull();
       // And with a lake save in an older slot beside it, that one is shown: the one Continue opens.
-      storage.setItem(`${SAVE_KEY_PREFIX}0`, lakeSaves['../fixtures/lake-seed7-min047.json']!);
+      storage.setItem(`${SAVE_KEY_PREFIX}0`, lakeSaves['../fixtures/lake-seed7-min057.json']!);
       expect(store.latestSlot()).toBe(0);
       expect(dressOf(store)).toMatchObject({ hullTier: 2 });
     });
@@ -121,7 +121,7 @@ describe('a save of the lake country', () => {
   it('finds the four fixtures (`fixtures/make-lake-saves.mjs` makes them)', () => {
     expect(names).toEqual([
       '../fixtures/lake-seed3-min014.json', '../fixtures/lake-seed3-min032.json',
-      '../fixtures/lake-seed7-min012.json', '../fixtures/lake-seed7-min047.json',
+      '../fixtures/lake-seed7-min012.json', '../fixtures/lake-seed7-min057.json',
     ]);
   });
 

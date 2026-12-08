@@ -13,7 +13,7 @@ import { newGame } from './support.ts';
 const fixture = (name: string): string => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
 
 describe('a version 8 save with the six on the canoe', () => {
-  const text = fixture('save-v8-stations-aboard.json');
+  const text = fixture('stations-aboard-v8.json');
   const before = JSON.parse(text) as { version: number; state: GameState };
 
   it('is a version 8 save that has all six built, and loads as the current version', () => {
@@ -53,8 +53,8 @@ describe('a version 8 save with the six on the canoe', () => {
     expect(moved.pinnedBuilds).toEqual([{ piece: 'radio', by: 0 }]);
   });
 
-  it('the older fixture with only the workbench aboard loads with the workbench carried', () => {
-    const loaded = deserialize(fixture('lake-seed7-min047.json'));
+  it('a save the bot made at 47 minutes of seed 7 before wave B (was lake-seed7-min047), the workbench aboard, loads with it carried', () => {
+    const loaded = deserialize(fixture('stations-aboard-v8-workbench.json'));
     if (!loaded.ok) throw new Error(loaded.reason);
     expect(loaded.state.canoe.attachments).not.toContain('workbench');
     expect(loaded.state.keyItems.workbench).toBe(1);

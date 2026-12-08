@@ -231,9 +231,9 @@ describe('an old save', () => {
   });
 
   it('knows every island it left a mark on, and its landmarks: no card for those, ever', () => {
-    const state = load('lake-seed7-min047');
+    const state = load('lake-seed7-min057');
     const known = placesKnownFromTraces(state);
-    // The crew stands on Steeple Rock and scavenged on three more places (the bot, mended, is here at 47 minutes: it
+    // The crew stands on Steeple Rock and scavenged on three more places (the bot is here at 57 minutes since wave B, at 47 before it, mended: it
     // was Scrapyard Bar and four more, and before that the 100 minute island save, Fire Tower Ridge and nine more).
     // Heron Marsh was landed on and left no mark: it is not asked.
     for (const islandId of ['home_knoll', 'cabin_roofs', 'the_boathouse', 'steeple_rock'] as const) {
@@ -248,8 +248,8 @@ describe('an old save', () => {
     expect(reached(run(state, {}, 0.5))).toEqual([]);
   });
 
-  it('still gets the card for a place it has never been: the Beacon, from the 47 minute save', () => {
-    const state = load('lake-seed7-min047');
+  it('still gets the card for a place it has never been: the Beacon, from the 57 minute save', () => {
+    const state = load('lake-seed7-min057');
     run(state, {}, 0.5);
     drainEvents(state);
     expect(state.reachedPlaces).not.toContain('island:the_beacon');
