@@ -52,7 +52,17 @@ interface Dressed {
   /** The model's right hand, and a soft copy of each coded tool the old look has put in the figure's hand. */
   hand: THREE.Object3D | null;
   tools: Map<THREE.Object3D, THREE.Mesh>;
+  /** The right arm's bones, raised to hold a tool ahead while the clip would let it hang; the last pose set, so it is never set twice on one the clip did not write. */
+  arm: { upper: THREE.Object3D; fore: THREE.Object3D; set: THREE.Quaternion[] } | null;
 }
+
+/** How far the right arm is raised to hold a tool ahead (radians about each bone's own x): the upper arm forward, the forearm bent up. */
+export const HOLD_RAISE = { upper: 0.9, fore: 1.2 };
+/** Clips whose right arm hangs: a tool held in them is held up ahead instead. */
+export const HANGING_CLIPS: ReadonlySet<string> = new Set(['idle', 'walk']);
+
+const raise = new THREE.Quaternion();
+const X_AXIS = new THREE.Vector3(1, 0, 0);
 
 /** Turn a figure's coded parts off and put the model on in their place. */
 function hideCoded(root: THREE.Object3D, keep: THREE.Object3D): void {
@@ -114,7 +124,9 @@ export class SoftFigures {
     root.add(body);
     hideCoded(root, body);
     const hand = body.getObjectByName('handR') ?? body.getObjectByName('hand.R') ?? null;
-    const entry: Dressed = { root, model, body, mixer, actions, clip: '', id, hand, tools: new Map() };
+    const upper = body.getObjectByName('upper_armR') ?? body.getObjectByName('upper_arm.R');
+    const fore = body.getObjectByName('forearmR') ?? body.getObjectByName('forearm.R');
+    const entry: Dressed = { root, model, body, mixer, actions, clip: '', id, hand, tools: new Map(), arm: upper && fore ? { upper, fore, set: [] } : null };
     this.dressed.set(root, entry);
     return entry;
   }
@@ -157,6 +169,17 @@ export class SoftFigures {
    */
   private holdTools(entry: Dressed): void {
     if (!entry.hand) return;
+    const holding = [...entry.root.children].some((child) => child.name.startsWith('tool:') && child.visible);
+    if (entry.arm) {
+      const { upper, fore, set } = entry.arm;
+      // The clip writes the arm each frame; where it did not (the same pose as last set), it is not raised again.
+      const written = set.length === 0 || !upper.quaternion.equals(set[0]) || !fore.quaternion.equals(set[1]);
+      if (holding && HANGING_CLIPS.has(entry.clip) && written) {
+        upper.quaternion.multiply(raise.setFromAxisAngle(X_AXIS, HOLD_RAISE.upper));
+        fore.quaternion.multiply(raise.setFromAxisAngle(X_AXIS, HOLD_RAISE.fore));
+        entry.arm.set = [upper.quaternion.clone(), fore.quaternion.clone()];
+      }
+    }
     entry.root.updateMatrixWorld(true);
     for (const child of entry.root.children) {
       if (!child.name.startsWith('tool:') || !(child as THREE.Mesh).isMesh) continue;
