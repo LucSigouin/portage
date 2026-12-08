@@ -11,6 +11,11 @@ export interface SoftSky {
   mesh: THREE.Mesh;
   /** The palette's sky, and where the eye is. */
   update(palette: SoftPalette, eye: THREE.Vector3): void;
+  /**
+   * For the water's mirror: the sun's disc left out (true) or put back (false). The mirrored disc was a white blotch
+   * behind the canoe at noon; the water's own glint stands for the sun on the water.
+   */
+  mirrorPass(on: boolean): void;
 }
 
 const colour = (target: THREE.Color, value: readonly [number, number, number]): THREE.Color => target.setRGB(value[0], value[1], value[2], THREE.SRGBColorSpace);
@@ -92,8 +97,17 @@ export function createSoftSky(): SoftSky {
   mesh.renderOrder = -10;
   mesh.name = 'soft-sky';
   material.userData.soft = true;
+  let sunShown = 0;
   return {
     mesh,
+    mirrorPass(on) {
+      if (on) {
+        sunShown = uniforms.uShown.value.x;
+        uniforms.uShown.value.x = 0;
+      } else {
+        uniforms.uShown.value.x = sunShown;
+      }
+    },
     update(palette, eye) {
       colour(uniforms.uZenith.value, palette.zenith);
       colour(uniforms.uHorizon.value, palette.horizon);

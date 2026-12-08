@@ -83,6 +83,9 @@ export function moonAt(hour: number): { bearing: number; elevation: number } {
   return { bearing: 110 + arc * 140, elevation: arc <= 1 ? 6 + 34 * Math.sin(Math.PI * arc) : -10 };
 }
 
+/** The lowest the key light comes from, degrees, for the shading (the sun and moon drawn in the sky keep their own place). */
+export const KEY_LOWEST = 20;
+
 const DAY = {
   zenith: rgb('#5f93c9'), horizon: rgb('#cfe0ea'), haze: rgb('#c3d4dc'),
   sun: rgb('#fff1dc'), sunIntensity: 3.0, hemiSky: rgb('#b9d3ec'), hemiGround: rgb('#6a6640'), hemi: 1.6,
@@ -136,9 +139,10 @@ export function softPalette(hour: number, look: WeatherLook): SoftPalette {
   const moon = towards(moonPlace.bearing, moonPlace.elevation);
   const sunUp = clamp01(day * 1.2 - 0.1);
   const keyIsSun = sunUp > 0.15 && sunPlace.elevation > -2;
-  // The light never comes from below the horizon: a low sun or moon is lifted to 6 degrees for the shading.
+  // The light never grazes: a low sun or moon is lifted to `KEY_LOWEST` degrees for the shading (at 6 degrees a flat
+  // shore at dawn took almost none of it and read purple-grey under the sky's blue, where today's look keeps it sand).
   const keyPlace = keyIsSun ? sunPlace : moonPlace.elevation > -5 ? moonPlace : { bearing: 200, elevation: 30 };
-  const key = towards(keyPlace.bearing, Math.max(6, keyPlace.elevation));
+  const key = towards(keyPlace.bearing, Math.max(KEY_LOWEST, keyPlace.elevation));
   const sunColour = mixRgb(DAY.sun, DUSK.sun, clamp01(twilight * 1.1));
   const cover = clamp01(1 - overcast * 0.78 - storm * 0.15 - veil * 0.55);
   const keyColour = keyIsSun ? grey(sunColour, overcast * 0.5) : NIGHT.moon;

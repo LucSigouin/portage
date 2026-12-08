@@ -149,8 +149,23 @@ export async function fetchRows(): Promise<ModelRow[]> {
   }
 }
 
-/** Read the table and load every model in it. Never throws: what fails is listed in `failures`. */
-export async function loadModels(): Promise<ModelLibrary> {
+declare const __PORTAGE_SOFT__: boolean | undefined;
+
+/** Whether this copy carries the models (`vite.config.ts`: PORTAGE_SOFT=1, or the dev server). True where nothing says. */
+export const MODELS_SHIPPED: boolean = typeof __PORTAGE_SOFT__ === 'boolean' ? __PORTAGE_SOFT__ : true;
+
+/** The one console line of a copy built without the models. */
+export const NOT_SHIPPED_LINE = 'Portage soft look: the models are not in this build (built without PORTAGE_SOFT=1), so the coded shapes are drawn in soft colour.';
+
+/**
+ * Read the table and load every model in it. Never throws: what fails is listed in `failures`. A copy built without
+ * the models asks for nothing: an empty table (every thing its coded stand-in) and one console line.
+ */
+export async function loadModels(shipped: boolean = MODELS_SHIPPED): Promise<ModelLibrary> {
+  if (!shipped) {
+    console.info(NOT_SHIPPED_LINE);
+    return new ModelLibrary([]);
+  }
   const library = new ModelLibrary(await fetchRows());
   await library.loadAll();
   return library;

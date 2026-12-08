@@ -49,21 +49,49 @@ export const NEAR_FADE = { gone: 1.2, whole: 3.5 };
  */
 export const SUBJECT_UNIFORM = { value: new THREE.Vector3(0, 0, 1e6) };
 export const SUBJECT_CLEAR = { gone: 0.7, whole: 1.6 };
+/**
+ * The eye's and the followed one's chest height, world metres (set each frame by the view): only what stands near the
+ * eye's own height fades for being near, and only what reaches toward the line of sight fades for hiding the player.
+ * A floor under the eye, a bench top the camera looks down on, stays whole (the quarry's benches were dithered away
+ * across the lower half of the play view). The default (far under everything) fades as before: the mirror.
+ */
+export const LINE_UNIFORM = { value: new THREE.Vector2(-1e6, -1e6) };
+/** Under the eye by more than this, a surface never fades for being near. */
+export const NEAR_FLOOR = 1.0;
+/** Under the line of sight by more than this, a surface never fades for hiding the player. */
+export const LINE_FLOOR = 0.9;
+/** Does a surface at `height` fade for being near an eye at `eyeY`? (The shader's rule, for the tests.) */
+export function nearMayFade(height: number, eyeY: number): boolean {
+  return height > eyeY - NEAR_FLOOR;
+}
+/** Does a surface at `height`, `along` the way from the eye to the chest, fade for hiding the player? */
+export function lineMayFade(height: number, eyeY: number, chestY: number, along: number): boolean {
+  return height > eyeY + (chestY - eyeY) * along - LINE_FLOOR;
+}
 export const NEAR_FADE_VERTEX = /* glsl */ `
   vSoftEye = length(mvPosition.xyz);
   vSoftView = mvPosition.xyz;
+  {
+    vec4 softWorld = vec4(transformed, 1.);
+    #ifdef USE_INSTANCING
+      softWorld = instanceMatrix * softWorld;
+    #endif
+    vSoftHeight = (modelMatrix * softWorld).y;
+  }
 `;
 export const NEAR_FADE_PARS = /* glsl */ `
 uniform vec3 uSoftSubject;
+uniform vec2 uSoftLine;
 varying float vSoftEye;
 varying vec3 vSoftView;
+varying float vSoftHeight;
 `;
 export const NEAR_FADE_FRAGMENT = /* glsl */ `
   {
-    float keep = smoothstep(${NEAR_FADE.gone.toFixed(2)}, ${NEAR_FADE.whole.toFixed(2)}, vSoftEye);
+    float keep = vSoftHeight > uSoftLine.x - ${NEAR_FLOOR.toFixed(2)} ? smoothstep(${NEAR_FADE.gone.toFixed(2)}, ${NEAR_FADE.whole.toFixed(2)}, vSoftEye) : 1.;
     float reach = dot(uSoftSubject, uSoftSubject);
     float along = reach > 0. ? dot(vSoftView, uSoftSubject) / reach : 2.;
-    if (along > 0. && along < 1. - 0.8 / max(sqrt(reach), 0.8)) {
+    if (along > 0. && along < 1. - 0.8 / max(sqrt(reach), 0.8) && vSoftHeight > mix(uSoftLine.x, uSoftLine.y, along) - ${LINE_FLOOR.toFixed(2)}) {
       keep = min(keep, smoothstep(${SUBJECT_CLEAR.gone.toFixed(2)}, ${SUBJECT_CLEAR.whole.toFixed(2)}, length(vSoftView - uSoftSubject * along)));
     }
     if (keep < 1.) {
@@ -187,7 +215,10 @@ vec3 softGround(){
   float dry = smoothstep(.55, .8, softNoise(P.xz * .06 + 17.));
   grass = mix(grass, uMoss * vec3(1.32, 1.22, .82), dry * .55);
   grass *= .8 + .32 * n2 * softNoise(P.xz * 1.7 + 5.);
-  grass = mix(grass, uMarsh, marsh * .8);
+  // The marsh's tint: a soft wash whose edge wanders (the share's own edge runs straight for tens of metres along the
+  // lake data's noise line, and at full strength it read from above as a hard olive band across the forest).
+  float marshTint = smoothstep(.25, .75, vSoftShares.g * uMossRule.w + (softNoise(P.xz * .045 + 61.) - .5) * .7 * step(.02, vSoftShares.g));
+  grass = mix(grass, uMarsh, marshTint * .45);
   float canopy = max(-vSoftShares.r, 0.) * uMossRule.w;
   canopy += (softNoise(P.xz * .07 + 71.) - .5) * .5 * step(.02, canopy);
   grass = mix(grass, uForestFloor, smoothstep(.35, .65, canopy) * .75);
