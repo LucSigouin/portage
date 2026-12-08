@@ -533,6 +533,1285 @@
   "farBox": null
  },
  {
+  "id": "attachment/canopy",
+  "name": "Canopy",
+  "file": "canopy.glb",
+  "far": null,
+  "triangles": 1252,
+  "bytes": 43908,
+  "sizeMetres": [
+   0.876,
+   1.233,
+   0.92
+  ],
+  "boxMin": [
+   -0.438,
+   -0.225,
+   -1.39
+  ],
+  "boxMax": [
+   0.438,
+   1.008,
+   -0.47
+  ],
+  "clips": [],
+  "parts": [
+   "cloth",
+   "cloth_rolled",
+   "hoops"
+  ],
+  "instanced": false,
+  "made": "2026-12-08 12:58",
+  "minutes": 40,
+  "mount": "cockpit_hoops",
+  "frame": "mount: origin at the mount point of the reference hull (tier 2), unturned; set it at attachmentTransformForHull(id, tier)",
+  "todaySizeMetres": [
+   1.065,
+   1.293,
+   1.286
+  ],
+  "todayTriangles": 2448,
+  "folder": "canoe",
+  "url": "canoe/canopy.glb",
+  "farUrl": null,
+  "box": [
+   -0.438,
+   -0.225,
+   -1.39,
+   0.438,
+   1.008,
+   -0.47
+  ],
+  "farBox": null,
+  "pivots": {}
+ },
+ {
+  "id": "attachment/cargo_rack",
+  "name": "Cargo rack",
+  "file": "cargo_rack.glb",
+  "far": null,
+  "triangles": 428,
+  "bytes": 19436,
+  "sizeMetres": [
+   0.85,
+   0.163,
+   0.844
+  ],
+  "boxMin": [
+   -0.425,
+   -0.05,
+   -0.592
+  ],
+  "boxMax": [
+   0.425,
+   0.113,
+   0.252
+  ],
+  "clips": [],
+  "parts": [
+   "cargo_rack"
+  ],
+  "instanced": false,
+  "made": "2026-12-08 11:58",
+  "minutes": 20,
+  "mount": "mid_aft_hull",
+  "frame": "mount: origin at the mount point of the reference hull (tier 2), unturned; set it at attachmentTransformForHull(id, tier)",
+  "todaySizeMetres": [
+   0.819,
+   0.211,
+   0.848
+  ],
+  "todayTriangles": 1564,
+  "folder": "canoe",
+  "url": "canoe/cargo_rack.glb",
+  "farUrl": null,
+  "box": [
+   -0.425,
+   -0.05,
+   -0.592,
+   0.425,
+   0.113,
+   0.252
+  ],
+  "farBox": null,
+  "pivots": {}
+ },
+ {
+  "id": "attachment/figurehead",
+  "name": "Figurehead",
+  "file": "figurehead.glb",
+  "far": null,
+  "triangles": 400,
+  "bytes": 21680,
+  "sizeMetres": [
+   0.213,
+   0.768,
+   0.835
+  ],
+  "boxMin": [
+   -0.107,
+   -0.124,
+   -0.665
+  ],
+  "boxMax": [
+   0.107,
+   0.644,
+   0.169
+  ],
+  "clips": [],
+  "parts": [
+   "figurehead"
+  ],
+  "instanced": false,
+  "made": "2026-12-08 11:46",
+  "minutes": 15,
+  "mount": "bow_stem",
+  "frame": "mount: origin at the mount point of the reference hull (tier 2), unturned; set it at attachmentTransformForHull(id, tier)",
+  "todaySizeMetres": [
+   0.211,
+   0.73,
+   0.846
+  ],
+  "todayTriangles": 1386,
+  "folder": "canoe",
+  "url": "canoe/figurehead.glb",
+  "farUrl": null,
+  "box": [
+   -0.1065,
+   -0.1241,
+   -0.6654,
+   0.1065,
+   0.644,
+   0.1694
+  ],
+  "farBox": null,
+  "pivots": {}
+ },
+ {
+  "id": "attachment/firebox",
+  "name": "Firebox",
+  "file": "firebox.glb",
+  "far": null,
+  "triangles": 2102,
+  "bytes": 85856,
+  "sizeMetres": [
+   0.883,
+   0.935,
+   0.476
+  ],
+  "boxMin": [
+   -0.479,
+   0,
+   -0.24
+  ],
+  "boxMax": [
+   0.404,
+   0.935,
+   0.236
+  ],
+  "clips": [],
+  "parts": [
+   "door",
+   "embers",
+   "fire",
+   "firebox",
+   "smoke"
+  ],
+  "instanced": false,
+  "made": "2026-12-08 13:03",
+  "minutes": 10,
+  "mount": null,
+  "ashore": "station/firebox",
+  "frame": "ground: stands ashore (DESIGN.md 11); same file as station/firebox",
+  "todaySizeMetres": [
+   0.716,
+   0.098,
+   0.16
+  ],
+  "todayTriangles": 1280,
+  "folder": "canoe",
+  "url": "canoe/firebox.glb",
+  "farUrl": null,
+  "box": [
+   -0.4787,
+   0,
+   -0.2402,
+   0.4042,
+   1.4429,
+   0.2357
+  ],
+  "farBox": null,
+  "pivots": {
+   "door": [
+    -0.1859,
+    0.2652,
+    -0.1911
+   ],
+   "embers": [
+    0,
+    0.2205,
+    0
+   ],
+   "fire": [
+    0,
+    0.2205,
+    0
+   ],
+   "firebox": [
+    -0.2799,
+    0.0252,
+    -0.0151
+   ],
+   "smoke": [
+    0,
+    0.2205,
+    0
+   ]
+  }
+ },
+ {
+  "id": "attachment/fishing_rig",
+  "name": "Fishing rig",
+  "file": "fishing_rig.glb",
+  "far": null,
+  "triangles": 448,
+  "bytes": 21732,
+  "sizeMetres": [
+   0.444,
+   1.51,
+   2.201
+  ],
+  "boxMin": [
+   -0.457,
+   -0.42,
+   -0.075
+  ],
+  "boxMax": [
+   -0.013,
+   1.09,
+   2.126
+  ],
+  "clips": [],
+  "parts": [
+   "lines",
+   "rig"
+  ],
+  "instanced": false,
+  "made": "2026-12-08 11:58",
+  "minutes": 20,
+  "mount": "starboard_gunwale",
+  "frame": "mount: origin at the mount point of the reference hull (tier 2), unturned; set it at attachmentTransformForHull(id, tier)",
+  "todaySizeMetres": [
+   0.492,
+   1.513,
+   2.247
+  ],
+  "todayTriangles": 1056,
+  "folder": "canoe",
+  "url": "canoe/fishing_rig.glb",
+  "farUrl": null,
+  "box": [
+   -0.4568,
+   -0.42,
+   -0.075,
+   -0.0132,
+   1.0899,
+   2.1255
+  ],
+  "farBox": null,
+  "pivots": {}
+ },
+ {
+  "id": "attachment/flag",
+  "name": "Flag",
+  "file": "flag.glb",
+  "far": null,
+  "triangles": 120,
+  "bytes": 10344,
+  "sizeMetres": [
+   0.087,
+   1.225,
+   0.905
+  ],
+  "boxMin": [
+   -0.132,
+   -0.1,
+   -0.045
+  ],
+  "boxMax": [
+   -0.045,
+   1.125,
+   0.86
+  ],
+  "clips": [],
+  "parts": [
+   "cloth",
+   "staff"
+  ],
+  "instanced": false,
+  "made": "2026-12-08 11:46",
+  "minutes": 10,
+  "mount": "stern_rail",
+  "frame": "mount: origin at the mount point of the reference hull (tier 2), unturned; set it at attachmentTransformForHull(id, tier)",
+  "todaySizeMetres": [
+   0.184,
+   1.232,
+   1.032
+  ],
+  "todayTriangles": 550,
+  "folder": "canoe",
+  "url": "canoe/flag.glb",
+  "farUrl": null,
+  "box": [
+   -0.1316,
+   -0.1,
+   -0.045,
+   -0.045,
+   1.125,
+   0.86
+  ],
+  "farBox": null,
+  "pivots": {
+   "cloth": [
+    -0.08,
+    0.89,
+    0
+   ]
+  }
+ },
+ {
+  "id": "attachment/forge",
+  "name": "Forge",
+  "file": "forge.glb",
+  "far": null,
+  "triangles": 2430,
+  "bytes": 100756,
+  "sizeMetres": [
+   0.967,
+   1.61,
+   0.979
+  ],
+  "boxMin": [
+   -0.483,
+   0,
+   -0.489
+  ],
+  "boxMax": [
+   0.483,
+   1.61,
+   0.489
+  ],
+  "clips": [],
+  "parts": [
+   "embers",
+   "fire",
+   "forge",
+   "smoke"
+  ],
+  "instanced": false,
+  "made": "2026-12-08 13:04",
+  "minutes": 10,
+  "mount": null,
+  "ashore": "station/forge",
+  "frame": "ground: stands ashore (DESIGN.md 11); same file as station/forge",
+  "todaySizeMetres": [
+   0.952,
+   1.455,
+   0.844
+  ],
+  "todayTriangles": 1866,
+  "folder": "canoe",
+  "url": "canoe/forge.glb",
+  "farUrl": null,
+  "box": [
+   -0.4834,
+   0,
+   -0.4894,
+   0.4834,
+   2.2365,
+   0.4894
+  ],
+  "farBox": null,
+  "pivots": {}
+ },
+ {
+  "id": "attachment/lantern_mast",
+  "name": "Lantern mast",
+  "file": "lantern_mast.glb",
+  "far": null,
+  "triangles": 392,
+  "bytes": 19156,
+  "sizeMetres": [
+   0.16,
+   1.484,
+   0.51
+  ],
+  "boxMin": [
+   -0.08,
+   0,
+   -0.43
+  ],
+  "boxMax": [
+   0.08,
+   1.484,
+   0.08
+  ],
+  "clips": [],
+  "parts": [
+   "glow",
+   "pole"
+  ],
+  "instanced": false,
+  "made": "2026-12-08 11:58",
+  "minutes": 20,
+  "mount": "bow_pole",
+  "frame": "mount: origin at the mount point of the reference hull (tier 2), unturned; set it at attachmentTransformForHull(id, tier)",
+  "todaySizeMetres": [
+   0.594,
+   1.535,
+   0.761
+  ],
+  "todayTriangles": 976,
+  "folder": "canoe",
+  "url": "canoe/lantern_mast.glb",
+  "farUrl": null,
+  "box": [
+   -0.08,
+   -0.0004,
+   -0.43,
+   0.08,
+   1.484,
+   0.08
+  ],
+  "farBox": null,
+  "pivots": {
+   "glow": [
+    0,
+    1.195,
+    -0.36
+   ]
+  }
+ },
+ {
+  "id": "attachment/map_table",
+  "name": "Map table",
+  "file": "map_table.glb",
+  "far": null,
+  "triangles": 560,
+  "bytes": 25800,
+  "sizeMetres": [
+   1.031,
+   0.245,
+   0.24
+  ],
+  "boxMin": [
+   -0.515,
+   -0.13,
+   -0.34
+  ],
+  "boxMax": [
+   0.515,
+   0.115,
+   -0.1
+  ],
+  "clips": [],
+  "parts": [
+   "board",
+   "lens"
+  ],
+  "instanced": false,
+  "made": "2026-12-08 12:58",
+  "minutes": 15,
+  "mount": "cockpit_table",
+  "frame": "mount: origin at the mount point of the reference hull (tier 2), unturned; set it at attachmentTransformForHull(id, tier)",
+  "todaySizeMetres": [
+   0.971,
+   0.257,
+   0.24
+  ],
+  "todayTriangles": 1420,
+  "folder": "canoe",
+  "url": "canoe/map_table.glb",
+  "farUrl": null,
+  "box": [
+   -0.5154,
+   -0.1301,
+   -0.34,
+   0.5154,
+   0.115,
+   -0.1
+  ],
+  "farBox": null,
+  "pivots": {
+   "lens": [
+    -0.38,
+    0.07,
+    -0.15
+   ]
+  }
+ },
+ {
+  "id": "attachment/mast_sail",
+  "name": "Mast and sail",
+  "file": "mast_sail.glb",
+  "far": null,
+  "triangles": 520,
+  "bytes": 23996,
+  "sizeMetres": [
+   1.8,
+   4.185,
+   1.182
+  ],
+  "boxMin": [
+   -0.9,
+   -0.13,
+   -0.478
+  ],
+  "boxMax": [
+   0.9,
+   4.055,
+   0.704
+  ],
+  "clips": [],
+  "parts": [
+   "mast",
+   "sail",
+   "sail_furled"
+  ],
+  "instanced": false,
+  "made": "2026-12-08 11:58",
+  "minutes": 20,
+  "mount": "mast_step",
+  "frame": "mount: origin at the mount point of the reference hull (tier 2), unturned; set it at attachmentTransformForHull(id, tier)",
+  "todaySizeMetres": [
+   1.041,
+   4.365,
+   4.437
+  ],
+  "todayTriangles": 2780,
+  "folder": "canoe",
+  "url": "canoe/mast_sail.glb",
+  "farUrl": null,
+  "box": [
+   -0.9,
+   -0.13,
+   -0.478,
+   0.9,
+   4.055,
+   0.704
+  ],
+  "farBox": null,
+  "pivots": {}
+ },
+ {
+  "id": "attachment/outrigger_port",
+  "name": "Port outrigger",
+  "file": "outrigger_port.glb",
+  "far": null,
+  "triangles": 632,
+  "bytes": 25656,
+  "sizeMetres": [
+   2.678,
+   0.61,
+   3.645
+  ],
+  "boxMin": [
+   -0.223,
+   -0.214,
+   -1.672
+  ],
+  "boxMax": [
+   2.455,
+   0.396,
+   1.972
+  ],
+  "clips": [],
+  "parts": [
+   "camp_spot",
+   "outrigger",
+   "spar_aft"
+  ],
+  "instanced": false,
+  "made": "2026-12-08 11:58",
+  "minutes": 20,
+  "mount": "port_float",
+  "frame": "mount: origin at the mount point of the reference hull (tier 2), unturned; set it at attachmentTransformForHull(id, tier)",
+  "todaySizeMetres": [
+   2.698,
+   0.624,
+   3.6
+  ],
+  "todayTriangles": 4504,
+  "folder": "canoe",
+  "url": "canoe/outrigger_port.glb",
+  "farUrl": null,
+  "box": [
+   -0.2225,
+   -0.214,
+   -1.6723,
+   2.455,
+   0.3964,
+   1.9723
+  ],
+  "farBox": null,
+  "pivots": {
+   "camp_spot": [
+    0.8,
+    0.35,
+    -0.6
+   ],
+   "spar_aft": [
+    1.45,
+    0.27,
+    0.795
+   ]
+  }
+ },
+ {
+  "id": "attachment/outrigger_starboard",
+  "name": "Starboard outrigger",
+  "file": "outrigger_starboard.glb",
+  "far": null,
+  "triangles": 956,
+  "bytes": 34284,
+  "sizeMetres": [
+   2.744,
+   0.64,
+   3.36
+  ],
+  "boxMin": [
+   -2.455,
+   -0.244,
+   -1.53
+  ],
+  "boxMax": [
+   0.289,
+   0.396,
+   1.83
+  ],
+  "clips": [],
+  "parts": [
+   "camp_spot",
+   "outrigger",
+   "spar_aft"
+  ],
+  "instanced": false,
+  "made": "2026-12-08 11:58",
+  "minutes": 20,
+  "mount": "starboard_float",
+  "frame": "mount: origin at the mount point of the reference hull (tier 2), unturned; set it at attachmentTransformForHull(id, tier)",
+  "todaySizeMetres": [
+   2.769,
+   0.654,
+   3.328
+  ],
+  "todayTriangles": 5016,
+  "folder": "canoe",
+  "url": "canoe/outrigger_starboard.glb",
+  "farUrl": null,
+  "box": [
+   -2.455,
+   -0.244,
+   -1.53,
+   0.2891,
+   0.3964,
+   1.83
+  ],
+  "farBox": null,
+  "pivots": {
+   "camp_spot": [
+    -0.8,
+    0.35,
+    -0.6
+   ],
+   "spar_aft": [
+    -1.45,
+    0.27,
+    0.795
+   ]
+  }
+ },
+ {
+  "id": "attachment/plank_chest",
+  "name": "Plank chest",
+  "file": "plank_chest.glb",
+  "far": null,
+  "triangles": 1020,
+  "bytes": 42272,
+  "sizeMetres": [
+   0.748,
+   0.367,
+   0.52
+  ],
+  "boxMin": [
+   -0.374,
+   0.002,
+   -0.26
+  ],
+  "boxMax": [
+   0.374,
+   0.369,
+   0.26
+  ],
+  "clips": [],
+  "parts": [
+   "chest",
+   "lid"
+  ],
+  "instanced": false,
+  "made": "2026-12-08 11:58",
+  "minutes": 20,
+  "mount": "port_deck_mid",
+  "frame": "mount: origin at the mount point of the reference hull (tier 2), unturned; set it at attachmentTransformForHull(id, tier)",
+  "todaySizeMetres": [
+   0.678,
+   0.397,
+   0.56
+  ],
+  "todayTriangles": 2756,
+  "folder": "canoe",
+  "url": "canoe/plank_chest.glb",
+  "farUrl": null,
+  "box": [
+   -0.3742,
+   0.002,
+   -0.26,
+   0.3742,
+   0.369,
+   0.26
+  ],
+  "farBox": null,
+  "pivots": {
+   "lid": [
+    -0.28,
+    0.302,
+    0
+   ]
+  }
+ },
+ {
+  "id": "attachment/planter",
+  "name": "Planter",
+  "file": "planter.glb",
+  "far": null,
+  "triangles": 2456,
+  "bytes": 109672,
+  "sizeMetres": [
+   1.091,
+   1.023,
+   0.596
+  ],
+  "boxMin": [
+   -0.616,
+   0.002,
+   -0.303
+  ],
+  "boxMax": [
+   0.475,
+   1.026,
+   0.293
+  ],
+  "clips": [],
+  "parts": [
+   "planter",
+   "plants"
+  ],
+  "instanced": false,
+  "made": "2026-12-08 12:09",
+  "minutes": 25,
+  "mount": null,
+  "ashore": "station/planter",
+  "frame": "ground: stands ashore (DESIGN.md 11); same file as station/planter",
+  "todaySizeMetres": [
+   0.546,
+   0.931,
+   0.92
+  ],
+  "todayTriangles": 2244,
+  "folder": "canoe",
+  "url": "canoe/planter.glb",
+  "farUrl": null,
+  "box": [
+   -0.6161,
+   0.0023,
+   -0.303,
+   0.4748,
+   1.0257,
+   0.2934
+  ],
+  "farBox": null,
+  "pivots": {
+   "planter": [
+    -0.4706,
+    0.0123,
+    -0.2348
+   ],
+   "plants": [
+    -0.0706,
+    0.3173,
+    -0.0048
+   ]
+  }
+ },
+ {
+  "id": "attachment/radio",
+  "name": "Radio",
+  "file": "radio.glb",
+  "far": null,
+  "triangles": 484,
+  "bytes": 20588,
+  "sizeMetres": [
+   0.461,
+   2.745,
+   0.833
+  ],
+  "boxMin": [
+   -0.17,
+   0,
+   -0.169
+  ],
+  "boxMax": [
+   0.29,
+   2.745,
+   0.664
+  ],
+  "clips": [],
+  "parts": [
+   "aerial",
+   "shack"
+  ],
+  "instanced": false,
+  "made": "2026-12-08 11:58",
+  "minutes": 20,
+  "mount": "stern_shack",
+  "frame": "mount: origin at the mount point of the reference hull (tier 2), unturned; set it at attachmentTransformForHull(id, tier)",
+  "todaySizeMetres": [
+   0.38,
+   2.658,
+   0.898
+  ],
+  "todayTriangles": 2406,
+  "folder": "canoe",
+  "url": "canoe/radio.glb",
+  "farUrl": null,
+  "box": [
+   -0.1704,
+   0,
+   -0.1693,
+   0.2904,
+   2.745,
+   0.6636
+  ],
+  "farBox": null,
+  "pivots": {}
+ },
+ {
+  "id": "attachment/rain_catcher",
+  "name": "Rain catcher",
+  "file": "rain_catcher.glb",
+  "far": null,
+  "triangles": 1340,
+  "bytes": 51608,
+  "sizeMetres": [
+   0.78,
+   0.902,
+   0.667
+  ],
+  "boxMin": [
+   -0.39,
+   0,
+   -0.333
+  ],
+  "boxMax": [
+   0.39,
+   0.902,
+   0.333
+  ],
+  "clips": [],
+  "parts": [
+   "rain_catcher",
+   "water"
+  ],
+  "instanced": false,
+  "made": "2026-12-08 12:11",
+  "minutes": 20,
+  "mount": null,
+  "ashore": "station/rain_catcher",
+  "frame": "ground: stands ashore (DESIGN.md 11); same file as station/rain_catcher",
+  "todaySizeMetres": [
+   0.671,
+   0.816,
+   0.542
+  ],
+  "todayTriangles": 1664,
+  "folder": "canoe",
+  "url": "canoe/rain_catcher.glb",
+  "farUrl": null,
+  "box": [
+   -0.3901,
+   0,
+   -0.3334,
+   0.3901,
+   0.9015,
+   0.3334
+  ],
+  "farBox": null,
+  "pivots": {
+   "water": [
+    0.0008,
+    0.0308,
+    0.0034
+   ]
+  }
+ },
+ {
+  "id": "attachment/rudder",
+  "name": "Rudder",
+  "file": "rudder.glb",
+  "far": null,
+  "triangles": 432,
+  "bytes": 20564,
+  "sizeMetres": [
+   0.525,
+   1.117,
+   0.905
+  ],
+  "boxMin": [
+   -0.263,
+   -0.425,
+   -0.475
+  ],
+  "boxMax": [
+   0.263,
+   0.692,
+   0.43
+  ],
+  "clips": [],
+  "parts": [
+   "blade",
+   "post"
+  ],
+  "instanced": false,
+  "made": "2026-12-08 11:58",
+  "minutes": 20,
+  "mount": "stern_post",
+  "frame": "mount: origin at the mount point of the reference hull (tier 2), unturned; set it at attachmentTransformForHull(id, tier)",
+  "todaySizeMetres": [
+   0.647,
+   1.222,
+   1.07
+  ],
+  "todayTriangles": 1212,
+  "folder": "canoe",
+  "url": "canoe/rudder.glb",
+  "farUrl": null,
+  "box": [
+   -0.2627,
+   -0.425,
+   -0.475,
+   0.2627,
+   0.6924,
+   0.43
+  ],
+  "farBox": null,
+  "pivots": {
+   "blade": [
+    0,
+    0,
+    0.07
+   ]
+  }
+ },
+ {
+  "id": "attachment/sea_chest",
+  "name": "Sea chest",
+  "file": "sea_chest.glb",
+  "far": null,
+  "triangles": 440,
+  "bytes": 20076,
+  "sizeMetres": [
+   0.916,
+   0.275,
+   0.309
+  ],
+  "boxMin": [
+   -0.458,
+   -0.045,
+   -0.127
+  ],
+  "boxMax": [
+   0.458,
+   0.23,
+   0.182
+  ],
+  "clips": [],
+  "parts": [
+   "chest",
+   "lid"
+  ],
+  "instanced": false,
+  "made": "2026-12-08 11:58",
+  "minutes": 20,
+  "mount": "midship_thwart",
+  "frame": "mount: origin at the mount point of the reference hull (tier 2), unturned; set it at attachmentTransformForHull(id, tier)",
+  "todaySizeMetres": [
+   1.02,
+   0.321,
+   0.342
+  ],
+  "todayTriangles": 2640,
+  "folder": "canoe",
+  "url": "canoe/sea_chest.glb",
+  "farUrl": null,
+  "box": [
+   -0.4582,
+   -0.045,
+   -0.127,
+   0.4582,
+   0.23,
+   0.182
+  ],
+  "farBox": null,
+  "pivots": {
+   "lid": [
+    0,
+    0.175,
+    0.165
+   ]
+  }
+ },
+ {
+  "id": "attachment/smoker",
+  "name": "Smoker",
+  "file": "smoker.glb",
+  "far": null,
+  "triangles": 2806,
+  "bytes": 116800,
+  "sizeMetres": [
+   0.96,
+   1.396,
+   0.65
+  ],
+  "boxMin": [
+   -0.48,
+   0,
+   -0.325
+  ],
+  "boxMax": [
+   0.48,
+   1.396,
+   0.325
+  ],
+  "clips": [],
+  "parts": [
+   "door",
+   "embers",
+   "fire",
+   "fish",
+   "smoke",
+   "smoker"
+  ],
+  "instanced": false,
+  "made": "2026-12-08 13:04",
+  "minutes": 10,
+  "mount": null,
+  "ashore": "station/smoker",
+  "frame": "ground: stands ashore (DESIGN.md 11); same file as station/smoker",
+  "todaySizeMetres": [
+   0.688,
+   1.3,
+   0.713
+  ],
+  "todayTriangles": 1326,
+  "folder": "canoe",
+  "url": "canoe/smoker.glb",
+  "farUrl": null,
+  "box": [
+   -0.4798,
+   0,
+   -0.325,
+   0.4798,
+   1.9711,
+   0.325
+  ],
+  "farBox": null,
+  "pivots": {
+   "door": [
+    -0.2976,
+    0.366,
+    -0.246
+   ]
+  }
+ },
+ {
+  "id": "attachment/tin_trunk",
+  "name": "Tin trunk",
+  "file": "tin_trunk.glb",
+  "far": null,
+  "triangles": 464,
+  "bytes": 18528,
+  "sizeMetres": [
+   0.409,
+   0.358,
+   0.558
+  ],
+  "boxMin": [
+   -0.211,
+   0.002,
+   -0.269
+  ],
+  "boxMax": [
+   0.198,
+   0.36,
+   0.289
+  ],
+  "clips": [],
+  "parts": [
+   "lid",
+   "trunk"
+  ],
+  "instanced": false,
+  "made": "2026-12-08 11:58",
+  "minutes": 20,
+  "mount": "starboard_deck_mid",
+  "frame": "mount: origin at the mount point of the reference hull (tier 2), unturned; set it at attachmentTransformForHull(id, tier)",
+  "todaySizeMetres": [
+   0.396,
+   0.343,
+   0.435
+  ],
+  "todayTriangles": 1728,
+  "folder": "canoe",
+  "url": "canoe/tin_trunk.glb",
+  "farUrl": null,
+  "box": [
+   -0.211,
+   0.002,
+   -0.269,
+   0.198,
+   0.36,
+   0.289
+  ],
+  "farBox": null,
+  "pivots": {
+   "lid": [
+    0.19,
+    0.242,
+    0.01
+   ]
+  }
+ },
+ {
+  "id": "attachment/winch",
+  "name": "Winch",
+  "file": "winch.glb",
+  "far": null,
+  "triangles": 564,
+  "bytes": 24316,
+  "sizeMetres": [
+   1.418,
+   1.376,
+   0.8
+  ],
+  "boxMin": [
+   -0.459,
+   -0.24,
+   -0.5
+  ],
+  "boxMax": [
+   0.959,
+   1.136,
+   0.3
+  ],
+  "clips": [],
+  "parts": [
+   "arm",
+   "winch"
+  ],
+  "instanced": false,
+  "made": "2026-12-08 11:49",
+  "minutes": 15,
+  "mount": "bow_crane",
+  "frame": "mount: origin at the mount point of the reference hull (tier 2), unturned; set it at attachmentTransformForHull(id, tier)",
+  "todaySizeMetres": [
+   1.513,
+   1.463,
+   0.917
+  ],
+  "todayTriangles": 912,
+  "folder": "canoe",
+  "url": "canoe/winch.glb",
+  "farUrl": null,
+  "box": [
+   -0.4592,
+   -0.24,
+   -0.5,
+   0.9587,
+   1.1359,
+   0.3
+  ],
+  "farBox": null,
+  "pivots": {
+   "arm": [
+    0,
+    0.95,
+    0
+   ]
+  }
+ },
+ {
+  "id": "attachment/workbench",
+  "name": "Workbench",
+  "file": "workbench.glb",
+  "far": null,
+  "triangles": 2280,
+  "bytes": 82964,
+  "sizeMetres": [
+   0.86,
+   1.165,
+   0.66
+  ],
+  "boxMin": [
+   -0.43,
+   0,
+   -0.33
+  ],
+  "boxMax": [
+   0.43,
+   1.165,
+   0.33
+  ],
+  "clips": [],
+  "parts": [
+   "workbench"
+  ],
+  "instanced": false,
+  "made": "2026-12-08 12:03",
+  "minutes": 20,
+  "mount": null,
+  "ashore": "station/workbench",
+  "frame": "ground: stands ashore (DESIGN.md 11); same file as station/workbench",
+  "todaySizeMetres": [
+   0.481,
+   0.945,
+   0.88
+  ],
+  "todayTriangles": 3112,
+  "folder": "canoe",
+  "url": "canoe/workbench.glb",
+  "farUrl": null,
+  "box": [
+   -0.43,
+   0,
+   -0.33,
+   0.43,
+   1.165,
+   0.33
+  ],
+  "farBox": null,
+  "pivots": {}
+ },
+ {
   "name": "bush",
   "file": "bush.glb",
   "triangles": 240,
@@ -564,6 +1843,226 @@
    0.4551
   ],
   "farBox": null
+ },
+ {
+  "id": "camp/bundle-1",
+  "name": "Bundle-1",
+  "file": "bundle-1.glb",
+  "far": null,
+  "triangles": 596,
+  "bytes": 22488,
+  "sizeMetres": [
+   0.518,
+   0.366,
+   0.293
+  ],
+  "boxMin": [
+   -0.259,
+   0,
+   -0.146
+  ],
+  "boxMax": [
+   0.259,
+   0.366,
+   0.146
+  ],
+  "clips": [],
+  "parts": [
+   "bundle-1"
+  ],
+  "instanced": false,
+  "made": "2026-12-08 13:05",
+  "minutes": 4,
+  "frame": "ground: lowest point at y = 0, centred on x and z, front -z",
+  "folder": "canoe",
+  "url": "canoe/bundle-1.glb",
+  "farUrl": null,
+  "box": [
+   -0.259,
+   0,
+   -0.1464,
+   0.259,
+   0.3663,
+   0.1464
+  ],
+  "farBox": null,
+  "pivots": {}
+ },
+ {
+  "id": "camp/bundle-2",
+  "name": "Bundle-2",
+  "file": "bundle-2.glb",
+  "far": null,
+  "triangles": 764,
+  "bytes": 29448,
+  "sizeMetres": [
+   0.481,
+   0.335,
+   0.297
+  ],
+  "boxMin": [
+   -0.24,
+   0,
+   -0.149
+  ],
+  "boxMax": [
+   0.24,
+   0.335,
+   0.149
+  ],
+  "clips": [],
+  "parts": [
+   "bundle-2"
+  ],
+  "instanced": false,
+  "made": "2026-12-08 13:05",
+  "minutes": 4,
+  "frame": "ground: lowest point at y = 0, centred on x and z, front -z",
+  "folder": "canoe",
+  "url": "canoe/bundle-2.glb",
+  "farUrl": null,
+  "box": [
+   -0.2405,
+   0,
+   -0.1486,
+   0.2405,
+   0.3349,
+   0.1486
+  ],
+  "farBox": null,
+  "pivots": {}
+ },
+ {
+  "id": "camp/bundle-3",
+  "name": "Bundle-3",
+  "file": "bundle-3.glb",
+  "far": null,
+  "triangles": 896,
+  "bytes": 34504,
+  "sizeMetres": [
+   0.48,
+   0.382,
+   0.348
+  ],
+  "boxMin": [
+   -0.24,
+   0,
+   -0.174
+  ],
+  "boxMax": [
+   0.24,
+   0.382,
+   0.174
+  ],
+  "clips": [],
+  "parts": [
+   "bundle-3"
+  ],
+  "instanced": false,
+  "made": "2026-12-08 13:05",
+  "minutes": 4,
+  "frame": "ground: lowest point at y = 0, centred on x and z, front -z",
+  "folder": "canoe",
+  "url": "canoe/bundle-3.glb",
+  "farUrl": null,
+  "box": [
+   -0.2402,
+   0,
+   -0.174,
+   0.2402,
+   0.3816,
+   0.174
+  ],
+  "farBox": null,
+  "pivots": {}
+ },
+ {
+  "id": "camp/bundle-4",
+  "name": "Bundle-4",
+  "file": "bundle-4.glb",
+  "far": null,
+  "triangles": 668,
+  "bytes": 24092,
+  "sizeMetres": [
+   0.52,
+   0.249,
+   0.299
+  ],
+  "boxMin": [
+   -0.26,
+   0,
+   -0.149
+  ],
+  "boxMax": [
+   0.26,
+   0.249,
+   0.149
+  ],
+  "clips": [],
+  "parts": [
+   "bundle-4"
+  ],
+  "instanced": false,
+  "made": "2026-12-08 13:05",
+  "minutes": 4,
+  "frame": "ground: lowest point at y = 0, centred on x and z, front -z",
+  "folder": "canoe",
+  "url": "canoe/bundle-4.glb",
+  "farUrl": null,
+  "box": [
+   -0.26,
+   0,
+   -0.1495,
+   0.26,
+   0.2491,
+   0.1495
+  ],
+  "farBox": null,
+  "pivots": {}
+ },
+ {
+  "id": "camp/bundle-5",
+  "name": "Bundle-5",
+  "file": "bundle-5.glb",
+  "far": null,
+  "triangles": 784,
+  "bytes": 31604,
+  "sizeMetres": [
+   0.502,
+   0.377,
+   0.465
+  ],
+  "boxMin": [
+   -0.251,
+   0,
+   -0.232
+  ],
+  "boxMax": [
+   0.251,
+   0.377,
+   0.232
+  ],
+  "clips": [],
+  "parts": [
+   "bundle-5"
+  ],
+  "instanced": false,
+  "made": "2026-12-08 13:05",
+  "minutes": 4,
+  "frame": "ground: lowest point at y = 0, centred on x and z, front -z",
+  "folder": "canoe",
+  "url": "canoe/bundle-5.glb",
+  "farUrl": null,
+  "box": [
+   -0.2508,
+   0,
+   -0.2324,
+   0.2508,
+   0.3766,
+   0.2324
+  ],
+  "farBox": null,
+  "pivots": {}
  },
  {
   "id": "crew/odile",
@@ -1051,6 +2550,307 @@
    0.6819
   ],
   "farBox": null
+ },
+ {
+  "id": "hull/leaky_canoe",
+  "name": "Leaky canoe",
+  "file": "leaky_canoe.glb",
+  "far": null,
+  "triangles": 3592,
+  "bytes": 128656,
+  "sizeMetres": [
+   0.962,
+   0.651,
+   4.912
+  ],
+  "boxMin": [
+   -0.481,
+   0,
+   -2.456
+  ],
+  "boxMax": [
+   0.481,
+   0.651,
+   2.456
+  ],
+  "clips": [],
+  "parts": [
+   "hull",
+   "rails",
+   "ribs",
+   "seams",
+   "seat",
+   "water"
+  ],
+  "instanced": false,
+  "made": "2026-12-08 11:39",
+  "minutes": 25,
+  "frame": "ground: lowest point at y = 0, centred on x and z, front -z",
+  "todaySizeMetres": [
+   1.494,
+   1.293,
+   4.99
+  ],
+  "todayTriangles": 14330,
+  "folder": "canoe",
+  "url": "canoe/leaky_canoe.glb",
+  "farUrl": null,
+  "box": [
+   -0.481,
+   0,
+   -2.456,
+   0.481,
+   0.6512,
+   2.456
+  ],
+  "farBox": null,
+  "pivots": {
+   "water": [
+    0,
+    0.2,
+    0
+   ]
+  }
+ },
+ {
+  "id": "hull/long_canoe",
+  "name": "Long canoe",
+  "file": "long_canoe.glb",
+  "far": null,
+  "triangles": 3968,
+  "bytes": 139204,
+  "sizeMetres": [
+   1.122,
+   0.809,
+   6.412
+  ],
+  "boxMin": [
+   -0.561,
+   0,
+   -3.206
+  ],
+  "boxMax": [
+   0.561,
+   0.809,
+   3.206
+  ],
+  "clips": [],
+  "parts": [
+   "floor",
+   "hull",
+   "rails",
+   "ribs",
+   "seat",
+   "water"
+  ],
+  "instanced": false,
+  "made": "2026-12-08 11:41",
+  "minutes": 15,
+  "frame": "ground: lowest point at y = 0, centred on x and z, front -z",
+  "todaySizeMetres": [
+   1.542,
+   1.353,
+   6.444
+  ],
+  "todayTriangles": 16124,
+  "folder": "canoe",
+  "url": "canoe/long_canoe.glb",
+  "farUrl": null,
+  "box": [
+   -0.561,
+   0,
+   -3.206,
+   0.561,
+   0.8093,
+   3.206
+  ],
+  "farBox": null,
+  "pivots": {
+   "water": [
+    0,
+    0.23,
+    0
+   ]
+  }
+ },
+ {
+  "id": "hull/patched_canoe",
+  "name": "Patched canoe",
+  "file": "patched_canoe.glb",
+  "far": null,
+  "triangles": 3844,
+  "bytes": 137468,
+  "sizeMetres": [
+   0.996,
+   0.655,
+   4.912
+  ],
+  "boxMin": [
+   -0.498,
+   0,
+   -2.456
+  ],
+  "boxMax": [
+   0.498,
+   0.655,
+   2.456
+  ],
+  "clips": [],
+  "parts": [
+   "hull",
+   "patch",
+   "rails",
+   "ribs",
+   "seams",
+   "seat",
+   "water"
+  ],
+  "instanced": false,
+  "made": "2026-12-08 13:05",
+  "minutes": 12,
+  "frame": "ground: lowest point at y = 0, centred on x and z, front -z",
+  "todaySizeMetres": [
+   1.494,
+   1.293,
+   4.99
+  ],
+  "todayTriangles": 37972,
+  "folder": "canoe",
+  "url": "canoe/patched_canoe.glb",
+  "farUrl": null,
+  "box": [
+   -0.4978,
+   0,
+   -2.456,
+   0.4978,
+   0.6552,
+   2.456
+  ],
+  "farBox": null,
+  "pivots": {
+   "water": [
+    0.0168,
+    0.2,
+    0
+   ]
+  }
+ },
+ {
+  "id": "hull/ribbed_canoe",
+  "name": "Ribbed canoe",
+  "file": "ribbed_canoe.glb",
+  "far": null,
+  "triangles": 3728,
+  "bytes": 128788,
+  "sizeMetres": [
+   1.022,
+   0.691,
+   4.912
+  ],
+  "boxMin": [
+   -0.511,
+   0,
+   -2.456
+  ],
+  "boxMax": [
+   0.511,
+   0.691,
+   2.456
+  ],
+  "clips": [],
+  "parts": [
+   "hull",
+   "rails",
+   "ribs",
+   "seat",
+   "water"
+  ],
+  "instanced": false,
+  "made": "2026-12-08 11:41",
+  "minutes": 30,
+  "frame": "ground: lowest point at y = 0, centred on x and z, front -z",
+  "todaySizeMetres": [
+   1.494,
+   1.323,
+   4.951
+  ],
+  "todayTriangles": 13820,
+  "folder": "canoe",
+  "url": "canoe/ribbed_canoe.glb",
+  "farUrl": null,
+  "box": [
+   -0.511,
+   0,
+   -2.456,
+   0.511,
+   0.6912,
+   2.456
+  ],
+  "farBox": null,
+  "pivots": {
+   "water": [
+    0,
+    0.21,
+    0
+   ]
+  }
+ },
+ {
+  "id": "item/paddle",
+  "name": "Paddle",
+  "file": "paddle.glb",
+  "far": null,
+  "triangles": 344,
+  "bytes": 16312,
+  "sizeMetres": [
+   0.182,
+   1.425,
+   0.051
+  ],
+  "boxMin": [
+   -0.091,
+   0,
+   -0.025
+  ],
+  "boxMax": [
+   0.091,
+   1.425,
+   0.025
+  ],
+  "clips": [],
+  "parts": [
+   "grip",
+   "hand",
+   "paddle"
+  ],
+  "instanced": false,
+  "made": "2026-12-08 12:12",
+  "minutes": 15,
+  "frame": "ground: lowest point at y = 0, centred on x and z, front -z",
+  "folder": "canoe",
+  "url": "canoe/paddle.glb",
+  "farUrl": null,
+  "box": [
+   -0.091,
+   0,
+   -0.0255,
+   0.091,
+   1.425,
+   0.0255
+  ],
+  "farBox": null,
+  "pivots": {
+   "grip": [
+    0,
+    1.4,
+    0
+   ],
+   "hand": [
+    0,
+    0.86,
+    0
+   ]
+  }
  },
  {
   "id": "landmark/beaver_dam",
@@ -4644,5 +6444,368 @@
    0.4831,
    0.3522
   ]
+ },
+ {
+  "id": "station/firebox",
+  "name": "Firebox",
+  "file": "firebox.glb",
+  "far": null,
+  "triangles": 2102,
+  "bytes": 85856,
+  "sizeMetres": [
+   0.883,
+   0.935,
+   0.476
+  ],
+  "boxMin": [
+   -0.479,
+   0,
+   -0.24
+  ],
+  "boxMax": [
+   0.404,
+   0.935,
+   0.236
+  ],
+  "clips": [],
+  "parts": [
+   "door",
+   "embers",
+   "fire",
+   "firebox",
+   "smoke"
+  ],
+  "instanced": false,
+  "made": "2026-12-08 13:03",
+  "minutes": 10,
+  "frame": "ground: lowest point at y = 0, centred on x and z, front -z",
+  "todaySizeMetres": [
+   0.716,
+   0.098,
+   0.16
+  ],
+  "todayTriangles": 1280,
+  "folder": "canoe",
+  "url": "canoe/firebox.glb",
+  "farUrl": null,
+  "box": [
+   -0.4787,
+   0,
+   -0.2402,
+   0.4042,
+   1.4429,
+   0.2357
+  ],
+  "farBox": null,
+  "pivots": {
+   "door": [
+    -0.1859,
+    0.2652,
+    -0.1911
+   ],
+   "embers": [
+    0,
+    0.2205,
+    0
+   ],
+   "fire": [
+    0,
+    0.2205,
+    0
+   ],
+   "firebox": [
+    -0.2799,
+    0.0252,
+    -0.0151
+   ],
+   "smoke": [
+    0,
+    0.2205,
+    0
+   ]
+  }
+ },
+ {
+  "id": "station/forge",
+  "name": "Forge",
+  "file": "forge.glb",
+  "far": null,
+  "triangles": 2430,
+  "bytes": 100756,
+  "sizeMetres": [
+   0.967,
+   1.61,
+   0.979
+  ],
+  "boxMin": [
+   -0.483,
+   0,
+   -0.489
+  ],
+  "boxMax": [
+   0.483,
+   1.61,
+   0.489
+  ],
+  "clips": [],
+  "parts": [
+   "embers",
+   "fire",
+   "forge",
+   "smoke"
+  ],
+  "instanced": false,
+  "made": "2026-12-08 13:04",
+  "minutes": 10,
+  "frame": "ground: lowest point at y = 0, centred on x and z, front -z",
+  "todaySizeMetres": [
+   0.952,
+   1.455,
+   0.844
+  ],
+  "todayTriangles": 1866,
+  "folder": "canoe",
+  "url": "canoe/forge.glb",
+  "farUrl": null,
+  "box": [
+   -0.4834,
+   0,
+   -0.4894,
+   0.4834,
+   2.2365,
+   0.4894
+  ],
+  "farBox": null,
+  "pivots": {}
+ },
+ {
+  "id": "station/planter",
+  "name": "Planter",
+  "file": "planter.glb",
+  "far": null,
+  "triangles": 2456,
+  "bytes": 109672,
+  "sizeMetres": [
+   1.091,
+   1.023,
+   0.596
+  ],
+  "boxMin": [
+   -0.616,
+   0.002,
+   -0.303
+  ],
+  "boxMax": [
+   0.475,
+   1.026,
+   0.293
+  ],
+  "clips": [],
+  "parts": [
+   "planter",
+   "plants"
+  ],
+  "instanced": false,
+  "made": "2026-12-08 12:09",
+  "minutes": 25,
+  "frame": "ground: lowest point at y = 0, centred on x and z, front -z",
+  "todaySizeMetres": [
+   0.546,
+   0.931,
+   0.92
+  ],
+  "todayTriangles": 2244,
+  "folder": "canoe",
+  "url": "canoe/planter.glb",
+  "farUrl": null,
+  "box": [
+   -0.6161,
+   0.0023,
+   -0.303,
+   0.4748,
+   1.0257,
+   0.2934
+  ],
+  "farBox": null,
+  "pivots": {
+   "planter": [
+    -0.4706,
+    0.0123,
+    -0.2348
+   ],
+   "plants": [
+    -0.0706,
+    0.3173,
+    -0.0048
+   ]
+  }
+ },
+ {
+  "id": "station/rain_catcher",
+  "name": "Rain catcher",
+  "file": "rain_catcher.glb",
+  "far": null,
+  "triangles": 1340,
+  "bytes": 51608,
+  "sizeMetres": [
+   0.78,
+   0.902,
+   0.667
+  ],
+  "boxMin": [
+   -0.39,
+   0,
+   -0.333
+  ],
+  "boxMax": [
+   0.39,
+   0.902,
+   0.333
+  ],
+  "clips": [],
+  "parts": [
+   "rain_catcher",
+   "water"
+  ],
+  "instanced": false,
+  "made": "2026-12-08 12:11",
+  "minutes": 20,
+  "frame": "ground: lowest point at y = 0, centred on x and z, front -z",
+  "todaySizeMetres": [
+   0.671,
+   0.816,
+   0.542
+  ],
+  "todayTriangles": 1664,
+  "folder": "canoe",
+  "url": "canoe/rain_catcher.glb",
+  "farUrl": null,
+  "box": [
+   -0.3901,
+   0,
+   -0.3334,
+   0.3901,
+   0.9015,
+   0.3334
+  ],
+  "farBox": null,
+  "pivots": {
+   "water": [
+    0.0008,
+    0.0308,
+    0.0034
+   ]
+  }
+ },
+ {
+  "id": "station/smoker",
+  "name": "Smoker",
+  "file": "smoker.glb",
+  "far": null,
+  "triangles": 2806,
+  "bytes": 116800,
+  "sizeMetres": [
+   0.96,
+   1.396,
+   0.65
+  ],
+  "boxMin": [
+   -0.48,
+   0,
+   -0.325
+  ],
+  "boxMax": [
+   0.48,
+   1.396,
+   0.325
+  ],
+  "clips": [],
+  "parts": [
+   "door",
+   "embers",
+   "fire",
+   "fish",
+   "smoke",
+   "smoker"
+  ],
+  "instanced": false,
+  "made": "2026-12-08 13:04",
+  "minutes": 10,
+  "frame": "ground: lowest point at y = 0, centred on x and z, front -z",
+  "todaySizeMetres": [
+   0.688,
+   1.3,
+   0.713
+  ],
+  "todayTriangles": 1326,
+  "folder": "canoe",
+  "url": "canoe/smoker.glb",
+  "farUrl": null,
+  "box": [
+   -0.4798,
+   0,
+   -0.325,
+   0.4798,
+   1.9711,
+   0.325
+  ],
+  "farBox": null,
+  "pivots": {
+   "door": [
+    -0.2976,
+    0.366,
+    -0.246
+   ]
+  }
+ },
+ {
+  "id": "station/workbench",
+  "name": "Workbench",
+  "file": "workbench.glb",
+  "far": null,
+  "triangles": 2280,
+  "bytes": 82964,
+  "sizeMetres": [
+   0.86,
+   1.165,
+   0.66
+  ],
+  "boxMin": [
+   -0.43,
+   0,
+   -0.33
+  ],
+  "boxMax": [
+   0.43,
+   1.165,
+   0.33
+  ],
+  "clips": [],
+  "parts": [
+   "workbench"
+  ],
+  "instanced": false,
+  "made": "2026-12-08 12:03",
+  "minutes": 20,
+  "frame": "ground: lowest point at y = 0, centred on x and z, front -z",
+  "todaySizeMetres": [
+   0.481,
+   0.945,
+   0.88
+  ],
+  "todayTriangles": 3112,
+  "folder": "canoe",
+  "url": "canoe/workbench.glb",
+  "farUrl": null,
+  "box": [
+   -0.43,
+   0,
+   -0.33,
+   0.43,
+   1.165,
+   0.33
+  ],
+  "farBox": null,
+  "pivots": {}
  }
 ]

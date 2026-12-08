@@ -64,6 +64,33 @@ function folders() {
 
 const FILE = /^[\w.-]+\.glb$/;
 
+/**
+ * The canoe group (`art/canoe`): its things move about their own points (a lid on its hinge, the rudder's blade on
+ * its pintle, the lantern's glow, the outrigger's aft spar and camp spot, the paddle's grip and hand), and the game
+ * reads those points from the file, not from typed numbers. So each canoe row carries `pivots`: every top node of
+ * its file that stands off the origin, by name, as [x, y, z] metres in the model's own frame.
+ */
+export function glbPivots(bytes) {
+  const length = bytes.readUInt32LE(12);
+  const json = JSON.parse(bytes.subarray(20, 20 + length).toString('utf8'));
+  const scene = json.scenes?.[json.scene ?? 0];
+  const pivots = {};
+  for (const index of scene?.nodes ?? []) {
+    const node = json.nodes[index];
+    const at = node.translation ?? [0, 0, 0];
+    if (node.name && at.some((value) => Math.abs(value) > 1e-6)) pivots[node.name] = at.map((value) => Math.round(value * 10000) / 10000);
+  }
+  return pivots;
+}
+
+/** What the soft canoe draws from the canoe group: a sync that lost one of these is refused (exit 1). */
+export const CANOE_IDS = [
+  'hull/leaky_canoe', 'hull/patched_canoe', 'hull/ribbed_canoe', 'hull/long_canoe', 'item/paddle',
+  ...['outrigger_port', 'outrigger_starboard', 'mast_sail', 'rudder', 'lantern_mast', 'canopy', 'cargo_rack', 'plank_chest', 'tin_trunk',
+    'sea_chest', 'fishing_rig', 'winch', 'map_table', 'radio', 'flag', 'figurehead'].map((key) => `attachment/${key}`),
+  ...['firebox', 'workbench', 'smoker', 'forge', 'planter', 'rain_catcher'].flatMap((key) => [`station/${key}`, `attachment/${key}`]),
+];
+
 /** A .glb file's box from its accessors' bounds and its nodes' transforms: [min x, y, z, max x, y, z]. */
 export function glbBox(bytes) {
   const length = bytes.readUInt32LE(12);
@@ -152,7 +179,13 @@ for (const row of rows) {
   if (!used.has(row)) continue;
   const { source, farSource, notes, weak, ...kept } = row;
   for (const [url, path] of [[row.url, source], [row.farUrl, farSource]]) if (url && path) files.set(url, path);
-  manifest.push({ ...kept, box: glbBox(readFileSync(source)), farBox: farSource ? glbBox(readFileSync(farSource)) : null });
+  const bytes = readFileSync(source);
+  manifest.push({ ...kept, box: glbBox(bytes), farBox: farSource ? glbBox(readFileSync(farSource)) : null, ...(row.folder === 'canoe' ? { pivots: glbPivots(bytes) } : {}) });
+}
+const lost = CANOE_IDS.filter((id) => !manifest.some((row) => row.id === id && row.folder === 'canoe'));
+if (lost.length > 0) {
+  console.error(`the canoe group is short of ${lost.length}: ${lost.join(', ')} (art/canoe/models/models.json)`);
+  process.exit(1);
 }
 manifest.sort((a, b) => String(a.id ?? a.name).localeCompare(String(b.id ?? b.name)));
 
