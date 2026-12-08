@@ -90,10 +90,17 @@ export async function openBrowser({ gpu = true, width = 1280, height = 720 } = {
   return { browser, page, problems };
 }
 
+/** `--look soft` (and `--setting full|middle|phone` with it): the page's look switches, added to the bench's address. */
+export function lookParameters(value) {
+  const look = value('look');
+  const setting = value('setting');
+  return `${look ? `&look=${encodeURIComponent(look)}` : ''}${setting ? `&soft=${encodeURIComponent(setting)}` : ''}`;
+}
+
 /** Open the game with the bench and wait until `window.__bench` answers. */
 export async function openBench(page, base, extra = '') {
   await page.goto(`${base}/?bench=1${extra}`, { waitUntil: 'load' });
-  await page.waitForFunction(() => window.__bench?.ready === true && window.portage?.loop, null, { timeout: 120_000 });
+  await page.waitForFunction(() => window.__bench?.ready === true && window.portage?.loop && window.portage.worldView?.softReady !== false, null, { timeout: 120_000 });
   // Two frames, so the lobby has drawn once.
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 }

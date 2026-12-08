@@ -1,0 +1,225 @@
+/**
+ * The soft look's surfaces. Every mesh the old look builds keeps its geometry; its material is swapped for a lit one
+ * (`softSurface`): three.js's standard material, sun and sky light, soft shadows, fog, and no ink. What the old
+ * shaders read from the geometry is read the same way:
+ * - `aColor`: the thing's colour, a display value (turned linear here);
+ * - `aInfo.y`: glow (a lamp's glass, embers), drawn as its own light;
+ * - `aInst.y`: a used-up instance, washed out; `aGone`: the half of a node that does not belong to its state is not drawn;
+ * - `aBone` and the bone texture: an animal's parts (`animals/material.ts`).
+ * The ground's material (`TERRAIN`) carries no colour but shares: sand, marsh, steepness and forest shade
+ * (`look/ground.ts`, `terrain.ts`); `softTerrain` paints those in the soft palette, with the region's own rock.
+ */
+import * as THREE from 'three';
+import { GU } from '../b2/palette.js';
+
+/** What a swapped material needs from its source. */
+interface Flags { gone: boolean; bones: boolean; spentOnly?: boolean }
+
+const VERTEX_INPUTS = /* glsl */ `
+attribute vec3 aColor;
+attribute vec4 aInfo;
+attribute vec4 aInst;
+varying vec3 vSoftColour;
+varying float vSoftGlow;
+#ifdef SOFT_GONE
+attribute float aGone;
+#endif
+#ifdef SOFT_BONES
+attribute float aBone;
+uniform highp sampler2D tBones;
+mat4 softBone(){
+  int row = int(aBone + .5);
+  return mat4(texelFetch(tBones, ivec2(0, row), 0), texelFetch(tBones, ivec2(1, row), 0), texelFetch(tBones, ivec2(2, row), 0), texelFetch(tBones, ivec2(3, row), 0));
+}
+#endif
+`;
+
+/**
+ * A node's two halves (`world/spent.ts`): a vertex of the half that does not belong to the instance's state is put
+ * outside the view. `SOFT_SPENT_ONLY`: the fresh half is never drawn (its model is drawn in its place, `dress.ts`).
+ */
+export const HIDE_GONE = /* glsl */ `
+#ifdef SOFT_GONE
+  if (aGone * (aInst.y - .5) > 0.) gl_Position = vec4(0., 0., -2., 1.);
+#endif
+#ifdef SOFT_SPENT_ONLY
+  if (aGone > 0.) gl_Position = vec4(0., 0., -2., 1.);
+#endif
+`;
+
+/** A used-up instance's colour is washed toward a dry grey, as the old look washes it out. */
+const VERTEX_COLOUR = /* glsl */ `
+  vec3 softLinear = pow(max(aColor, vec3(0.)), vec3(2.2));
+  float softLevel = dot(softLinear, vec3(.3, .55, .15));
+  vSoftColour = mix(softLinear, vec3(softLevel) * .9 + .04, aInst.y * .7);
+  vSoftGlow = aInfo.y * (1. - aInst.y);
+`;
+
+let thingMaterials: Map<string, THREE.MeshStandardMaterial> | null = null;
+
+/** The lit material for things drawn from coded shapes (one per kind of source, shared). */
+export function softThing(flags: Flags): THREE.MeshStandardMaterial {
+  thingMaterials ??= new Map();
+  const key = `${flags.gone ? 'g' : ''}${flags.bones ? 'b' : ''}${flags.spentOnly ? 's' : ''}`;
+  const known = thingMaterials.get(key);
+  if (known) return known;
+  const material = new THREE.MeshStandardMaterial({ roughness: 0.88, metalness: 0, side: THREE.DoubleSide, color: 0xffffff });
+  material.name = `soft-thing-${key || 'plain'}`;
+  material.userData.soft = true;
+  material.defines = { ...(flags.gone ? { SOFT_GONE: 1 } : {}), ...(flags.bones ? { SOFT_BONES: 1 } : {}), ...(flags.spentOnly ? { SOFT_SPENT_ONLY: 1 } : {}) };
+  material.customProgramCacheKey = () => `soft-thing-${key}`;
+  material.onBeforeCompile = (shader) => {
+    if (flags.bones) shader.uniforms.tBones = bonesUniform;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\n${VERTEX_INPUTS}`)
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n#ifdef SOFT_BONES\n  objectNormal = mat3(softBone()) * objectNormal;\n#endif`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERTEX_COLOUR}\n#ifdef SOFT_BONES\n  transformed = (softBone() * vec4(transformed, 1.)).xyz;\n#endif`)
+      .replace('#include <project_vertex>', `#include <project_vertex>\n${HIDE_GONE}`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vSoftColour;\nvarying float vSoftGlow;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb *= vSoftColour;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vSoftColour * vSoftGlow * 1.6;');
+  };
+  thingMaterials.set(key, material);
+  return material;
+}
+
+/** The bone texture of the animals: one texture for them all (`animals/index.ts`), handed in by the first source seen. */
+const bonesUniform: { value: THREE.Texture | null } = { value: null };
+
+/** The region's colours of a terrain source material, softened: its rock kept, its moss and sand pulled to the soft palette. */
+interface TerrainColours { rockA: THREE.Color; rockB: THREE.Color; moss: THREE.Color; mossDeep: THREE.Color; sand: THREE.Color; fromMap: number; mossSlope: number; mossFloor: number; mossBias: number }
+
+const linear = (hex: string): THREE.Color => new THREE.Color(hex);
+const SOFT_GRASS = linear('#5a7a34');
+const SOFT_GRASS_DEEP = linear('#46632b');
+const SOFT_SAND = linear('#cdb98d');
+
+function terrainColours(source: THREE.ShaderMaterial): TerrainColours {
+  const read = (name: string, fallback: string): THREE.Color => {
+    const value = source.uniforms[name]?.value as THREE.Color | undefined;
+    // The old look's colours are display values held as they are (it turns colour management off): turn them linear.
+    return value ? new THREE.Color().setRGB(value.r, value.g, value.b, THREE.SRGBColorSpace) : linear(fallback);
+  };
+  const moss = read('uMossA', '#a4ad7a');
+  const mossDeep = read('uMossB', '#869664');
+  const vector = (source.uniforms.uMoss?.value as THREE.Vector4 | undefined) ?? new THREE.Vector4(0.86, 0.8, 0, 1);
+  return {
+    rockA: read('uRockA', '#b6ada3').multiplyScalar(0.82),
+    rockB: read('uRockB', '#c9aca0').multiplyScalar(0.82),
+    moss: SOFT_GRASS.clone().lerp(moss.multiplyScalar(0.55), 0.3),
+    mossDeep: SOFT_GRASS_DEEP.clone().lerp(mossDeep.multiplyScalar(0.55), 0.3),
+    sand: SOFT_SAND.clone().lerp(read('uSand', '#e2d2ab').multiplyScalar(0.85), 0.3),
+    fromMap: Number(source.uniforms.uFromMap?.value ?? 0),
+    mossSlope: vector.x, mossFloor: vector.y, mossBias: vector.z,
+  };
+}
+
+const TERRAIN_VERTEX = /* glsl */ `
+attribute vec3 aColor;
+varying vec3 vSoftShares;
+varying vec3 vSoftWorld;
+varying float vSoftUp;
+`;
+
+const TERRAIN_FRAGMENT = /* glsl */ `
+varying vec3 vSoftShares;
+varying vec3 vSoftWorld;
+varying float vSoftUp;
+uniform sampler2D tSoftNoise;
+uniform vec3 uRockA, uRockB, uMoss, uMossDeep, uSoftSand, uWetSand, uLakebed, uForestFloor, uMarsh;
+uniform vec4 uMossRule;   // slope, floor, bias, from the map (1) or the mesh (0)
+uniform float uWetGround;
+float softNoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return textureLod(tSoftNoise, (i + f + .5) / 256., 0.).r; }
+vec3 softGround(){
+  vec3 P = vSoftWorld;
+  float h = P.y;
+  float n1 = softNoise(P.xz * .11 + 3.);
+  float n2 = softNoise(P.xz * .55 + 9.);
+  float n3 = softNoise(P.xz * .031 + 41.);
+  float marsh = smoothstep(.42, .58, vSoftShares.g * uMossRule.w + (softNoise(P.xz * .21 + 33.) - .5) * .24 * step(.02, vSoftShares.g));
+  float up = mix(vSoftUp, vSoftShares.b, uMossRule.w);
+  float mossV = (up - uMossRule.x) + (n1 - .5) * .42 + (h - 1.6) * .03 + uMossRule.z + marsh * .5;
+  float mossFloor = mix(uMossRule.y, .04, marsh);
+  float moss = smoothstep(-.06, .06, mossV) * smoothstep(mossFloor - .15, mossFloor + .15, h);
+  float sandV = max(vSoftShares.r, 0.) * (1. - marsh) * (1. - smoothstep(.75, 1.15, h + (n2 - .5) * .5));
+  float sand = smoothstep(.42, .58, sandV);
+  vec3 rock = mix(uRockA, uRockB, smoothstep(.35, .65, n1));
+  rock *= .88 + .2 * n2;
+  vec3 grass = mix(uMoss, uMossDeep, smoothstep(.3, .7, n3));
+  // Dry, sunlit patches tens of metres across, and the small mottle of clumps.
+  float dry = smoothstep(.55, .8, softNoise(P.xz * .06 + 17.));
+  grass = mix(grass, uMoss * vec3(1.32, 1.22, .82), dry * .55);
+  grass *= .8 + .32 * n2 * softNoise(P.xz * 1.7 + 5.);
+  grass = mix(grass, uMarsh, marsh * .8);
+  float canopy = max(-vSoftShares.r, 0.) * uMossRule.w;
+  canopy += (softNoise(P.xz * .07 + 71.) - .5) * .5 * step(.02, canopy);
+  grass = mix(grass, uForestFloor, smoothstep(.35, .65, canopy) * .75);
+  vec3 c = mix(rock, grass, moss);
+  vec3 sandColour = mix(uSoftSand, uWetSand, smoothstep(.55, .05, h)) * (.94 + .1 * n2);
+  c = mix(c, sandColour, sand);
+  // Under the water: sand to the lakebed with depth.
+  c = mix(c, mix(uWetSand, uLakebed, smoothstep(-.1, -1.4, h)), smoothstep(.02, -.18, h));
+  // Rain darkens the ground.
+  c *= 1. - uWetGround * .22;
+  return c;
+}
+`;
+
+const terrainCache = new Map<THREE.Material, THREE.MeshStandardMaterial>();
+const wetGround = { value: 0 };
+
+/** Rain on the ground: 0 dry to 1 (the old look's `wetFor`). */
+export function setWetGround(wet: number): void {
+  wetGround.value = wet;
+}
+
+/** The soft ground for one terrain source material (one per region preset, and one for the lake country's tiles). */
+export function softTerrain(source: THREE.ShaderMaterial): THREE.MeshStandardMaterial {
+  const known = terrainCache.get(source);
+  if (known) return known;
+  const colours = terrainColours(source);
+  const material = new THREE.MeshStandardMaterial({ roughness: 0.96, metalness: 0, color: 0xffffff, side: THREE.FrontSide });
+  material.name = 'soft-terrain';
+  material.userData.soft = true;
+  material.customProgramCacheKey = () => 'soft-terrain';
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, {
+      tSoftNoise: GU.tNoise,
+      uRockA: { value: colours.rockA }, uRockB: { value: colours.rockB }, uMoss: { value: colours.moss }, uMossDeep: { value: colours.mossDeep },
+      uSoftSand: { value: colours.sand }, uWetSand: { value: linear('#9c8a66') }, uLakebed: { value: linear('#5d5c45') },
+      uForestFloor: { value: linear('#3d4a22') }, uMarsh: { value: linear('#6f7d3c') },
+      uMossRule: { value: new THREE.Vector4(colours.mossSlope, colours.mossFloor, colours.mossBias, colours.fromMap) },
+      uWetGround: wetGround,
+    });
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\n${TERRAIN_VERTEX}`)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vSoftShares = aColor;\n  vSoftWorld = (modelMatrix * vec4(position, 1.)).xyz;\n  vSoftUp = normalize(mat3(modelMatrix) * normal).y;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\n${TERRAIN_FRAGMENT}`)
+      .replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb *= softGround();');
+  };
+  terrainCache.set(source, material);
+  return material;
+}
+
+/** What a source material becomes: a soft one, or null when the soft look leaves it as it is (effects, marks, the sky). */
+export function softSurface(source: THREE.Material): THREE.Material | null {
+  if (source.userData.soft) return source;
+  const shader = source as THREE.ShaderMaterial;
+  if (!shader.isShaderMaterial || typeof shader.vertexShader !== 'string') return null;
+  if (shader.defines?.TERRAIN) return softTerrain(shader);
+  const vertex = shader.vertexShader;
+  if (!vertex.includes('in vec3 aColor')) return null;
+  const bones = vertex.includes('animalBone');
+  if (bones && !bonesUniform.value) bonesUniform.value = (shader.uniforms.tBones?.value as THREE.Texture | undefined) ?? null;
+  return softThing({ gone: vertex.includes('in float aGone'), bones });
+}
+
+/** Every material the soft look made, for disposal. */
+export function disposeSoftMaterials(): void {
+  for (const material of thingMaterials?.values() ?? []) material.dispose();
+  for (const material of terrainCache.values()) material.dispose();
+  thingMaterials = null;
+  terrainCache.clear();
+}

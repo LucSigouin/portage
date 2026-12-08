@@ -219,100 +219,100 @@ export function carriesOn(previous: GameState | null, state: GameState): boolean
 }
 
 export class InkWashWorldView implements WorldView {
-  private renderer: THREE.WebGLRenderer | null = null;
-  private post: Post | null = null;
-  private water: Water | null = null;
-  private sky: ReturnType<typeof createSky> | null = null;
-  private marks: Marks | null = null;
-  private readonly scene = new THREE.Scene();
-  private readonly camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.3, 1700);
-  private readonly canoe = new CanoeView();
+  protected renderer: THREE.WebGLRenderer | null = null;
+  protected post: Post | null = null;
+  protected water: Water | null = null;
+  protected sky: ReturnType<typeof createSky> | null = null;
+  protected marks: Marks | null = null;
+  protected readonly scene = new THREE.Scene();
+  protected readonly camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.3, 1700);
+  protected readonly canoe = new CanoeView();
   /** The crew and the canoe: left out of the world's passes and drawn apart, at the window's size. */
-  private readonly heroes = new THREE.Group();
+  protected readonly heroes = new THREE.Group();
   /** `?hero=0` leaves them in the world, as it was: only to prove the sharpness tests can fail. */
-  private heroPass = true;
+  protected heroPass = true;
   /** `&stall=N` (or `stall(N)`) holds every frame N milliseconds: a slow spell on demand, for the ladder test. */
-  private stallMilliseconds = 0;
-  private canvasWidth = 1;
-  private canvasHeight = 1;
-  private readonly effects = new Effects();
-  private readonly glows = new LampGlows();
+  protected stallMilliseconds = 0;
+  protected canvasWidth = 1;
+  protected canvasHeight = 1;
+  protected readonly effects = new Effects();
+  protected readonly glows = new LampGlows();
   /** A column of light on every spot the crew has pinged (`pings.ts`). */
-  private readonly beams = new PingBeams();
-  private readonly rain = new Rain();
+  protected readonly beams = new PingBeams();
+  protected readonly rain = new Rain();
   /** `&rain=0` leaves the rain's strokes out (the rings, the wet and the sky stay): to prove that in rain the land changes only where a stroke is drawn. */
-  private rainStrokes = true;
+  protected rainStrokes = true;
   /** `?pen=<name>` (or `setPen(name)`) draws with one of the pen's samples (`b2/pens.js`). The game's own, `calm-hull`, unless asked. */
-  private penName: PenName = DEFAULT_PEN;
-  private readonly islands: IslandView[] = [];
+  protected penName: PenName = DEFAULT_PEN;
+  protected readonly islands: IslandView[] = [];
   /** The ground under everything, drawn as tiles from the rules' heights. */
-  private ground: Ground | null = null;
-  private readonly beacon = new THREE.Group();
+  protected ground: Ground | null = null;
+  protected readonly beacon = new THREE.Group();
   /** Dad's fire at the cairn, and the plane that answers it (the last act: `signal-fire.ts`, `bush-plane.ts`). */
-  private readonly signalFire = new SignalFire();
-  private readonly plane = new BushPlane();
-  private readonly matrix = new THREE.Matrix4();
-  private readonly mirrorHidden: THREE.Object3D[] = [];
+  protected readonly signalFire = new SignalFire();
+  protected readonly plane = new BushPlane();
+  protected readonly matrix = new THREE.Matrix4();
+  protected readonly mirrorHidden: THREE.Object3D[] = [];
   /** What the pen's buffer leaves out this frame: wholly past the mist's last line (`hideInFog`). Shown again before the next pass. */
-  private readonly inkHidden: THREE.Object3D[] = [];
-  private inkFog = true;
+  protected readonly inkHidden: THREE.Object3D[] = [];
+  protected inkFog = true;
   /** Stands of trees along the lakes' shores, each with the point they are culled from. */
-  private readonly forest: { mesh: THREE.InstancedMesh; x: number; z: number; shown: boolean; distance?: number }[] = [];
+  protected readonly forest: { mesh: THREE.InstancedMesh; x: number; z: number; shown: boolean; distance?: number }[] = [];
   /** The forest (forest.ts): full trees on the near tiles, spires on the rest. Built the first time it is drawn. */
-  private trees: Forest | null = null;
+  protected trees: Forest | null = null;
   /** Which of the two is drawn (`forestForm`). The stands are built the first time they are wanted. */
-  private forestShown: ForestForm = 'full';
+  protected forestShown: ForestForm = 'full';
   /** Who draws the picture, as the context says: a software renderer never gets the forest. */
-  private rendererName: string | null = null;
+  protected rendererName: string | null = null;
   /** `?forest=stands` or `?forest=full`: the trees by hand, for a before and after. */
-  private forestForced: string | null = null;
-  private cullDue = true;
+  protected forestForced: string | null = null;
+  protected cullDue = true;
 
   // Sizing and quality
-  private width = 1;
-  private height = 1;
-  private pixelRatio = 1;
-  private graphics: Settings['graphics'] | null = null;
-  private ceiling: Quality = { weather: 1, reflection: 0.75, fine: 1, ink: 2, resolution: 1, forest: 1 };
-  private quality: Quality = { ...this.ceiling };
-  private ladder = new FrameLadder();
+  protected width = 1;
+  protected height = 1;
+  protected pixelRatio = 1;
+  protected graphics: Settings['graphics'] | null = null;
+  protected ceiling: Quality = { weather: 1, reflection: 0.75, fine: 1, ink: 2, resolution: 1, forest: 1 };
+  protected quality: Quality = { ...this.ceiling };
+  protected ladder = new FrameLadder();
   /**
    * The chip test: before the first frame is shown, time the chip and start on the rung that fits.
    * `&chiptest=0` leaves it out, and so does a start rung or a pinned ladder (`&rung=`, `&hold=1`).
    */
-  private chipTestDue = false;
-  private chipTest: ChipTest | null = null;
+  protected chipTestDue = false;
+  protected chipTest: ChipTest | null = null;
   /** The gap the last frame was meant to have, seconds. */
-  private dueSeconds: number | undefined;
-  private readonly testPixel = new Uint8Array(4);
+  protected dueSeconds: number | undefined;
+  protected readonly testPixel = new Uint8Array(4);
   /** The page's clock cannot time a frame: the ladder then climbs without asking, as it always did. */
-  private clockIsCoarse = false;
-  private boil = false;
+  protected clockIsCoarse = false;
+  protected boil = false;
   /** ?bench=N draws every frame N times: the graphics card's true cost, and a way to make the frame-rate test fail. */
-  private benchDraws = 1;
+  protected benchDraws = 1;
 
   // Per frame
-  private stage: StageName = 'lobby';
-  private state: GameState | null = null;
-  private frameCount = 0;
+  protected stage: StageName = 'lobby';
+  protected state: GameState | null = null;
+  protected frameCount = 0;
   /** Seconds of drawn motion: follows the simulation's clock, never faster than real time, still while paused. */
-  private paintTime = 0;
-  private paintSeconds = 0;
-  private lastStateTime = 0;
+  protected paintTime = 0;
+  protected paintSeconds = 0;
+  protected lastStateTime = 0;
   /** The weather as drawn: the rules' weather, eased. */
-  private weather: WeatherLook | null = null;
+  protected weather: WeatherLook | null = null;
   /** `settle()` asks the next frame to land on the rules' weather at once. */
-  private settleDue = false;
-  private readonly ready: Anchor[] = [];
+  protected settleDue = false;
+  protected readonly ready: Anchor[] = [];
 
   // Probe (browser tests): the water's drawn height, read back from the graphics card
-  private probeTarget: THREE.WebGLRenderTarget | null = null;
-  private probeScene: THREE.Scene | null = null;
-  private readonly probeAt = { value: new THREE.Vector2() };
-  private readonly probePoint = new THREE.Vector3();
+  protected probeTarget: THREE.WebGLRenderTarget | null = null;
+  protected probeScene: THREE.Scene | null = null;
+  protected readonly probeAt = { value: new THREE.Vector2() };
+  protected readonly probePoint = new THREE.Vector3();
 
   mount(container: HTMLElement): void {
-    const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
+    const renderer = this.makeRenderer();
     renderer.autoClear = false;
     renderer.info.autoReset = false;
     renderer.setClearColor(0xe0e2d8, 1);
@@ -377,9 +377,14 @@ export class InkWashWorldView implements WorldView {
     if (this.graphics) this.applyGraphicsSettings(this.graphics);
   }
 
+  /** The renderer: no depth or multisampling of its own, the passes have theirs. The soft look (`soft/`) makes its own. */
+  protected makeRenderer(): THREE.WebGLRenderer {
+    return new THREE.WebGLRenderer({ antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
+  }
+
   // --- Building ---------------------------------------------------------------
 
-  private buildIsland(definition: IslandDefinition): IslandView {
+  protected buildIsland(definition: IslandDefinition): IslandView {
     const group = new THREE.Group();
     group.matrixAutoUpdate = false;
     // The ground under it is the tiles' (ground.ts): a place brings only what stands on it.
@@ -437,14 +442,14 @@ export class InkWashWorldView implements WorldView {
   }
 
   /** Dad's signal fire: flames and smoke over the signal wood at the cairn, drawn once it is lit. */
-  private buildBeacon(): void {
+  protected buildBeacon(): void {
     const node = NODES_BY_ID[NODE_IDS.beaconLamp];
     this.beacon.add(this.signalFire.group);
     this.beacon.position.set(node.position.x, Math.max(0, terrainHeight(node.position.x, node.position.z)), node.position.z);
     this.beacon.visible = false;
   }
 
-  private buildMarks(): Marks {
+  protected buildMarks(): Marks {
     const names = ISLANDS.map((island) => ({ id: island.id, text: island.name, x: island.center.x, y: island.peakHeight + 8, z: island.center.z }));
     const survivors = NPC_IDS.map((npcId) => {
       const spot = spotPosition(ISLANDS_BY_ID[NPCS[npcId].islandId], NPCS[npcId].spot);
@@ -479,7 +484,7 @@ export class InkWashWorldView implements WorldView {
   }
 
   /** Size everything for a rung: the ladder's own, or one the chip test is timing. */
-  private applyQuality(rung = this.ladder.rung): void {
+  protected applyQuality(rung = this.ladder.rung): void {
     const { renderer, post, water } = this;
     if (!renderer || !post || !water) return;
     this.quality = qualityAt(this.ceiling, rung);
@@ -503,7 +508,7 @@ export class InkWashWorldView implements WorldView {
   }
 
   /** Draw the forest or the stands, building the one wanted the first time. The other is kept, hidden, for a climb back. */
-  private showForest(form: ForestForm): void {
+  protected showForest(form: ForestForm): void {
     if (form === 'full' && !this.trees) {
       this.trees = buildForest();
       this.trees.update(this.camera.position);
@@ -570,7 +575,7 @@ export class InkWashWorldView implements WorldView {
   }
 
   /** The time-of-day palette and the weather's mist. */
-  private syncLight(state: GameState, snap: boolean): void {
+  protected syncLight(state: GameState, snap: boolean): void {
     const inFog = regionAt(crewOf(state).local.position.x, crewOf(state).local.position.z).fogWall;
     const goal = weatherGoals(state.weather, inFog);
     if (!this.weather) this.weather = { ...goal };
@@ -620,7 +625,7 @@ export class InkWashWorldView implements WorldView {
   }
 
   /** The lights: a pool from each of the nearest four, a glow on every one that burns. */
-  private syncLamps(state: GameState): void {
+  protected syncLamps(state: GameState): void {
     const lamps = lampsOf(state, this.stage === 'lobby' ? { lantern: null, firebox: null } : this.canoe.lights());
     const subject = crewOf(state).local.position;
     const pools = poolLamps(lamps, subject.x, subject.z);
@@ -633,12 +638,12 @@ export class InkWashWorldView implements WorldView {
   }
 
   /** The water surface: the rules engine's wave table at this moment, and the storm. */
-  private syncWaves(state: GameState): void {
+  protected syncWaves(state: GameState): void {
     waveUniforms(state.time).forEach((wave, index) => GU.uWave.value[index].set(...wave));
     GU.uStorm.value = state.weather.stormLevel;
   }
 
-  private syncWake(state: GameState, dips: readonly { x: number; z: number; strength: number; size: number }[]): void {
+  protected syncWake(state: GameState, dips: readonly { x: number; z: number; strength: number; size: number }[]): void {
     const water = this.water;
     if (!water) return;
     for (const dip of dips) water.ring(dip.x, dip.z, dip.strength, dip.size);
@@ -655,7 +660,7 @@ export class InkWashWorldView implements WorldView {
   }
 
   /** Used-up nodes wash out; floating ones ride the waves; the loot in sight is listed for the marks. */
-  private syncNodes(state: GameState): void {
+  protected syncNodes(state: GameState): void {
     const refresh = this.frameCount % 12 === 1;
     const player = crewOf(state).local.position;
     if (refresh) this.ready.length = 0;
@@ -735,7 +740,7 @@ export class InkWashWorldView implements WorldView {
   // --- Drawing ----------------------------------------------------------------
 
   /** Switch each island's groups by distance, with a gap between on and off so nothing flickers at the edge. */
-  private cull(): void {
+  protected cull(): void {
     const eye = this.camera.position;
     const within = (shown: boolean, distance: number, range: readonly [number, number]): boolean => distance < (shown ? range[1] : range[0]);
     this.ground?.update(eye);
@@ -809,7 +814,7 @@ export class InkWashWorldView implements WorldView {
    * of it is shown: the caller draws the real frame last. `again`: time it a second time and keep the quicker.
    * `warmUps`: frames drawn first and left out. The first on new buffers pays for making them.
    */
-  private frameCost(rung: number, draw: () => void, again: (milliseconds: number) => boolean = () => false, warmed: () => void = () => {}, warmUps = WARM_UP_FRAMES): number {
+  protected frameCost(rung: number, draw: () => void, again: (milliseconds: number) => boolean = () => false, warmed: () => void = () => {}, warmUps = WARM_UP_FRAMES): number {
     const renderer = this.renderer;
     if (!renderer) return 0;
     const gl = renderer.getContext();
@@ -822,7 +827,7 @@ export class InkWashWorldView implements WorldView {
   }
 
   /** The chip test (S1): time the chip on the first frame, before anything is shown, and start on the best rung that fits. */
-  private startOnFittingRung(draw: () => void): void {
+  protected startOnFittingRung(draw: () => void): void {
     this.chipTestDue = false;
     const fits = fitMilliseconds(this.dueSeconds);
     // Rung 0 fits when the ladder itself would hold it: the test's margin never takes a pixel from a machine at the line.
@@ -852,7 +857,7 @@ export class InkWashWorldView implements WorldView {
   }
 
   /** The ladder wants the rung above: time it first, so it only climbs to a rung the chip has room for. */
-  private answerLadder(asked: number, draw: () => void): void {
+  protected answerLadder(asked: number, draw: () => void): void {
     const from = performance.now();
     const fits = fitMilliseconds(this.dueSeconds);
     const timed: string[] = [];
@@ -886,7 +891,7 @@ export class InkWashWorldView implements WorldView {
   }
 
   /** Before each pass of the world (2 mirrored, 0 colour, 1 ink): the mirror sees less, and the ink buffer no washes of light. */
-  private beforePass(pass: number): void {
+  protected beforePass(pass: number): void {
     this.glows.mesh.visible = pass !== 1;
     if (pass !== 1) {
       for (const object of this.inkHidden) object.visible = true;
@@ -903,7 +908,7 @@ export class InkWashWorldView implements WorldView {
    * at four times the screen's pixels for nothing. Its fill is still drawn, as deep in the mist as before. On a
    * clear day the mist is the clear day's and nothing is left out.
    */
-  private hideInFog(): void {
+  protected hideInFog(): void {
     const extra = GU.uFogDensity.value - (this.post?.clearFog.value ?? 1);
     if (!(extra > 1e-6)) return;
     // ln 512 over the extra mist, and a margin for what stands a little outside its outline (the camera moves too)
@@ -930,7 +935,7 @@ export class InkWashWorldView implements WorldView {
   }
 
   /** The mirror sees bare ground on far islands: their trees and loot would be a few pixels, at a third of the frame's draw calls. */
-  private thinForMirror(mirror: boolean): void {
+  protected thinForMirror(mirror: boolean): void {
     if (!mirror) {
       for (const object of this.mirrorHidden) object.visible = true;
       this.mirrorHidden.length = 0;
@@ -988,7 +993,7 @@ export class InkWashWorldView implements WorldView {
    * The water's drawn height at a point, worked out by the graphics card from
    * the same shader code and uniforms the water mesh uses, and read back.
    */
-  private readWaterHeight(x: number, z: number): number {
+  protected readWaterHeight(x: number, z: number): number {
     const renderer = this.renderer;
     if (!renderer || !renderer.extensions.has('EXT_color_buffer_float')) return Number.NaN;
     if (!this.probeTarget || !this.probeScene) {
