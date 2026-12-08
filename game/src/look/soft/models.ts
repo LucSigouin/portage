@@ -1,76 +1,20 @@
 /**
  * The model table: the game's catalogue id (`prop/spruce-1`, `node/berry_bush`, `landmark/lean_to`, `crew/odile`,
  * `animal/moose`, as `scratch/assets/live/assets.json` and the asset viewer name them) to a model file, read once at
- * start from the dev server's `/__soft/models.json` (`serve.ts`: the Blender worker's folder and the art workers'
- * `art/<group>/models/`). A row that names its `id` is used as it is: the art workers make each model true to today's
- * size. The first Blender batch named its files by kind, not by id: `ALIASES` points ids at those, and each is fitted
+ * start from `soft/models.json` under the game's base (`game/public/soft/`, copied from the Blender worker's folder and
+ * the art workers' `art/<group>/models/` by `tools/sync-soft-models.mjs`). A row that names its `id` is fitted to its coded shape's ground box and
+ * origin, or refused when it is more than 15% off (`table.ts` `groundFit`). The first Blender batch named its files by kind, not by id: `ALIASES` points ids at those, and each is fitted
  * to the height of the coded shape it stands in for. A model that lands is used at the next load with no code change.
  */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 
-/** One row of a folder's `models.json`, as the dev server hands it on. */
-export interface ModelRow {
-  id?: string;
-  name?: string;
-  file: string;
-  url: string;
-  farUrl?: string | null;
-  folder: string;
-  triangles?: number;
-  clips?: string[];
-  parts?: string[];
-}
+import { buildTable } from './table.ts';
+import type { ModelRow, TableEntry } from './table.ts';
 
-/** The first Blender batch's files by name, for the catalogue ids they stand in for (fitted to the coded height). */
-export const ALIASES: Readonly<Record<string, string>> = {
-  'prop/spruce-1': 'spruce-small', 'prop/spruce-2': 'spruce', 'prop/spruce-3': 'spruce', 'prop/spruce-4': 'spruce-tall',
-  'prop/pine-1': 'pine', 'prop/pine-2': 'pine',
-  'prop/birch-1': 'birch', 'prop/birch-2': 'birch', 'prop/birch-3': 'birch',
-  'prop/scrub-1': 'bush', 'prop/scrub-2': 'bush',
-  'prop/boulder-1': 'rock-a', 'prop/boulder-2': 'rock-b', 'prop/boulder-3': 'boulder',
-  'prop/reed-1': 'reeds', 'prop/reed-2': 'reeds',
-  'node/spruce': 'spruce', 'node/birch': 'birch',
-  'animal/moose': 'moose',
-  'crew/player-1': 'figure', 'crew/player-2': 'figure', 'crew/player-3': 'figure', 'crew/player-4': 'figure',
-  'crew/odile': 'figure', 'crew/wren': 'figure', 'crew/tink': 'figure', 'crew/tom': 'figure',
-  // The dense layer's own kinds (`dense.ts`): not in the catalogue, drawn only in the soft look.
-  'dense/fern': 'fern', 'dense/deadfall': 'deadfall', 'dense/bush': 'bush', 'dense/rock': 'rock-a', 'dense/reeds': 'reeds',
-};
-
-/**
- * Models that landed but do not fit what the rules hold: drawn as their coded stand-in until remade, with the reason.
- * Seen in the soft atlas (`places/quarry_face-close`).
- */
-export const MISFITS: Readonly<Record<string, string>> = {
-  'landmark/quarry_cut': 'the play camera at the quarry face ends inside the model: the picture is a dark box',
-};
-
-export interface TableEntry {
-  row: ModelRow;
-  /** True when the row named this id itself; false when it came by `ALIASES` (then it is fitted to the coded height). */
-  exact: boolean;
-}
-
-/** Build the table from the server's rows: exact ids first, then aliases for ids no row names. Pure. */
-export function buildTable(rows: readonly ModelRow[]): Map<string, TableEntry> {
-  const table = new Map<string, TableEntry>();
-  for (const row of rows) {
-    if (typeof row.id === 'string' && row.id.includes('/') && !table.has(row.id) && !(row.id in MISFITS)) table.set(row.id, { row, exact: true });
-  }
-  const byName = new Map<string, ModelRow>();
-  for (const row of rows) {
-    const name = row.name ?? row.file.replace(/\.glb$/, '');
-    if (!byName.has(name)) byName.set(name, row);
-  }
-  for (const [id, name] of Object.entries(ALIASES)) {
-    if (table.has(id)) continue;
-    const row = byName.get(name);
-    if (row) table.set(id, { row, exact: false });
-  }
-  return table;
-}
+export { ALIASES, FIT_TOLERANCE, MISFITS, SITE_FITTED, buildTable, groundFit } from './table.ts';
+export type { Box6, GroundFit, ModelRow, TableEntry } from './table.ts';
 
 /** One part of a model: its geometry in the model's own metres (base at y = 0, front to -z) and its material. */
 export interface ModelPart {
@@ -86,6 +30,8 @@ export interface Model {
   parts: ModelPart[];
   far: ModelPart[] | null;
   height: number;
+  /** The full model's box in its own metres: [min x, y, z, max x, y, z]. */
+  box: number[];
   triangles: number;
   /** The whole file, for things that move (a skinned figure with clips). */
   scene: THREE.Object3D | null;
@@ -163,7 +109,7 @@ export class ModelLibrary {
       }
       this.models.set(id, {
         id, file: entry.row.file, exact: entry.exact, parts: full.parts, far: far?.parts ?? null,
-        height: Math.max(0.01, box.max.y - Math.min(0, box.min.y)), triangles: countTriangles(full.parts),
+        height: Math.max(0.01, box.max.y - Math.min(0, box.min.y)), box: [...box.min.toArray(), ...box.max.toArray()], triangles: countTriangles(full.parts),
         scene: full.skinned || full.clips.length > 0 ? full.scene : null, clips: full.clips,
       });
     }));
@@ -178,13 +124,26 @@ export class ModelLibrary {
   }
 }
 
-/** The rows the dev server lists, or none (a build, or no server route). */
+/**
+ * Where the manifest is: `soft/models.json` under the game's own base (`game/public/soft/`, copied in by
+ * `tools/sync-soft-models.mjs`), resolved against the page, so a build served under a sub-path (`/portage/`) finds
+ * it as the dev server does.
+ */
+export function manifestUrl(base: string = import.meta.env?.BASE_URL ?? './', page: string = globalThis.document?.baseURI ?? 'http://localhost/'): URL {
+  return new URL('soft/models.json', new URL(base, page));
+}
+
+/** The manifest's rows, each url made whole against the manifest's own address. None when there is no manifest. */
 export async function fetchRows(): Promise<ModelRow[]> {
   try {
-    const response = await fetch('/__soft/models.json', { cache: 'no-store' });
+    const at = manifestUrl();
+    const response = await fetch(at, { cache: 'no-cache' });
     if (!response.ok) return [];
     const rows = (await response.json()) as unknown;
-    return Array.isArray(rows) ? (rows as ModelRow[]).filter((row) => typeof row?.url === 'string' && typeof row?.file === 'string') : [];
+    if (!Array.isArray(rows)) return [];
+    return (rows as ModelRow[])
+      .filter((row) => typeof row?.url === 'string' && typeof row?.file === 'string')
+      .map((row) => ({ ...row, url: new URL(row.url, at).href, farUrl: row.farUrl ? new URL(row.farUrl, at).href : null }));
   } catch {
     return [];
   }

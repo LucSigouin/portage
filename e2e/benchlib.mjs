@@ -1,7 +1,7 @@
 // Shared by bench.mjs and atlas.mjs: start the dev server as a child, open the game with ?bench=1 in one headless
 // page, run the bench's verbs, take pictures and measure them. Headless only: it never opens a window.
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
@@ -23,8 +23,45 @@ export async function freePort() {
   });
 }
 
-/** The arguments after the script's name: `--name value` and bare `--flag`. */
-export function readArguments(argv = process.argv.slice(2)) {
+/** The comment block at the top of a script (its usage), from the script's own file. */
+export function usageOf(scriptUrl) {
+  const lines = readFileSync(fileURLToPath(scriptUrl), 'utf8').split('\n');
+  const head = [];
+  for (const line of lines) {
+    if (!line.startsWith('//')) break;
+    head.push(line.replace(/^\/\/ ?/, ''));
+  }
+  return head.join('\n');
+}
+
+/**
+ * Refuse what a script does not know, before it starts anything or deletes anything: an unknown `--flag`, a value
+ * flag with no value, a word that belongs to no flag, and `--help` (or `-h`) all print the usage and exit 2.
+ * `known` = { values: names that take a value, flags: bare names, usage: the words to print }.
+ */
+export function refuseUnknown(argv, known) {
+  const values = new Set(known.values ?? []);
+  const flags = new Set(known.flags ?? []);
+  const refuse = (why) => {
+    if (why) console.error(why);
+    console.error(known.usage ?? '');
+    process.exit(2);
+  };
+  for (let at = 0; at < argv.length; at += 1) {
+    const word = argv[at];
+    if (word === '--help' || word === '-h') refuse(null);
+    if (!word.startsWith('--')) refuse(`not a flag: ${word}`);
+    const name = word.slice(2);
+    if (flags.has(name)) continue;
+    if (!values.has(name)) refuse(`unknown flag: ${word}`);
+    if (argv[at + 1] === undefined || argv[at + 1].startsWith('--')) refuse(`${word} needs a value`);
+    at += 1;
+  }
+}
+
+/** The arguments after the script's name: `--name value` and bare `--flag`. With `known`, anything else is refused (`refuseUnknown`). */
+export function readArguments(argv = process.argv.slice(2), known = null) {
+  if (known) refuseUnknown(argv, known);
   const value = (name, fallback = null) => {
     const at = argv.indexOf(`--${name}`);
     return at >= 0 && argv[at + 1] !== undefined && !argv[at + 1].startsWith('--') ? argv[at + 1] : fallback;

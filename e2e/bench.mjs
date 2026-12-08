@@ -9,6 +9,7 @@
 //     [--width 1280] [--height 720]
 //     [--quiet]                       print only the state and the problems
 //     [--selftest]                    run a fixed script and check its own output; exit 0 only if it all holds
+//     [--help]                        this text; an unknown flag prints it too and exits 2, starting nothing
 //
 // Script lines are `verb:arg,arg` separated by `;`. Verbs: every verb of window.__bench (list, state, frame, goto,
 // time, weather, give, giveAll, clearPack, meters, canoe, character, quest, reset, open, close, spawn, build, camera,
@@ -22,10 +23,14 @@ import { mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  holdKeys, lookParameters, measurePicture, openBench, openBrowser, parseScript, pictureFault, readArguments, runVerb, showViewerThing, startServer, takePicture,
+  holdKeys, lookParameters, measurePicture, openBench, openBrowser, parseScript, pictureFault, readArguments, runVerb, showViewerThing, startServer, takePicture, usageOf,
 } from './benchlib.mjs';
 
-const { value, flag } = readArguments();
+// An unknown flag, or --help, prints the usage and exits 2 before anything starts.
+const { value, flag } = readArguments(process.argv.slice(2), {
+  values: ['do', 'url', 'port', 'keys', 'look', 'setting', 'width', 'height'], flags: ['gpu', 'soft', 'quiet', 'selftest'],
+  usage: usageOf(import.meta.url),
+});
 const selftest = flag('selftest');
 const script = value('do', '');
 if (!selftest && !script) {

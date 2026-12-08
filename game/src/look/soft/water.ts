@@ -134,18 +134,25 @@ export function createSoftWater(oldUniforms: Record<string, THREE.IUniform>, rai
         if (uMirror > 0.5) {
           vec2 shake = normal.xz * vec2(0.02, 0.06) / (1.0 + distance / 150.0);
           mirrored = texture2D(tReflection, clamp(vMirror.xy / vMirror.w + shake, 0.001, 0.999)).rgb;
+          // The sun's own disc in the mirror is far brighter than anything else: kept to the sky's brightness, it reads
+          // as a sheen, not a white blotch behind the canoe.
+          mirrored = min(mirrored, sky * 1.25 + 0.05);
         }
         vec3 body = mix(uShallow, uDeep, smoothstep(0.0, 0.55, deep));
         float through = 1.0 - smoothstep(0.0, 0.3, deep);
         vec3 c = mix(body, mirrored, clamp(fresnel * 1.1 + 0.18, 0.0, 0.92));
         vec3 halfway = normalize(uKey + toEye);
-        c += uKeyColour * pow(max(dot(normal, halfway), 0.0), 320.0) * 1.2 * uKeyShown;
+        // The sun's glint: sharp sparks on the ripples and a faint sheen round them, never a white blotch.
+        float facing = max(dot(normal, halfway), 0.0);
+        c += uKeyColour * min(1.0, pow(facing, 900.0) * 0.7 + pow(facing, 80.0) * 0.06) * uKeyShown;
         // Foam: a thin line at the shore, the wake behind the canoe, whitecaps in a storm.
         float shoreFoam = smoothstep(0.05, 0.0, deep) * (0.55 + 0.45 * textureLod(tSoftNoise, (vWorld.xz * 2.0 + uTime * 0.3) / 256.0, 0.0).r);
         vec2 wk = (vWorld.xz - uWakeRect.xy) / uWakeRect.z + 0.5;
         float wake = all(greaterThan(wk, vec2(0.0))) && all(lessThan(wk, vec2(1.0))) ? texture2D(tWake, wk).r : 0.0;
         float caps = smoothstep(0.86, 0.97, textureLod(tSoftNoise, (vWorld.xz * 0.55 + flow * 2.0) / 256.0, 0.0).r) * smoothstep(0.4, 1.0, uStorm) * fade;
-        float foam = clamp(shoreFoam * 0.8 + wake * 0.75 + caps * 0.6, 0.0, 1.0);
+        // The wake as broken foam that thins behind the canoe, not a white sheet.
+        wake = smoothstep(0.2, 1.0, wake) * 0.45;
+        float foam = clamp(shoreFoam * 0.8 + wake + caps * 0.6, 0.0, 1.0);
         c = mix(c, uFoam, foam);
         float alpha = max(mix(1.0, 0.5, through), foam);
         float fog = 1.0 - exp(-pow(distance * uFogDensity, 2.0));

@@ -2,8 +2,9 @@
 //
 //   node atlas.mjs                       every section, into scratch/revamp/bench/atlas/
 //   node atlas.mjs --only quests         remake one section, keep the others
-//     [--look soft [--setting full|middle|phone]] (the soft look, into scratch/revamp/look-soft/atlas)
+//     [--look soft [--setting full|middle|phone]] --out <folder>  (the soft look: --out is required)
 //     [--out <folder>]  [--url http://localhost:<port> | --port <n>] (default: its own server on a free port)  [--soft]  [--limit N]  (N pictures a section, for a quick try)
+//   node atlas.mjs --help                this text; an unknown flag prints it too and exits 2, starting nothing
 //
 // Sections, each complete by the bench's list(), never a sample:
 //   places     every place and every lake: one wide, one close, at noon, clear; every carry, the canoe carried
@@ -23,7 +24,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import {
-  HERE, changedCells, gridDifference, lookParameters, measurePicture, openBench, openBrowser, parseScript, pictureFault, readArguments, runVerb, showViewerThing, startServer,
+  HERE, changedCells, gridDifference, lookParameters, measurePicture, openBench, openBrowser, parseScript, pictureFault, readArguments, runVerb, showViewerThing, startServer, usageOf,
 } from './benchlib.mjs';
 
 export const SECTIONS = [
@@ -35,7 +36,15 @@ export const SECTIONS = [
   { id: 'first-ten', title: '6. The first ten minutes', about: 'A new game played by the bot\'s own inputs, a picture every 30 seconds of game time.' },
 ];
 
-const { value, flag } = readArguments();
+// An unknown flag, or --help, prints the usage and exits 2 before anything starts or is deleted.
+const { value, flag } = readArguments(process.argv.slice(2), {
+  values: ['only', 'limit', 'look', 'setting', 'out', 'url', 'port'], flags: ['soft'], usage: usageOf(import.meta.url),
+});
+// The soft look's atlas is proof someone hands in: it is written only where --out says, never into a default folder.
+if (value('look') && !value('out')) {
+  console.error(`--look ${value('look')} needs --out <folder>: a look's atlas never goes into a default folder`);
+  process.exit(2);
+}
 const only = value('only');
 if (only && !SECTIONS.some((section) => section.id === only)) {
   console.error(`--only: one of ${SECTIONS.map((section) => section.id).join(', ')}`);
@@ -45,7 +54,7 @@ const limit = Number(value('limit', 0)) || 0;
 
 /** `--look soft` (with `--setting`): the atlas in the soft look, into scratch/revamp/look-soft/atlas, never the bench's own folder. */
 const LOOK = lookParameters(value);
-const ATLAS_HOME = value('look') === 'soft' ? ['look-soft', 'atlas'] : value('look') ? ['look-soft', `atlas-${value('look')}`] : ['bench', 'atlas'];
+const ATLAS_HOME = ['bench', 'atlas'];
 /** The atlas folder: --out, or scratch/revamp/bench/atlas of the repo this script sits in (main checkout or worktree). */
 function defaultOut() {
   let folder = resolve(HERE, '..');
