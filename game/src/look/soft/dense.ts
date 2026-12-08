@@ -80,8 +80,27 @@ export function densePlacements(island: IslandDefinition): DensePlacement[] {
     if (inRing && (kind === 'bush' || kind === 'pebble' || kind === 'reeds' || roll > 0.5)) continue;
     placements.push({ kind, x: point.x, y: Math.max(height, kind === 'reeds' ? -0.3 : height), z: point.z, yaw, scale: inRing ? size * 0.75 : size, roll: random() });
   }
+  // The camp's ring on foot: ankle-deep tufts all round it (the clumps above leave it thin), off the same circles.
+  if (camp) {
+    for (let attempt = 0; attempt < CAMP_RING_TUFTS && placements.length < DENSE_MOST; attempt += 1) {
+      const angle = random() * Math.PI * 2;
+      const out = Math.sqrt(random()) * CAMP_CLEARING;
+      const point = { x: camp.x + Math.cos(angle) * out, z: camp.z + Math.sin(angle) * out };
+      const pick = random();
+      const yaw = random() * Math.PI * 2;
+      const size = 0.6 + random() * 0.35;
+      const height = terrainHeight(point.x, point.z);
+      if (height < 0.3) continue;
+      if (circles.some((circle) => Math.hypot(circle.x - point.x, circle.z - point.z) < circle.radius)) continue;
+      if (nodes.some((node) => Math.hypot(node.position.x - point.x, node.position.z - point.z) < 2.4)) continue;
+      placements.push({ kind: pick < 0.6 ? 'grass' : pick < 0.8 ? 'flowers' : 'fern', x: point.x, y: height, z: point.z, yaw, scale: size, roll: random() });
+    }
+  }
   return placements;
 }
+
+/** Tries at ankle-deep tufts in a camp's ring, beyond the island's own clumps. */
+export const CAMP_RING_TUFTS = 420;
 
 /** Metres either side of a carry's trail its undergrowth grows in, past the trail's own edge. */
 export const CARRY_BAND = { from: 0.7, to: 9 };

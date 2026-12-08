@@ -21,6 +21,7 @@ import { rainVelocity, wetFor } from '../weather.ts';
 import { InkWashWorldView } from '../world-view.ts';
 import type { LookProbe } from '../world-view.ts';
 import { DenseLayer } from './dense.ts';
+import { SUBJECT_UNIFORM } from './materials.ts';
 import { Dressing } from './dress.ts';
 import { SoftFigures } from './figure.ts';
 import { setWetGround, softSurface } from './materials.ts';
@@ -59,6 +60,23 @@ export interface SoftProbe {
   failures: string[];
 }
 
+/**
+ * The fog wall's banks, see-through in the haze's colour, thinning to nothing at their own edges (where the eye looks
+ * along the surface): a soft bank of mist, not a pale sheet with a hard rim.
+ */
+function softFogBank(): THREE.MeshBasicMaterial {
+  const material = Object.assign(new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.42, depthWrite: false, fog: true }), { name: 'soft-fog-bank', userData: { soft: true } });
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vSoftNormal;\nvarying vec3 vSoftView;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\n  vSoftNormal = normalize(normalMatrix * normal);\n  vSoftView = -mvPosition.xyz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vSoftNormal;\nvarying vec3 vSoftView;')
+      .replace('#include <alphamap_fragment>', '#include <alphamap_fragment>\n  diffuseColor.a *= pow(abs(dot(normalize(vSoftNormal), normalize(vSoftView))), 1.6);');
+  };
+  return material;
+}
+
 export class SoftWorldView extends InkWashWorldView {
   private softSky: SoftSky | null = null;
   private softWater: SoftWater | null = null;
@@ -93,7 +111,7 @@ export class SoftWorldView extends InkWashWorldView {
   /** True once the world is built and dressed: the bench waits for it before its first picture. */
   softReady = false;
   /** The fog wall's banks (`world/dressing.ts`, `fog_heap`), see-through in the haze's colour. */
-  private readonly fogBanks = Object.assign(new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.42, depthWrite: false, fog: true }), { name: 'soft-fog-bank', userData: { soft: true } });
+  private readonly fogBanks = softFogBank();
 
   private readonly library: ModelLibrary;
 
@@ -374,9 +392,16 @@ export class SoftWorldView extends InkWashWorldView {
     renderer.info.reset();
     water.renderWake(renderer);
     const palette = this.light(camera.position, subject);
+    // Where the followed one stands, chest high, in the eye's space: models between fade (`materials.ts`). Not in the mirror.
+    camera.updateMatrixWorld();
+    const subjectInEye = (): void => {
+      SUBJECT_UNIFORM.value.set(subject.x, subject.y + 1.1, subject.z).applyMatrix4(camera.matrixWorldInverse);
+    };
     const draw = (): void => {
       renderer.setRenderTarget(null);
+      SUBJECT_UNIFORM.value.set(0, 0, 0);
       if (this.mirrorTarget) this.drawMirror(camera);
+      subjectInEye();
       this.softWater!.update(palette, this.mirrorTarget?.texture ?? null, this.mirrorTarget ? this.mirrorMatrix : null, this.fog.color, this.fog.density);
       renderer.setRenderTarget(null);
       renderer.clear(true, true, false);
