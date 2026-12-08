@@ -202,7 +202,7 @@ export function setDownThing(state: GameState, kind: PlaceableId, how: string[] 
   const canoe = state.canoe.position;
   const islandId = player.islandId;
   const reach = placeableReach(kind);
-  for (const radius of [5, 6.5, 8, 9.5]) {
+  for (const radius of [5, 6.5, 8, 9.5, 11, 12.5]) {
     for (let index = 0; index < 16; index += 1) {
       const angle = (index / 16) * Math.PI * 2;
       const x = canoe.x + Math.cos(angle) * radius;
