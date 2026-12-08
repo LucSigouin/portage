@@ -175,9 +175,9 @@ export function buildHowToPlayPanel(settings: Settings): PanelBody<'how_to_play'
           { label: 'A stack to the other side', keys: 'Shift+click' },
           { label: 'Pointer on a stack: drop it', keys: HOW_TO_PLAY_DROP_KEY },
           { label: `Take a drop back, within ${TOAST_SECONDS.warning} s`, keys: keyLabel(TAKE_BACK_KEY_CODE) },
-          // Round 4: the crafting key lists hand crafts. A camp's stations are cards on it; the canoe's are the next line.
+          // Round 4: the crafting key lists hand crafts. A camp's stations, and those set down (wave B), are cards on it.
           control(HOW_TO_PLAY_CRAFT_LABEL, 'craft'),
-          control('The canoe: its builder (beached), its stations (afloat too)', 'canoeBuilder'),
+          control('The canoe builder (beached)', 'canoeBuilder'),
           control(`Quest log: track up to ${NUMBER_WORDS[MAXIMUM_TRACKED] ?? MAXIMUM_TRACKED} quests`, 'questLog'),
           control('Map: a click marks a spot for the crew', 'map'),
           // The notebook was taught only by the keycap on a jar's card and in Settings (review-lore1, fix 12).

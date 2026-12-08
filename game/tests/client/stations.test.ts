@@ -80,7 +80,7 @@ const craftingIds = (state: GameState, playerId = 0): string[] =>
 const recipesOf = (stationId: StationId): string[] => RECIPE_IDS.filter((recipeId) => RECIPES[recipeId].station === stationId);
 
 /** The hand recipes listed with only the stone knife on the belt: the six camp things wait for the hammer and saw. */
-const knifeHands = (): string[] => recipesOf('hands').filter((recipeId) => RECIPES[recipeId].tools.every((toolId) => toolId === 'stone_knife'));
+const knifeHands = (): string[] => recipesOf('hands').filter((recipeId) => RECIPES[recipeId as keyof typeof RECIPES].tools.every((toolId: string) => toolId === 'stone_knife'));
 
 /** Every recipe on every menu the player can open where they stand: C, a camp's cards, the boat's stations (Round 4). */
 const menuIds = (state: GameState, playerId = 0): string[] => craftRows(state, playerId).map((recipe) => recipe.recipeId);
@@ -208,7 +208,7 @@ describe('the boat\'s menu: the canoe builder alone', () => {
     expect(panel.blockedText).toBe('Beach the canoe to work on it.');
     expect(panel.attachments.length).toBe(ATTACHMENT_IDS.length);
     expect(ATTACHMENT_IDS).toHaveLength(16);
-    expect(panel.attachments.map((entry) => entry.attachmentId)).not.toEqual(expect.arrayContaining(['firebox']));
+    expect(panel.attachments.map((entry) => entry.id)).not.toContain('firebox');
     standOn(state, 'cabin_roofs');
     expect(tabsOf(state)).toEqual(['builder']);
     expect(boatPanel(state)).toMatchObject({ title: 'Canoe builder', station: null, blockedText: '' });

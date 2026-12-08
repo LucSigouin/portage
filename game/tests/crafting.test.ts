@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { dispatch, placeRefusal, selectBuildOptions, selectCraftableRecipes, selectInventory } from '../src/sim/index.ts';
-import { build, countIn, floatCanoeAt, give, newGame, standOn, teleport, teleportToCamp } from './support.ts';
+import { countIn, floatCanoeAt, give, newGame, standOn, teleport, teleportToCamp } from './support.ts';
 
 describe('crafting', () => {
   it('makes a stone knife by hand and puts it on the belt', () => {

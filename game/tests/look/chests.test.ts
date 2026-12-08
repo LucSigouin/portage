@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { ATTACHMENTS, ATTACHMENT_IDS, HULL_TIERS } from '../../src/data/index.ts';
 import type { AttachmentId } from '../../src/data/index.ts';
-import { attachmentTransformForHull, createGame } from '../../src/sim/index.ts';
+import { createGame } from '../../src/sim/index.ts';
 import type { GameState } from '../../src/sim/index.ts';
 import type { Crew as Figure } from '../../src/look/b2/canoe.js';
 import { CanoeView } from '../../src/look/canoe.ts';

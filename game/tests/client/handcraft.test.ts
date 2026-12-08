@@ -26,7 +26,7 @@ import type { ViewNode } from '../../src/interface/dom.ts';
 import { BUILDER_ICON, STATION_KIND_ICON } from '../../src/interface/stationicons.ts';
 import { panelView } from '../../src/interface/views.ts';
 import { DEFAULT_KEY_BINDINGS, cloneKeyBindings, createDefaultSettings } from '../../src/settings/index.ts';
-import { FIXED_STEP, dispatch, drainEvents, islandAt, selectInteractable, selectInventory, terrainHeight } from '../../src/sim/index.ts';
+import { FIXED_STEP, dispatch, drainEvents, islandAt, selectInteractable, selectInventory } from '../../src/sim/index.ts';
 import type { GameState } from '../../src/sim/index.ts';
 import { FakeStorage, build, countIn, floatCanoeAt, give, newGame, standOn, teleport, teleportToCamp } from '../support.ts';
 import { act, craftMenus, craftingPanel, panelOf } from './craftmenus.ts';
@@ -46,7 +46,7 @@ const NO_WANTS = { items: new Map(), attachments: new Map(), hullTiers: new Map(
 const recipesOf = (stationId: StationId): string[] => RECIPE_IDS.filter((recipeId) => RECIPES[recipeId].station === stationId);
 const idsOf = (rows: { recipeId: string }[]): string[] => rows.map((row) => row.recipeId);
 /** The hand recipes listed with only the stone knife on the belt: the six camp things wait for the hammer and saw. */
-const knifeHands = (): string[] => recipesOf('hands').filter((recipeId) => RECIPES[recipeId].tools.every((toolId) => toolId === 'stone_knife'));
+const knifeHands = (): string[] => recipesOf('hands').filter((recipeId) => RECIPES[recipeId as keyof typeof RECIPES].tools.every((toolId: string) => toolId === 'stone_knife'));
 const FOUR: ('firebox' | 'workbench' | 'smoker' | 'forge')[] = ['firebox', 'workbench', 'smoker', 'forge'];
 
 /** A long canoe on open water with these parts built, player 0 aboard, the crew carrying all six camp things. */
@@ -500,7 +500,7 @@ describe('the words that send a player to C or to a station stay true', () => {
     expect(crafting.label).toBe('Crafting by hand. A camp\'s fire and bench are on it too');
     expect(crafting.label).toBe(HOW_TO_PLAY_CRAFT_LABEL);
     // The line after it is the canoe's: its stations are on the boat's key, as C's own line says.
-    expect(controls[controls.indexOf(crafting) + 1]).toMatchObject({ label: 'The canoe: its builder (beached), its stations (afloat too)', keys: 'B' });
+    expect(controls[controls.indexOf(crafting) + 1]).toMatchObject({ label: 'The canoe builder (beached)', keys: 'B' });
     // The key follows the player's binding.
     settings.controls.keyBindings = { ...settings.controls.keyBindings, craft: ['KeyK'] };
     expect(buildHowToPlayPanel(settings).sections.flatMap((section) => section.controls).find((control) => control.label === HOW_TO_PLAY_CRAFT_LABEL)!.keys).toBe('K');

@@ -1,5 +1,6 @@
 /** A bench on a whole app with a fake world view and interface: the verbs run as they do in the browser, nothing is drawn. */
 import { createApp } from '../../src/client/app.ts';
+import type { App } from '../../src/client/app.ts';
 import { createSilentAudio } from '../../src/client/contracts.ts';
 import type { GameInterface, InterfaceModel, WorldView } from '../../src/client/contracts.ts';
 import { FIXED_STEP } from '../../src/sim/index.ts';
@@ -8,7 +9,7 @@ import { FeedbackDesk } from '../../src/client/feedback.ts';
 import { Bench } from '../../src/bench/bench.ts';
 import { FakeStorage } from '../support.ts';
 
-export interface FakeBench { bench: Bench; models: InterfaceModel[]; renders: number }
+export interface FakeBench { bench: Bench; app: App; models: InterfaceModel[]; renders: number }
 
 export function fakeBench(): FakeBench {
   const models: InterfaceModel[] = [];

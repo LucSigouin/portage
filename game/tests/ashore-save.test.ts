@@ -3,12 +3,15 @@
  * rain catcher on the canoe loads with them off it, as the crew's carried things ready to set down, and nothing else
  * changed. A placed thing goes through a save and back whole.
  */
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { PLACEABLE_IDS } from '../src/data/index.ts';
 import { SAVE_VERSION, deserialize, migrateToStationsAshore, serialize } from '../src/save/index.ts';
 import type { GameState } from '../src/sim/index.ts';
 import { newGame } from './support.ts';
+
+// The project has no Node types: read the file through a dynamic import, as icons.test.ts does.
+const fileSystemModule = 'node:fs';
+const { readFileSync } = await import(/* @vite-ignore */ fileSystemModule) as { readFileSync: (path: URL, encoding: 'utf8') => string };
 
 const fixture = (name: string): string => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
 
@@ -48,7 +51,7 @@ describe('a version 8 save with the six on the canoe', () => {
 
   it('lets go of a pin of one of the six, and keeps the rest', () => {
     const state = JSON.parse(JSON.stringify(before.state)) as GameState & { pinnedBuilds: { piece: string; by: number }[] };
-    state.pinnedBuilds = [{ piece: 'forge', by: 0 }, { piece: 'radio', by: 0 }];
+    state.pinnedBuilds = [{ piece: 'forge' as never, by: 0 }, { piece: 'radio', by: 0 }];
     const moved = migrateToStationsAshore({ version: 8, savedAt: 1, state }).state as GameState;
     expect(moved.pinnedBuilds).toEqual([{ piece: 'radio', by: 0 }]);
   });
