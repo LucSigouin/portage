@@ -437,6 +437,17 @@ function usedForLines(itemId: ItemId): GuideLine[] {
     if (lines.some((line) => line.lead === group.name && line.text === text)) continue;
     lines.push({ lead: group.name, text, refs: [{ kind: 'wild', id: group.kind }, { kind: 'node', id: group.typeId }], again: true });
   }
+  // A camp thing (wave B): set down on open ground ashore, it is a station, or grows or fills by itself.
+  if (itemId in PLACEABLES) {
+    const thing = PLACEABLES[itemId as keyof typeof PLACEABLES];
+    if (thing.station) {
+      lines.push({ lead: 'Set it down', text: `On open ground ashore, it is a ${STATIONS[thing.station].name.toLowerCase()} to work at.`, refs: [{ kind: 'station', id: thing.station }], again: true });
+    } else if (thing.id === 'planter') {
+      lines.push({ lead: 'Set it down', text: 'On open ground ashore, it grows berries and roots each morning.', refs: [{ kind: 'item', id: 'berries' }, { kind: 'item', id: 'cattail_root' }], again: true });
+    } else {
+      lines.push({ lead: 'Set it down', text: 'On open ground ashore, it fills with clean water in the rain.', refs: [{ kind: 'item', id: 'clean_water' }], again: true });
+    }
+  }
   for (const recipeId of RECIPE_IDS) {
     const recipe: RecipeDefinition = RECIPES[recipeId];
     const taken = recipe.inputs.find((entry) => entry.itemId === itemId);

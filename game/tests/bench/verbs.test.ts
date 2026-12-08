@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
-  ATTACHMENTS, CHARACTER_IDS, ISLANDS_BY_ID, ITEMS, ITEM_IDS, PLACES, QUEST_LIST, STATIONS, WEATHER_KINDS,
+  ATTACHMENTS, CHARACTER_IDS, ISLANDS_BY_ID, ITEMS, ITEM_IDS, PLACES, QUEST_LIST, STATIONS, WEATHER_KINDS, placeableFor,
 } from '../../src/data/index.ts';
 import type { ItemId, QuestId, StationId } from '../../src/data/index.ts';
 import { NODES, NODE_TYPES } from '../../src/data/index.ts';
@@ -226,13 +226,16 @@ describe('every id list() gives goes through its verb', () => {
     }
   });
 
-  it('build: every station is on the canoe through its piece (the hands need none)', async () => {
-    const { bench } = fakeBench();
+  it('build: every station is set down by the canoe as its camp thing (the hands need none; on the canoe until wave B)', async () => {
+    const { bench, app } = fakeBench();
     await bench.quest('the_beacon', 4);
     for (const station of verbIds().build as StationId[]) {
-      const result = await bench.build(station) as { ok: boolean; piece?: string };
+      const result = await bench.build(station) as { ok: boolean; thing?: string; placedId?: number | null };
       expect(result.ok, station).toBe(true);
-      if (station !== 'hands') expect((bench.state() as unknown as { canoe: { parts: string[] } }).canoe.parts, station).toContain(ATTACHMENTS[result.piece as keyof typeof ATTACHMENTS].name);
+      if (station === 'hands') continue;
+      expect(result.thing, station).toBe(placeableFor(station));
+      const placed = app.session.game!.placed ?? [];
+      expect(placed.find((thing) => thing.id === result.placedId)?.kind, station).toBe(result.thing);
     }
   });
 

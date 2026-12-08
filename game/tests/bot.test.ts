@@ -18,7 +18,11 @@ const SEED = BOT_SEED;
  * lakes besides, and swings further: one change to how long the bot rests before a carry (a minute or so a carry)
  * moved the six seeds by -26 to +28 minutes, each run meeting different weather after it. So 30 minutes either side.
  */
-const MEASURED_MAIN_LINE: Record<number, number> = { 3: 88.5, 1: 84.9, 2: 91.1, 7: 110.9, 20: 88.6, 33: 79.6 };
+// Re-pinned in wave B (stations ashore): the bot now makes each station by hand, sets it down by the beached canoe,
+// crafts and takes it up again, and sets the firebox down to boil and cook. That walking moves the clock, and each
+// run meets different weather after it: seed 1 +25.0 (a storm wait of 17 minutes in quest 10), seed 7 +8.6, seed 33
+// +16.9, the others -1.5 to +0.7. Was { 3: 88.5, 1: 84.9, 2: 91.1, 7: 110.9, 20: 88.6, 33: 79.6 } (wave 8).
+const MEASURED_MAIN_LINE: Record<number, number> = { 3: 87.0, 1: 109.9, 2: 84.5, 7: 119.5, 20: 89.3, 33: 96.5 };
 const MEASURED_WITH_SIDE_QUESTS: Record<number, number> = { 3: 187.1, 1: 171.1, 2: 167.3, 7: 161.1, 20: 158.4, 33: 186.8 };
 const MAIN_LINE_MARGIN = 15;
 const SIDE_QUESTS_MARGIN = 30;
@@ -42,8 +46,8 @@ function expectCleanRun(report: BotReport): void {
 
 describe('the headless bot', () => {
   // Was 65 to 180, printed and not pinned since the lake country (stage 3c); pinned again in stage 10 (wave 8):
-  // measured 88.5 minutes on seed 3, 15 minutes either side (see MEASURED_MAIN_LINE).
-  it('plays the main line to the Beacon on Standard without a single fail, in 73.5 to 103.5 minutes', () => {
+  // measured 88.5 minutes on seed 3, 15 minutes either side (see MEASURED_MAIN_LINE); 87.0 since wave B.
+  it('plays the main line to the Beacon on Standard without a single fail, in 72 to 102 minutes', () => {
     const report = runBot({ seed: SEED, difficulty: 'standard' });
     console.log(`\n${formatReport(report)}\n`);
     expectCleanRun(report);
@@ -71,10 +75,11 @@ describe('the headless bot', () => {
     }
     console.log(`other seeds, minutes of play: ${minutes.map((value) => value.toFixed(1)).join(', ')}`);
     // Weather moves a single run by a quarter of an hour either way; the average holds the target. Was a mean of 65 to
-    // 180 and each over 55 and under 180; pinned to the measured runs in wave 8 (mean 91.0).
+    // 180 and each over 55 and under 180; pinned to the measured runs in wave 8 (mean 91.0, so 81 to 101); re-pinned
+    // in wave B to its measured mean, 99.9, ten minutes either side (the stations ashore: see MEASURED_MAIN_LINE).
     const mean = minutes.reduce((sum, value) => sum + value, 0) / minutes.length;
-    expect(mean).toBeGreaterThanOrEqual(81);
-    expect(mean).toBeLessThanOrEqual(101);
+    expect(mean).toBeGreaterThanOrEqual(90);
+    expect(mean).toBeLessThanOrEqual(110);
     [1, 2, 7, 20, 33].forEach((seed, index) => {
       expect(minutes[index], `seed ${seed}`).toBeGreaterThanOrEqual(MEASURED_MAIN_LINE[seed]! - MAIN_LINE_MARGIN);
       expect(minutes[index], `seed ${seed}`).toBeLessThanOrEqual(MEASURED_MAIN_LINE[seed]! + MAIN_LINE_MARGIN);

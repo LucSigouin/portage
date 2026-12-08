@@ -26,7 +26,7 @@ const AS_WRITTEN: [string, string, number][] = [
   ['Slate sky', 'Gull Rock', 112], ['Dad\'s spot two', 'The Blue Burn', 103], ['At Odile\'s', 'Odile\'s Clearing', 107],
   ['No float', 'Bell Dock', 119], ['Windbound', 'Windbound Rock', 129], ['Tink\'s smithy', 'Camp Nine', 126],
   ['Dad\'s spot three', 'Boom Bay', 90], ['If there is a second jar', 'Last Calm', 105], ['It did not work', 'Drying Rocks', 129],
-  ['Set lines', 'Otter Rock', 98], ['A night in the open', 'The Diggings', 97], ['Dad\'s spot four', 'Plane Bay', 122],
+  ['Set lines', 'Otter Rock', 98], ['A night in the open', 'The Diggings', 98 /* 97 until wave B: "a firebox: … set down anywhere" */], ['Dad\'s spot four', 'Plane Bay', 122],
   ['The tower', 'Tower Landing', 127], ['Into the fog', 'Fogbound', 106], ['Dad\'s spot five', 'Leaning Pine', 65],
   ['Wolf tracks', 'Wolf Sand', 78], ['Thirty times', 'Dad\'s Lean-To', 61], ['Thirty-one', 'The Cairn', 61],
   ['The reef', 'Whistle Rock', 67], ['Last coals', 'Whistle Rock', 42], ['Light Dad\'s fire', 'Whistle Rock', 58],

@@ -9,7 +9,8 @@ import type { IslandId } from '../../src/data/index.ts';
 import { collectText } from '../../src/interface/dom.ts';
 import { panelView } from '../../src/interface/views.ts';
 import type { GameState } from '../../src/sim/index.ts';
-import { build, floatCanoeAt, give, newGame, standOn, teleportToCamp } from '../support.ts';
+import { give, newGame, standOn, teleportToCamp } from '../support.ts';
+import { standingBeside } from '../ashore-support.ts';
 import { craftMenus, panelOf } from './craftmenus.ts';
 
 function inCamp(islandId: IslandId): GameState {
@@ -19,10 +20,11 @@ function inCamp(islandId: IslandId): GameState {
   return state;
 }
 
-function afloat(): GameState {
+/** On Cabin Roofs on foot, the four stations set down beside the player (wave B: aboard the canoe before). */
+function besideFour(): GameState {
   const state = newGame();
-  build(state, 'firebox', 'workbench', 'smoker', 'forge');
-  floatCanoeAt(state, -40, 1085);
+  standOn(state, 'cabin_roofs');
+  standingBeside(state, ['firebox', 'workbench', 'smoker', 'forge']);
   return state;
 }
 
@@ -59,7 +61,7 @@ describe('a recipe row says its name once', () => {
     }
   });
 
-  for (const [where, stage] of [['at Home Knoll\'s camp', () => inCamp('home_knoll')], ['aboard a canoe with all four stations', afloat]] as const) {
+  for (const [where, stage] of [['at Home Knoll\'s camp', () => inCamp('home_knoll')], ['by all four stations set down', besideFour]] as const) {
     it(`${where}: no row repeats the name of what it makes`, () => {
       const state = knowingAll(stage());
       const menus = craftMenus(state);

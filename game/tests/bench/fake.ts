@@ -34,5 +34,5 @@ export function fakeBench(): FakeBench {
     app, look: worldView, errors,
     waitFrames: async (count) => { for (let frame = 0; frame < count; frame += 1) app.frame(FIXED_STEP); },
   });
-  return { bench, models, get renders() { return counts.renders; } };
+  return { bench, app, models, get renders() { return counts.renders; } };
 }

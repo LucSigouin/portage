@@ -253,6 +253,10 @@ function doObjective(state: GameState, questId: QuestId, index: number, how: str
     case 'attachment':
       buildPiece(state, objective.attachmentId, how);
       break;
+    case 'placed':
+      // Made if need be, then set down by the beached canoe (wave B).
+      setDownThing(state, objective.thing, how);
+      break;
     case 'bottles':
     case 'caches': {
       const wanted = (node: NodeDefinition): boolean => (objective.type === 'bottles'

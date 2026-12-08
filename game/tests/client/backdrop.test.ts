@@ -77,14 +77,14 @@ describe('the canoe behind the menu is the one of the save played last', () => {
   it('wears the saved hull, everything built on it, the sail and the lantern as saved, from the first frame', () => {
     const session = sessionOn(storageWith((canoe) => {
       canoe.hullTier = 3;
-      canoe.attachments = ['outrigger_port', 'mast_sail', 'rudder', 'lantern_mast', 'rain_catcher'];
+      canoe.attachments = ['outrigger_port', 'mast_sail', 'rudder', 'lantern_mast', 'canopy'];
       canoe.sailRaised = true;
       canoe.lanternLit = true;
       canoe.rainProgress = 0.75;
     }));
     session.advance(1 / 60, 0);
     expect(dressOn(session.backdrop.canoe)).toEqual({
-      hullTier: 3, attachments: ['outrigger_port', 'mast_sail', 'rudder', 'lantern_mast', 'rain_catcher'], sailRaised: true, lanternLit: true, rainProgress: 0.75,
+      hullTier: 3, attachments: ['outrigger_port', 'mast_sail', 'rudder', 'lantern_mast', 'canopy'], sailRaised: true, lanternLit: true, rainProgress: 0.75,
     });
     expect(session.activeState).toBe(session.backdrop);
     lobby(session, 5);
