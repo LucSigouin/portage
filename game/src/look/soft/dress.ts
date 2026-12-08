@@ -97,6 +97,8 @@ interface Dressed {
   /** Per instance of the near and far children: the original's wash and state, copied at each split. */
   fullInstances: THREE.InstancedBufferAttribute | null;
   farInstances: THREE.InstancedBufferAttribute | null;
+  /** The original's matrices as last split: a change (a forest tile, a floating node) splits again. */
+  version: number;
 }
 
 /** The dressing of the whole world, kept up as the eye moves. */
@@ -139,7 +141,21 @@ export class Dressing {
     this.lastEye.set(Infinity, 0, 0);
   }
 
-  private attach(original: THREE.Mesh, id: string, model: Model, farOnly: boolean): void {
+  /**
+   * The mainland forest (`forest.ts`): one instanced mesh of the near tiles' trees. Near the eye each is drawn as a
+   * spruce model fitted to the coded tree; beyond, as the coded tree itself in soft colour (thousands of them).
+   */
+  dressForest(near: THREE.InstancedMesh): void {
+    const model = this.library.get('prop/spruce-3') ?? this.library.get('prop/spruce-2');
+    if (!model) {
+      this.standIns.set('forest/tree', near.count);
+      return;
+    }
+    this.modelled.set('forest/tree', near.count);
+    this.attach(near, 'forest/tree', model, false, true);
+  }
+
+  private attach(original: THREE.Mesh, id: string, model: Model, farOnly: boolean, farIsOriginal = false): void {
     original.userData.softDressed = true;
     const instanced = (original as THREE.InstancedMesh).isInstancedMesh;
     const node = id.startsWith('node/');
@@ -147,8 +163,8 @@ export class Dressing {
     // The coded shape's own height: what a model that came by alias is fitted to.
     original.geometry.computeBoundingBox();
     const box = original.geometry.boundingBox!;
-    const height = model.exact ? null : Math.max(0.05, box.max.y - Math.max(0, box.min.y));
-    const capacity = instanced ? (original as THREE.InstancedMesh).count : 1;
+    const height = model.exact && !farIsOriginal ? null : Math.max(0.05, box.max.y - Math.max(0, box.min.y));
+    const capacity = instanced ? (original as THREE.InstancedMesh).instanceMatrix.count : 1;
     const make = (which: 'full' | 'far'): { meshes: THREE.Mesh[]; instances: THREE.InstancedBufferAttribute | null } => {
       const instances = instanced ? new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4) : null;
       const meshes = fittedParts(model, which, height).map(({ geometry, part, index }) => {
@@ -176,14 +192,28 @@ export class Dressing {
       return { meshes, instances };
     };
     const full = farOnly ? { meshes: [], instances: null } : make('full');
-    const far = make('far');
+    const far = farIsOriginal ? this.originalCopy(original as THREE.InstancedMesh, capacity, id) : make('far');
     // A node whose model has no used-up parts: the original still draws its coded used-up half, and only that.
     if (node && !hasSpent) original.material = softThing({ gone: true, bones: false, spentOnly: true });
     else original.layers.set(HIDDEN_LAYER);
     this.dressed.push({
       id, original, instanced, floats: instanced && original.frustumCulled === false, model,
-      full: full.meshes, far: far.meshes, fullInstances: full.instances, farInstances: far.instances,
+      full: full.meshes, far: far.meshes, fullInstances: full.instances, farInstances: far.instances, version: -1,
     });
+  }
+
+  /** The original's own coded shape as the far tier: the same geometry and material, its own matrices. */
+  private originalCopy(original: THREE.InstancedMesh, capacity: number, id: string): { meshes: THREE.Mesh[]; instances: null } {
+    const mesh = new THREE.InstancedMesh(original.geometry, original.material, capacity);
+    mesh.count = 0;
+    mesh.frustumCulled = false;
+    mesh.matrixAutoUpdate = false;
+    mesh.castShadow = false;
+    mesh.receiveShadow = true;
+    mesh.userData.softDressed = true;
+    mesh.name = `model:${id}:coded-far`;
+    original.add(mesh);
+    return { meshes: [mesh], instances: null };
   }
 
   /** The distances the full model and its far copy are drawn to (the setting's). */
@@ -208,12 +238,13 @@ export class Dressing {
         for (const mesh of item.far) mesh.visible = !near || item.full.length === 0;
         continue;
       }
-      if (moved || item.floats) this.split(item, eye);
+      if (moved || item.version !== (item.original as THREE.InstancedMesh).instanceMatrix.version) this.split(item, eye);
     }
   }
 
   private split(item: Dressed, eye: THREE.Vector3): void {
     const original = item.original as THREE.InstancedMesh;
+    item.version = original.instanceMatrix.version;
     const source = original.instanceMatrix.array;
     const perInstance = original.geometry.getAttribute('aInst') as THREE.InstancedBufferAttribute | undefined;
     const full2 = this.full * this.full;

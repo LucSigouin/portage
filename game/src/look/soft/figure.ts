@@ -119,7 +119,9 @@ export class SoftFigures {
       const next = entry.actions.get(name)!;
       const last = entry.actions.get(entry.clip);
       next.reset().play();
-      if (last) next.crossFadeFrom(last, 0.25, false);
+      // A held picture (paused, a jump) changes at once: a fade only moves while time does.
+      if (last && seconds > 0) next.crossFadeFrom(last, 0.25, false);
+      else last?.stop();
       entry.clip = name;
     }
     entry.actions.get(name)!.timeScale = speed;
