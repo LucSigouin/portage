@@ -8,6 +8,8 @@ import { lampShareAt } from '../../../src/look/weather.ts';
 import { LAMP_KINDS } from '../../../src/look/lamps.ts';
 import type { Lamp } from '../../../src/look/lamps.ts';
 import { LAMP_OFF, lampAt, lampLight } from '../../../src/look/soft/lamplight.ts';
+import * as THREE from 'three';
+import { WATER_LAMP_SHARE, setWaterLamps } from '../../../src/look/soft/water.ts';
 
 const weather = (over: Partial<WeatherLook> = {}): WeatherLook => ({
   overcast: 0, visibility: 4000, rain: 0, storm: 0, veil: 0, windX: 0, windZ: 0,
@@ -48,5 +50,28 @@ describe('soft lamp light', () => {
     expect(red).toBe(1);
     expect(green).toBeLessThan(0.67);
     expect(blue).toBeLessThan(0.34);
+  });
+});
+
+describe('soft lamp on the water', () => {
+  const slots = () => ({ at: [0, 1, 2, 3].map(() => new THREE.Vector4()), tint: [0, 1, 2, 3].map(() => new THREE.Vector4(9, 9, 9, 9)) });
+  it('hands a lit lamp to the water, where it is and how strong, and leaves the other slots dark', () => {
+    const lantern = new THREE.PointLight(0xff9a50, 50, 28, 2);
+    lantern.position.set(4, 3, -7);
+    const { at, tint } = slots();
+    setWaterLamps([lantern], at, tint);
+    expect(at[0].toArray()).toEqual([4, 3, -7, 28]);
+    expect(tint[0].x).toBeGreaterThan(tint[0].z);
+    expect(tint[0].x).toBeCloseTo(lantern.color.r * 50 * WATER_LAMP_SHARE, 6);
+    expect(tint[0].w).toBe(2);
+    for (const slot of [1, 2, 3]) expect(tint[slot].x + tint[slot].y + tint[slot].z).toBe(0);
+  });
+
+  it('leaves a lamp that is off dark', () => {
+    const off = new THREE.PointLight(0xff9a50, 50, 28, 2);
+    off.visible = false;
+    const { at, tint } = slots();
+    setWaterLamps([off], at, tint);
+    expect(tint[0].x + tint[0].y + tint[0].z).toBe(0);
   });
 });
