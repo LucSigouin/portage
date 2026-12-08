@@ -12,11 +12,8 @@
  * from half of it; every kind is one instanced draw for the whole world, its matrices worked out once.
  */
 import * as THREE from 'three';
-import { spotPosition } from '../../data/index.ts';
 import type { IslandDefinition } from '../../data/index.ts';
-import { hashText, keepOutCircles, seededRandom, terrainHeight } from '../../sim/index.ts';
-import { CAMP_CLEARING } from '../../sim/scatter.ts';
-import { NODES_BY_ISLAND } from '../../data/index.ts';
+import { hashText, seededRandom, terrainHeight } from '../../sim/index.ts';
 import { COUNTRY } from '../../data/country.ts';
 import { dryRows, trailRows } from '../portage-trails.ts';
 import type { ModelLibrary, ModelPart } from './models.ts';
@@ -34,34 +31,12 @@ export const DENSE_MOST = 26000;
 /** The tallest a thing a walker passes through stands, metres: low enough that walking through it reads as undergrowth. */
 export const DENSE_TALLEST = 1.15;
 
-/** The undergrowth of one island. Pure: the same island always gives the same list. */
+/** The undergrowth of one island (`dense/grow.ts`). Pure: the same island always gives the same list. */
 export function densePlacements(island: IslandDefinition): DensePlacement[] {
-  const placements = growIsland(island).placements;
-  const random = seededRandom(hashText(`${island.id}.dense`));
-  const camp = island.camp ? spotPosition(island, island.camp.spot) : null;
-  const circles = keepOutCircles(island).filter((circle) => !(camp && circle.x === camp.x && circle.z === camp.z && circle.radius === CAMP_CLEARING));
-  const nodes = NODES_BY_ISLAND[island.id] ?? [];
-  // The camp's ring on foot: ankle-deep grass and flowers (cheap coded tufts) all round it, off the same circles.
-  if (camp) {
-    for (let attempt = 0; attempt < CAMP_RING_TUFTS && placements.length < DENSE_MOST; attempt += 1) {
-      const angle = random() * Math.PI * 2;
-      const out = Math.sqrt(random()) * CAMP_CLEARING;
-      const point = { x: camp.x + Math.cos(angle) * out, z: camp.z + Math.sin(angle) * out };
-      const pick = random();
-      const yaw = random() * Math.PI * 2;
-      const size = 0.6 + random() * 0.35;
-      const height = terrainHeight(point.x, point.z);
-      if (height < 0.3) continue;
-      if (circles.some((circle) => Math.hypot(circle.x - point.x, circle.z - point.z) < circle.radius)) continue;
-      if (nodes.some((node) => Math.hypot(node.position.x - point.x, node.position.z - point.z) < 2.4)) continue;
-      placements.push({ kind: pick < 0.7 ? 'grass' : 'flowers', x: point.x, y: height, z: point.z, yaw, scale: size, roll: random() });
-    }
-  }
-  return placements.slice(0, DENSE_MOST);
+  return growIsland(island).placements.slice(0, DENSE_MOST);
 }
 
-/** Tries at ankle-deep tufts in a camp's ring, beyond the island's own clumps. */
-export const CAMP_RING_TUFTS = 420;
+export { CAMP_RING_TUFTS } from './dense/grow.ts';
 
 /** Metres either side of a carry's trail its undergrowth grows in, past the trail's own edge. */
 export const CARRY_BAND = { from: 0.7, to: 9 };

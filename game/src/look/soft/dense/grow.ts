@@ -19,6 +19,7 @@
  */
 import type { IslandDefinition } from '../../../data/index.ts';
 import { hashText, seededRandom } from '../../../sim/index.ts';
+import { CAMP_CLEARING } from '../../../sim/scatter.ts';
 import { baseRoughnessAt } from '../../../sim/world.ts';
 import { placeNear, walkable } from '../../../sim/country.ts';
 import { characterFor, pick } from './character.ts';
@@ -35,6 +36,8 @@ export const STEP = 1.7;
 export const GROWN_PAST_RIM = 30;
 /** The calmest water lily pads lie on (the lake's roughness, `baseRoughnessAt`); see the shallows below. */
 export const LILY_CALM = 0.35;
+/** Tries at ankle-deep tufts in a camp's ring, beyond the island's own clumps. */
+export const CAMP_RING_TUFTS = 420;
 /** Metres between the carpet's short tufts. */
 export const TUFT_STEP = 0.95;
 /** Metres into the thick bush the edge belt reaches. */
@@ -232,6 +235,22 @@ export function growIsland(island: IslandDefinition): Grown {
         if (CLUMP[kind]) clump(kind, x, z, thickness, bloom);
         else put(kind, x, z, 0.7 + random() * 0.4, colourFor(kind, bloom));
       }
+    }
+  }
+  // --- The camp's ring on foot: ankle-deep grass and flowers all round it (wave A's, its own seed), by the same rule ----
+  if (ground.camp) {
+    const ring = seededRandom(hashText(`${island.id}.dense`));
+    for (let attempt = 0; attempt < CAMP_RING_TUFTS; attempt += 1) {
+      const angle = ring() * Math.PI * 2;
+      const out = Math.sqrt(ring()) * CAMP_CLEARING;
+      const x = ground.camp.x + Math.cos(angle) * out;
+      const z = ground.camp.z + Math.sin(angle) * out;
+      const kind: DenseKind = ring() < 0.7 ? 'grass' : 'flowers';
+      const yaw = ring() * Math.PI * 2;
+      const scale = 0.6 + ring() * 0.35;
+      const height = ground.height(x, z);
+      const placement: DensePlacement = { kind, x, y: height, z, yaw, scale, roll: ring() };
+      if (height >= 0.3 && !refusal(ground, placement)) placements.push(placement);
     }
   }
   // --- The carpet: short grass tufts close together over every bit of dry walkable ground (cheap, drawn near only) ----

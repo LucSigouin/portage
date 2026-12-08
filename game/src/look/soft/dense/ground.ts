@@ -101,7 +101,6 @@ export function islandGround(island: IslandDefinition): IslandGround {
   const isRing = (circle: Circle): boolean => camp !== null && circle.x === camp.x && circle.z === camp.z && circle.radius === CAMP_CLEARING;
   const keepOut = keepOutCircles(island);
   const nodes = (NODES_BY_ISLAND[island.id] ?? []).map((node) => ({ x: node.position.x, z: node.position.z, radius: 0 }));
-  const heights = new Map<number, number>();
   const landing = landingPath(island, 1);
   const end = camp ?? landingPath(island, 0);
   const bare: Circle[] = [];
@@ -119,12 +118,7 @@ export function islandGround(island: IslandDefinition): IslandGround {
     nodes: new CircleGrid(nodes, NODE_LOW_RING),
     boulderRings: new CircleGrid(boulders, BOULDER_LOW_RING),
     solids: new CircleGrid([...trunks, ...boulders, ...crags], 3),
-    height(x: number, z: number): number {
-      const k = Math.round(x * 4) * 100003 + Math.round(z * 4);
-      let known = heights.get(k);
-      if (known === undefined) heights.set(k, (known = terrainHeight(x, z)));
-      return known;
-    },
+    height: terrainHeight,
   };
 }
 
