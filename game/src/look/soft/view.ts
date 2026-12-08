@@ -143,7 +143,7 @@ export class SoftWorldView extends InkWashWorldView {
       });
     }
     this.dense = new DenseLayer(this.library, this.islands);
-    if (this.trees) this.dressing.dressForest(this.trees.near);
+    if (this.trees) this.dressing.dressForest(this.trees.near, this.trees.far);
     this.softReady = true;
   }
 
@@ -328,7 +328,7 @@ export class SoftWorldView extends InkWashWorldView {
       this.cull();
     }
     water.follow(camera, subject.x, subject.z);
-    this.dressing.setReach(this.softSettings.full, this.softSettings.far);
+    this.dressing.setReach(this.softSettings.full, this.softSettings.far, this.softSettings.forestAll, this.softSettings.forestKeep);
     this.dressing.update(camera.position);
     this.dense?.setReach(this.softSettings.under, this.softSettings.underShare);
     this.dense?.update(camera.position);

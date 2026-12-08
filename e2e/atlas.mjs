@@ -19,6 +19,7 @@
 // section, label, file, thumb, line = the bench line that makes it again, state = the moment in short, fault, errors)
 // and <out>/pics/<section>/*.jpg (1280x720) with small copies in <out>/thumbs/. One headless page, in order.
 // A picture that is black, blank or the same as the one before it in its section is a fault: named at the end, exit 1.
+// In the soft look, so is a frame over its setting's triangle budget.
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import {
@@ -303,6 +304,9 @@ try {
       // fire for the evening): there, when the player stood where they stood on the same screen, it is noted, not failed.
       if (fault && fault.startsWith('the same') && SAME_BY_DESIGN.has(row.section) && previousWhere && sameView(previousWhere, moment.where)) out.note = `${fault}: the player had not moved and the same screen showed`;
       else if (fault) out.fault = out.fault ? `${out.fault}; ${fault}` : fault;
+      // The soft look: a frame over its setting's triangle budget is a fault.
+      const over = await page.evaluate(() => window.portage?.worldView?.softProbe?.().over ?? null).catch(() => null);
+      if (over) out.fault = out.fault ? `${out.fault}; ${over}` : over;
       previousWhere = moment.where;
       out.measure = { mean: measured.mean, spread: measured.spread, differenceFromBefore: previousSection === row.section && previous ? Math.round(gridDifference(measured, previous) * 100) / 100 : null, cellsChanged: previousSection === row.section && previous ? changedCells(measured, previous) : null };
       previous = measured;
