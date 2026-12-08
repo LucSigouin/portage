@@ -25,6 +25,7 @@ import { DenseLayer } from './dense.ts';
 import { LINE_UNIFORM, SUBJECT_UNIFORM } from './materials.ts';
 import { Dressing } from './dress.ts';
 import { SoftFigures } from './figure.ts';
+import { SoftCanoe } from './canoe.ts';
 import { setWetGround, softSurface } from './materials.ts';
 import type { ModelLibrary } from './models.ts';
 import { softPalette } from './palette.ts';
@@ -55,6 +56,7 @@ export interface SoftProbe {
   /** Things drawn as models and as coded stand-ins (instances, by catalogue id), the model files in use, and load failures. */
   dressing: ReturnType<Dressing['report']>;
   figures: ReturnType<SoftFigures['report']>;
+  canoe: ReturnType<SoftCanoe['report']> | null;
   /** The undergrowth: placed on every island, drawn now, and each kind as a model or coded. */
   dense: { placed: number; drawn: number; kinds: Record<string, string> };
   modelIds: string[];
@@ -107,6 +109,8 @@ export class SoftWorldView extends InkWashWorldView {
 
   private readonly dressing: Dressing;
   private readonly figures: SoftFigures;
+  /** The canoe from its models (`canoe.ts`), made on the first sync. */
+  private softCanoe: SoftCanoe | null = null;
   private readonly survivorRoots: THREE.Object3D[] = [];
   private dense: DenseLayer | null = null;
   /** True once the world is built and dressed: the bench waits for it before its first picture. */
@@ -185,6 +189,8 @@ export class SoftWorldView extends InkWashWorldView {
     const exerting = (id: number): boolean => (crew.local.id === id ? crew.local : crew.others.find((player) => player.id === id))?.exerting === true;
     this.figures.syncCrew(this.canoe.figures(), (id) => this.canoe.figureOf(id), exerting, this.paintSeconds);
     this.figures.syncSurvivors(this.survivorRoots, this.paintSeconds);
+    if (!this.softCanoe) this.heroes.add((this.softCanoe = new SoftCanoe(this.library, this.canoe)).paddleGroup);
+    this.softCanoe.sync(state, this.paintSeconds, this.paintTime);
   }
 
   /**
@@ -304,7 +310,7 @@ export class SoftWorldView extends InkWashWorldView {
     this.rainShare.value = look.rain;
     this.softRain.update(this.rainStrokes ? look.rain : 0, rainVelocity(look), eye, 0.35 + 0.65 * (1 - palette.night));
     // Lamps and fires: the nearest four throw real light, as much as the hour lets show.
-    const lamps = lampsOf(state, this.stage === 'lobby' ? { lantern: null, firebox: null } : this.canoe.lights());
+    const lamps = lampsOf(state, this.stage === 'lobby' ? { lantern: null, firebox: null } : (this.softCanoe ? this.softCanoe.lights(this.canoe.lights()) : this.canoe.lights()));
     const pools = poolLamps(lamps, subject.x, subject.z);
     let litCount = 0;
     this.lamps.forEach((light, slot) => {
@@ -440,6 +446,7 @@ export class SoftWorldView extends InkWashWorldView {
       kept: [...this.kept].sort(),
       dressing: this.dressing.report(),
       figures: this.figures.report(),
+      canoe: this.softCanoe?.report() ?? null,
       dense: { placed: this.dense?.placedCount ?? 0, drawn: this.dense?.drawnCount ?? 0, kinds: Object.fromEntries(this.dense?.kinds ?? []) },
       modelIds: this.library.ids(),
       failures: [...this.library.failures],
@@ -467,6 +474,7 @@ export class SoftWorldView extends InkWashWorldView {
   override dispose(): void {
     this.mirrorTarget?.dispose();
     this.mirrorTarget = null;
+    this.softCanoe?.dispose();
     super.dispose();
   }
 }
