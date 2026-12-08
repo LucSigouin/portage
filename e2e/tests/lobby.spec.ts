@@ -21,7 +21,7 @@ const BASE = process.env.PORTAGE_URL ?? 'http://localhost:5220';
  * save it stood in for, `save-live-seed7-min100.json`, is of the island world and is refused now ("The map is new."),
  * so the lobby rightly drew no canoe from it. What its canoe carries is read from the file, not written here.
  */
-const LIVE = readFileSync(new URL('../../game/tests/fixtures/lake-seed7-min047.json', import.meta.url), 'utf8');
+const LIVE = readFileSync(new URL('../../game/tests/fixtures/lake-seed7-min057.json', import.meta.url), 'utf8');
 const LIVE_CANOE = (JSON.parse(LIVE) as { state: { canoe: { hullTier: number; attachments: string[]; sailRaised: boolean; lanternLit: boolean } } }).state.canoe;
 const SIZES: [number, number][] = [[1920, 1080], [1366, 768]];
 
