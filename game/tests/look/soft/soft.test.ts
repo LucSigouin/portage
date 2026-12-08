@@ -74,7 +74,7 @@ describe('soft settings', () => {
   it('holds the trial budgets: 2.0 M, 1.0 M and 0.45 M triangles a frame', () => {
     expect(SOFT_SETTINGS.full.budget).toBe(2_000_000);
     expect(SOFT_SETTINGS.middle.budget).toBe(1_000_000);
-    expect(SOFT_SETTINGS.phone.budget).toBe(450_000);
+    expect(SOFT_SETTINGS.light.budget).toBe(450_000);
   });
 
   it('draws less at each step down', () => {
@@ -85,20 +85,20 @@ describe('soft settings', () => {
         expect(below[key], `${below.tier}.${key}`).toBeLessThanOrEqual(above[key]);
       }
     }
-    expect(SOFT_SETTINGS.phone.mirror).toBe(0);
+    expect(SOFT_SETTINGS.light.mirror).toBe(0);
   });
 
-  it('saves time below full, not only triangles: no multisampling and a pixel ratio of 1 at middle and phone', () => {
+  it('saves time below full, not only triangles: no multisampling and a pixel ratio of 1 at middle and light', () => {
     expect(SOFT_SETTINGS.full.msaa).toBe(true);
     expect(SOFT_SETTINGS.middle.msaa).toBe(false);
-    expect(SOFT_SETTINGS.phone.msaa).toBe(false);
+    expect(SOFT_SETTINGS.light.msaa).toBe(false);
     expect(SOFT_SETTINGS.middle.pixelRatio).toBeLessThan(SOFT_SETTINGS.full.pixelRatio);
     expect(SOFT_SETTINGS.middle.pixelRatio).toBeLessThanOrEqual(1);
   });
 
   it('says when a frame is over its budget, and only then', () => {
-    expect(overBudget('phone', 450_000)).toBeNull();
-    expect(overBudget('phone', 450_001)).toMatch(/OVER BUDGET \(phone\)/);
+    expect(overBudget('light', 450_000)).toBeNull();
+    expect(overBudget('light', 450_001)).toMatch(/OVER BUDGET \(light\)/);
     expect(overBudget('full', 1_999_999)).toBeNull();
     expect(overBudget('middle', 1_200_000)).toMatch(/middle/);
   });
@@ -107,16 +107,20 @@ describe('soft settings', () => {
     expect(softTier({ qualityPreset: 'high' }, 0)).toBe('full');
     expect(softTier({ qualityPreset: 'ultra' }, 0)).toBe('full');
     expect(softTier({ qualityPreset: 'medium' }, 0)).toBe('middle');
-    expect(softTier({ qualityPreset: 'low' }, 0)).toBe('phone');
+    expect(softTier({ qualityPreset: 'low' }, 0)).toBe('light');
     expect(softTier({ qualityPreset: 'high' }, TIER_RUNGS.middle - 1)).toBe('full');
     expect(softTier({ qualityPreset: 'high' }, TIER_RUNGS.middle)).toBe('middle');
-    expect(softTier({ qualityPreset: 'high' }, TIER_RUNGS.phone)).toBe('phone');
+    expect(softTier({ qualityPreset: 'high' }, TIER_RUNGS.light)).toBe('light');
     // The ladder never raises a setting above the preset.
-    expect(softTier({ qualityPreset: 'low' }, 0)).toBe('phone');
+    expect(softTier({ qualityPreset: 'low' }, 0)).toBe('light');
     expect(softTier({ qualityPreset: 'low' }, 0, 'full')).toBe('full');
     expect(softTier(null, 0)).toBe('full');
     expect(pinnedTier('middle')).toBe('middle');
     expect(pinnedTier('ultra')).toBeNull();
+    expect(pinnedTier('light')).toBe('light');
+    // The lightest setting was called phone until 2026-12-08 (the game is desktop only): no alias is kept.
+    expect(pinnedTier('phone')).toBeNull();
+    expect(SOFT_TIERS).toEqual(['full', 'middle', 'light']);
     expect(pinnedTier(null)).toBeNull();
   });
 });

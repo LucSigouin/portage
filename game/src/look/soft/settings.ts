@@ -3,14 +3,14 @@
  * ceiling, and each rung the ladder sheds can drop the soft look a setting.
  * - full: a sharp picture, the mirror on the water, a 2048 shadow map, models to the middle distance.
  * - middle: a quarter-size mirror, a smaller shadow, models nearer, less undergrowth.
- * - phone: no mirror (the water shows the sky), the shadow over the nearest ground only, the fewest models.
+ * - light: no mirror (the water shows the sky), the shadow over the nearest ground only, the fewest models.
  * Each has a triangle budget for a frame, every pass (the scene trial's: 2.0 M, 1.0 M, 0.45 M); `overBudget` says
  * when a view goes over, and the bench and the atlas fail on it.
  */
 import type { Settings } from '../../settings/index.ts';
 
-export type SoftTier = 'full' | 'middle' | 'phone';
-export const SOFT_TIERS: readonly SoftTier[] = ['full', 'middle', 'phone'];
+export type SoftTier = 'full' | 'middle' | 'light';
+export const SOFT_TIERS: readonly SoftTier[] = ['full', 'middle', 'light'];
 
 export interface SoftSettings {
   tier: SoftTier;
@@ -42,22 +42,22 @@ export interface SoftSettings {
 export const SOFT_SETTINGS: Readonly<Record<SoftTier, SoftSettings>> = {
   full: { tier: 'full', mirror: 0.5, shadowMap: 2048, shadowReach: 60, full: 70, far: 220, forestAll: Infinity, forestKeep: 1, under: 110, underShare: 1, pixelRatio: 2, animalsMove: 140, budget: 2_000_000, msaa: true },
   middle: { tier: 'middle', mirror: 0.25, shadowMap: 1024, shadowReach: 45, full: 40, far: 130, forestAll: 400, forestKeep: 0.5, under: 70, underShare: 0.5, pixelRatio: 1, animalsMove: 80, budget: 1_000_000, msaa: false },
-  phone: { tier: 'phone', mirror: 0, shadowMap: 1024, shadowReach: 30, full: 24, far: 80, forestAll: 200, forestKeep: 0.22, under: 32, underShare: 0.2, pixelRatio: 1, animalsMove: 45, budget: 450_000, msaa: false },
+  light: { tier: 'light', mirror: 0, shadowMap: 1024, shadowReach: 30, full: 24, far: 80, forestAll: 200, forestKeep: 0.22, under: 32, underShare: 0.2, pixelRatio: 1, animalsMove: 45, budget: 450_000, msaa: false },
 };
 
-/** The rung of the frame-rate ladder from which a setting is shed: rung 4 drops full to middle, rung 9 middle to phone. */
-export const TIER_RUNGS: Readonly<Record<SoftTier, number>> = { full: 0, middle: 4, phone: 9 };
+/** The rung of the frame-rate ladder from which a setting is shed: rung 4 drops full to middle, rung 9 middle to light. */
+export const TIER_RUNGS: Readonly<Record<SoftTier, number>> = { full: 0, middle: 4, light: 9 };
 
-/** `?soft=full|middle|phone` pins a setting (for timing and pictures); anything else leaves it to the preset and the ladder. */
+/** `?soft=full|middle|light` pins a setting (for timing and pictures); anything else leaves it to the preset and the ladder. */
 export function pinnedTier(text: string | null): SoftTier | null {
-  return text === 'full' || text === 'middle' || text === 'phone' ? text : null;
+  return text === 'full' || text === 'middle' || text === 'light' ? text : null;
 }
 
 /** The setting for the player's graphics preset and the ladder's rung. A pinned setting wins. */
 export function softTier(graphics: Pick<Settings['graphics'], 'qualityPreset'> | null, rung: number, pinned: SoftTier | null = null): SoftTier {
   if (pinned) return pinned;
-  const ceiling: SoftTier = graphics?.qualityPreset === 'low' ? 'phone' : graphics?.qualityPreset === 'medium' ? 'middle' : 'full';
-  const shed: SoftTier = rung >= TIER_RUNGS.phone ? 'phone' : rung >= TIER_RUNGS.middle ? 'middle' : 'full';
+  const ceiling: SoftTier = graphics?.qualityPreset === 'low' ? 'light' : graphics?.qualityPreset === 'medium' ? 'middle' : 'full';
+  const shed: SoftTier = rung >= TIER_RUNGS.light ? 'light' : rung >= TIER_RUNGS.middle ? 'middle' : 'full';
   return SOFT_TIERS[Math.max(SOFT_TIERS.indexOf(ceiling), SOFT_TIERS.indexOf(shed))];
 }
 

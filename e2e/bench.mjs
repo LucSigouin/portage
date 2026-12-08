@@ -5,7 +5,7 @@
 //     [--port <n>]                    the port for that child (default: a free port the system gives)
 //     [--keys "KeyW:2000,KeyD:600"]   hold keys after the script (inside it: keys:KeyW:2000)
 //     [--gpu | --soft]                draw on the graphics card (the default) or in software
-//     [--look soft] [--setting full|middle|phone]  the soft look (`?look=soft`), at a pinned setting
+//     [--look soft] [--setting full|middle|light]  the soft look (`?look=soft`), at a pinned setting
 //     [--width 1280] [--height 720]
 //     [--quiet]                       print only the state and the problems
 //     [--selftest]                    run a fixed script and check its own output; exit 0 only if it all holds

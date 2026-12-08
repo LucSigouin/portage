@@ -2,7 +2,7 @@
 //
 //   node atlas.mjs                       every section, into scratch/revamp/bench/atlas/
 //   node atlas.mjs --only quests         remake one section, keep the others
-//     [--look soft [--setting full|middle|phone]] --out <folder>  (the soft look: --out is required)
+//     [--look soft [--setting full|middle|light]] --out <folder>  (the soft look: --out is required)
 //     [--out <folder>]  [--url http://localhost:<port> | --port <n>] (default: its own server on a free port)  [--soft]  [--limit N]  (N pictures a section, for a quick try)
 //   node atlas.mjs --help                this text; an unknown flag prints it too and exits 2, starting nothing
 //
