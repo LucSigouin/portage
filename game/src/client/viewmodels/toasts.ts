@@ -3,6 +3,7 @@ import {
   ATTACHMENTS, HULL_TIERS, ISLANDS_BY_ID, NODES_BY_ID, QUESTS, RECIPES, REGIONS_BY_ID, WEATHER,
 } from '../../data/index.ts';
 import type { ItemId } from '../../data/index.ts';
+import { isPlaceable } from '../../data/index.ts';
 import type { GameEvent, GameState, PlayerId } from '../../sim/index.ts';
 import { questWords, selectTimeOfDay } from '../../sim/index.ts';
 import { questCompleteText } from './questwords.ts';
@@ -64,6 +65,10 @@ export function toastForEvent(event: GameEvent, state: GameState, readerId: Play
         return naming(toast(finder
           ? `${finder} ${made ? 'made' : 'found'} a new tool: ${itemName(event.itemId)}`
           : `New tool: ${itemName(event.itemId)}`, 'good', event.itemId), finder);
+      }
+      // A camp thing made by hand (`data/stations.ts`): it is carried, ready to set down.
+      if (event.container === 'key_items' && isPlaceable(event.itemId)) {
+        return naming(toast(`${finder ? `${finder} made` : 'Made'}: ${itemName(event.itemId)}. Set it down from the inventory.`, 'good', event.itemId), finder);
       }
       if (event.container === 'key_items') {
         return naming(toast(`${finder ? `${finder} found` : 'Found'}: ${itemName(event.itemId)}`, 'good', event.itemId), finder);
@@ -149,11 +154,21 @@ export function toastForEvent(event: GameEvent, state: GameState, readerId: Play
     case 'sail_changed':
       return toast(event.raised ? 'Sail raised' : 'Sail lowered');
     case 'rain_collected':
-      return toast('The rain catcher filled a jar');
+      return toast('A rain catcher filled a jar');
+    case 'thing_placed': {
+      const who = event.by === readerId ? 'You' : crewName(state, event.by);
+      return naming(toast(`${who} set down ${who === 'You' ? 'the' : 'a'} ${itemName(event.kind).toLowerCase()}`, 'good', event.kind), who === 'You' ? null : who);
+    }
+    case 'thing_picked_up': {
+      const who = event.by === readerId ? 'You' : crewName(state, event.by);
+      return naming(toast(`${who} took up ${who === 'You' ? 'the' : 'a'} ${itemName(event.kind).toLowerCase()}`, 'info', event.kind), who === 'You' ? null : who);
+    }
+    case 'thing_emptied':
+      return toast(`Took ${event.items.map((stack) => countedName(stack.itemId, stack.count)).join(', ')}`, 'good', event.items[0]?.itemId);
     case 'fish_caught':
       return toast('The fishing rig landed a fish');
     case 'planter_harvested':
-      return toast('The planter is ready: berries and roots');
+      return toast('A planter is ready: berries and roots');
     case 'rewards_pending':
       return toast('No room for the reward. Claim it from the inventory.', 'warning');
     case 'game_completed':

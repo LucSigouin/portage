@@ -196,7 +196,6 @@ export function placeThing(state: GameState, player: PlayerState, kind: Placeabl
     id, kind, x, z, turn: Math.atan2(Math.sin(turn), Math.cos(turn)), islandId: player.islandId!, store: [], progress: 0,
   };
   things.push(thing);
-  emit(state, { type: 'item_lost', itemId: kind, count: 1 }, player);
   emit(state, { type: 'thing_placed', placedId: id, kind, by: player.id });
   return thing;
 }
@@ -277,7 +276,6 @@ export function pickUpThing(state: GameState, player: PlayerState, placedId: num
   }
   state.placed = placedThings(state).filter((other) => other.id !== placedId);
   state.keyItems[thing.kind] = (state.keyItems[thing.kind] ?? 0) + 1;
-  emit(state, { type: 'item_gained', itemId: thing.kind, count: 1, container: 'key_items' }, player);
   emit(state, { type: 'thing_picked_up', placedId, kind: thing.kind, by: player.id });
   return thing;
 }

@@ -115,6 +115,16 @@ const FAILURE_TEXT: Record<FailureReason, string> = {
   canoe_carried: 'The canoe is being carried. Take hold of it, or wait.',
   hands_full: 'Your hands are on the canoe. Set it down first.',
   not_carrying: 'You are not holding the canoe.',
+  place_not_on_land: 'Set it down on land, where you stand.',
+  place_on_water: 'Not on the water. Find dry ground.',
+  place_on_way: 'Not on the landing, the path or a trail. Step off it.',
+  place_in_bush: 'The bush is too thick here.',
+  place_blocked: 'Something is in the way.',
+  place_too_close: 'Too close to another of your things.',
+  place_too_far: 'Too far. Set it down near you.',
+  no_such_thing: 'That is not there any more.',
+  thing_too_far: 'Walk up to it first.',
+  nothing_in_it: 'Nothing in it yet.',
 };
 
 /** Why a command failed, as one sentence. Names what is missing when the engine says. */

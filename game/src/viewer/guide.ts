@@ -13,7 +13,7 @@
  */
 import {
   ATTACHMENTS, ATTACHMENT_IDS, HULL_TIERS, ISLANDS, ISLANDS_BY_ID, ITEMS, LOOT_TABLES, NODES, NODE_TYPES,
-  NPCS, NPC_IDS, QUEST_LIST, RECIPES, RECIPE_IDS, REGIONS_BY_ID, STATIONS, STOCK_FOOD_IDS, TUNING, WILD_KINDS,
+  NPCS, NPC_IDS, PLACEABLES, QUEST_LIST, placeableFor, RECIPES, RECIPE_IDS, REGIONS_BY_ID, STATIONS, STOCK_FOOD_IDS, TUNING, WILD_KINDS,
 } from '../data/index.ts';
 import type {
   AttachmentDefinition, AttachmentId, FlagId, HullTierDefinition, IslandId, ItemAmount, ItemId, NodeActionDefinition,
@@ -27,12 +27,12 @@ import { wildIndex } from '../sim/gathering.ts';
 export const STARTING_GEAR: readonly ItemId[] = ['bailing_can'];
 /** What the bailing can scoops from the lake anywhere (`fill_water` in `src/sim/commands.ts`). */
 export const LAKE_WATER: { tool: ToolId; itemId: ItemId } = { tool: 'bailing_can', itemId: 'dirty_water' };
-/** Attachments that add to the cargo by themselves (`updatePassiveAttachments` in `src/sim/survival.ts`). */
+/**
+ * Attachments that add to the cargo by themselves (`updatePassiveAttachments` in `src/sim/survival.ts`). The rain
+ * catcher and the planter went ashore in wave B: they fill their own store where they stand (`sim/placed.ts`).
+ */
 export const ABOARD: readonly { attachmentId: AttachmentId; itemId: ItemId; count: number; when: string }[] = [
-  { attachmentId: 'rain_catcher', itemId: 'clean_water', count: 1, when: `every ${TUNING.canoe.rainCatcherSecondsPerWater} s of rain` },
   { attachmentId: 'fishing_rig', itemId: 'raw_fish', count: 1, when: `every ${TUNING.canoe.fishingRigSecondsPerFish} s while the canoe is beached` },
-  { attachmentId: 'planter', itemId: 'berries', count: TUNING.canoe.planterBerries, when: 'each dawn' },
-  { attachmentId: 'planter', itemId: 'cattail_root', count: TUNING.canoe.planterRoots, when: 'each dawn' },
 ];
 
 // --- What a guide is ----------------------------------------------------------------------------------------------------
@@ -119,12 +119,13 @@ function islandWords(islandIds: IslandId[]): string {
   return [...byRegion].map(([region, names]) => `${listOf(names)} (${region})`).join('; ');
 }
 
-/** Where a station stands: camps on islands, and the attachment that carries it aboard. */
+/** Where a station stands: camps on islands, and the camp thing that is one, set down anywhere (wave B). */
 export function stationWords(stationId: StationId): string {
   if (stationId === 'hands') return 'by hand, anywhere';
   const camps = ISLANDS.filter((island) => island.camp?.stations.includes(stationId)).map((island) => island.id);
-  const aboard = ATTACHMENT_IDS.filter((attachmentId) => ATTACHMENTS[attachmentId].station === stationId).map((attachmentId) => ATTACHMENTS[attachmentId].name);
-  const places = [...(camps.length > 0 ? [`camps on ${islandWords(camps)}`] : []), ...aboard.map((name) => `the ${lower(name)} aboard`)];
+  const kind = placeableFor(stationId);
+  const ashore = kind ? [PLACEABLES[kind].name] : [];
+  const places = [...(camps.length > 0 ? [`camps on ${islandWords(camps)}`] : []), ...ashore.map((name) => `a ${lower(name)} you set down`)];
   return `at a ${lower(STATIONS[stationId].name)}: ${places.length > 0 ? places.join('; or ') : 'none built yet'}`;
 }
 
@@ -588,7 +589,6 @@ export function attachmentSections(attachment: AttachmentDefinition): GuideSecti
   const does: GuideLine[] = [];
   if (attachment.cargoSlotsBonus > 0) does.push({ lead: 'Cargo', text: `${attachment.cargoSlotsBonus} more slots.`, refs: [], again: true });
   if (attachment.stabilityBonus > 0) does.push({ lead: 'Steadier', text: `Stability +${attachment.stabilityBonus}: rougher water before she swamps.`, refs: [], again: true });
-  if (attachment.station) does.push({ lead: `A ${lower(STATIONS[attachment.station].name)} aboard`, text: STATIONS[attachment.station].description, refs: [{ kind: 'station', id: attachment.station }], again: true });
   for (const source of ABOARD.filter((candidate) => candidate.attachmentId === attachment.id)) {
     does.push({ lead: 'Adds', text: `${source.count} ${lower(itemName(source.itemId))} to the cargo ${source.when}.`, refs: [{ kind: 'item', id: source.itemId }], again: true });
   }

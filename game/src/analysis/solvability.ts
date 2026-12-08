@@ -13,7 +13,7 @@ import type {
 } from '../data/types.ts';
 import {
   ATTACHMENTS, ATTACHMENT_IDS, HULL_TIERS, ISLANDS, ITEM_IDS, LOOT_TABLES, NODES, NPCS, NPC_IDS, QUEST_LIST,
-  RECIPES, RECIPE_IDS, REGIONS, STOCK_FOOD_IDS, TUNING,
+  PLACEABLES, PLACEABLE_IDS, RECIPES, RECIPE_IDS, REGIONS, STOCK_FOOD_IDS, TUNING,
 } from '../data/index.ts';
 import { getIslandAccess } from '../bot/navigation.ts';
 import type { IslandAccess } from '../bot/navigation.ts';
@@ -126,6 +126,8 @@ export function objectiveSatisfiable(data: GameData, reach: Reach, objective: Ob
       return reach.hullTier >= objective.tier;
     case 'attachment':
       return reach.attachments.has(objective.attachmentId);
+    case 'placed':
+      return reach.items.has(objective.thing);
     case 'sleep':
       return data.islands.some((island) => island.camp?.sleep && reach.islands.has(island.id));
     case 'enter_region':
@@ -181,8 +183,10 @@ export function analyseReach(data: GameData, options: ReachOptions = {}): Reach 
       reach.islands.add(island.id);
       for (const station of island.camp?.stations ?? []) reach.stations.add(station);
     }
-    for (const attachment of data.attachments) {
-      if (attachment.station && reach.attachments.has(attachment.id)) reach.stations.add(attachment.station);
+    // A camp thing that can be made can be set down, and then it is its station (wave B, `data/stations.ts`).
+    for (const kind of PLACEABLE_IDS) {
+      const station = PLACEABLES[kind].station;
+      if (station && reach.items.has(kind)) reach.stations.add(station);
     }
 
     if (reach.items.has('bailing_can')) for (const itemId of data.lakeItems) reach.items.add(itemId);

@@ -7,7 +7,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { BOTTLES } from '../src/data/bottles.ts';
-import { ATTACHMENTS, HULL_TIERS, LOOT_TABLES, QUESTS, RECIPES, TUNING, WEATHER } from '../src/data/index.ts';
+import { ATTACHMENTS, HULL_TIERS, LOOT_TABLES, PLACEABLES, QUESTS, RECIPES, TUNING, WEATHER } from '../src/data/index.ts';
 import type { BottleId, ItemAmount, ItemId, RecipeId } from '../src/data/index.ts';
 import { LAKE_SPOTS } from '../src/data/lakespots.ts';
 
@@ -204,11 +204,11 @@ describe('jar 16, Otter Rock: the fishing rig', () => {
 
 describe('jar 17, The Diggings: the firebox', () => {
   it('six stone, four clay and two scrap, with the hammer', () => {
-    const firebox = ATTACHMENTS.firebox;
+    const firebox = PLACEABLES.firebox;
     expect(itemsOf(firebox.cost)).toEqual(['clay', 'scrap_metal', 'stone']);
     expect(firebox.tools).toEqual(['hammer']);
     const [stone, clay, scrap] = (['stone', 'clay', 'scrap_metal'] as const).map((itemId) => word(countOf(firebox.cost, itemId)));
-    says('bottle_17', `${stone} stone, ${clay} clay and ${scrap} scrap, with the hammer, is a firebox in the canoe`);
+    says('bottle_17', `${stone} stone, ${clay} clay and ${scrap} scrap, with the hammer, is a firebox: a fire you carry with you and set down anywhere`);
   });
 });
 

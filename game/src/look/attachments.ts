@@ -3,29 +3,24 @@
  * mount's own space: the origin is the rules engine's mount point
  * (`attachmentTransformForHull`), +y up, and canoe.ts places and turns it.
  *
- * All twenty-two are drawn for this game's hulls, in `canoe/`: see
- * LOOK-canoe.md. `registerAttachment(id, build)` swaps one out.
+ * All sixteen are drawn for this game's hulls, in `canoe/`: see
+ * LOOK-canoe.md. `registerAttachment(id, build)` swaps one out. The six that went ashore in wave B (the firebox,
+ * workbench, smoker, forge, planter, rain catcher) keep their drawings there, stood on the ground by `stations.ts`.
  */
 import type { AttachmentId } from '../data/index.ts';
 import { plankChestPart, seaChestPart, tinTrunkPart } from './canoe/chest-parts.ts';
-import { forgePart, outriggerPart, planterPart, smokerPart, workbenchPart } from './canoe/deck-parts.ts';
-import { canopyPart, cargoRackPart, fireboxPart, fishingRigPart, mapTablePart } from './canoe/hull-parts.ts';
+import { outriggerPart } from './canoe/deck-parts.ts';
+import { canopyPart, cargoRackPart, fishingRigPart, mapTablePart } from './canoe/hull-parts.ts';
 import type { AttachmentBuilder, AttachmentContext, AttachmentPiece } from './canoe/kit.ts';
-import { figureheadPart, flagPart, lanternMastPart, mastSailPart, radioPart, rainCatcherPart, rudderPart, winchPart } from './canoe/rig-parts.ts';
+import { figureheadPart, flagPart, lanternMastPart, mastSailPart, radioPart, rudderPart, winchPart } from './canoe/rig-parts.ts';
 
 export type { AttachmentBuilder, AttachmentContext, AttachmentPiece };
 
 const BUILDERS: Record<AttachmentId, AttachmentBuilder> = {
   cargo_rack: cargoRackPart,
-  rain_catcher: rainCatcherPart,
-  firebox: fireboxPart,
   fishing_rig: fishingRigPart,
   outrigger_port: outriggerPart(-1),
   outrigger_starboard: outriggerPart(1),
-  workbench: workbenchPart,
-  smoker: smokerPart,
-  planter: planterPart,
-  forge: forgePart,
   mast_sail: mastSailPart,
   rudder: rudderPart,
   lantern_mast: lanternMastPart,

@@ -1,17 +1,18 @@
 /**
  * The boat's menu (key B) and the stations (Luc's list, Round 3).
  *
- * B opens one panel with a row of icons across its top: the canoe builder, then one for each crafting attachment
- * built on the canoe (the firebox, the workbench, the smoker, the forge). An icon shows that station's own menu:
- * its recipes and nothing else. The menus work wherever the canoe is, afloat too, for anyone aboard or beside it.
+ * B opens one panel with a row of icons across its top. Until wave B that row held the canoe builder and one icon for
+ * each crafting attachment built on the canoe (the firebox, the workbench, the smoker, the forge). Those four stand
+ * ashore now (Luc, 2026-12-08: `data/stations.ts`): made by hand, set down on the ground, used by walking up to them
+ * (their menus are cards of the crafting panel, as a camp's are). So the row holds the canoe builder alone.
  *
  * A crafting list never shows a recipe whose station is out of reach. So that hiding never strands anyone, the
  * crafting panel (key C) keeps one line for each missing station an open quest needs: what the quest wants made
  * there, and where such a station is.
  */
-import { ATTACHMENTS, ATTACHMENT_IDS, ISLANDS, ITEMS, RECIPES, RECIPE_IDS, STATIONS } from '../../data/index.ts';
+import { ISLANDS, ISLANDS_BY_ID, ITEMS, PLACEABLES, RECIPES, RECIPE_IDS, STATIONS, placeableFor } from '../../data/index.ts';
 import type { AttachmentId, ItemId, StationId } from '../../data/index.ts';
-import { canoeStations, playerOf, selectBuildOptions } from '../../sim/index.ts';
+import { placedThings, selectBuildOptions } from '../../sim/index.ts';
 import type { GameState, PlayerId } from '../../sim/index.ts';
 import type { InterfaceIntent } from '../intents.ts';
 import type { BoatTabId } from '../panels.ts';
@@ -61,9 +62,8 @@ export interface CraftElsewhereModel {
  * aboard. Beached, or with no station to use, it opens on the canoe builder. Read once, when the panel opens
  * (`panels.ts`): after that only a click changes the menu.
  */
-export function boatOpensOn(state: GameState, playerId: PlayerId = 0): BoatTabId {
-  if (state.canoe.beached) return 'builder';
-  return canoeStations(state, playerOf(state, playerId)).find((entry) => entry.inReach)?.attachmentId ?? 'builder';
+export function boatOpensOn(_state: GameState, _playerId: PlayerId = 0): BoatTabId {
+  return 'builder';
 }
 
 const STATION_ABOUT: Record<StationId, string> = {
@@ -87,17 +87,6 @@ export interface BoatWants {
   hullTiers: ReadonlyMap<number, string>;
 }
 
-/** The first quest that wants something a station makes, among the recipes the crew knows. */
-function stationQuestText(state: GameState, stationId: StationId, wants: BoatWants): string {
-  for (const recipeId of RECIPE_IDS) {
-    const recipe = RECIPES[recipeId];
-    if (recipe.station !== stationId || (recipe.requiresFlag && !state.flags[recipe.requiresFlag])) continue;
-    const text = wants.items.get(recipe.output.itemId);
-    if (text) return text;
-  }
-  return '';
-}
-
 /** The first quest that wants a hull or a part not yet built. */
 function builderQuestText(state: GameState, playerId: PlayerId, wants: BoatWants): string {
   const options = selectBuildOptions(state, playerId);
@@ -110,53 +99,41 @@ function builderQuestText(state: GameState, playerId: PlayerId, wants: BoatWants
   return '';
 }
 
-/**
- * The row of icons: the canoe builder first, then every crafting attachment that is built, in the builder's order.
- * One not yet built has no icon. A built one out of reach keeps its icon, so the row is always the same picture of
- * the boat, and cannot be opened.
- */
+/** The row of icons: the canoe builder alone, since the stations went ashore (wave B). */
 export function buildBoatTabs(state: GameState, playerId: PlayerId, selected: BoatTabId, wants: BoatWants): BoatTabModel[] {
-  const tab = (id: BoatTabId, label: string, about: string, enabled: boolean, note: string, questText: string): BoatTabModel => ({
-    tab: id, label, about, selected: id === selected, enabled, note, questText, intent: { type: 'select_boat_tab', tab: id },
-  });
-  return [
-    tab('builder', 'Canoe builder', 'Build on the canoe', true, '', builderQuestText(state, playerId, wants)),
-    ...canoeStations(state, playerOf(state, playerId)).map((entry) => tab(
-      entry.attachmentId, ATTACHMENTS[entry.attachmentId].name, STATION_ABOUT[entry.station], entry.inReach,
-      entry.inReach ? '' : 'At the canoe', entry.inReach ? stationQuestText(state, entry.station, wants) : '',
-    )),
-  ];
+  return [{
+    tab: 'builder', label: 'Canoe builder', about: 'Build on the canoe', selected: selected === 'builder', enabled: true, note: '',
+    questText: builderQuestText(state, playerId, wants), intent: { type: 'select_boat_tab', tab: 'builder' },
+  }];
 }
 
-/** The line under the icons while the canoe carries no station: what would put one there. Empty once it carries one. */
-export function boatStationsHint(state: GameState, playerId: PlayerId): string {
-  if (canoeStations(state, playerOf(state, playerId)).length > 0) return '';
-  const names = ATTACHMENT_IDS.filter((attachmentId) => ATTACHMENTS[attachmentId].station !== null)
-    .map((attachmentId) => lower(ATTACHMENTS[attachmentId].name));
-  return `No station aboard yet. Build a ${names.slice(0, -1).join(', a ')} or a ${names[names.length - 1]}, and it gets its own menu here, to use on the water.`;
+/** The line under the icons: where the stations went. */
+export function boatStationsHint(_state: GameState, _playerId: PlayerId): string {
+  return 'The firebox, workbench, smoker, forge, planter and rain catcher are made by hand now (C) and set down ashore.';
 }
 
-/** The station a boat tab stands for, when it is one that is built. */
-export function boatStationOf(state: GameState, playerId: PlayerId, tab: BoatTabId): { attachmentId: AttachmentId; station: StationId; inReach: boolean } | null {
-  return canoeStations(state, playerOf(state, playerId)).find((entry) => entry.attachmentId === tab) ?? null;
+/** The station a boat tab stands for. None: the canoe carries no station since wave B. */
+export function boatStationOf(_state: GameState, _playerId: PlayerId, _tab: BoatTabId): { attachmentId: AttachmentId; station: StationId; inReach: boolean } | null {
+  return null;
 }
 
 /** "Fire: cooks, boils and renders". */
 export const stationAbout = (stationId: StationId): string => STATION_ABOUT[stationId];
 
 /**
- * Where a kind of station is: the camps that have one, and the part that carries it aboard.
- * "any camp, or a firebox built on the canoe"; "the camp on Home Knoll, or the workbench on the canoe".
+ * Where a kind of station is: the camps that have one, and the camp thing that is one (wave B).
+ * "any camp, or a firebox you set down"; "the camp on Home Knoll, or your workbench on Supper Rock".
  */
 export function stationPlaces(state: GameState, stationId: StationId): string {
   const camps = ISLANDS.filter((island) => island.camp?.stations.includes(stationId)).map((island) => island.name);
   const everyCamp = camps.length === ISLANDS.filter((island) => island.camp).length;
   const places: string[] = [];
   if (camps.length > 0) places.push(everyCamp ? 'any camp' : `the camp on ${listOf(camps)}`);
-  for (const attachmentId of ATTACHMENT_IDS) {
-    if (ATTACHMENTS[attachmentId].station !== stationId) continue;
-    const name = lower(ATTACHMENTS[attachmentId].name);
-    places.push(state.canoe.attachments.includes(attachmentId) ? `the ${name} on the canoe` : `a ${name} built on the canoe`);
+  const kind = placeableFor(stationId);
+  if (kind) {
+    const name = lower(PLACEABLES[kind].name);
+    const standing = [...new Set(placedThings(state).filter((thing) => thing.kind === kind).map((thing) => ISLANDS_BY_ID[thing.islandId].name))];
+    places.push(standing.length > 0 ? `your ${name} on ${listOf(standing)}` : `a ${name} you make and set down`);
   }
   return places.join(', or ');
 }

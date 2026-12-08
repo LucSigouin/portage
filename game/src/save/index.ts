@@ -107,8 +107,35 @@ function migrateToChartAndCards(envelope: { version: number; savedAt: number; st
  * Version 8 is the side lakes: six quests more in `quests`, five places more, and the world `lakes-c-3` (Trout Dam moved
  * to its pond over the Hourglass Carry). No step from 7 to 8 either: a version 7 beta save answers `no_migration`.
  */
+
+/** The six camp things that were canoe attachments until save version 9 (wave B, `data/stations.ts`). */
+const WENT_ASHORE: readonly string[] = ['firebox', 'workbench', 'smoker', 'forge', 'planter', 'rain_catcher'];
+
+/**
+ * Version 9 is stations ashore (wave B): the firebox, the workbench, the smoker, the forge, the planter and the rain
+ * catcher are no canoe attachments any more. One built on the canoe in an older save comes off it as the crew's
+ * carried thing, ready to set down (`keyItems`), and a pin of one on the crew's screens is let go. Nothing else
+ * changes: no cargo, no quest, no place. What a planter or rain catcher had already put in the cargo stays there.
+ */
+export function migrateToStationsAshore(envelope: { version: number; savedAt: number; state: unknown }): { version: number; savedAt: number; state: unknown } {
+  const state = envelope.state as {
+    canoe?: { attachments?: string[] };
+    keyItems?: Record<string, number>;
+    pinnedBuilds?: { piece: string }[];
+  };
+  const attachments = state.canoe?.attachments ?? [];
+  const keyItems = (state.keyItems ??= {});
+  for (const id of attachments) if (WENT_ASHORE.includes(id)) keyItems[id] = (keyItems[id] ?? 0) + 1;
+  if (state.canoe) state.canoe.attachments = attachments.filter((id) => !WENT_ASHORE.includes(id));
+  if (state.pinnedBuilds) {
+    state.pinnedBuilds = state.pinnedBuilds.filter((pin) => !WENT_ASHORE.includes(pin.piece));
+    if (state.pinnedBuilds.length === 0) delete state.pinnedBuilds;
+  }
+  return { version: 9, savedAt: envelope.savedAt, state };
+}
+
 export const SAVE_MIGRATIONS: Record<number, SaveMigration> = {
-  1: migrateSoloToCrew, 2: migrateCrewToComeAndGo, 3: migrateToChartAndCards,
+  1: migrateSoloToCrew, 2: migrateCrewToComeAndGo, 3: migrateToChartAndCards, 8: migrateToStationsAshore,
 };
 
 /**

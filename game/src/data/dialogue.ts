@@ -46,9 +46,9 @@ const ODILE: NpcDefinition = {
           text: 'Two jars of jam, as asked.', next: 'sweet_done', condition: whenQuest('odile_something_sweet', 'ready'),
           effects: [{ type: 'turn_in_quest', questId: 'odile_something_sweet' }],
         },
-        { text: 'Could your seeds grow on a boat?', next: 'garden_offer', condition: whenQuest('odile_garden_afloat', 'available') },
+        { text: 'Could your seeds grow where I camp?', next: 'garden_offer', condition: whenQuest('odile_garden_afloat', 'available') },
         {
-          text: 'The planter is built. Come and see.', next: 'garden_done', condition: whenQuest('odile_garden_afloat', 'ready'),
+          text: 'The planter is set down. Come and see.', next: 'garden_done', condition: whenQuest('odile_garden_afloat', 'ready'),
           effects: [{ type: 'turn_in_quest', questId: 'odile_garden_afloat' }],
         },
         goodbye('I should get back on the water.'),
@@ -78,13 +78,13 @@ const ODILE: NpcDefinition = {
       'Set properly, too. You did not rush it. Take the spare jars, and the good cloth from the linen press. I am not making curtains.',
       [{ text: 'It will be a sail before long.', next: 'hub' }]),
     node('garden_offer',
-      'Earth is earth. A box, some clay in the bottom so it holds water, and seed. Build one on that boat of yours and I will sleep easier knowing the line carries on.',
+      'Earth is earth. A box, some clay in the bottom so it holds water, and seed. Make one, set it down wherever you camp, and I will sleep easier knowing the line carries on.',
       [
-        { text: 'I will build a planter.', next: 'hub', effects: [{ type: 'accept_quest', questId: 'odile_garden_afloat' }] },
+        { text: 'I will make a planter.', next: 'hub', effects: [{ type: 'accept_quest', questId: 'odile_garden_afloat' }] },
         { text: 'When I have the deck for it.', next: 'hub' },
       ]),
     node('garden_done',
-      'A garden that goes where it likes. My mother would have had words. Here, more seed, and apple rings for the trip.',
+      'A garden wherever you pitch your camp. My mother would have had words. Here, more seed, and apple rings for the trip.',
       [{ text: 'I will look after them.', next: 'hub' }]),
   ]),
 };
@@ -199,7 +199,7 @@ const TINK: NpcDefinition = {
       'Long hull first, a set needs a dry shack on the stern. Coil from any motor with the wrench. Battery from the generator or the crawler. Wire is everywhere. The crystal is the hard one: the camp office, door rusted shut. Bring a bar.',
       [{ text: 'Long hull, then the shack.', next: 'hub' }]),
     node('hot_offer',
-      'My old bellows are hanging on the jammer. I will part with them for fuel and stock: four charcoal, six scrap. Then stone and clay on your starboard deck and you are a blacksmith.',
+      'My old bellows are hanging on the jammer. I will part with them for fuel and stock: four charcoal, six scrap. Then stone and clay, set it down on good ground, and you are a blacksmith.',
       [
         { text: 'Four charcoal, six scrap. Deal.', next: 'hub', effects: [{ type: 'accept_quest', questId: 'tink_hot_work' }] },
         { text: 'Let me think about it.', next: 'hub' },

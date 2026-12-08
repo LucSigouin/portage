@@ -14,30 +14,8 @@ import { findInteractable } from '../src/sim/interact.ts';
 import { isSheltered } from '../src/sim/survival.ts';
 import type { GameState } from '../src/sim/index.ts';
 import { countIn, give, newGame, standOn, teleport } from './support.ts';
+import { HOME, openGround } from './ashore-support.ts';
 
-const HOME = 'home_knoll' as const;
-
-/**
- * Open ground on Home Knoll where a thing of this kind may stand with the player 2 m south of it, found by search:
- * player 0 is put there, and the spot is returned.
- */
-function openGround(state: GameState, kind: PlaceableId = 'workbench', skip = 0): { x: number; z: number } {
-  const island = ISLANDS_BY_ID[HOME];
-  const middle = landingPath(island, 0.5);
-  let skipped = 0;
-  for (let ring = 6; ring <= 70; ring += 2) {
-    for (let step = 0; step < 24; step += 1) {
-      const x = middle.x + Math.sin((step / 24) * Math.PI * 2) * ring;
-      const z = middle.z - Math.cos((step / 24) * Math.PI * 2) * ring;
-      teleport(state, HOME, x, z + 2);
-      if (placeRefusal(state, playerOf(state), kind, x, z, 0) !== null) continue;
-      if (placedBlocked(state, x, z + 2)) continue;
-      if (skipped < skip) { skipped += 1; continue; }
-      return { x, z };
-    }
-  }
-  throw new Error('no open ground on Home Knoll');
-}
 
 /** A game on Home Knoll with the canoe at the landing, the tools and one of each thing in hand. */
 function ashore(): GameState {

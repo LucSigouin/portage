@@ -8,6 +8,7 @@
  */
 import type { ItemId } from '../data/index.ts';
 import { KEEPSAKE_ICONS } from './keepsake-icons.ts';
+import { STATION_ICONS } from './stationicons.ts';
 
 const RUST = 'var(--iw-rust)';
 const WATER = 'var(--iw-water)';
@@ -96,6 +97,8 @@ const JAR = 'M7.2 9.2c-1.4.9-2.2 2.2-2.2 3.9v5.5c0 1.3.9 2.2 2.2 2.2h9.6c1.3 0 2
  * a plank is flat; raw fish swims, cooked fish is on a stick, smoked fish hangs.
  */
 const ITEM_ICONS: Record<ItemId, string> = {
+  // The camp things, carried until set down: the same drawing as their cards (`stationicons.ts`).
+  ...STATION_ICONS,
   // raw
   driftwood: drawn(
     line('M2.8 17.4c3.4-.6 6.2-2.2 8.8-4.2 2.9-2.2 5.9-4.4 9.6-5.2l.5 2.9c-3.2.8-5.8 2.8-8.5 4.9-2.9 2.2-6 4-9.8 4.5Z')
