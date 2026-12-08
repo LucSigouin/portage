@@ -9,13 +9,13 @@
  * there, and builds. Retuning costs or moving nodes does not need a new bot.
  */
 import type {
-  AttachmentId, Difficulty, IslandId, ItemAmount, ItemId, NodeDefinition, NpcId, ObjectiveDefinition,
+  AttachmentId, Difficulty, IslandId, ItemAmount, ItemId, NodeDefinition, NpcId, ObjectiveDefinition, PlaceableId,
   QuestDefinition, QuestId, RecipeDefinition, StationId, ToolId,
 } from '../data/types.ts';
 import {
-  ATTACHMENTS, ATTACHMENT_IDS, CAMP_LAYOUTS, HULL_TIERS, ISLANDS, ISLANDS_BY_ID, ITEMS, LOOT_TABLES, MAIN_QUESTS, NODES,
+  ATTACHMENTS, CAMP_LAYOUTS, HULL_TIERS, ISLANDS, ISLANDS_BY_ID, ITEMS, LOOT_TABLES, MAIN_QUESTS, NODES,
   NODES_BY_ID, NODES_BY_ISLAND, NPCS, NPC_IDS, RECIPES, RECIPE_IDS, STOCK_FOOD_IDS, TUNING, isStackable,
-  spotPosition,
+  PLACEABLES, isPlaceable, placeableFor, placeableReach, spotPosition,
 } from '../data/index.ts';
 import {
   FIXED_STEP, NEUTRAL_INPUT, bearingBetween, bearingDifference, createGame, dispatch, drainEvents, freeSpotNear,
@@ -26,6 +26,8 @@ import type { Command, CommandResult, GameState, StepInput } from '../sim/index.
 import { isWildNodeId, wildIndex, wildNodesOn } from '../sim/gathering.ts';
 import { distanceToHull } from '../sim/interact.ts';
 import { portageSpeed } from '../sim/portage.ts';
+import { USE_RANGE, distanceToThing, placeRefusal, placedThings } from '../sim/placed.ts';
+import { cargoCountsAt } from '../sim/crafting.ts';
 import { DADS_SPOT_QUESTS } from '../data/quests.ts';
 import { START } from '../data/world.ts';
 import {
@@ -34,14 +36,17 @@ import {
 } from './navigation.ts';
 import type { CarryCrossing, Point, Seaworthiness } from './navigation.ts';
 
-/** Bot extras on top of the quest objectives: attachments a sensible player builds early. */
-const STRATEGY: { questId: QuestId; beforeObjective: number; attachments: AttachmentId[] }[] = [
-  // A bench aboard, so sewing and sawing in the Reach does not mean paddling home.
-  { questId: 'steady_now', beforeObjective: 1, attachments: ['workbench'] },
+/**
+ * Bot extras on top of the quest objectives: canoe attachments a sensible player builds early, and camp things it
+ * makes to carry along and set down wherever it lands.
+ */
+const STRATEGY: { questId: QuestId; beforeObjective: number; attachments: AttachmentId[]; things: PlaceableId[] }[] = [
+  // A workbench to set down by the canoe, so sewing and sawing in the Reach does not mean paddling home.
+  { questId: 'steady_now', beforeObjective: 1, attachments: [], things: ['workbench'] },
   // Room for the radio parts and the long hull's timber.
-  { questId: 'voices', beforeObjective: 0, attachments: ['cargo_rack'] },
-  // Fire aboard: boil water and cook wherever the canoe is.
-  { questId: 'voices', beforeObjective: 1, attachments: ['firebox'] },
+  { questId: 'voices', beforeObjective: 0, attachments: ['cargo_rack'], things: [] },
+  // A firebox to set down: boil water and cook wherever the canoe lands.
+  { questId: 'voices', beforeObjective: 1, attachments: [], things: ['firebox'] },
 ];
 
 export interface QuestReport {
@@ -272,6 +277,8 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
     ? player.islandId ?? nearestIsland(player.position.x, player.position.z) : null);
   const held = (itemId: ItemId): number => {
     if (ITEMS[itemId].category === 'tool') return state.tools.includes(itemId as ToolId) ? 1 : 0;
+    // A camp thing the bot set down is still its own: it takes it up again after use.
+    if (isPlaceable(itemId)) return (state.keyItems[itemId] ?? 0) + placedThings(state).filter((thing) => thing.kind === itemId).length;
     if (!isStackable(itemId)) return state.keyItems[itemId] ?? 0;
     let total = 0;
     for (const stack of player.backpack) if (stack.itemId === itemId) total += stack.count;
@@ -285,6 +292,16 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
     if (inventory.cargoAccessible) for (const stack of inventory.cargo) if (stack.itemId === itemId) total += stack.count;
     return total;
   };
+  /** What crafting at a station can draw on now: the pack, and the cargo where it counts there (a set-down station: only by the canoe). */
+  const atStation = (itemId: ItemId, station: StationId): number => {
+    const inventory = selectInventory(state);
+    let total = 0;
+    for (const stack of inventory.backpack) if (stack.itemId === itemId) total += stack.count;
+    if (inventory.cargoAccessible && cargoCountsAt(state, player, station)) for (const stack of inventory.cargo) if (stack.itemId === itemId) total += stack.count;
+    return total;
+  };
+  /** In the pack alone. */
+  const packed = (itemId: ItemId): number => player.backpack.reduce((sum, stack) => sum + (stack.itemId === itemId ? stack.count : 0), 0);
   const limits = (): Seaworthiness => {
     const stats = selectCanoeStats(state);
     return { stability: stats.stability, fogGear: stats.canCrossFog };
@@ -390,7 +407,9 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
         needs.push(...objectiveNeeds(objective));
       });
       for (const extra of STRATEGY) {
-        if (extra.questId === quest.id) for (const attachmentId of extra.attachments) needs.push(...attachmentNeeds(attachmentId));
+        if (extra.questId !== quest.id) continue;
+        for (const attachmentId of extra.attachments) needs.push(...attachmentNeeds(attachmentId));
+        for (const kind of extra.things) if (held(kind) === 0) needs.push({ itemId: kind, count: 1 });
       }
     }
     return needs;
@@ -452,13 +471,22 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
 
   /** Boil water and cook whatever is raw, when a fire is in reach. */
   const useFire = (): void => {
-    if (!selectInventory(state).stations.includes('fire')) return;
-    const dirty = inReach('dirty_water');
+    if (!selectInventory(state).stations.includes('fire')) {
+      // No fire here: set the carried firebox down beside the player for a moment, if there is anything for it.
+      const work = packed('dirty_water') > 0 || packed('raw_fish') - (reserved.get('raw_fish') ?? 0) > 0;
+      if (!work || player.mode !== 'foot') return;
+      const placedId = setDownHere('firebox');
+      if (placedId === null) return;
+      useFire();
+      send({ type: 'pick_up_thing', placedId });
+      return;
+    }
+    const dirty = atStation('dirty_water', 'fire');
     if (dirty > 0) send({ type: 'craft', recipeId: 'clean_water', count: dirty });
-    const fish = inReach('raw_fish') - (reserved.get('raw_fish') ?? 0);
+    const fish = atStation('raw_fish', 'fire') - (reserved.get('raw_fish') ?? 0);
     if (fish > 0) send({ type: 'craft', recipeId: 'cooked_fish', count: fish });
     if (questDone('something_to_eat')) {
-      const pairs = Math.floor(inReach('cattail_root') / 2);
+      const pairs = Math.floor(atStation('cattail_root', 'fire') / 2);
       if (pairs > 0) send({ type: 'craft', recipeId: 'roast_roots', count: pairs });
     }
   };
@@ -968,6 +996,7 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
         }
       }
       if (player.mode === 'foot') {
+        yield* packUp();
         yield* sweepIsland();
         yield* sleepIfNight();
         yield* waitForWeather(islandLanding(islandId).approach);
@@ -1021,6 +1050,7 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
     // To the trail's end, beached there.
     if (!(canoe.beached && distance(canoe.position, head.shore) < 30)) {
       if (player.mode === 'foot') {
+        yield* packUp();
         yield* sweepIsland();
         yield* sleepIfNight();
         yield* waitForWeather(head.approach);
@@ -1270,13 +1300,8 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
 
   // --- Crafting and building ------------------------------------------------
 
-  function* goToStation(station: StationId): Generator<StepInput> {
+  function* goToStation(station: StationId, needCargo = false): Generator<StepInput> {
     if (station === 'hands' || selectInventory(state).stations.includes(station)) return;
-    const aboard = ATTACHMENT_IDS.find((attachmentId) => ATTACHMENTS[attachmentId].station === station && hasAttachment(attachmentId));
-    if (aboard) {
-      yield* walkToCanoe();
-      return;
-    }
     let best: IslandId | null = null;
     let bestCost = Infinity;
     for (const definition of ISLANDS) {
@@ -1287,18 +1312,121 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
         best = definition.id;
       }
     }
+    // A camp on this very place is the nearest station; else the one the bot carries, set down where it is.
+    const kind = placeableFor(station);
+    if (kind && held(kind) > 0 && bestCost > 0) {
+      yield* setUp(kind, needCargo);
+      return;
+    }
     if (!best) {
-      // No camp offers it: build the attachment that does.
-      const provider = ATTACHMENT_IDS.find((attachmentId) => ATTACHMENTS[attachmentId].station === station);
-      if (!provider) throw new BotStuck(`no ${station} station anywhere`);
-      yield* ensureAttachment(provider);
-      yield* walkToCanoe();
+      // No camp offers it: make the camp thing that does, and set it down.
+      if (!kind) throw new BotStuck(`no ${station} station anywhere`);
+      yield* ensureItems([{ itemId: kind, count: 1 }]);
+      yield* setUp(kind, needCargo);
       return;
     }
     yield* travelTo(best);
     const definition = ISLANDS_BY_ID[best];
     yield* walkTo(spotPosition(definition, definition.camp!.spot), 3);
   }
+
+  // --- Camp things: set down to use, taken up again after ----------------------
+
+  /** A camp thing of this kind set down where the player stands now, in reach: its id, or null. */
+  const thingInReach = (kind: PlaceableId): number | null =>
+    placedThings(state).find((thing) => thing.kind === kind && distanceToThing(player, thing) <= USE_RANGE)?.id ?? null;
+
+  /**
+   * Somewhere to set a camp thing down: a spot the rules allow, and a spot beside it to stand on. Round the canoe when
+   * it is beached near (so its cargo counts at the station), else round the player. With `standHere` only spots the
+   * player can set it on from where they stand.
+   */
+  const placeSpot = (kind: PlaceableId, standHere: boolean, needCargo = false): { x: number; z: number; stand: Point } | null => {
+    const islandId = here();
+    if (!islandId || player.mode !== 'foot' || !player.islandId) return null;
+    const canoeHere = canoe.beached && canoe.lastBeached.islandId === islandId;
+    const byCanoe = !standHere && canoeHere && (needCargo || distance(canoe.position, player.position) < 60);
+    const centre = byCanoe ? { x: canoe.position.x, z: canoe.position.z } : { x: player.position.x, z: player.position.z };
+    const reach = placeableReach(kind);
+    const radii = standHere ? [reach + 0.9, reach + 1.4] : [5, 6.5, 8, 9.5];
+    const candidates: { x: number; z: number; stand: Point; away: number }[] = [];
+    for (const radius of radii) {
+      for (let index = 0; index < 16; index += 1) {
+        const angle = (index / 16) * Math.PI * 2;
+        const x = centre.x + Math.cos(angle) * radius;
+        const z = centre.z + Math.sin(angle) * radius;
+        let stand: Point = { x: player.position.x, z: player.position.z };
+        if (!standHere) {
+          const back = distance(centre, { x, z });
+          stand = { x: x + ((centre.x - x) / back) * (reach + 1), z: z + ((centre.z - z) / back) * (reach + 1) };
+        }
+        candidates.push({ x, z, stand, away: distance(player.position, stand) });
+      }
+    }
+    candidates.sort((first, second) => first.away - second.away);
+    let pathsTried = 0;
+    for (const candidate of candidates) {
+      const standing = { ...player, position: { ...player.position, x: candidate.stand.x, z: candidate.stand.z } };
+      if (placeRefusal(state, standing, kind, candidate.x, candidate.z, 0) !== null) continue;
+      if (standHere) return candidate;
+      if (!footReachable(islandId, candidate.stand)) continue;
+      if (pathsTried++ > 6) return null;
+      if (findFootPath(islandId, player.position, candidate.stand)) return candidate;
+    }
+    return null;
+  };
+
+  /** The bot's camp thing back in hand, from wherever it was left standing (a washing ashore can leave one). */
+  function* fetchThing(kind: PlaceableId): Generator<StepInput> {
+    if ((state.keyItems[kind] ?? 0) > 0) return;
+    const thing = placedThings(state).find((entry) => entry.kind === kind && !leftStanding.has(entry.id));
+    if (!thing) return;
+    log(`fetching the ${kind} left on ${thing.islandId}`);
+    yield* travelTo(thing.islandId);
+    yield* walkTo({ x: thing.x, z: thing.z }, placeableReach(kind) + 1.5);
+    must({ type: 'pick_up_thing', placedId: thing.id });
+  }
+
+  /** Set a carried camp thing down by the beached canoe (or where the player is), so its station is in reach. */
+  function* setUp(kind: PlaceableId, needCargo = false): Generator<StepInput> {
+    if (thingInReach(kind) !== null && (!needCargo || cargoCountsAt(state, player, PLACEABLES[kind].station ?? 'hands'))) return;
+    yield* packUp();
+    yield* fetchThing(kind);
+    if (player.mode === 'canoe') {
+      if (canoe.beached) must({ type: 'disembark' });
+      else throw new BotStuck(`setting down the ${kind} while afloat`);
+    }
+    let spot = placeSpot(kind, false, needCargo);
+    if (!spot) {
+      yield* walkToCanoe();
+      spot = placeSpot(kind, false, needCargo) ?? placeSpot(kind, true);
+    }
+    if (!spot) throw new BotStuck(`nowhere to set down the ${kind} on ${here()}`);
+    yield* walkTo(spot.stand, 0.3);
+    const result = send({ type: 'place_thing', itemId: kind, x: spot.x, z: spot.z, turn: 0 });
+    if (!result.ok) throw new BotStuck(`place_thing ${kind} failed: ${result.reason}`);
+    log(`set down the ${kind} at ${spot.x.toFixed(1)},${spot.z.toFixed(1)}`);
+  }
+
+  /** Camp things left standing on purpose (a planter for a quest): never taken up. */
+  const leftStanding = new Set<number>();
+  /** Take up every camp thing the bot set down on this place, walking to each. */
+  function* packUp(): Generator<StepInput> {
+    for (const thing of [...placedThings(state)]) {
+      if (leftStanding.has(thing.id) || player.mode !== 'foot' || here() !== thing.islandId) continue;
+      if (distanceToThing(player, thing) > USE_RANGE) yield* walkTo({ x: thing.x, z: thing.z }, placeableReach(thing.kind) + 1.5);
+      if (send({ type: 'pick_up_thing', placedId: thing.id }).ok) log(`took up the ${thing.kind}`);
+    }
+  }
+
+  /** Set a camp thing down right where the player stands, without a step: its id, or null when there is no room. */
+  const setDownHere = (kind: PlaceableId): number | null => {
+    if ((state.keyItems[kind] ?? 0) < 1) return null;
+    const spot = placeSpot(kind, true);
+    if (!spot) return null;
+    const result = send({ type: 'place_thing', itemId: kind, x: spot.x, z: spot.z, turn: 0 });
+    return result.ok ? thingInReach(kind) : null;
+  };
 
   function* craftRecipe(recipe: RecipeDefinition, times: number): Generator<StepInput> {
     if (recipe.requiresFlag && !state.flags[recipe.requiresFlag]) {
@@ -1310,19 +1438,27 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
     for (let guard = 0; guard < 12; guard += 1) {
       // Inputs are consumed, so ask for them on top of what other steps hold back.
       yield* ensureItems(recipe.inputs.map((input) => ({ itemId: input.itemId, count: input.count * times })));
-      yield* goToStation(recipe.station);
+      // Inputs sitting in the cargo: a set-down station goes by the canoe.
+      const needCargo = recipe.inputs.some((input) => isStackable(input.itemId) && packed(input.itemId) < input.count * times);
+      yield* goToStation(recipe.station, needCargo);
       // Inputs sitting in the cargo: go and stand by the canoe.
-      if (recipe.inputs.some((input) => isStackable(input.itemId) && inReach(input.itemId) < input.count * times)) {
+      if (recipe.inputs.some((input) => isStackable(input.itemId) && atStation(input.itemId, recipe.station) < input.count * times)) {
         if (recipe.inputs.some((input) => held(input.itemId) < input.count * times)) continue;
-        if (recipe.station !== 'hands' && !hasAttachment(ATTACHMENT_IDS.find((id) => ATTACHMENTS[id].station === recipe.station) ?? 'flag')) {
+        const kind = placeableFor(recipe.station);
+        if (recipe.station !== 'hands' && !(kind && held(kind) > 0)) {
           throw new BotStuck(`inputs for ${recipe.id} are out of reach of the ${recipe.station}`);
         }
+        // The camp thing goes up again and down by the canoe, where the cargo counts.
+        yield* packUp();
         yield* walkToCanoe();
+        continue;
       }
       if (habits.hesitation > 0) yield* idle(habits.hesitation);
       const result = send({ type: 'craft', recipeId: recipe.id, count: times });
       if (result.ok) {
         log(`craft ${times} x ${recipe.id}`);
+        useFire();
+        yield* packUp();
         yield NEUTRAL_INPUT;
         return;
       }
@@ -1452,8 +1588,8 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
       for (const itemId of STOCK_FOOD_IDS) {
         const recipe = RECIPE_FOR.get(itemId);
         if (!recipe) continue;
-        let cost = selectInventory(state).stations.includes(recipe.station)
-          || ATTACHMENT_IDS.some((id) => ATTACHMENTS[id].station === recipe.station && hasAttachment(id)) ? 0 : 250;
+        const kind = placeableFor(recipe.station);
+        let cost = selectInventory(state).stations.includes(recipe.station) || (kind && held(kind) > 0) ? 0 : 250;
         let count = remaining;
         for (const input of recipe.inputs) {
           const have = held(input.itemId);
@@ -1528,6 +1664,15 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
       case 'attachment':
         yield* ensureAttachment(objective.attachmentId);
         return;
+      case 'placed': {
+        // Set down for good where the bot camps: it stays standing.
+        yield* ensureItems([{ itemId: objective.thing, count: 1 }]);
+        yield* fetchThing(objective.thing);
+        yield* setUp(objective.thing);
+        const placedId = thingInReach(objective.thing);
+        if (placedId !== null) leftStanding.add(placedId);
+        return;
+      }
       case 'sleep': {
         let bed = ISLANDS.find((definition) => definition.id === here() && definition.camp?.sleep);
         bed ??= ISLANDS.find((definition) => definition.camp?.sleep && canReachIsland(definition.id, limits()));
@@ -1593,6 +1738,7 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
           for (const extra of STRATEGY) {
             if (extra.questId === quest.id && extra.beforeObjective === index) {
               for (const attachmentId of extra.attachments) yield* ensureAttachment(attachmentId);
+              for (const kind of extra.things) yield* ensureItems([{ itemId: kind, count: 1 }]);
             }
           }
           yield* maintain();
