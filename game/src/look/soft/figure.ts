@@ -49,14 +49,19 @@ interface Dressed {
   actions: Map<string, THREE.AnimationAction>;
   clip: string;
   id: string;
+  /** The model's right hand, and a soft copy of each coded tool the old look has put in the figure's hand. */
+  hand: THREE.Object3D | null;
+  tools: Map<THREE.Object3D, THREE.Mesh>;
 }
 
 /** Turn a figure's coded parts off and put the model on in their place. */
 function hideCoded(root: THREE.Object3D, keep: THREE.Object3D): void {
   root.traverse((object) => {
-    if ((object as THREE.Mesh).isMesh && !isInside(object, keep)) object.layers.set(HIDDEN_LAYER);
+    if ((object as THREE.Mesh).isMesh && !isInside(object, keep) && !object.name.startsWith('soft-tool:')) object.layers.set(HIDDEN_LAYER);
   });
 }
+
+const handAt = new THREE.Vector3();
 
 function isInside(object: THREE.Object3D, ancestor: THREE.Object3D): boolean {
   for (let parent: THREE.Object3D | null = object; parent; parent = parent.parent) if (parent === ancestor) return true;
@@ -108,7 +113,8 @@ export class SoftFigures {
     const { body, mixer, actions } = wear(model);
     root.add(body);
     hideCoded(root, body);
-    const entry: Dressed = { root, model, body, mixer, actions, clip: '', id };
+    const hand = body.getObjectByName('handR') ?? body.getObjectByName('hand.R') ?? null;
+    const entry: Dressed = { root, model, body, mixer, actions, clip: '', id, hand, tools: new Map() };
     this.dressed.set(root, entry);
     return entry;
   }
@@ -140,7 +146,35 @@ export class SoftFigures {
       hideCoded(root, entry.body);
       const clip = clipFor(report, exerting(report.id));
       this.play(entry, clip, seconds, clip === 'walk' ? Math.max(0.6, Math.min(1.8, report.walking * 1.4)) : 1);
+      this.holdTools(entry);
       this.shown.set(report.id, entry.clip);
+    }
+  }
+
+  /**
+   * The tool in hand (`look/hand-tools.ts`): the old look puts its coded tool at the coded fist, which is hidden. A copy
+   * of it is drawn in the model's right hand instead, turned as the old look turns it, shown while the old one is.
+   */
+  private holdTools(entry: Dressed): void {
+    if (!entry.hand) return;
+    entry.root.updateMatrixWorld(true);
+    for (const child of entry.root.children) {
+      if (!child.name.startsWith('tool:') || !(child as THREE.Mesh).isMesh) continue;
+      const coded = child as THREE.Mesh;
+      let copy = entry.tools.get(coded);
+      if (!copy) {
+        copy = new THREE.Mesh(coded.geometry, coded.material);
+        copy.name = `soft-${coded.name}`;
+        copy.frustumCulled = false;
+        copy.castShadow = true;
+        entry.root.add(copy);
+        entry.tools.set(coded, copy);
+      }
+      copy.visible = coded.visible;
+      if (!coded.visible) continue;
+      copy.position.copy(entry.root.worldToLocal(entry.hand.getWorldPosition(handAt)));
+      copy.quaternion.copy(coded.quaternion);
+      copy.scale.copy(coded.scale);
     }
   }
 
