@@ -15,7 +15,8 @@ const manifest = JSON.parse(readFileSync(new URL('../../../public/soft/models.js
 describe('soft chimney smoke', () => {
   it('marks every shipped smoke part (glTF names smoke, smoke_1) and no other part', () => {
     const smoky = manifest.filter((row) => row.parts?.includes('smoke')).map((row) => row.id).sort();
-    expect(smoky).toEqual(['landmark/farmhouse', 'landmark/forge_hearth', 'landmark/ranger_hut', 'landmark/scrap_stack']);
+    // Since the canoe's models landed: the stove, the smoker and the forge smoke too, each under its two ids.
+    expect(smoky).toEqual(['attachment/firebox', 'attachment/forge', 'attachment/smoker', 'landmark/farmhouse', 'landmark/forge_hearth', 'landmark/ranger_hut', 'landmark/scrap_stack', 'station/firebox', 'station/forge', 'station/smoker']);
     for (const name of ['smoke', 'smoke_1', 'Smoke.001']) expect(SMOKE_PART.test(name), name).toBe(true);
     const others = manifest.flatMap((row) => row.parts ?? []).filter((part) => part !== 'smoke');
     expect(others.filter((part) => SMOKE_PART.test(part))).toEqual([]);

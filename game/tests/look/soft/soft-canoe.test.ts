@@ -18,7 +18,7 @@ const rows = shippedRows();
 describe('the shipped canoe files hold what the soft canoe reads', () => {
   it('every id the soft canoe draws is in the manifest, from the canoe folder, with its pivots', () => {
     const ids = [...HULL_IDS, ...ATTACHMENT_IDS.map(attachmentIdOf), ...[...ASHORE].map((key) => `station/${key}`), 'item/paddle'];
-    expect(ids).toHaveLength(4 + 22 + 6 + 1);
+    expect(ids).toHaveLength(4 + 16 + 6 + 1); // sixteen ride the canoe since the six went ashore
     for (const id of ids) {
       const row = rowOf(id, rows);
       expect(row.folder, id).toBe('canoe');

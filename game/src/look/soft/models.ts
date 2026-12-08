@@ -18,7 +18,7 @@ export type { Box6, GroundFit, ModelRow, TableEntry } from './table.ts';
 
 /** One part of a model: its geometry in the model's own metres (base at y = 0, front to -z) and its material. */
 /** A model part that is a chimney's smoke, by its name in the file. */
-export const SMOKE_PART = /smoke/i;
+export const SMOKE_PART = /^smoke(?:[._]\d+)?$/i; // the whole name: the smoker's own body is a part named smoker
 
 export interface ModelPart {
   geometry: THREE.BufferGeometry;
