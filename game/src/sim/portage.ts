@@ -257,6 +257,7 @@ export function standBesideCarry(state: GameState, player: PlayerState): void {
 /** The commands a carrier may not send: the hands are on the canoe. */
 const HANDS_ON_THE_CANOE: readonly string[] = [
   'scavenge', 'sleep', 'board', 'disembark', 'talk', 'craft', 'fill_water', 'give', 'upgrade_hull', 'build_attachment',
+  'place_thing', 'pick_up_thing', 'empty_thing',
 ];
 
 /** Why this command is refused for this player because of the carry, or null. A carrier's hands are full; a carried canoe takes nobody aboard. */

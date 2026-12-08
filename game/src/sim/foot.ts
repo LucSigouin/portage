@@ -2,6 +2,7 @@ import { TUNING } from '../data/tuning.ts';
 import type { GameState, Leap, PlayerState, StepInput } from './types.ts';
 import { COUNTRY_BOX, bushDepth, bushEdge } from './country.ts';
 import { bodyBlocked } from './solids.ts';
+import { placedBlocked } from './placed.ts';
 import { bearingDifference, groundHeight } from './world.ts';
 
 /**
@@ -228,8 +229,10 @@ export function stepOnFoot(state: GameState, player: PlayerState, input: StepInp
 
   // Trees, rocks and landmarks hold a walker (Luc's list, line 1). One already in one (put there by a landing, a
   // fail or an old save) is not held by it: they walk out, and from then on it holds them.
-  const held = !bodyBlocked(x, z);
-  const free = (toX: number, toZ: number): boolean => canWalk(x, z, toX, toZ) && (!held || !bodyBlocked(toX, toZ));
+  // The camp things set down on the ground hold a walker the same way (`placed.ts`).
+  const blocked = (atX: number, atZ: number): boolean => bodyBlocked(atX, atZ) || placedBlocked(state, atX, atZ);
+  const held = !blocked(x, z);
+  const free = (toX: number, toZ: number): boolean => canWalk(x, z, toX, toZ) && (!held || !blocked(toX, toZ));
 
   // Try the full step. Into a solid or the bush: slide along it, the smallest turn first. Then along either axis.
   let nextX = x;
@@ -239,7 +242,7 @@ export function stepOnFoot(state: GameState, player: PlayerState, input: StepInp
     nextZ = z + stepZ;
   } else {
     // The bush turns a walker along its edge as a wall does.
-    const slide = (held && bodyBlocked(x + stepX, z + stepZ)) || bushStops(x, z, x + stepX, z + stepZ) ? slideAlong(stepX, stepZ, free, x, z) : null;
+    const slide = (held && blocked(x + stepX, z + stepZ)) || bushStops(x, z, x + stepX, z + stepZ) ? slideAlong(stepX, stepZ, free, x, z) : null;
     if (slide) {
       nextX = slide.x;
       nextZ = slide.z;

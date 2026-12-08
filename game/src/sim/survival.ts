@@ -1,6 +1,5 @@
 import type { IslandId, ItemAmount } from '../data/types.ts';
 import { TUNING } from '../data/tuning.ts';
-import { WEATHER } from '../data/weather.ts';
 import { beachCanoe, settleCanoe } from './canoe.ts';
 import { clearSpot, disembarkSpot, shoreSpotBeside } from './interact.ts';
 import {
@@ -8,6 +7,7 @@ import {
 } from './inventory.ts';
 import { notifySlept, updateQuests } from './quests.ts';
 import { updateRainFilled } from './rainfill.ts';
+import { fillRainCatchers, growPlanters, warmedByFirebox } from './placed.ts';
 import { endTakeBacksFrom } from './takeback.ts';
 import type { FailCause, GameState, ItemStack, PlayerState } from './types.ts';
 import { washUpPoint } from './washup.ts';
@@ -33,12 +33,11 @@ export function secondsUntilDawn(time: number): number {
   return hours * hourSeconds;
 }
 
-/** True when a fire, a lit lantern or the canopy keeps the cold off this player. */
+/** True when a fire (a camp's, or a firebox set down near), a lit lantern or the canopy keeps the cold off this player. */
 export function isSheltered(state: GameState, player: PlayerState): boolean {
-  if (campInReach(player)) return true;
+  if (campInReach(player) || warmedByFirebox(state, player)) return true;
   if (!atCanoe(state, player)) return false;
-  return hasAttachment(state, 'canopy') || hasAttachment(state, 'firebox')
-    || (hasAttachment(state, 'lantern_mast') && state.canoe.lanternLit);
+  return hasAttachment(state, 'canopy') || (hasAttachment(state, 'lantern_mast') && state.canoe.lanternLit);
 }
 
 function warnWhenLow(state: GameState, player: PlayerState, meter: 'hunger' | 'thirst' | 'energy', before: number, after: number): void {
@@ -98,20 +97,15 @@ function addToCargo(state: GameState, itemId: ItemAmount['itemId'], count: numbe
 }
 
 /**
- * Attachments that work by themselves: the rain catcher, the fishing rig and
- * the planter. Runs every step and through sleep.
+ * What works by itself: the fishing rig on the canoe, and the rain catchers and planters set down ashore. Runs every
+ * step and through sleep.
  */
 export function updatePassiveAttachments(state: GameState, deltaSeconds: number, timeBefore: number): void {
   const canoe = state.canoe;
   // The barrels ashore fill by the same rain, on the same two clocks (the step and a night slept).
   updateRainFilled(state, deltaSeconds);
-  if (hasAttachment(state, 'rain_catcher') && WEATHER[state.weather.kind].rain) {
-    canoe.rainProgress = Math.min(1, canoe.rainProgress + deltaSeconds / TUNING.canoe.rainCatcherSecondsPerWater);
-    if (canoe.rainProgress >= 1 && addToCargo(state, 'clean_water', 1) > 0) {
-      canoe.rainProgress = 0;
-      emit(state, { type: 'rain_collected' });
-    }
-  }
+  // The rain catchers and planters stand ashore now (wave B): each fills or grows where it stands (`placed.ts`).
+  fillRainCatchers(state, deltaSeconds);
   if (hasAttachment(state, 'fishing_rig') && canoe.beached) {
     canoe.fishProgress = Math.min(1, canoe.fishProgress + deltaSeconds / TUNING.canoe.fishingRigSecondsPerFish);
     if (canoe.fishProgress >= 1 && addToCargo(state, 'raw_fish', 1) > 0) {
@@ -119,16 +113,10 @@ export function updatePassiveAttachments(state: GameState, deltaSeconds: number,
       emit(state, { type: 'fish_caught' });
     }
   }
-  if (hasAttachment(state, 'planter')) {
-    const dawnOffset = TUNING.time.dawnHour * hourSeconds;
-    const dawnsBefore = Math.floor((timeBefore - dawnOffset) / daySeconds);
-    const dawnsNow = Math.floor((state.time - dawnOffset) / daySeconds);
-    if (dawnsNow > dawnsBefore) {
-      const gathered = addToCargo(state, 'berries', TUNING.canoe.planterBerries)
-        + addToCargo(state, 'cattail_root', TUNING.canoe.planterRoots);
-      if (gathered > 0) emit(state, { type: 'planter_harvested' });
-    }
-  }
+  const dawnOffset = TUNING.time.dawnHour * hourSeconds;
+  const dawnsBefore = Math.floor((timeBefore - dawnOffset) / daySeconds);
+  const dawnsNow = Math.floor((state.time - dawnOffset) / daySeconds);
+  growPlanters(state, dawnsNow - dawnsBefore);
 }
 
 /**

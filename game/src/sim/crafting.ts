@@ -1,9 +1,10 @@
 import type { AttachmentId, ItemAmount, RecipeId, StationId, ToolId } from '../data/types.ts';
-import { ATTACHMENTS, ATTACHMENT_IDS, HULL_TIERS } from '../data/canoe.ts';
+import { ATTACHMENTS, HULL_TIERS } from '../data/canoe.ts';
 import { RECIPES } from '../data/recipes.ts';
 import {
   atCanoe, campInReach, emit, emptyMissing, exchangeItems, hasMissing, hasTool, itemsShort, spendItems,
 } from './inventory.ts';
+import { cargoAtPlacedStation, placedStationsInReach } from './placed.ts';
 import { notifyCrafted, updateQuests } from './quests.ts';
 import { afterBuilt } from './pins.ts';
 import type { CommandResult, GameState, Missing, PlayerState } from './types.ts';
@@ -13,43 +14,28 @@ export const success = (gained: ItemAmount[] = [], spent: ItemAmount[] = []): Co
 export const failure = (reason: Extract<CommandResult, { ok: false }>['reason'], missing: Missing | null = null): CommandResult =>
   ({ ok: false, reason, missing });
 
-/** Crafting stations in reach: hands, the camp you stand in, and the canoe's attachments. */
+/** Crafting stations in reach: hands, the camp you stand in, and the camp things set down within reach (`placed.ts`). */
 export function accessibleStations(state: GameState, player: PlayerState): StationId[] {
   const stations: StationId[] = ['hands'];
-  const camp = campInReach(player);
-  if (camp?.camp) {
-    for (const station of camp.camp.stations) if (!stations.includes(station)) stations.push(station);
-  }
-  if (atCanoe(state, player)) {
-    for (const attachmentId of state.canoe.attachments) {
-      const station = ATTACHMENTS[attachmentId].station;
-      if (station && !stations.includes(station)) stations.push(station);
-    }
-  }
+  for (const station of campStationsOf(player)) if (!stations.includes(station)) stations.push(station);
+  for (const station of placedStationsInReach(state, player)) if (!stations.includes(station)) stations.push(station);
   return stations;
 }
 
-/** A crafting attachment built on the canoe, and whether one player can use it right now. */
-export interface CanoeStation {
-  attachmentId: AttachmentId;
-  station: StationId;
-  /** True aboard, afloat or beached, and on foot beside the canoe. */
-  inReach: boolean;
+/** The stations of the camp a player stands in. */
+function campStationsOf(player: PlayerState): StationId[] {
+  return campInReach(player)?.camp?.stations ?? [];
 }
 
 /**
- * The crafting attachments built on the canoe, in the builder's order: the firebox, the workbench, the smoker, the
- * forge. The boat's menu shows one icon each (Luc's list, Round 3). They follow the canoe: a player aboard uses them
- * anywhere on the water.
+ * Whether the cargo counts toward a recipe made at this station. By hand and at a camp, as ever (aboard, beside the
+ * canoe, or anywhere on the place it is landed at). At a camp thing set down on the ground only what the player
+ * carries counts, and the cargo only while the canoe is beached a few steps away (wave B: "you need to bring
+ * resources to the workbench").
  */
-export function canoeStations(state: GameState, player: PlayerState): CanoeStation[] {
-  const inReach = atCanoe(state, player);
-  const stations: CanoeStation[] = [];
-  for (const attachmentId of ATTACHMENT_IDS) {
-    const station = ATTACHMENTS[attachmentId].station;
-    if (station && state.canoe.attachments.includes(attachmentId)) stations.push({ attachmentId, station, inReach });
-  }
-  return stations;
+export function cargoCountsAt(state: GameState, player: PlayerState, station: StationId): boolean {
+  if (station === 'hands' || campStationsOf(player).includes(station)) return true;
+  return cargoAtPlacedStation(state, player);
 }
 
 function toolsShort(state: GameState, tools: ToolId[]): ToolId[] {
@@ -63,7 +49,7 @@ export function recipeMissing(state: GameState, player: PlayerState, recipeId: R
   if (recipe.requiresFlag && !state.flags[recipe.requiresFlag]) missing.flag = recipe.requiresFlag;
   if (!accessibleStations(state, player).includes(recipe.station)) missing.station = recipe.station;
   missing.tools = toolsShort(state, recipe.tools);
-  missing.items = itemsShort(state, player, recipe.inputs, times);
+  missing.items = itemsShort(state, player, recipe.inputs, times, cargoCountsAt(state, player, recipe.station));
   return missing;
 }
 
@@ -72,7 +58,8 @@ export function craftableCount(state: GameState, player: PlayerState, recipeId: 
   const blocked = recipeMissing(state, player, recipeId, 0);
   if (hasMissing(blocked)) return 0;
   let count = 0;
-  while (count < 99 && itemsShort(state, player, RECIPES[recipeId].inputs, count + 1).length === 0) count += 1;
+  const cargo = cargoCountsAt(state, player, RECIPES[recipeId].station);
+  while (count < 99 && itemsShort(state, player, RECIPES[recipeId].inputs, count + 1, cargo).length === 0) count += 1;
   return count;
 }
 
@@ -85,7 +72,7 @@ export function craft(state: GameState, player: PlayerState, recipeId: RecipeId,
   if (hasMissing(missing)) return failure('missing_requirements', missing);
   const spent = recipe.inputs.map((input) => ({ itemId: input.itemId, count: input.count * times }));
   const gained = [{ itemId: recipe.output.itemId, count: recipe.output.count * times }];
-  if (!exchangeItems(state, player, spent, gained)) return failure('inventory_full');
+  if (!exchangeItems(state, player, spent, gained, cargoCountsAt(state, player, recipe.station))) return failure('inventory_full');
   state.statistics.itemsCrafted += gained[0].count;
   if (recipe.station === 'smoker') state.statistics.smokedCount += gained[0].count;
   emit(state, { type: 'crafted', recipeId, count: times }, player);

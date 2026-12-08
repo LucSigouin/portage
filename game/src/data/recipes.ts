@@ -1,4 +1,5 @@
 import type { FlagId, ItemAmount, ItemId, RecipeDefinition, RecipeId, StationId, ToolId } from './types.ts';
+import { PLACEABLE_IDS, PLACEABLES } from './stations.ts';
 
 const amount = (itemId: ItemId, count: number): ItemAmount => ({ itemId, count });
 
@@ -81,6 +82,10 @@ const RECIPE_LIST: RecipeDefinition[] = [
   recipe('hardware', 'Hardware', 'forge',
     [amount('scrap_metal', 1), amount('nails', 2), amount('charcoal', 1)], amount('hardware', 2),
     'Bolts and brackets from whatever is left.'),
+  // The camp things (wave B): by hand, at the cost and with the tools they took to bolt onto the canoe. One is made
+  // whole and carried, then set down on the ground (`sim/placed.ts`).
+  ...PLACEABLE_IDS.map((id) => recipe(id, PLACEABLES[id].name, 'hands', PLACEABLES[id].cost, amount(id, 1),
+    PLACEABLES[id].description, PLACEABLES[id].tools)),
 ];
 
 export const RECIPES: Record<RecipeId, RecipeDefinition> = Object.fromEntries(

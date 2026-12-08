@@ -195,12 +195,16 @@ export function countHeld(state: GameState, itemId: ItemId): number {
   return total;
 }
 
-/** What one player can use right now: the crew's tools, the key items, their backpack and the cargo in reach. */
-export function countAccessible(state: GameState, player: PlayerState, itemId: ItemId): number {
+/**
+ * What one player can use right now: the crew's tools, the key items, their backpack and the cargo in reach.
+ * `cargo` false leaves the cargo out whatever the reach: a camp thing on the ground works only with what is carried
+ * to it (`cargoAtPlacedStation` in `placed.ts`).
+ */
+export function countAccessible(state: GameState, player: PlayerState, itemId: ItemId, cargo = true): number {
   if (ITEMS[itemId].category === 'tool') return hasTool(state, itemId as ToolId) ? 1 : 0;
   if (!isStackable(itemId)) return state.keyItems[itemId] ?? 0;
   const inBackpack = countInStacks(player.backpack, itemId);
-  return cargoAccessible(state, player) ? inBackpack + countInStacks(state.canoe.cargo, itemId) : inBackpack;
+  return cargo && cargoAccessible(state, player) ? inBackpack + countInStacks(state.canoe.cargo, itemId) : inBackpack;
 }
 
 /** Containers in the order new items go into them. */
@@ -243,8 +247,8 @@ export function grantItems(state: GameState, player: PlayerState, items: ItemAmo
   return leftover;
 }
 
-/** Remove items the player can reach. Assumes the caller checked the counts. */
-export function spendItems(state: GameState, player: PlayerState, items: ItemAmount[]): void {
+/** Remove items the player can reach (the pack first, then the cargo unless `cargo` is false). Assumes the caller checked the counts. */
+export function spendItems(state: GameState, player: PlayerState, items: ItemAmount[], cargo = true): void {
   for (const { itemId, count } of items) {
     if (!isStackable(itemId)) {
       if (ITEMS[itemId].category === 'tool') continue;
@@ -254,15 +258,15 @@ export function spendItems(state: GameState, player: PlayerState, items: ItemAmo
       continue;
     }
     const fromBackpack = removeFromStacks(player.backpack, itemId, count);
-    if (fromBackpack < count) removeFromStacks(state.canoe.cargo, itemId, count - fromBackpack);
+    if (fromBackpack < count && cargo) removeFromStacks(state.canoe.cargo, itemId, count - fromBackpack);
   }
 }
 
 /** Items short of a cost, counting only what the player can reach right now. */
-export function itemsShort(state: GameState, player: PlayerState, cost: ItemAmount[], times = 1): ItemAmount[] {
+export function itemsShort(state: GameState, player: PlayerState, cost: ItemAmount[], times = 1, cargo = true): ItemAmount[] {
   const short: ItemAmount[] = [];
   for (const { itemId, count } of cost) {
-    const needed = count * times - countAccessible(state, player, itemId);
+    const needed = count * times - countAccessible(state, player, itemId, cargo);
     if (needed > 0) short.push({ itemId, count: needed });
   }
   return short;
@@ -272,12 +276,12 @@ export function itemsShort(state: GameState, player: PlayerState, cost: ItemAmou
  * Spend and gain in one go, or do nothing. Fails (returns false) when the
  * gained stacks would not fit once the spent ones are gone.
  */
-export function exchangeItems(state: GameState, player: PlayerState, spend: ItemAmount[], gain: ItemAmount[]): boolean {
+export function exchangeItems(state: GameState, player: PlayerState, spend: ItemAmount[], gain: ItemAmount[], cargo = true): boolean {
   const backpackBefore = player.backpack.map((stack) => ({ ...stack }));
   const cargoBefore = state.canoe.cargo.map((stack) => ({ ...stack }));
   const keyItemsBefore = { ...state.keyItems };
   const eventsBefore = state.events.length;
-  spendItems(state, player, spend);
+  spendItems(state, player, spend, cargo);
   const leftover = grantItems(state, player, gain);
   if (leftover.length === 0) return true;
   player.backpack = backpackBefore;
