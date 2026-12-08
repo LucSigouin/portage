@@ -3,7 +3,6 @@ import { defineConfig } from 'vitest/config';
 import { PIN_ROUTE, answerPins } from './src/viewer/pinbook.ts';
 import type { PinStore } from './src/viewer/pinbook.ts';
 import { MARK_ROUTE, answerMark } from './src/bench/marks.ts';
-import { softModelsPlugin } from './src/look/soft/serve.ts';
 
 // No Node typings are installed in this project, so the one Node module needed is asked for by a plain string.
 const { execFileSync } = (await import('node:child_process' as string)) as {
@@ -247,7 +246,7 @@ export default defineConfig(({ command, mode }) => {
   // (Read from the environment. The folder named here is this one, so no `.env` file elsewhere is ever opened.)
   const settings = loadEnv(mode, decodeURIComponent(new URL('.', import.meta.url).pathname), 'PORTAGE_');
   return {
-  plugins: [pinsPlugin(settings.PORTAGE_PINS || PINS_FOLDER), modelsPlugin(settings.PORTAGE_MODELS || MODELS_FOLDER), benchMarksPlugin(settings.PORTAGE_BENCH_MARKS || scratchFolder('revamp/bench/marks')), softModelsPlugin(scratchFolder('revamp'))],
+  plugins: [pinsPlugin(settings.PORTAGE_PINS || PINS_FOLDER), modelsPlugin(settings.PORTAGE_MODELS || MODELS_FOLDER), benchMarksPlugin(settings.PORTAGE_BENCH_MARKS || scratchFolder('revamp/bench/marks'))],
   define: {
     __PORTAGE_BUILD__: JSON.stringify(buildStamp(command)),
     __PORTAGE_VERSION__: JSON.stringify(buildVersion()),

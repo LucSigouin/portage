@@ -11,9 +11,15 @@ import { softPalette, sunAt } from '../../../src/look/soft/palette.ts';
 import { SOFT_SETTINGS, SOFT_TIERS, TIER_RUNGS, overBudget, pinnedTier, softTier } from '../../../src/look/soft/settings.ts';
 import { ALIASES, MISFITS, buildTable } from '../../../src/look/soft/models.ts';
 import type { ModelRow } from '../../../src/look/soft/models.ts';
-import { DENSE_MOST, densePlacements } from '../../../src/look/soft/dense.ts';
+import { DENSE_MOST, carryPlacements, densePlacements } from '../../../src/look/soft/dense.ts';
+import { CAMP_CLEARING } from '../../../src/sim/scatter.ts';
+import { COUNTRY } from '../../../src/data/country.ts';
+import { dryRows, trailRows } from '../../../src/look/portage-trails.ts';
+import { spotPosition } from '../../../src/data/index.ts';
+import { terrainHeight } from '../../../src/sim/index.ts';
 import { MISSING_CLIPS, clipFor } from '../../../src/look/soft/figure.ts';
 import { keepTree, propNearest } from '../../../src/look/soft/dress.ts';
+import { NEAR_FADE } from '../../../src/look/soft/materials.ts';
 
 const weather = (over: Partial<WeatherLook> = {}): WeatherLook => ({
   overcast: 0, visibility: 4000, rain: 0, storm: 0, veil: 0, windX: 0, windZ: 0,
@@ -82,6 +88,14 @@ describe('soft settings', () => {
     expect(SOFT_SETTINGS.phone.mirror).toBe(0);
   });
 
+  it('saves time below full, not only triangles: no multisampling and a pixel ratio of 1 at middle and phone', () => {
+    expect(SOFT_SETTINGS.full.msaa).toBe(true);
+    expect(SOFT_SETTINGS.middle.msaa).toBe(false);
+    expect(SOFT_SETTINGS.phone.msaa).toBe(false);
+    expect(SOFT_SETTINGS.middle.pixelRatio).toBeLessThan(SOFT_SETTINGS.full.pixelRatio);
+    expect(SOFT_SETTINGS.middle.pixelRatio).toBeLessThanOrEqual(1);
+  });
+
   it('says when a frame is over its budget, and only then', () => {
     expect(overBudget('phone', 450_000)).toBeNull();
     expect(overBudget('phone', 450_001)).toMatch(/OVER BUDGET \(phone\)/);
@@ -127,8 +141,11 @@ describe('soft model table', () => {
   });
 
   it('leaves a misfit model out: its coded stand-in is drawn', () => {
-    const misfit = Object.keys(MISFITS)[0];
-    expect(buildTable([row('m.glb', { id: misfit })]).has(misfit)).toBe(false);
+    const quarry = row('m.glb', { id: 'landmark/quarry_cut' });
+    expect(buildTable([quarry], { 'landmark/quarry_cut': 'the camera ends inside it' }).has('landmark/quarry_cut')).toBe(false);
+    // The refitted quarry passes the ground check and is off the list: it is drawn as its model.
+    expect(MISFITS).not.toHaveProperty('landmark/quarry_cut');
+    expect(buildTable([quarry]).has('landmark/quarry_cut')).toBe(true);
   });
 
   it('matches an alias by the row name before the file name', () => {
@@ -142,20 +159,49 @@ describe('soft model table', () => {
 });
 
 describe('soft undergrowth', () => {
-  it('is never inside the ground the game keeps clear, nor on a resource node, on every island', () => {
+  it('is never inside the ground the game keeps clear, nor on a resource node, on every island; low cover only in a camp', () => {
     let total = 0;
+    let inRing = 0;
     for (const island of ISLANDS) {
       const placements = densePlacements(island);
       total += placements.length;
       expect(placements.length).toBeLessThanOrEqual(DENSE_MOST);
-      const circles = keepOutCircles(island);
+      // The camp's clearing takes low cover now (grass, flowers, ferns): every other circle stays bare.
+      const camp = island.camp ? spotPosition(island, island.camp.spot) : null;
+      const isRing = (circle: { x: number; z: number; radius: number }): boolean => camp !== null && circle.x === camp.x && circle.z === camp.z && circle.radius === CAMP_CLEARING;
+      const circles = keepOutCircles(island).filter((circle) => !isRing(circle));
       const nodes = NODES_BY_ISLAND[island.id] ?? [];
       for (const placed of placements) {
+        if (camp && Math.hypot(camp.x - placed.x, camp.z - placed.z) < CAMP_CLEARING) {
+          expect(['grass', 'flowers', 'fern']).toContain(placed.kind);
+          inRing += 1;
+        }
         for (const circle of circles) expect(Math.hypot(circle.x - placed.x, circle.z - placed.z)).toBeGreaterThanOrEqual(circle.radius);
         for (const node of nodes) expect(Math.hypot(node.position.x - placed.x, node.position.z - placed.z)).toBeGreaterThanOrEqual(2.4);
       }
     }
     expect(total).toBeGreaterThan(1000);
+    expect(inRing).toBeGreaterThan(50);
+  });
+
+  it('grows by every carry, off its trail and on dry ground', () => {
+    const carries = carryPlacements();
+    expect(carries.length).toBeGreaterThanOrEqual(5);
+    COUNTRY.links.filter((link) => link.kind === 'portage').forEach((link) => {
+      const index = COUNTRY.links.indexOf(link);
+      const carry = carries.find((each) => each.id === `carry-${index}`)!;
+      expect(carry.placements.length).toBeGreaterThan(100);
+      const rows = dryRows(trailRows(link, 7300 + index * 97), (x, z) => terrainHeight(x, z));
+      for (const placed of carry.placements) {
+        expect(placed.y).toBeGreaterThanOrEqual(0.3);
+        // Off the trail: farther from every row's middle than that row's half width.
+        for (const row of rows) {
+          const along = (placed.x - row.x) * -row.acrossZ + (placed.z - row.z) * row.acrossX;
+          if (Math.abs(along) > 0.45) continue;
+          expect(Math.abs((placed.x - row.x) * row.acrossX + (placed.z - row.z) * row.acrossZ)).toBeGreaterThan(row.half);
+        }
+      }
+    });
   });
 
   it('is the same every time for an island', () => {
@@ -205,10 +251,11 @@ describe('soft far forest', () => {
 });
 
 describe('soft props by the eye', () => {
-  it('leaves a tree out only when the camera would stand in its crown; never a node, a landmark or the forest', () => {
-    expect(propNearest('prop/birch-1')).toBeGreaterThanOrEqual(4);
-    expect(propNearest('prop/birch-1')).toBeLessThan(6);
+  it('leaves out only a far stand-in by the eye; anything near fades out (gone at 1.2 m, whole from 3.5 m) instead of popping', () => {
     expect(propNearest('prop/birch-far')).toBeGreaterThan(40);
-    for (const id of ['node/birch', 'landmark/steeple', 'forest/tree', 'figure/crew']) expect(propNearest(id)).toBe(0);
+    for (const id of ['prop/birch-1', 'prop/spruce-3', 'node/birch', 'landmark/steeple', 'forest/tree', 'figure/crew']) expect(propNearest(id)).toBe(0);
+    expect(NEAR_FADE.gone).toBeGreaterThan(0.5);
+    expect(NEAR_FADE.whole).toBeGreaterThan(NEAR_FADE.gone);
+    expect(NEAR_FADE.whole).toBeLessThan(5);
   });
 });

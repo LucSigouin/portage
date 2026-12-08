@@ -38,6 +38,42 @@ mat4 softBone(){
  * A node's two halves (`world/spent.ts`): a vertex of the half that does not belong to the instance's state is put
  * outside the view. `SOFT_SPENT_ONLY`: the fresh half is never drawn (its model is drawn in its place, `dress.ts`).
  */
+/**
+ * A model near the eye fades out instead of filling the picture (a crown, a wall the camera stands in): gone under
+ * `NEAR_FADE.gone` metres, whole from `NEAR_FADE.whole`, a screen-door dither between (still drawn opaque: no sorting).
+ */
+export const NEAR_FADE = { gone: 1.2, whole: 3.5 };
+/**
+ * Where the one the camera follows is, in the eye's space (set each frame by the view): a model between the eye and
+ * them fades the same way within `SUBJECT_CLEAR` metres of the line of sight, so a wall never hides the player.
+ */
+export const SUBJECT_UNIFORM = { value: new THREE.Vector3(0, 0, 1e6) };
+export const SUBJECT_CLEAR = { gone: 0.7, whole: 1.6 };
+export const NEAR_FADE_VERTEX = /* glsl */ `
+  vSoftEye = length(mvPosition.xyz);
+  vSoftView = mvPosition.xyz;
+`;
+export const NEAR_FADE_PARS = /* glsl */ `
+uniform vec3 uSoftSubject;
+varying float vSoftEye;
+varying vec3 vSoftView;
+`;
+export const NEAR_FADE_FRAGMENT = /* glsl */ `
+  {
+    float keep = smoothstep(${NEAR_FADE.gone.toFixed(2)}, ${NEAR_FADE.whole.toFixed(2)}, vSoftEye);
+    float reach = dot(uSoftSubject, uSoftSubject);
+    float along = reach > 0. ? dot(vSoftView, uSoftSubject) / reach : 2.;
+    if (along > 0. && along < 1. - 0.8 / max(sqrt(reach), 0.8)) {
+      keep = min(keep, smoothstep(${SUBJECT_CLEAR.gone.toFixed(2)}, ${SUBJECT_CLEAR.whole.toFixed(2)}, length(vSoftView - uSoftSubject * along)));
+    }
+    if (keep < 1.) {
+      vec2 cell = mod(floor(gl_FragCoord.xy), 4.);
+      float bayer = mod(cell.x * 4. + cell.y * 9., 16.) / 16. + 1. / 32.;
+      if (keep < bayer) discard;
+    }
+  }
+`;
+
 export const HIDE_GONE = /* glsl */ `
 #ifdef SOFT_GONE
   if (aGone * (aInst.y - .5) > 0.) gl_Position = vec4(0., 0., -2., 1.);
@@ -105,8 +141,8 @@ function terrainColours(source: THREE.ShaderMaterial): TerrainColours {
   const mossDeep = read('uMossB', '#869664');
   const vector = (source.uniforms.uMoss?.value as THREE.Vector4 | undefined) ?? new THREE.Vector4(0.86, 0.8, 0, 1);
   return {
-    rockA: read('uRockA', '#b6ada3').multiplyScalar(0.82),
-    rockB: read('uRockB', '#c9aca0').multiplyScalar(0.82),
+    rockA: read('uRockA', '#b6ada3').multiplyScalar(0.95).lerp(SOFT_SAND, 0.3),
+    rockB: read('uRockB', '#c9aca0').multiplyScalar(0.95).lerp(SOFT_SAND, 0.3),
     moss: SOFT_GRASS.clone().lerp(moss.multiplyScalar(0.55), 0.3),
     mossDeep: SOFT_GRASS_DEEP.clone().lerp(mossDeep.multiplyScalar(0.55), 0.3),
     sand: SOFT_SAND.clone().lerp(read('uSand', '#e2d2ab').multiplyScalar(0.85), 0.3),

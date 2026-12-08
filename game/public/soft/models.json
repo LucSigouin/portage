@@ -1,0 +1,4648 @@
+[
+ {
+  "id": "animal/beaver",
+  "name": "beaver",
+  "file": "beaver.glb",
+  "far": null,
+  "triangles": 744,
+  "bytes": 49376,
+  "texture": 512,
+  "sizeMetres": [
+   0.334,
+   0.293,
+   1.126
+  ],
+  "clips": [
+   "gnaw",
+   "idle",
+   "slap",
+   "swim",
+   "walk"
+  ],
+  "parts": [
+   "beaver",
+   "beaver_rig",
+   "waterline"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 22:08",
+  "minutes": 35,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "water": {
+   "waterline": 0.22,
+   "underBy": {},
+   "how": "waterline = the empty `waterline`'s height (base at 0); underBy = clips that take the whole body under that line: how far its highest point goes under, and for how many frames of the clip (hide the model while it is under). Clips not listed never go fully under."
+  },
+  "folder": "living",
+  "url": "living/beaver.glb",
+  "farUrl": null,
+  "box": null,
+  "farBox": null
+ },
+ {
+  "id": "animal/beaverStumps",
+  "name": "beaverStumps",
+  "file": "beaverStumps.glb",
+  "far": null,
+  "triangles": 472,
+  "bytes": 20720,
+  "texture": 512,
+  "sizeMetres": [
+   1.962,
+   0.554,
+   1.359
+  ],
+  "clips": [],
+  "parts": [
+   "beaverStumps"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 22:08",
+  "minutes": 6,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "folder": "living",
+  "url": "living/beaverStumps.glb",
+  "farUrl": null,
+  "box": [
+   -0.981,
+   0,
+   -0.6797,
+   0.981,
+   0.5538,
+   0.6797
+  ],
+  "farBox": null
+ },
+ {
+  "id": "animal/gull",
+  "name": "gull",
+  "file": "gull.glb",
+  "far": null,
+  "triangles": 718,
+  "bytes": 37720,
+  "texture": 512,
+  "sizeMetres": [
+   0.2,
+   0.356,
+   0.647
+  ],
+  "clips": [
+   "fly",
+   "glide",
+   "idle",
+   "walk"
+  ],
+  "parts": [
+   "gull",
+   "gull_rig"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 22:08",
+  "minutes": 15,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "folder": "living",
+  "url": "living/gull.glb",
+  "farUrl": null,
+  "box": null,
+  "farBox": null
+ },
+ {
+  "id": "animal/gullYoung",
+  "name": "gullYoung",
+  "file": "gullYoung.glb",
+  "far": null,
+  "triangles": 738,
+  "bytes": 35380,
+  "texture": 512,
+  "sizeMetres": [
+   0.2,
+   0.356,
+   0.632
+  ],
+  "clips": [
+   "beg",
+   "fly",
+   "idle",
+   "walk"
+  ],
+  "parts": [
+   "gullYoung",
+   "gullYoung_rig"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 22:08",
+  "minutes": 5,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "folder": "living",
+  "url": "living/gullYoung.glb",
+  "farUrl": null,
+  "box": null,
+  "farBox": null
+ },
+ {
+  "id": "animal/heron",
+  "name": "heron",
+  "file": "heron.glb",
+  "far": null,
+  "triangles": 736,
+  "bytes": 38460,
+  "texture": 512,
+  "sizeMetres": [
+   0.221,
+   1.132,
+   0.768
+  ],
+  "clips": [
+   "alert",
+   "fly",
+   "idle",
+   "strike",
+   "wade"
+  ],
+  "parts": [
+   "heron",
+   "heron_rig"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 22:08",
+  "minutes": 15,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "folder": "living",
+  "url": "living/heron.glb",
+  "farUrl": null,
+  "box": null,
+  "farBox": null
+ },
+ {
+  "id": "animal/jay",
+  "name": "jay",
+  "file": "jay.glb",
+  "far": null,
+  "triangles": 692,
+  "bytes": 34188,
+  "texture": 512,
+  "sizeMetres": [
+   0.144,
+   0.181,
+   0.317
+  ],
+  "clips": [
+   "fly",
+   "hop",
+   "idle",
+   "peck"
+  ],
+  "parts": [
+   "jay",
+   "jay_rig"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 22:08",
+  "minutes": 15,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "folder": "living",
+  "url": "living/jay.glb",
+  "farUrl": null,
+  "box": null,
+  "farBox": null
+ },
+ {
+  "id": "animal/loon",
+  "name": "loon",
+  "file": "loon.glb",
+  "far": null,
+  "triangles": 872,
+  "bytes": 42220,
+  "texture": 512,
+  "sizeMetres": [
+   0.262,
+   0.325,
+   0.971
+  ],
+  "clips": [
+   "dive",
+   "idle",
+   "stretch",
+   "swim"
+  ],
+  "parts": [
+   "loon",
+   "loon_rig",
+   "waterline"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 22:08",
+  "minutes": 15,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "water": {
+   "waterline": 0.11,
+   "underBy": {
+    "dive": {
+     "metres": 0.274,
+     "frames": 33
+    }
+   },
+   "how": "waterline = the empty `waterline`'s height (base at 0); underBy = clips that take the whole body under that line: how far its highest point goes under, and for how many frames of the clip (hide the model while it is under). Clips not listed never go fully under."
+  },
+  "folder": "living",
+  "url": "living/loon.glb",
+  "farUrl": null,
+  "box": null,
+  "farBox": null
+ },
+ {
+  "id": "animal/loonChick",
+  "name": "loonChick",
+  "file": "loonChick.glb",
+  "far": null,
+  "triangles": 572,
+  "bytes": 25440,
+  "texture": 512,
+  "sizeMetres": [
+   0.156,
+   0.209,
+   0.425
+  ],
+  "clips": [
+   "idle",
+   "swim"
+  ],
+  "parts": [
+   "loonChick",
+   "loonChick_rig",
+   "waterline"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 22:08",
+  "minutes": 20,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "water": {
+   "waterline": 0.0528,
+   "underBy": {},
+   "how": "waterline = the empty `waterline`'s height (base at 0); underBy = clips that take the whole body under that line: how far its highest point goes under, and for how many frames of the clip (hide the model while it is under). Clips not listed never go fully under."
+  },
+  "folder": "living",
+  "url": "living/loonChick.glb",
+  "farUrl": null,
+  "box": null,
+  "farBox": null
+ },
+ {
+  "id": "animal/loonNest",
+  "name": "loonNest",
+  "file": "loonNest.glb",
+  "far": null,
+  "triangles": 244,
+  "bytes": 13520,
+  "texture": 512,
+  "sizeMetres": [
+   0.792,
+   0.16,
+   0.818
+  ],
+  "clips": [],
+  "parts": [
+   "loonNest"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 22:08",
+  "minutes": 6,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "folder": "living",
+  "url": "living/loonNest.glb",
+  "farUrl": null,
+  "box": [
+   -0.3961,
+   0,
+   -0.4088,
+   0.3961,
+   0.1596,
+   0.4088
+  ],
+  "farBox": null
+ },
+ {
+  "id": "animal/moose",
+  "name": "moose",
+  "file": "moose.glb",
+  "far": null,
+  "triangles": 3808,
+  "bytes": 154848,
+  "texture": 512,
+  "sizeMetres": [
+   1.909,
+   2.485,
+   2.977
+  ],
+  "clips": [
+   "alert",
+   "graze",
+   "idle",
+   "trot",
+   "wade",
+   "walk"
+  ],
+  "parts": [
+   "moose",
+   "moose_rig"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 22:08",
+  "minutes": 20,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "folder": "living",
+  "url": "living/moose.glb",
+  "farUrl": null,
+  "box": null,
+  "farBox": null
+ },
+ {
+  "id": "animal/mooseTracks",
+  "name": "mooseTracks",
+  "file": "mooseTracks.glb",
+  "far": null,
+  "triangles": 512,
+  "bytes": 20140,
+  "texture": 512,
+  "sizeMetres": [
+   0.467,
+   0.006,
+   3.731
+  ],
+  "clips": [],
+  "parts": [
+   "mooseTracks"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 22:08",
+  "minutes": 5,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "folder": "living",
+  "url": "living/mooseTracks.glb",
+  "farUrl": null,
+  "box": [
+   -0.2333,
+   0,
+   -1.8654,
+   0.2333,
+   0.006,
+   1.8654
+  ],
+  "farBox": null
+ },
+ {
+  "id": "animal/otter",
+  "name": "otter",
+  "file": "otter.glb",
+  "far": null,
+  "triangles": 918,
+  "bytes": 53740,
+  "texture": 512,
+  "sizeMetres": [
+   0.207,
+   0.293,
+   1.119
+  ],
+  "clips": [
+   "doze",
+   "idle",
+   "lope",
+   "play",
+   "swim"
+  ],
+  "parts": [
+   "otter",
+   "otter_rig",
+   "waterline"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 22:10",
+  "minutes": 30,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "water": {
+   "waterline": 0.2,
+   "underBy": {},
+   "how": "waterline = the empty `waterline`'s height (base at 0); underBy = clips that take the whole body under that line: how far its highest point goes under, and for how many frames of the clip (hide the model while it is under). Clips not listed never go fully under."
+  },
+  "folder": "living",
+  "url": "living/otter.glb",
+  "farUrl": null,
+  "box": null,
+  "farBox": null
+ },
+ {
+  "id": "animal/otterSlide",
+  "name": "otterSlide",
+  "file": "otterSlide.glb",
+  "far": null,
+  "triangles": 164,
+  "bytes": 10172,
+  "texture": 512,
+  "sizeMetres": [
+   1.011,
+   0.02,
+   3.4
+  ],
+  "clips": [],
+  "parts": [
+   "otterSlide"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 22:08",
+  "minutes": 6,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "folder": "living",
+  "url": "living/otterSlide.glb",
+  "farUrl": null,
+  "box": [
+   -0.5055,
+   0,
+   -1.7,
+   0.5055,
+   0.02,
+   1.7
+  ],
+  "farBox": null
+ },
+ {
+  "id": "animal/raven",
+  "name": "raven",
+  "file": "raven.glb",
+  "far": null,
+  "triangles": 700,
+  "bytes": 40172,
+  "texture": 512,
+  "sizeMetres": [
+   0.214,
+   0.388,
+   0.725
+  ],
+  "clips": [
+   "croak",
+   "fly",
+   "glide",
+   "hop",
+   "idle"
+  ],
+  "parts": [
+   "raven",
+   "raven_rig"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 22:08",
+  "minutes": 6,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "folder": "living",
+  "url": "living/raven.glb",
+  "farUrl": null,
+  "box": null,
+  "farBox": null
+ },
+ {
+  "id": "animal/whiteRock",
+  "name": "whiteRock",
+  "file": "whiteRock.glb",
+  "far": null,
+  "triangles": 1030,
+  "bytes": 42340,
+  "texture": 512,
+  "sizeMetres": [
+   12.269,
+   0.547,
+   12.931
+  ],
+  "clips": [],
+  "parts": [
+   "whiteRock"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 22:08",
+  "minutes": 6,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "folder": "living",
+  "url": "living/whiteRock.glb",
+  "farUrl": null,
+  "box": [
+   -6.1344,
+   0,
+   -6.4656,
+   6.1344,
+   0.5471,
+   6.4656
+  ],
+  "farBox": null
+ },
+ {
+  "name": "bush",
+  "file": "bush.glb",
+  "triangles": 240,
+  "bytes": 20624,
+  "texture": 512,
+  "sizeMetres": [
+   1.395,
+   0.764,
+   0.91
+  ],
+  "clips": [],
+  "parts": [
+   "bush"
+  ],
+  "instanced": true,
+  "made": "2026-12-07 15:20",
+  "minutes": 0.5,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "minutesNote": "about; wall clock of this agent, from script start to the last accepted build",
+  "folder": "blender",
+  "url": "blender/bush.glb",
+  "farUrl": null,
+  "box": [
+   -0.6974,
+   0,
+   -0.4551,
+   0.6974,
+   0.7639,
+   0.4551
+  ],
+  "farBox": null
+ },
+ {
+  "id": "crew/odile",
+  "name": "odile",
+  "file": "odile.glb",
+  "far": null,
+  "triangles": 5840,
+  "bytes": 213076,
+  "texture": 512,
+  "sizeMetres": [
+   0.837,
+   1.711,
+   0.564
+  ],
+  "clips": [
+   "carry",
+   "chop",
+   "gather",
+   "idle",
+   "paddle",
+   "portage",
+   "sit",
+   "walk",
+   "work"
+  ],
+  "parts": [
+   "odile",
+   "figure_rig",
+   "held_basket",
+   "held_stick",
+   "park_basket",
+   "park_stick",
+   "prop_axe",
+   "prop_bundle",
+   "prop_canoe",
+   "prop_hammer",
+   "prop_paddle",
+   "prop_stick"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 22:08",
+  "minutes": 12,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "folder": "living",
+  "url": "living/odile.glb",
+  "farUrl": null,
+  "box": [
+   -0.4325,
+   0.0188,
+   -0.1881,
+   0.4042,
+   1.1757,
+   0.0023
+  ],
+  "farBox": null
+ },
+ {
+  "id": "crew/player-1",
+  "name": "player-1",
+  "file": "player-1.glb",
+  "far": null,
+  "triangles": 5240,
+  "bytes": 191796,
+  "texture": 512,
+  "sizeMetres": [
+   0.711,
+   1.865,
+   0.55
+  ],
+  "clips": [
+   "carry",
+   "chop",
+   "gather",
+   "idle",
+   "paddle",
+   "portage",
+   "sit",
+   "walk",
+   "work"
+  ],
+  "parts": [
+   "player-1",
+   "figure_rig",
+   "prop_axe",
+   "prop_bundle",
+   "prop_canoe",
+   "prop_hammer",
+   "prop_paddle",
+   "prop_stick"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 22:08",
+  "minutes": 25,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "folder": "living",
+  "url": "living/player-1.glb",
+  "farUrl": null,
+  "box": [
+   -0.0005,
+   1.2486,
+   -0.0025,
+   0.0005,
+   1.2508,
+   0.0025
+  ],
+  "farBox": null
+ },
+ {
+  "id": "crew/player-2",
+  "name": "player-2",
+  "file": "player-2.glb",
+  "far": null,
+  "triangles": 5080,
+  "bytes": 188856,
+  "texture": 512,
+  "sizeMetres": [
+   0.736,
+   1.81,
+   0.527
+  ],
+  "clips": [
+   "carry",
+   "chop",
+   "gather",
+   "idle",
+   "paddle",
+   "portage",
+   "sit",
+   "walk",
+   "work"
+  ],
+  "parts": [
+   "player-2",
+   "figure_rig",
+   "prop_axe",
+   "prop_bundle",
+   "prop_canoe",
+   "prop_hammer",
+   "prop_paddle",
+   "prop_stick"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 22:08",
+  "minutes": 12,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "folder": "living",
+  "url": "living/player-2.glb",
+  "farUrl": null,
+  "box": [
+   -0.0005,
+   1.2486,
+   -0.0025,
+   0.0005,
+   1.2508,
+   0.0025
+  ],
+  "farBox": null
+ },
+ {
+  "id": "crew/player-3",
+  "name": "player-3",
+  "file": "player-3.glb",
+  "far": null,
+  "triangles": 5100,
+  "bytes": 189292,
+  "texture": 512,
+  "sizeMetres": [
+   0.692,
+   1.769,
+   0.477
+  ],
+  "clips": [
+   "carry",
+   "chop",
+   "gather",
+   "idle",
+   "paddle",
+   "portage",
+   "sit",
+   "walk",
+   "work"
+  ],
+  "parts": [
+   "player-3",
+   "figure_rig",
+   "prop_axe",
+   "prop_bundle",
+   "prop_canoe",
+   "prop_hammer",
+   "prop_paddle",
+   "prop_stick"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 22:08",
+  "minutes": 12,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "folder": "living",
+  "url": "living/player-3.glb",
+  "farUrl": null,
+  "box": [
+   -0.0005,
+   1.2486,
+   -0.0025,
+   0.0005,
+   1.2508,
+   0.0025
+  ],
+  "farBox": null
+ },
+ {
+  "id": "crew/player-4",
+  "name": "player-4",
+  "file": "player-4.glb",
+  "far": null,
+  "triangles": 4704,
+  "bytes": 181684,
+  "texture": 512,
+  "sizeMetres": [
+   0.688,
+   1.83,
+   0.461
+  ],
+  "clips": [
+   "carry",
+   "chop",
+   "gather",
+   "idle",
+   "paddle",
+   "portage",
+   "sit",
+   "walk",
+   "work"
+  ],
+  "parts": [
+   "player-4",
+   "figure_rig",
+   "prop_axe",
+   "prop_bundle",
+   "prop_canoe",
+   "prop_hammer",
+   "prop_paddle",
+   "prop_stick"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 22:08",
+  "minutes": 12,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "folder": "living",
+  "url": "living/player-4.glb",
+  "farUrl": null,
+  "box": [
+   -0.0005,
+   1.2486,
+   -0.0025,
+   0.0005,
+   1.2508,
+   0.0025
+  ],
+  "farBox": null
+ },
+ {
+  "id": "crew/tink",
+  "name": "tink",
+  "file": "tink.glb",
+  "far": null,
+  "triangles": 5362,
+  "bytes": 203292,
+  "texture": 512,
+  "sizeMetres": [
+   0.737,
+   1.82,
+   0.655
+  ],
+  "clips": [
+   "carry",
+   "chop",
+   "gather",
+   "idle",
+   "paddle",
+   "portage",
+   "sit",
+   "walk",
+   "work"
+  ],
+  "parts": [
+   "tink",
+   "figure_rig",
+   "held_aerial",
+   "held_wrench",
+   "park_wrench",
+   "prop_axe",
+   "prop_bundle",
+   "prop_canoe",
+   "prop_hammer",
+   "prop_paddle",
+   "prop_stick"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 22:08",
+  "minutes": 10,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "folder": "living",
+  "url": "living/tink.glb",
+  "farUrl": null,
+  "box": [
+   -0.1301,
+   0.8499,
+   -0.0351,
+   0.2875,
+   1.4007,
+   0.4401
+  ],
+  "farBox": null
+ },
+ {
+  "id": "crew/tom",
+  "name": "tom",
+  "file": "tom.glb",
+  "far": null,
+  "triangles": 5834,
+  "bytes": 217904,
+  "texture": 512,
+  "sizeMetres": [
+   0.703,
+   1.76,
+   0.44
+  ],
+  "clips": [
+   "carry",
+   "chop",
+   "gather",
+   "idle",
+   "paddle",
+   "portage",
+   "sit",
+   "sit_hurt",
+   "walk",
+   "work"
+  ],
+  "parts": [
+   "tom",
+   "figure_rig",
+   "held_radio",
+   "park_radio",
+   "prop_axe",
+   "prop_bundle",
+   "prop_canoe",
+   "prop_hammer",
+   "prop_paddle",
+   "prop_stick",
+   "prop_stone"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 22:08",
+  "minutes": 22,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "folder": "living",
+  "url": "living/tom.glb",
+  "farUrl": null,
+  "box": [
+   -0.235,
+   0.8499,
+   -0.0351,
+   0.2875,
+   1.2508,
+   0.0025
+  ],
+  "farBox": null
+ },
+ {
+  "id": "crew/wren",
+  "name": "wren",
+  "file": "wren.glb",
+  "far": null,
+  "triangles": 5234,
+  "bytes": 199204,
+  "texture": 512,
+  "sizeMetres": [
+   0.733,
+   1.879,
+   0.569
+  ],
+  "clips": [
+   "carry",
+   "chop",
+   "gather",
+   "idle",
+   "paddle",
+   "portage",
+   "sit",
+   "walk",
+   "work"
+  ],
+  "parts": [
+   "wren",
+   "figure_rig",
+   "held_bell",
+   "park_bell",
+   "prop_axe",
+   "prop_bundle",
+   "prop_canoe",
+   "prop_hammer",
+   "prop_paddle",
+   "prop_stick"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 22:08",
+  "minutes": 10,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "folder": "living",
+  "url": "living/wren.glb",
+  "farUrl": null,
+  "box": [
+   -0.0005,
+   0.8923,
+   -0.0368,
+   0.302,
+   1.3133,
+   0.0841
+  ],
+  "farBox": null
+ },
+ {
+  "name": "deadfall",
+  "file": "deadfall.glb",
+  "triangles": 102,
+  "bytes": 11912,
+  "texture": 512,
+  "sizeMetres": [
+   2.809,
+   0.662,
+   0.974
+  ],
+  "clips": [],
+  "parts": [
+   "deadfall"
+  ],
+  "instanced": true,
+  "made": "2026-12-07 15:20",
+  "minutes": 1,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "minutesNote": "about; wall clock of this agent, from script start to the last accepted build",
+  "folder": "blender",
+  "url": "blender/deadfall.glb",
+  "farUrl": null,
+  "box": [
+   -1.4045,
+   0,
+   -0.4871,
+   1.4045,
+   0.6624,
+   0.4871
+  ],
+  "farBox": null
+ },
+ {
+  "name": "fern",
+  "file": "fern.glb",
+  "triangles": 192,
+  "bytes": 15136,
+  "texture": 512,
+  "sizeMetres": [
+   1.297,
+   0.508,
+   1.364
+  ],
+  "clips": [],
+  "parts": [
+   "fern"
+  ],
+  "instanced": true,
+  "made": "2026-12-07 15:20",
+  "minutes": 0.5,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "minutesNote": "about; wall clock of this agent, from script start to the last accepted build",
+  "folder": "blender",
+  "url": "blender/fern.glb",
+  "farUrl": null,
+  "box": [
+   -0.6486,
+   0,
+   -0.6819,
+   0.6486,
+   0.5079,
+   0.6819
+  ],
+  "farBox": null
+ },
+ {
+  "id": "landmark/beaver_dam",
+  "name": "Beaver dam",
+  "file": "beaver_dam.glb",
+  "far": null,
+  "triangles": 1792,
+  "bytes": 83724,
+  "sizeMetres": [
+   21.202,
+   2.357,
+   6.086
+  ],
+  "todaySizeMetres": [
+   22.245,
+   2.341,
+   6.447
+  ],
+  "todayTriangles": 4852,
+  "clips": [],
+  "parts": [
+   "bank",
+   "spill",
+   "sticks"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:23",
+  "minutes": 10,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "fixed": "2026-12-07 review fix 1: mud footing to -1.18 m below the ground line as today's; 21.2 x 2.36 x 6.09 m",
+  "palette": "art/palette atlas 8ed60d2c (shared by all groups), 2026-12-07 fix 7",
+  "folder": "places",
+  "url": "places/beaver_dam.glb",
+  "farUrl": null,
+  "box": [
+   -10.6012,
+   -1.1786,
+   -3.0428,
+   10.6012,
+   1.1787,
+   3.0428
+  ],
+  "farBox": null
+ },
+ {
+  "id": "landmark/beaver_lodge",
+  "name": "Beaver lodge",
+  "file": "beaver_lodge.glb",
+  "far": null,
+  "triangles": 1560,
+  "bytes": 74888,
+  "sizeMetres": [
+   5.135,
+   4.412,
+   6.214
+  ],
+  "todaySizeMetres": [
+   5.253,
+   4.488,
+   6.383
+  ],
+  "todayTriangles": 2692,
+  "clips": [],
+  "parts": [
+   "feed_pile",
+   "mound",
+   "poles",
+   "sticks"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:23",
+  "minutes": 6,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "fixed": "2026-12-07 review fix 1: mud dome to -1.98 m below the ground line as today's; 5.14 x 4.41 x 6.21 m",
+  "palette": "art/palette atlas 8ed60d2c (shared by all groups), 2026-12-07 fix 7",
+  "folder": "places",
+  "url": "places/beaver_lodge.glb",
+  "farUrl": null,
+  "box": [
+   -2.5674,
+   -1.9756,
+   -3.1068,
+   2.5674,
+   2.4368,
+   3.1068
+  ],
+  "farBox": null
+ },
+ {
+  "id": "landmark/bedroll",
+  "name": "Bedroll",
+  "file": "bedroll.glb",
+  "far": null,
+  "triangles": 884,
+  "bytes": 43720,
+  "sizeMetres": [
+   1.362,
+   0.326,
+   1.994
+  ],
+  "todaySizeMetres": [
+   1.42,
+   0.314,
+   1.975
+  ],
+  "todayTriangles": 212,
+  "clips": [],
+  "parts": [
+   "blanket",
+   "boots",
+   "mug",
+   "roll",
+   "sheet"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:23",
+  "minutes": 6,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "palette": "art/palette atlas 8ed60d2c (shared by all groups), 2026-12-07 fix 7",
+  "folder": "places",
+  "url": "places/bedroll.glb",
+  "farUrl": null,
+  "box": [
+   -0.681,
+   0,
+   -0.9969,
+   0.681,
+   0.3261,
+   0.9969
+  ],
+  "farBox": null
+ },
+ {
+  "id": "landmark/birch_grove",
+  "name": "Birch grove",
+  "file": "birch_grove.glb",
+  "far": null,
+  "triangles": 2632,
+  "bytes": 115436,
+  "sizeMetres": [
+   11.478,
+   9.237,
+   10.641
+  ],
+  "todaySizeMetres": [
+   10.696,
+   9.764,
+   10.445
+  ],
+  "todayTriangles": 10370,
+  "clips": [],
+  "parts": [
+   "fallen",
+   "leaves",
+   "trunks"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:23",
+  "minutes": 4,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "fixed": "2026-12-07 review fix 1: birches 7.2 to 9.8 m (today's stand on the islet's crown), reach 0.88 in z; 11.48 x 9.24 x 10.64 m",
+  "palette": "art/palette atlas 8ed60d2c (shared by all groups), 2026-12-07 fix 7",
+  "folder": "places",
+  "url": "places/birch_grove.glb",
+  "farUrl": null,
+  "box": [
+   -5.7388,
+   0,
+   -5.3205,
+   5.7388,
+   9.2368,
+   5.3205
+  ],
+  "farBox": null
+ },
+ {
+  "id": "landmark/blaze",
+  "name": "Blazed pine",
+  "file": "blaze.glb",
+  "far": null,
+  "triangles": 1268,
+  "bytes": 66524,
+  "sizeMetres": [
+   7.545,
+   16.564,
+   6.962
+  ],
+  "todaySizeMetres": [
+   7.433,
+   16.467,
+   6.758
+  ],
+  "todayTriangles": 2626,
+  "clips": [],
+  "parts": [
+   "blaze",
+   "chips",
+   "crown",
+   "old_blaze",
+   "rock",
+   "trunk"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:23",
+  "minutes": 10,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "palette": "art/palette atlas 8ed60d2c (shared by all groups), 2026-12-07 fix 7",
+  "folder": "places",
+  "url": "places/blaze.glb",
+  "farUrl": null,
+  "box": [
+   -3.7726,
+   0,
+   -3.4811,
+   3.7726,
+   16.5642,
+   3.4811
+  ],
+  "farBox": null
+ },
+ {
+  "id": "landmark/boathouse",
+  "name": "Tool shed",
+  "file": "boathouse.glb",
+  "far": null,
+  "triangles": 2488,
+  "bytes": 104496,
+  "sizeMetres": [
+   4.837,
+   3.733,
+   6.307
+  ],
+  "todaySizeMetres": [
+   4.951,
+   4,
+   6.66
+  ],
+  "todayTriangles": 666,
+  "clips": [],
+  "parts": [
+   "door_left",
+   "door_right",
+   "grindstone",
+   "inside",
+   "poles",
+   "prop_stick",
+   "roof",
+   "walls",
+   "window"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:23",
+  "minutes": 15,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "palette": "art/palette atlas 8ed60d2c (shared by all groups), 2026-12-07 fix 7",
+  "folder": "places",
+  "url": "places/boathouse.glb",
+  "farUrl": null,
+  "box": [
+   -2.4187,
+   0,
+   -3.1537,
+   2.4187,
+   3.7328,
+   3.1537
+  ],
+  "farBox": null
+ },
+ {
+  "id": "landmark/boom_logs",
+  "name": "Boom timbers",
+  "file": "boom_logs.glb",
+  "far": null,
+  "triangles": 1152,
+  "bytes": 52196,
+  "sizeMetres": [
+   29.345,
+   1.9,
+   11.084
+  ],
+  "todaySizeMetres": [
+   29.672,
+   2.08,
+   10.313
+  ],
+  "todayTriangles": 3704,
+  "clips": [],
+  "parts": [
+   "boom",
+   "cable",
+   "can",
+   "chains",
+   "loose",
+   "posts",
+   "spool"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:23",
+  "minutes": 8,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "palette": "art/palette atlas 8ed60d2c (shared by all groups), 2026-12-07 fix 7",
+  "folder": "places",
+  "url": "places/boom_logs.glb",
+  "farUrl": null,
+  "box": [
+   -14.6726,
+   0,
+   -5.5419,
+   14.6726,
+   1.9,
+   5.5419
+  ],
+  "farBox": null
+ },
+ {
+  "id": "landmark/burn_snags",
+  "name": "Black snags",
+  "file": "burn_snags.glb",
+  "far": null,
+  "triangles": 2894,
+  "bytes": 142348,
+  "sizeMetres": [
+   16.325,
+   13.074,
+   12.883
+  ],
+  "todaySizeMetres": [
+   15.941,
+   13.344,
+   13.371
+  ],
+  "todayTriangles": 7902,
+  "clips": [],
+  "parts": [
+   "berries",
+   "bushes",
+   "fallen",
+   "snags"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:23",
+  "minutes": 9,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "palette": "art/palette atlas 8ed60d2c (shared by all groups), 2026-12-07 fix 7",
+  "folder": "places",
+  "url": "places/burn_snags.glb",
+  "farUrl": null,
+  "box": [
+   -8.1623,
+   0,
+   -6.4415,
+   8.1623,
+   13.0735,
+   6.4415
+  ],
+  "farBox": null
+ },
+ {
+  "id": "landmark/bush_plane",
+  "name": "Bush plane",
+  "file": "bush_plane.glb",
+  "far": null,
+  "triangles": 1496,
+  "bytes": 75688,
+  "sizeMetres": [
+   14.027,
+   6.518,
+   9.671
+  ],
+  "todaySizeMetres": [
+   14.609,
+   7.126,
+   9.937
+  ],
+  "todayTriangles": 3746,
+  "clips": [],
+  "parts": [
+   "cowl",
+   "float_left",
+   "float_right",
+   "float_struts",
+   "fuselage",
+   "glass",
+   "prop",
+   "rust",
+   "tail",
+   "wing",
+   "wing_struts"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:23",
+  "minutes": 10,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "fixed": "2026-12-07 review fix 1: fuselage 0.45 m higher on the floats, fin 1.5 m, today's 0.2 rad pitch, bows in the mud; 14.0 x 6.52 x 9.67 m",
+  "palette": "art/palette atlas 8ed60d2c (shared by all groups), 2026-12-07 fix 7",
+  "folder": "places",
+  "url": "places/bush_plane.glb",
+  "farUrl": null,
+  "box": [
+   -7.0133,
+   -1.3561,
+   -4.8354,
+   7.0133,
+   5.1621,
+   4.8354
+  ],
+  "farBox": null
+ },
+ {
+  "id": "landmark/cabin_roof",
+  "name": "Hunt shack",
+  "file": "cabin_roof.glb",
+  "far": null,
+  "triangles": 2988,
+  "bytes": 128428,
+  "sizeMetres": [
+   8.187,
+   3.79,
+   8.723
+  ],
+  "todaySizeMetres": [
+   8.308,
+   5.34,
+   8.615
+  ],
+  "todayTriangles": 5784,
+  "clips": [],
+  "parts": [
+   "block",
+   "door",
+   "fallen_logs",
+   "fallen_roof",
+   "gable",
+   "grindstone",
+   "ridge",
+   "roof",
+   "walls",
+   "window"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:23",
+  "minutes": 8,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "fixed": "2026-12-07 review fix 1: today's fallen logs and chopping block spot; 8.19 x 3.79 x 8.72 m (y: fix/exceptions.json)",
+  "palette": "art/palette atlas 8ed60d2c (shared by all groups), 2026-12-07 fix 7",
+  "folder": "places",
+  "url": "places/cabin_roof.glb",
+  "farUrl": null,
+  "box": [
+   -4.0933,
+   0,
+   -4.3617,
+   4.0933,
+   3.79,
+   4.3617
+  ],
+  "farBox": null
+ },
+ {
+  "id": "landmark/campfire",
+  "name": "Campfire",
+  "file": "campfire.glb",
+  "far": null,
+  "triangles": 928,
+  "bytes": 54624,
+  "sizeMetres": [
+   3.048,
+   1.698,
+   1.733
+  ],
+  "todaySizeMetres": [
+   3.066,
+   1.62,
+   1.802
+  ],
+  "todayTriangles": 984,
+  "clips": [],
+  "parts": [
+   "embers",
+   "fire",
+   "logs",
+   "pot",
+   "ring",
+   "seat",
+   "tripod",
+   "woodpile"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:23",
+  "minutes": 8,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "palette": "art/palette atlas 8ed60d2c (shared by all groups), 2026-12-07 fix 7",
+  "folder": "places",
+  "url": "places/campfire.glb",
+  "farUrl": null,
+  "box": [
+   -1.5241,
+   0,
+   -0.8665,
+   1.5241,
+   1.6979,
+   0.8665
+  ],
+  "farBox": null
+ },
+ {
+  "id": "landmark/crane_arm",
+  "name": "Jammer winch",
+  "file": "crane_arm.glb",
+  "far": null,
+  "triangles": 1336,
+  "bytes": 63116,
+  "sizeMetres": [
+   6.266,
+   8.83,
+   8.562
+  ],
+  "todaySizeMetres": [
+   6.275,
+   8.704,
+   8.583
+  ],
+  "todayTriangles": 1752,
+  "clips": [],
+  "parts": [
+   "block",
+   "boom",
+   "cable",
+   "drum",
+   "frame",
+   "guys",
+   "log",
+   "sled",
+   "tongs"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:23",
+  "minutes": 10,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "palette": "art/palette atlas 8ed60d2c (shared by all groups), 2026-12-07 fix 7",
+  "folder": "places",
+  "url": "places/crane_arm.glb",
+  "farUrl": null,
+  "box": [
+   -3.1331,
+   0,
+   -4.2812,
+   3.1331,
+   8.83,
+   4.2812
+  ],
+  "farBox": null
+ },
+ {
+  "id": "landmark/dock",
+  "name": "Dock and skids",
+  "file": "dock.glb",
+  "far": null,
+  "triangles": 2184,
+  "bytes": 87076,
+  "sizeMetres": [
+   5.894,
+   2.71,
+   13.45
+  ],
+  "todaySizeMetres": [
+   7.401,
+   4.716,
+   51.028
+  ],
+  "todayTriangles": 6152,
+  "clips": [],
+  "parts": [
+   "boat",
+   "deck",
+   "head_things",
+   "posts"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:23",
+  "minutes": 12,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "fixed": "2026-12-07 review fixes 1 and 3: split into dock.glb (2,184 tris) and dock_skids.glb (1,668); size: fix/exceptions.json",
+  "palette": "art/palette atlas 8ed60d2c (shared by all groups), 2026-12-07 fix 7",
+  "folder": "places",
+  "url": "places/dock.glb",
+  "farUrl": null,
+  "box": [
+   -2.947,
+   0,
+   -6.7249,
+   2.947,
+   2.7097,
+   6.7249
+  ],
+  "farBox": null
+ },
+ {
+  "file": "dock_skids.glb",
+  "triangles": 1668,
+  "bytes": 73868,
+  "sizeMetres": [
+   6.399,
+   2.407,
+   14.859
+  ],
+  "parts": [
+   "crib",
+   "pointer",
+   "pointer_sunk",
+   "skids",
+   "winch"
+  ],
+  "id": "landmark/dock~dock_skids",
+  "name": "dock_skids",
+  "variantOf": "landmark/dock",
+  "folder": "places",
+  "url": "places/dock_skids.glb",
+  "farUrl": null,
+  "box": [
+   -3.1997,
+   0,
+   -7.4295,
+   3.1997,
+   2.4068,
+   7.4295
+  ],
+  "farBox": null
+ },
+ {
+  "id": "landmark/drying_rack",
+  "name": "Drying rack",
+  "file": "drying_rack.glb",
+  "far": null,
+  "triangles": 984,
+  "bytes": 50488,
+  "sizeMetres": [
+   6.134,
+   2.487,
+   2.741
+  ],
+  "todaySizeMetres": [
+   6.026,
+   2.428,
+   2.501
+  ],
+  "todayTriangles": 400,
+  "clips": [],
+  "parts": [
+   "boot",
+   "frame",
+   "line",
+   "pack",
+   "shirt",
+   "socks",
+   "stone"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:23",
+  "minutes": 8,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "palette": "art/palette atlas 8ed60d2c (shared by all groups), 2026-12-07 fix 7",
+  "folder": "places",
+  "url": "places/drying_rack.glb",
+  "farUrl": null,
+  "box": [
+   -3.0668,
+   0,
+   -1.3706,
+   3.0668,
+   2.4866,
+   1.3706
+  ],
+  "farBox": null
+ },
+ {
+  "id": "landmark/farmhouse",
+  "name": "Log cabin",
+  "file": "farmhouse.glb",
+  "far": null,
+  "triangles": 5964,
+  "bytes": 230488,
+  "sizeMetres": [
+   9.016,
+   5.164,
+   8.075
+  ],
+  "todaySizeMetres": [
+   9.832,
+   4.94,
+   7.649
+  ],
+  "todayTriangles": 6936,
+  "clips": [],
+  "parts": [
+   "chair",
+   "door",
+   "footing",
+   "gables",
+   "porch",
+   "roof",
+   "smoke",
+   "stovepipe",
+   "wall_gear",
+   "walls",
+   "windows",
+   "woodpile"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:23",
+  "minutes": 3,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "sizeWithSmokeMetres": [
+   9.016,
+   6.975,
+   8.075
+  ],
+  "fixed": "2026-12-07 review fix 5: smoke as round soft puffs (80-face spheres shaded smooth)",
+  "palette": "art/palette atlas 8ed60d2c (shared by all groups), 2026-12-07 fix 7",
+  "folder": "places",
+  "url": "places/farmhouse.glb",
+  "farUrl": null,
+  "box": [
+   -4.5079,
+   0,
+   -4.0375,
+   4.5079,
+   6.9752,
+   4.0375
+  ],
+  "farBox": null
+ },
+ {
+  "id": "landmark/fire_tower",
+  "name": "Fire tower",
+  "file": "fire_tower.glb",
+  "far": null,
+  "triangles": 2956,
+  "bytes": 117564,
+  "sizeMetres": [
+   5.49,
+   26.67,
+   5.49
+  ],
+  "todaySizeMetres": [
+   5.5,
+   27,
+   5.5
+  ],
+  "todayTriangles": 2896,
+  "clips": [],
+  "parts": [
+   "cab",
+   "deck",
+   "footings",
+   "glass",
+   "lattice",
+   "roof",
+   "sign",
+   "stairs"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:23",
+  "minutes": 17,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "palette": "art/palette atlas 8ed60d2c (shared by all groups), 2026-12-07 fix 7",
+  "folder": "places",
+  "url": "places/fire_tower.glb",
+  "farUrl": null,
+  "box": [
+   -2.7449,
+   0,
+   -2.7449,
+   2.7449,
+   26.67,
+   2.7449
+  ],
+  "farBox": null
+ },
+ {
+  "id": "landmark/forge_hearth",
+  "name": "Smithy hearth",
+  "file": "forge_hearth.glb",
+  "far": null,
+  "triangles": 2666,
+  "bytes": 113324,
+  "sizeMetres": [
+   4.04,
+   4.389,
+   3.804
+  ],
+  "todaySizeMetres": [
+   4,
+   4.61,
+   3.675
+  ],
+  "todayTriangles": 580,
+  "clips": [],
+  "parts": [
+   "anvil",
+   "barrel",
+   "bellows",
+   "coals",
+   "fire",
+   "hearth",
+   "posts",
+   "roof",
+   "smoke",
+   "stack",
+   "tools"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:23",
+  "minutes": 3,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "sizeWithSmokeMetres": [
+   4.04,
+   7.411,
+   3.804
+  ],
+  "fixed": "2026-12-07 review fix 5: smoke as round soft puffs (80-face spheres shaded smooth)",
+  "palette": "art/palette atlas 8ed60d2c (shared by all groups), 2026-12-07 fix 7",
+  "folder": "places",
+  "url": "places/forge_hearth.glb",
+  "farUrl": null,
+  "box": [
+   -2.02,
+   0,
+   -1.902,
+   2.02,
+   7.4112,
+   1.902
+  ],
+  "farBox": null
+ },
+ {
+  "id": "landmark/lean_to",
+  "name": "Lean-to",
+  "file": "lean_to.glb",
+  "far": null,
+  "triangles": 1536,
+  "bytes": 73720,
+  "sizeMetres": [
+   4.009,
+   2.568,
+   3.055
+  ],
+  "todaySizeMetres": [
+   3.801,
+   2.617,
+   3.032
+  ],
+  "todayTriangles": 630,
+  "clips": [],
+  "parts": [
+   "bed",
+   "frame",
+   "gear",
+   "lantern",
+   "lantern_glow",
+   "roof",
+   "tarp"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:23",
+  "minutes": 10,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "palette": "art/palette atlas 8ed60d2c (shared by all groups), 2026-12-07 fix 7",
+  "folder": "places",
+  "url": "places/lean_to.glb",
+  "farUrl": null,
+  "box": [
+   -2.0043,
+   0,
+   -1.5277,
+   2.0043,
+   2.5678,
+   1.5277
+  ],
+  "farBox": null
+ },
+ {
+  "id": "landmark/leaning_pine",
+  "name": "Leaning pine",
+  "file": "leaning_pine.glb",
+  "far": null,
+  "triangles": 1216,
+  "bytes": 63052,
+  "sizeMetres": [
+   6.194,
+   12.462,
+   13.568
+  ],
+  "todaySizeMetres": [
+   6.251,
+   13.045,
+   13.519
+  ],
+  "todayTriangles": 3390,
+  "clips": [],
+  "parts": [
+   "bank",
+   "crown",
+   "roots",
+   "stones",
+   "trunk"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:23",
+  "minutes": 3,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "fixed": "2026-12-07 review fix 1: limb reach 2.2; 6.19 x 12.46 x 13.57 m",
+  "palette": "art/palette atlas 8ed60d2c (shared by all groups), 2026-12-07 fix 7",
+  "folder": "places",
+  "url": "places/leaning_pine.glb",
+  "farUrl": null,
+  "box": [
+   -3.0968,
+   0,
+   -6.7839,
+   3.0968,
+   12.4624,
+   6.7839
+  ],
+  "farBox": null
+ },
+ {
+  "id": "landmark/orchard_rows",
+  "name": "Apple trees",
+  "file": "orchard_rows.glb",
+  "far": null,
+  "triangles": 1752,
+  "bytes": 85928,
+  "sizeMetres": [
+   13.845,
+   5.162,
+   10.77
+  ],
+  "todaySizeMetres": [
+   14.716,
+   5.596,
+   10.85
+  ],
+  "todayTriangles": 3692,
+  "clips": [],
+  "parts": [
+   "apples",
+   "basket",
+   "ladder",
+   "leaves",
+   "trunks"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:23",
+  "minutes": 10,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "palette": "art/palette atlas 8ed60d2c (shared by all groups), 2026-12-07 fix 7",
+  "folder": "places",
+  "url": "places/orchard_rows.glb",
+  "farUrl": null,
+  "box": [
+   -6.9223,
+   0,
+   -5.3849,
+   6.9223,
+   5.1615,
+   5.3849
+  ],
+  "farBox": null
+ },
+ {
+  "id": "landmark/quarry_cut",
+  "name": "Prospector’s pit",
+  "file": "quarry_cut.glb",
+  "far": null,
+  "triangles": 5868,
+  "bytes": 270688,
+  "sizeMetres": [
+   48.784,
+   16.512,
+   30.612
+  ],
+  "todaySizeMetres": [
+   49.067,
+   16.219,
+   31.434
+  ],
+  "todayTriangles": 6910,
+  "clips": [],
+  "parts": [
+   "barrow",
+   "block_r0_c0",
+   "block_r0_c1",
+   "block_r0_c2",
+   "block_r0_c3",
+   "block_r0_c4",
+   "block_r0_c5",
+   "block_r1_c0",
+   "block_r1_c1",
+   "block_r1_c2",
+   "block_r1_c3",
+   "block_r1_c4",
+   "block_r1_c5",
+   "block_r2_c0",
+   "block_r2_c1",
+   "block_r2_c2",
+   "block_r2_c3",
+   "block_r2_c4",
+   "block_r2_c5",
+   "bucket",
+   "collar",
+   "drum",
+   "headframe",
+   "pick",
+   "spoil"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:23",
+  "minutes": 15,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "fixed": "2026-12-07 review fixes 1 and 4: blocks on the rules' cut plane in the rules' frame, gear at today's spots; loose blocks, leaning slabs and a boulder each bench; 48.8 x 16.5 x 30.6 m",
+  "palette": "art/palette atlas 8ed60d2c (shared by all groups), 2026-12-07 fix 7",
+  "folder": "places",
+  "url": "places/quarry_cut.glb",
+  "farUrl": null,
+  "box": [
+   -24.2584,
+   -10.3956,
+   -24.039,
+   24.5253,
+   6.1168,
+   6.5731
+  ],
+  "farBox": null
+ },
+ {
+  "id": "landmark/radio_tower",
+  "name": "Cairn",
+  "file": "radio_tower.glb",
+  "far": null,
+  "triangles": 2144,
+  "bytes": 122276,
+  "sizeMetres": [
+   3.045,
+   2.108,
+   2.982
+  ],
+  "todaySizeMetres": [
+   2.929,
+   2.131,
+   2.79
+  ],
+  "todayTriangles": 9012,
+  "clips": [],
+  "parts": [
+   "cairn",
+   "dads_stone",
+   "ring",
+   "slab"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:23",
+  "minutes": 12,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "palette": "art/palette atlas 8ed60d2c (shared by all groups), 2026-12-07 fix 7",
+  "folder": "places",
+  "url": "places/radio_tower.glb",
+  "farUrl": null,
+  "box": [
+   -1.5226,
+   0,
+   -1.4909,
+   1.5226,
+   2.1081,
+   1.4909
+  ],
+  "farBox": null
+ },
+ {
+  "id": "landmark/ranger_hut",
+  "name": "Ranger’s hut",
+  "file": "ranger_hut.glb",
+  "far": null,
+  "triangles": 2920,
+  "bytes": 111940,
+  "sizeMetres": [
+   4.71,
+   4.154,
+   4.03
+  ],
+  "todaySizeMetres": [
+   4.6,
+   4.39,
+   4.055
+  ],
+  "todayTriangles": 2424,
+  "clips": [],
+  "parts": [
+   "bench",
+   "door",
+   "footing",
+   "roof",
+   "sign",
+   "smoke",
+   "stovepipe",
+   "walls",
+   "window",
+   "woodpile"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:23",
+  "minutes": 3,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "sizeWithSmokeMetres": [
+   4.71,
+   5.078,
+   4.03
+  ],
+  "fixed": "2026-12-07 review fix 5: smoke as round soft puffs (80-face spheres shaded smooth)",
+  "palette": "art/palette atlas 8ed60d2c (shared by all groups), 2026-12-07 fix 7",
+  "folder": "places",
+  "url": "places/ranger_hut.glb",
+  "farUrl": null,
+  "box": [
+   -2.355,
+   0,
+   -2.015,
+   2.355,
+   5.0781,
+   2.015
+  ],
+  "farBox": null
+ },
+ {
+  "id": "landmark/red_canoe",
+  "name": "Red canoe",
+  "file": "red_canoe.glb",
+  "far": null,
+  "triangles": 2876,
+  "bytes": 121556,
+  "sizeMetres": [
+   4.529,
+   1.416,
+   5.05
+  ],
+  "todaySizeMetres": [
+   4.552,
+   1.35,
+   4.788
+  ],
+  "todayTriangles": 1856,
+  "clips": [],
+  "parts": [
+   "ashes",
+   "canoe",
+   "hole_splinters",
+   "jars",
+   "pack",
+   "paddle",
+   "pot",
+   "stones",
+   "tarp"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:23",
+  "minutes": 12,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "palette": "art/palette atlas 8ed60d2c (shared by all groups), 2026-12-07 fix 7",
+  "folder": "places",
+  "url": "places/red_canoe.glb",
+  "farUrl": null,
+  "box": [
+   -2.2646,
+   0,
+   -2.5251,
+   2.2646,
+   1.4156,
+   2.5251
+  ],
+  "farBox": null
+ },
+ {
+  "id": "landmark/reed_bed",
+  "name": "Reed bed",
+  "file": "reed_bed.glb",
+  "far": null,
+  "triangles": 2661,
+  "bytes": 120964,
+  "sizeMetres": [
+   10.84,
+   2.995,
+   7.597
+  ],
+  "todaySizeMetres": [
+   10.054,
+   2.867,
+   7.447
+  ],
+  "todayTriangles": 2200,
+  "clips": [],
+  "parts": [
+   "blades",
+   "heads",
+   "mat",
+   "straw"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:23",
+  "minutes": 20,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "palette": "art/palette atlas 8ed60d2c (shared by all groups), 2026-12-07 fix 7",
+  "folder": "places",
+  "url": "places/reed_bed.glb",
+  "farUrl": null,
+  "box": [
+   -5.42,
+   0,
+   -3.7985,
+   5.42,
+   2.9951,
+   3.7985
+  ],
+  "farBox": null
+ },
+ {
+  "id": "landmark/scrap_stack",
+  "name": "Cook shack and bunkhouse",
+  "file": "scrap_stack.glb",
+  "far": null,
+  "triangles": 5928,
+  "bytes": 223424,
+  "sizeMetres": [
+   14.807,
+   5.1,
+   13.95
+  ],
+  "todaySizeMetres": [
+   14.911,
+   5.59,
+   13.727
+  ],
+  "todayTriangles": 3488,
+  "clips": [],
+  "parts": [
+   "bench",
+   "bunk_door",
+   "bunk_roof",
+   "bunk_walls",
+   "bunk_windows",
+   "cook_door",
+   "cook_roof",
+   "cook_walls",
+   "cook_window",
+   "dinner_triangle",
+   "porch",
+   "smoke",
+   "stovepipes",
+   "striker",
+   "washstand",
+   "woodpile"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:23",
+  "minutes": 3,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "sizeWithSmokeMetres": [
+   14.807,
+   6.99,
+   13.95
+  ],
+  "fixed": "2026-12-07 review fix 5: smoke as round soft puffs (80-face spheres shaded smooth)",
+  "palette": "art/palette atlas 8ed60d2c (shared by all groups), 2026-12-07 fix 7",
+  "folder": "places",
+  "url": "places/scrap_stack.glb",
+  "farUrl": null,
+  "box": [
+   -7.4036,
+   0,
+   -6.975,
+   7.4036,
+   6.9905,
+   6.975
+  ],
+  "farBox": null
+ },
+ {
+  "id": "landmark/steeple",
+  "name": "Bell post",
+  "file": "steeple.glb",
+  "far": null,
+  "triangles": 4642,
+  "bytes": 177436,
+  "sizeMetres": [
+   7.039,
+   4.896,
+   11.39
+  ],
+  "todaySizeMetres": [
+   7.154,
+   4.79,
+   11.171
+  ],
+  "todayTriangles": 2124,
+  "clips": [],
+  "parts": [
+   "barrel",
+   "bell",
+   "bell_post",
+   "bell_rope",
+   "door",
+   "fish_table",
+   "gables",
+   "roof",
+   "shutters",
+   "sign",
+   "step",
+   "stovepipe",
+   "walls"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:23",
+  "minutes": 15,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "palette": "art/palette atlas 8ed60d2c (shared by all groups), 2026-12-07 fix 7",
+  "folder": "places",
+  "url": "places/steeple.glb",
+  "farUrl": null,
+  "box": [
+   -3.5194,
+   0,
+   -5.695,
+   3.5194,
+   4.8963,
+   5.695
+  ],
+  "farBox": null
+ },
+ {
+  "id": "landmark/struck_pine",
+  "name": "Struck pine",
+  "file": "struck_pine.glb",
+  "far": null,
+  "triangles": 1364,
+  "bytes": 72784,
+  "sizeMetres": [
+   13.118,
+   14.394,
+   6.107
+  ],
+  "todaySizeMetres": [
+   12.912,
+   14.538,
+   5.875
+  ],
+  "todayTriangles": 3808,
+  "clips": [],
+  "parts": [
+   "crown",
+   "fallen_half",
+   "rock_scorch",
+   "scorch",
+   "splinters",
+   "split_face",
+   "stones",
+   "trunk"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:23",
+  "minutes": 10,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "palette": "art/palette atlas 8ed60d2c (shared by all groups), 2026-12-07 fix 7",
+  "folder": "places",
+  "url": "places/struck_pine.glb",
+  "farUrl": null,
+  "box": [
+   -6.5591,
+   0,
+   -3.0536,
+   6.5591,
+   14.3941,
+   3.0536
+  ],
+  "farBox": null
+ },
+ {
+  "id": "landmark/stump_bench",
+  "name": "Stump bench",
+  "file": "stump_bench.glb",
+  "far": null,
+  "triangles": 660,
+  "bytes": 33900,
+  "sizeMetres": [
+   3.157,
+   1.003,
+   1.255
+  ],
+  "todaySizeMetres": [
+   3.174,
+   0.989,
+   1.27
+  ],
+  "todayTriangles": 484,
+  "clips": [],
+  "parts": [
+   "bench",
+   "chips",
+   "chopping_block",
+   "hatchet",
+   "tools"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:23",
+  "minutes": 4,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "fixed": "2026-12-07 review fix 1: chips kept in front of the block; 3.16 x 1.00 x 1.26 m",
+  "palette": "art/palette atlas 8ed60d2c (shared by all groups), 2026-12-07 fix 7",
+  "folder": "places",
+  "url": "places/stump_bench.glb",
+  "farUrl": null,
+  "box": [
+   -1.5783,
+   0,
+   -0.6274,
+   1.5783,
+   1.0026,
+   0.6274
+  ],
+  "farBox": null
+ },
+ {
+  "id": "node/apple_tree",
+  "name": "apple_tree",
+  "file": "apple_tree.glb",
+  "far": "apple_tree.far.glb",
+  "triangles": 1216,
+  "bytes": 67680,
+  "sizeMetres": [
+   3.819,
+   4.137,
+   2.878
+  ],
+  "todaySizeMetres": [
+   3.819,
+   4.137,
+   2.878
+  ],
+  "clips": [],
+  "parts": [
+   "apple_tree",
+   "apple_tree_fresh",
+   "apple_tree_spent"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:24",
+  "texture": 512,
+  "trianglesByPart": {
+   "apple_tree": 576,
+   "apple_tree_fresh": 600,
+   "apple_tree_spent": 40
+  },
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "sizeFresh": [
+   3.819,
+   4.137,
+   2.878
+  ],
+  "states": {
+   "always": "apple_tree",
+   "fresh": "apple_tree_fresh",
+   "spent": "apple_tree_spent"
+  },
+  "farTriangles": 236,
+  "farBytes": 16108,
+  "folder": "nature",
+  "url": "nature/apple_tree.glb",
+  "farUrl": "nature/apple_tree.far.glb",
+  "box": [
+   -1.9095,
+   0,
+   -1.439,
+   1.9095,
+   4.137,
+   1.439
+  ],
+  "farBox": [
+   -1.9095,
+   0,
+   -1.439,
+   1.9095,
+   4.137,
+   1.439
+  ]
+ },
+ {
+  "id": "node/attic",
+  "name": "attic",
+  "file": "attic.glb",
+  "far": null,
+  "triangles": 448,
+  "bytes": 19664,
+  "sizeMetres": [
+   1.556,
+   5.645,
+   1.556
+  ],
+  "todaySizeMetres": [
+   1.556,
+   5.645,
+   1.556
+  ],
+  "clips": [],
+  "parts": [
+   "attic",
+   "attic_fresh",
+   "attic_spent"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:24",
+  "texture": 512,
+  "trianglesByPart": {
+   "attic": 292,
+   "attic_fresh": 96,
+   "attic_spent": 60
+  },
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "sizeFresh": [
+   1.556,
+   5.645,
+   1.556
+  ],
+  "states": {
+   "always": "attic",
+   "fresh": "attic_fresh",
+   "spent": "attic_spent"
+  },
+  "folder": "nature",
+  "url": "nature/attic.glb",
+  "farUrl": null,
+  "box": [
+   -0.778,
+   0,
+   -0.778,
+   0.778,
+   5.645,
+   0.778
+  ],
+  "farBox": null
+ },
+ {
+  "id": "node/beacon_lamp",
+  "name": "beacon_lamp",
+  "file": "beacon_lamp.glb",
+  "far": null,
+  "triangles": 1444,
+  "bytes": 66480,
+  "sizeMetres": [
+   2.297,
+   1.811,
+   2.193
+  ],
+  "todaySizeMetres": [
+   2.297,
+   1.811,
+   2.193
+  ],
+  "clips": [],
+  "parts": [
+   "beacon_lamp",
+   "beacon_lamp_fresh",
+   "beacon_lamp_spent"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:24",
+  "texture": 512,
+  "trianglesByPart": {
+   "beacon_lamp": 280,
+   "beacon_lamp_fresh": 760,
+   "beacon_lamp_spent": 404
+  },
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "sizeFresh": [
+   2.297,
+   1.811,
+   2.193
+  ],
+  "states": {
+   "always": "beacon_lamp",
+   "fresh": "beacon_lamp_fresh",
+   "spent": "beacon_lamp_spent"
+  },
+  "folder": "nature",
+  "url": "nature/beacon_lamp.glb",
+  "farUrl": null,
+  "box": [
+   -1.1485,
+   0,
+   -1.0965,
+   1.1485,
+   1.811,
+   1.0965
+  ],
+  "farBox": null
+ },
+ {
+  "id": "node/berry_bush",
+  "name": "berry_bush",
+  "file": "berry_bush.glb",
+  "far": null,
+  "triangles": 1204,
+  "bytes": 67556,
+  "sizeMetres": [
+   2.143,
+   0.871,
+   1.567
+  ],
+  "todaySizeMetres": [
+   2.143,
+   0.871,
+   1.567
+  ],
+  "clips": [],
+  "parts": [
+   "berry_bush",
+   "berry_bush_fresh",
+   "berry_bush_spent"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:24",
+  "texture": 512,
+  "trianglesByPart": {
+   "berry_bush": 504,
+   "berry_bush_fresh": 640,
+   "berry_bush_spent": 60
+  },
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "sizeFresh": [
+   2.143,
+   0.871,
+   1.567
+  ],
+  "states": {
+   "always": "berry_bush",
+   "fresh": "berry_bush_fresh",
+   "spent": "berry_bush_spent"
+  },
+  "folder": "nature",
+  "url": "nature/berry_bush.glb",
+  "farUrl": null,
+  "box": [
+   -1.0715,
+   0,
+   -0.7835,
+   1.0715,
+   0.871,
+   0.7835
+  ],
+  "farBox": null
+ },
+ {
+  "id": "node/birch",
+  "name": "birch",
+  "file": "birch.glb",
+  "far": "birch.far.glb",
+  "triangles": 840,
+  "bytes": 46868,
+  "sizeMetres": [
+   3.292,
+   6.484,
+   3.884
+  ],
+  "todaySizeMetres": [
+   3.292,
+   6.484,
+   3.884
+  ],
+  "clips": [],
+  "parts": [
+   "birch",
+   "birch_fresh",
+   "birch_spent"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:24",
+  "texture": 512,
+  "trianglesByPart": {
+   "birch": 726,
+   "birch_fresh": 18,
+   "birch_spent": 96
+  },
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "sizeFresh": [
+   3.292,
+   6.472,
+   3.884
+  ],
+  "states": {
+   "always": "birch",
+   "fresh": "birch_fresh",
+   "spent": "birch_spent"
+  },
+  "farTriangles": 116,
+  "farBytes": 10184,
+  "folder": "nature",
+  "url": "nature/birch.glb",
+  "farUrl": "nature/birch.far.glb",
+  "box": [
+   -1.646,
+   0,
+   -1.942,
+   1.646,
+   6.484,
+   1.942
+  ],
+  "farBox": [
+   -1.646,
+   0,
+   -1.942,
+   1.646,
+   6.484,
+   1.942
+  ]
+ },
+ {
+  "id": "node/boat_wreck",
+  "name": "boat_wreck",
+  "file": "boat_wreck.glb",
+  "far": null,
+  "triangles": 2488,
+  "bytes": 98732,
+  "sizeMetres": [
+   1.494,
+   1.241,
+   4.025
+  ],
+  "todaySizeMetres": [
+   1.494,
+   1.241,
+   4.025
+  ],
+  "clips": [],
+  "parts": [
+   "boat_wreck",
+   "boat_wreck_fresh",
+   "boat_wreck_spent"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:24",
+  "texture": 512,
+  "trianglesByPart": {
+   "boat_wreck": 2012,
+   "boat_wreck_fresh": 452,
+   "boat_wreck_spent": 24
+  },
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "sizeFresh": [
+   1.03,
+   1.24,
+   4.025
+  ],
+  "states": {
+   "always": "boat_wreck",
+   "fresh": "boat_wreck_fresh",
+   "spent": "boat_wreck_spent"
+  },
+  "folder": "nature",
+  "url": "nature/boat_wreck.glb",
+  "farUrl": null,
+  "box": [
+   -0.747,
+   0,
+   -2.0125,
+   0.747,
+   1.241,
+   2.0125
+  ],
+  "farBox": null
+ },
+ {
+  "id": "node/cache",
+  "name": "cache",
+  "file": "cache.glb",
+  "far": null,
+  "triangles": 310,
+  "bytes": 18528,
+  "sizeMetres": [
+   1.674,
+   0.934,
+   1.249
+  ],
+  "todaySizeMetres": [
+   1.674,
+   0.934,
+   1.249
+  ],
+  "clips": [],
+  "parts": [
+   "cache",
+   "cache_fresh",
+   "cache_spent"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:24",
+  "texture": 512,
+  "trianglesByPart": {
+   "cache": 68,
+   "cache_fresh": 142,
+   "cache_spent": 100
+  },
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "sizeFresh": [
+   1.035,
+   0.867,
+   0.618
+  ],
+  "states": {
+   "always": "cache",
+   "fresh": "cache_fresh",
+   "spent": "cache_spent"
+  },
+  "folder": "nature",
+  "url": "nature/cache.glb",
+  "farUrl": null,
+  "box": [
+   -0.837,
+   0,
+   -0.6245,
+   0.837,
+   0.934,
+   0.6245
+  ],
+  "farBox": null
+ },
+ {
+  "id": "node/cattail_stand",
+  "name": "cattail_stand",
+  "file": "cattail_stand.glb",
+  "far": null,
+  "triangles": 832,
+  "bytes": 36548,
+  "sizeMetres": [
+   1.127,
+   1.91,
+   0.963
+  ],
+  "todaySizeMetres": [
+   1.127,
+   1.91,
+   0.963
+  ],
+  "clips": [],
+  "parts": [
+   "cattail_stand",
+   "cattail_stand_fresh",
+   "cattail_stand_spent"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:24",
+  "texture": 512,
+  "trianglesByPart": {
+   "cattail_stand": 192,
+   "cattail_stand_fresh": 448,
+   "cattail_stand_spent": 192
+  },
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "sizeFresh": [
+   1.127,
+   1.91,
+   0.963
+  ],
+  "states": {
+   "always": "cattail_stand",
+   "fresh": "cattail_stand_fresh",
+   "spent": "cattail_stand_spent"
+  },
+  "folder": "nature",
+  "url": "nature/cattail_stand.glb",
+  "farUrl": null,
+  "box": [
+   -0.5635,
+   0,
+   -0.4815,
+   0.5635,
+   1.91,
+   0.4815
+  ],
+  "farBox": null
+ },
+ {
+  "id": "node/clay_bank",
+  "name": "clay_bank",
+  "file": "clay_bank.glb",
+  "far": null,
+  "triangles": 796,
+  "bytes": 39288,
+  "sizeMetres": [
+   2.619,
+   1.276,
+   2.111
+  ],
+  "todaySizeMetres": [
+   2.619,
+   1.276,
+   2.111
+  ],
+  "clips": [],
+  "parts": [
+   "clay_bank",
+   "clay_bank_fresh",
+   "clay_bank_spent"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:24",
+  "texture": 512,
+  "trianglesByPart": {
+   "clay_bank": 420,
+   "clay_bank_fresh": 232,
+   "clay_bank_spent": 144
+  },
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "sizeFresh": [
+   2.619,
+   1.276,
+   2.111
+  ],
+  "states": {
+   "always": "clay_bank",
+   "fresh": "clay_bank_fresh",
+   "spent": "clay_bank_spent"
+  },
+  "folder": "nature",
+  "url": "nature/clay_bank.glb",
+  "farUrl": null,
+  "box": [
+   -1.3095,
+   0,
+   -1.0555,
+   1.3095,
+   1.276,
+   1.0555
+  ],
+  "farBox": null
+ },
+ {
+  "id": "node/crate",
+  "name": "crate",
+  "file": "crate.glb",
+  "far": null,
+  "triangles": 972,
+  "bytes": 45544,
+  "sizeMetres": [
+   1.863,
+   0.92,
+   1.453
+  ],
+  "todaySizeMetres": [
+   1.863,
+   0.92,
+   1.453
+  ],
+  "clips": [],
+  "parts": [
+   "crate",
+   "crate_fresh",
+   "crate_spent"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:24",
+  "texture": 512,
+  "trianglesByPart": {
+   "crate": 716,
+   "crate_fresh": 144,
+   "crate_spent": 112
+  },
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "sizeFresh": [
+   0.998,
+   0.857,
+   0.714
+  ],
+  "states": {
+   "always": "crate",
+   "fresh": "crate_fresh",
+   "spent": "crate_spent"
+  },
+  "folder": "nature",
+  "url": "nature/crate.glb",
+  "farUrl": null,
+  "box": [
+   -0.9315,
+   0,
+   -0.7265,
+   0.9315,
+   0.92,
+   0.7265
+  ],
+  "farBox": null
+ },
+ {
+  "id": "node/driftwood_pile",
+  "name": "driftwood_pile",
+  "file": "driftwood_pile.glb",
+  "far": null,
+  "triangles": 224,
+  "bytes": 16412,
+  "sizeMetres": [
+   2.688,
+   1.476,
+   1.307
+  ],
+  "todaySizeMetres": [
+   2.688,
+   1.476,
+   1.307
+  ],
+  "clips": [],
+  "parts": [
+   "driftwood_pile",
+   "driftwood_pile_fresh",
+   "driftwood_pile_spent"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:24",
+  "texture": 512,
+  "trianglesByPart": {
+   "driftwood_pile": 44,
+   "driftwood_pile_fresh": 144,
+   "driftwood_pile_spent": 36
+  },
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "sizeFresh": [
+   2.688,
+   1.476,
+   1.199
+  ],
+  "states": {
+   "always": "driftwood_pile",
+   "fresh": "driftwood_pile_fresh",
+   "spent": "driftwood_pile_spent"
+  },
+  "folder": "nature",
+  "url": "nature/driftwood_pile.glb",
+  "farUrl": null,
+  "box": [
+   -1.344,
+   0,
+   -0.6535,
+   1.344,
+   1.476,
+   0.6535
+  ],
+  "farBox": null
+ },
+ {
+  "id": "node/fishing_spot",
+  "name": "fishing_spot",
+  "file": "fishing_spot.glb",
+  "far": null,
+  "triangles": 466,
+  "bytes": 26000,
+  "sizeMetres": [
+   1.59,
+   2.054,
+   3.031
+  ],
+  "todaySizeMetres": [
+   1.59,
+   2.054,
+   3.031
+  ],
+  "clips": [],
+  "parts": [
+   "fishing_spot",
+   "fishing_spot_fresh"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:24",
+  "texture": 512,
+  "trianglesByPart": {
+   "fishing_spot": 188,
+   "fishing_spot_fresh": 278
+  },
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "sizeFresh": [
+   1.59,
+   2.054,
+   3.031
+  ],
+  "states": {
+   "always": "fishing_spot",
+   "fresh": "fishing_spot_fresh"
+  },
+  "folder": "nature",
+  "url": "nature/fishing_spot.glb",
+  "farUrl": null,
+  "box": [
+   -0.795,
+   0,
+   -1.5155,
+   0.795,
+   2.054,
+   1.5155
+  ],
+  "farBox": null
+ },
+ {
+  "id": "node/garden_bed",
+  "name": "garden_bed",
+  "file": "garden_bed.glb",
+  "far": null,
+  "triangles": 1688,
+  "bytes": 83384,
+  "sizeMetres": [
+   2.38,
+   1.1,
+   1.36
+  ],
+  "todaySizeMetres": [
+   2.38,
+   1.1,
+   1.36
+  ],
+  "clips": [],
+  "parts": [
+   "garden_bed",
+   "garden_bed_fresh",
+   "garden_bed_spent"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:24",
+  "texture": 512,
+  "trianglesByPart": {
+   "garden_bed": 212,
+   "garden_bed_fresh": 1200,
+   "garden_bed_spent": 276
+  },
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "sizeFresh": [
+   2.38,
+   1.1,
+   1.36
+  ],
+  "states": {
+   "always": "garden_bed",
+   "fresh": "garden_bed_fresh",
+   "spent": "garden_bed_spent"
+  },
+  "folder": "nature",
+  "url": "nature/garden_bed.glb",
+  "farUrl": null,
+  "box": [
+   -1.19,
+   0,
+   -0.68,
+   1.19,
+   1.1,
+   0.68
+  ],
+  "farBox": null
+ },
+ {
+  "id": "node/junk_heap",
+  "name": "junk_heap",
+  "file": "junk_heap.glb",
+  "far": null,
+  "triangles": 324,
+  "bytes": 18844,
+  "sizeMetres": [
+   2.163,
+   1.609,
+   1.656
+  ],
+  "todaySizeMetres": [
+   2.163,
+   1.609,
+   1.656
+  ],
+  "clips": [],
+  "parts": [
+   "junk_heap",
+   "junk_heap_fresh",
+   "junk_heap_spent"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:24",
+  "texture": 512,
+  "trianglesByPart": {
+   "junk_heap": 120,
+   "junk_heap_fresh": 180,
+   "junk_heap_spent": 24
+  },
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "sizeFresh": [
+   2.163,
+   1.609,
+   1.656
+  ],
+  "states": {
+   "always": "junk_heap",
+   "fresh": "junk_heap_fresh",
+   "spent": "junk_heap_spent"
+  },
+  "folder": "nature",
+  "url": "nature/junk_heap.glb",
+  "farUrl": null,
+  "box": [
+   -1.0815,
+   0,
+   -0.828,
+   1.0815,
+   1.609,
+   0.828
+  ],
+  "farBox": null
+ },
+ {
+  "id": "node/machinery",
+  "name": "machinery",
+  "file": "machinery.glb",
+  "far": null,
+  "triangles": 656,
+  "bytes": 29632,
+  "sizeMetres": [
+   1.7,
+   2.139,
+   1.931
+  ],
+  "todaySizeMetres": [
+   1.7,
+   2.139,
+   1.931
+  ],
+  "clips": [],
+  "parts": [
+   "machinery",
+   "machinery_fresh",
+   "machinery_spent"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:24",
+  "texture": 512,
+  "trianglesByPart": {
+   "machinery": 400,
+   "machinery_fresh": 200,
+   "machinery_spent": 56
+  },
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "sizeFresh": [
+   1.7,
+   2.139,
+   1.335
+  ],
+  "states": {
+   "always": "machinery",
+   "fresh": "machinery_fresh",
+   "spent": "machinery_spent"
+  },
+  "folder": "nature",
+  "url": "nature/machinery.glb",
+  "farUrl": null,
+  "box": [
+   -0.85,
+   0,
+   -0.9655,
+   0.85,
+   2.139,
+   0.9655
+  ],
+  "farBox": null
+ },
+ {
+  "id": "node/message_bottle",
+  "name": "message_bottle",
+  "file": "message_bottle.glb",
+  "far": null,
+  "triangles": 584,
+  "bytes": 28340,
+  "sizeMetres": [
+   0.588,
+   0.332,
+   0.256
+  ],
+  "todaySizeMetres": [
+   0.588,
+   0.332,
+   0.256
+  ],
+  "clips": [],
+  "parts": [
+   "message_bottle",
+   "message_bottle_fresh",
+   "message_bottle_spent"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:24",
+  "texture": 512,
+  "trianglesByPart": {
+   "message_bottle": 280,
+   "message_bottle_fresh": 170,
+   "message_bottle_spent": 134
+  },
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "sizeFresh": [
+   0.448,
+   0.305,
+   0.17
+  ],
+  "states": {
+   "always": "message_bottle",
+   "fresh": "message_bottle_fresh",
+   "spent": "message_bottle_spent"
+  },
+  "folder": "nature",
+  "url": "nature/message_bottle.glb",
+  "farUrl": null,
+  "box": [
+   -0.294,
+   0,
+   -0.128,
+   0.294,
+   0.332,
+   0.128
+  ],
+  "farBox": null
+ },
+ {
+  "id": "node/mushroom_log",
+  "name": "mushroom_log",
+  "file": "mushroom_log.glb",
+  "far": null,
+  "triangles": 460,
+  "bytes": 24312,
+  "sizeMetres": [
+   1.623,
+   0.584,
+   0.539
+  ],
+  "todaySizeMetres": [
+   1.623,
+   0.584,
+   0.539
+  ],
+  "clips": [],
+  "parts": [
+   "mushroom_log",
+   "mushroom_log_fresh",
+   "mushroom_log_spent"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:24",
+  "texture": 512,
+  "trianglesByPart": {
+   "mushroom_log": 40,
+   "mushroom_log_fresh": 308,
+   "mushroom_log_spent": 112
+  },
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "sizeFresh": [
+   1.623,
+   0.584,
+   0.539
+  ],
+  "states": {
+   "always": "mushroom_log",
+   "fresh": "mushroom_log_fresh",
+   "spent": "mushroom_log_spent"
+  },
+  "folder": "nature",
+  "url": "nature/mushroom_log.glb",
+  "farUrl": null,
+  "box": [
+   -0.8115,
+   0,
+   -0.2695,
+   0.8115,
+   0.584,
+   0.2695
+  ],
+  "farBox": null
+ },
+ {
+  "id": "node/rain_barrel",
+  "name": "rain_barrel",
+  "file": "rain_barrel.glb",
+  "far": null,
+  "triangles": 560,
+  "bytes": 24512,
+  "sizeMetres": [
+   1.875,
+   2.047,
+   0.86
+  ],
+  "todaySizeMetres": [
+   1.875,
+   2.047,
+   0.86
+  ],
+  "clips": [],
+  "parts": [
+   "rain_barrel",
+   "rain_barrel_fresh",
+   "rain_barrel_spent"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:24",
+  "texture": 512,
+  "trianglesByPart": {
+   "rain_barrel": 112,
+   "rain_barrel_fresh": 224,
+   "rain_barrel_spent": 224
+  },
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "sizeFresh": [
+   1.875,
+   2.047,
+   0.86
+  ],
+  "states": {
+   "always": "rain_barrel",
+   "fresh": "rain_barrel_fresh",
+   "spent": "rain_barrel_spent"
+  },
+  "folder": "nature",
+  "url": "nature/rain_barrel.glb",
+  "farUrl": null,
+  "box": [
+   -0.9375,
+   0,
+   -0.43,
+   0.9375,
+   2.047,
+   0.43
+  ],
+  "farBox": null
+ },
+ {
+  "id": "node/shed",
+  "name": "shed",
+  "file": "shed.glb",
+  "far": null,
+  "triangles": 644,
+  "bytes": 29240,
+  "sizeMetres": [
+   3.148,
+   2.395,
+   3.363
+  ],
+  "todaySizeMetres": [
+   3.148,
+   2.395,
+   3.363
+  ],
+  "clips": [],
+  "parts": [
+   "shed",
+   "shed_fresh",
+   "shed_spent"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:24",
+  "texture": 512,
+  "trianglesByPart": {
+   "shed": 444,
+   "shed_fresh": 132,
+   "shed_spent": 68
+  },
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "sizeFresh": [
+   3.148,
+   2.395,
+   2.814
+  ],
+  "states": {
+   "always": "shed",
+   "fresh": "shed_fresh",
+   "spent": "shed_spent"
+  },
+  "folder": "nature",
+  "url": "nature/shed.glb",
+  "farUrl": null,
+  "box": [
+   -1.574,
+   0,
+   -1.6815,
+   1.574,
+   2.395,
+   1.6815
+  ],
+  "farBox": null
+ },
+ {
+  "id": "node/spruce",
+  "name": "spruce",
+  "file": "spruce.glb",
+  "far": "spruce.far.glb",
+  "triangles": 1080,
+  "bytes": 56364,
+  "sizeMetres": [
+   4.016,
+   7.917,
+   4.05
+  ],
+  "todaySizeMetres": [
+   4.016,
+   7.917,
+   4.05
+  ],
+  "clips": [],
+  "parts": [
+   "spruce",
+   "spruce_fresh",
+   "spruce_spent"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:24",
+  "texture": 512,
+  "trianglesByPart": {
+   "spruce": 432,
+   "spruce_fresh": 260,
+   "spruce_spent": 388
+  },
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "sizeFresh": [
+   4.016,
+   7.885,
+   4.05
+  ],
+  "states": {
+   "always": "spruce",
+   "fresh": "spruce_fresh",
+   "spent": "spruce_spent"
+  },
+  "farTriangles": 196,
+  "farBytes": 14380,
+  "folder": "nature",
+  "url": "nature/spruce.glb",
+  "farUrl": "nature/spruce.far.glb",
+  "box": [
+   -2.008,
+   0,
+   -2.025,
+   2.008,
+   7.917,
+   2.025
+  ],
+  "farBox": [
+   -2.008,
+   0,
+   -2.025,
+   2.008,
+   7.917,
+   2.025
+  ]
+ },
+ {
+  "id": "node/stone_outcrop",
+  "name": "stone_outcrop",
+  "file": "stone_outcrop.glb",
+  "far": "stone_outcrop.far.glb",
+  "triangles": 730,
+  "bytes": 35904,
+  "sizeMetres": [
+   2.272,
+   1.362,
+   2.049
+  ],
+  "todaySizeMetres": [
+   2.272,
+   1.362,
+   2.049
+  ],
+  "clips": [],
+  "parts": [
+   "stone_outcrop",
+   "stone_outcrop_fresh",
+   "stone_outcrop_spent"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:24",
+  "texture": 512,
+  "trianglesByPart": {
+   "stone_outcrop": 418,
+   "stone_outcrop_fresh": 264,
+   "stone_outcrop_spent": 48
+  },
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "sizeFresh": [
+   2.272,
+   1.362,
+   2.035
+  ],
+  "states": {
+   "always": "stone_outcrop",
+   "fresh": "stone_outcrop_fresh",
+   "spent": "stone_outcrop_spent"
+  },
+  "farTriangles": 252,
+  "farBytes": 14796,
+  "folder": "nature",
+  "url": "nature/stone_outcrop.glb",
+  "farUrl": "nature/stone_outcrop.far.glb",
+  "box": [
+   -1.136,
+   0,
+   -1.0245,
+   1.136,
+   1.362,
+   1.0245
+  ],
+  "farBox": [
+   -1.136,
+   0,
+   -1.0245,
+   1.136,
+   1.362,
+   1.0245
+  ]
+ },
+ {
+  "id": "node/wreck_buoy",
+  "name": "wreck_buoy",
+  "file": "wreck_buoy.glb",
+  "far": null,
+  "triangles": 304,
+  "bytes": 20240,
+  "sizeMetres": [
+   1.011,
+   2.088,
+   0.98
+  ],
+  "todaySizeMetres": [
+   1.011,
+   2.088,
+   0.98
+  ],
+  "clips": [],
+  "parts": [
+   "wreck_buoy",
+   "wreck_buoy_fresh",
+   "wreck_buoy_spent"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:24",
+  "texture": 512,
+  "trianglesByPart": {
+   "wreck_buoy": 168,
+   "wreck_buoy_fresh": 112,
+   "wreck_buoy_spent": 24
+  },
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "sizeFresh": [
+   1.011,
+   2.088,
+   0.98
+  ],
+  "states": {
+   "always": "wreck_buoy",
+   "fresh": "wreck_buoy_fresh",
+   "spent": "wreck_buoy_spent"
+  },
+  "folder": "nature",
+  "url": "nature/wreck_buoy.glb",
+  "farUrl": null,
+  "box": [
+   -0.5055,
+   0,
+   -0.49,
+   0.5055,
+   2.088,
+   0.49
+  ],
+  "farBox": null
+ },
+ {
+  "id": "prop/birch-1",
+  "name": "birch-1",
+  "file": "birch-1.glb",
+  "far": "birch-1.far.glb",
+  "triangles": 726,
+  "bytes": 39436,
+  "sizeMetres": [
+   2.921,
+   6.512,
+   3.694
+  ],
+  "todaySizeMetres": [
+   2.921,
+   6.512,
+   3.694
+  ],
+  "clips": [],
+  "parts": [
+   "birch-1"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:24",
+  "texture": 512,
+  "trianglesByPart": {
+   "birch-1": 726
+  },
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "farTriangles": 116,
+  "farBytes": 10188,
+  "folder": "nature",
+  "url": "nature/birch-1.glb",
+  "farUrl": "nature/birch-1.far.glb",
+  "box": [
+   -1.4605,
+   0,
+   -1.847,
+   1.4605,
+   6.512,
+   1.847
+  ],
+  "farBox": [
+   -1.4605,
+   0,
+   -1.847,
+   1.4605,
+   6.512,
+   1.847
+  ]
+ },
+ {
+  "id": "prop/birch-2",
+  "name": "birch-2",
+  "file": "birch-2.glb",
+  "far": "birch-2.far.glb",
+  "triangles": 946,
+  "bytes": 47036,
+  "sizeMetres": [
+   3.885,
+   7.502,
+   3.771
+  ],
+  "todaySizeMetres": [
+   3.885,
+   7.502,
+   3.771
+  ],
+  "clips": [],
+  "parts": [
+   "birch-2"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:24",
+  "texture": 512,
+  "trianglesByPart": {
+   "birch-2": 946
+  },
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "farTriangles": 148,
+  "farBytes": 11456,
+  "folder": "nature",
+  "url": "nature/birch-2.glb",
+  "farUrl": "nature/birch-2.far.glb",
+  "box": [
+   -1.9425,
+   0,
+   -1.8855,
+   1.9425,
+   7.502,
+   1.8855
+  ],
+  "farBox": [
+   -1.9425,
+   0,
+   -1.8855,
+   1.9425,
+   7.502,
+   1.8855
+  ]
+ },
+ {
+  "id": "prop/birch-3",
+  "name": "birch-3",
+  "file": "birch-3.glb",
+  "far": "birch-3.far.glb",
+  "triangles": 744,
+  "bytes": 38668,
+  "sizeMetres": [
+   3.63,
+   8.219,
+   4.2
+  ],
+  "todaySizeMetres": [
+   3.63,
+   8.219,
+   4.2
+  ],
+  "clips": [],
+  "parts": [
+   "birch-3"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:24",
+  "texture": 512,
+  "trianglesByPart": {
+   "birch-3": 744
+  },
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "farTriangles": 120,
+  "farBytes": 10064,
+  "folder": "nature",
+  "url": "nature/birch-3.glb",
+  "farUrl": "nature/birch-3.far.glb",
+  "box": [
+   -1.815,
+   0,
+   -2.1,
+   1.815,
+   8.219,
+   2.1
+  ],
+  "farBox": [
+   -1.815,
+   0,
+   -2.1,
+   1.815,
+   8.219,
+   2.1
+  ]
+ },
+ {
+  "id": "prop/boulder-1",
+  "name": "boulder-1",
+  "file": "boulder-1.glb",
+  "far": "boulder-1.far.glb",
+  "triangles": 212,
+  "bytes": 14200,
+  "sizeMetres": [
+   0.805,
+   0.515,
+   0.651
+  ],
+  "todaySizeMetres": [
+   0.805,
+   0.515,
+   0.651
+  ],
+  "clips": [],
+  "parts": [
+   "boulder-1"
+  ],
+  "instanced": true,
+  "made": "2026-12-07 21:24",
+  "texture": 512,
+  "trianglesByPart": {
+   "boulder-1": 212
+  },
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "farTriangles": 76,
+  "farBytes": 8272,
+  "folder": "nature",
+  "url": "nature/boulder-1.glb",
+  "farUrl": "nature/boulder-1.far.glb",
+  "box": [
+   -0.4025,
+   0,
+   -0.3255,
+   0.4025,
+   0.515,
+   0.3255
+  ],
+  "farBox": [
+   -0.4025,
+   0,
+   -0.3255,
+   0.4025,
+   0.515,
+   0.3255
+  ]
+ },
+ {
+  "id": "prop/boulder-2",
+  "name": "boulder-2",
+  "file": "boulder-2.glb",
+  "far": "boulder-2.far.glb",
+  "triangles": 268,
+  "bytes": 18792,
+  "sizeMetres": [
+   1.324,
+   0.713,
+   1.094
+  ],
+  "todaySizeMetres": [
+   1.324,
+   0.713,
+   1.094
+  ],
+  "clips": [],
+  "parts": [
+   "boulder-2"
+  ],
+  "instanced": true,
+  "made": "2026-12-07 21:24",
+  "texture": 512,
+  "trianglesByPart": {
+   "boulder-2": 268
+  },
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "farTriangles": 132,
+  "farBytes": 11400,
+  "folder": "nature",
+  "url": "nature/boulder-2.glb",
+  "farUrl": "nature/boulder-2.far.glb",
+  "box": [
+   -0.662,
+   0,
+   -0.547,
+   0.662,
+   0.713,
+   0.547
+  ],
+  "farBox": [
+   -0.662,
+   0,
+   -0.547,
+   0.662,
+   0.713,
+   0.547
+  ]
+ },
+ {
+  "id": "prop/boulder-3",
+  "name": "boulder-3",
+  "file": "boulder-3.glb",
+  "far": "boulder-3.far.glb",
+  "triangles": 230,
+  "bytes": 16608,
+  "sizeMetres": [
+   1.834,
+   0.944,
+   1.355
+  ],
+  "todaySizeMetres": [
+   1.834,
+   0.944,
+   1.355
+  ],
+  "clips": [],
+  "parts": [
+   "boulder-3"
+  ],
+  "instanced": true,
+  "made": "2026-12-07 21:24",
+  "texture": 512,
+  "trianglesByPart": {
+   "boulder-3": 230
+  },
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "farTriangles": 104,
+  "farBytes": 9796,
+  "folder": "nature",
+  "url": "nature/boulder-3.glb",
+  "farUrl": "nature/boulder-3.far.glb",
+  "box": [
+   -0.917,
+   0,
+   -0.6775,
+   0.917,
+   0.944,
+   0.6775
+  ],
+  "farBox": [
+   -0.917,
+   0,
+   -0.6775,
+   0.917,
+   0.944,
+   0.6775
+  ]
+ },
+ {
+  "id": "prop/pine-1",
+  "name": "pine-1",
+  "file": "pine-1.glb",
+  "far": "pine-1.far.glb",
+  "triangles": 816,
+  "bytes": 38892,
+  "sizeMetres": [
+   4.712,
+   12.056,
+   5.235
+  ],
+  "todaySizeMetres": [
+   4.712,
+   12.056,
+   5.235
+  ],
+  "clips": [],
+  "parts": [
+   "pine-1"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:24",
+  "texture": 512,
+  "trianglesByPart": {
+   "pine-1": 816
+  },
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "farTriangles": 264,
+  "farBytes": 15956,
+  "folder": "nature",
+  "url": "nature/pine-1.glb",
+  "farUrl": "nature/pine-1.far.glb",
+  "box": [
+   -2.356,
+   0,
+   -2.6175,
+   2.356,
+   12.056,
+   2.6175
+  ],
+  "farBox": [
+   -2.356,
+   0,
+   -2.6175,
+   2.356,
+   12.056,
+   2.6175
+  ]
+ },
+ {
+  "id": "prop/pine-2",
+  "name": "pine-2",
+  "file": "pine-2.glb",
+  "far": "pine-2.far.glb",
+  "triangles": 580,
+  "bytes": 28868,
+  "sizeMetres": [
+   6.835,
+   14.055,
+   5.881
+  ],
+  "todaySizeMetres": [
+   6.835,
+   14.055,
+   5.881
+  ],
+  "clips": [],
+  "parts": [
+   "pine-2"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:24",
+  "texture": 512,
+  "trianglesByPart": {
+   "pine-2": 580
+  },
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "farTriangles": 224,
+  "farBytes": 14124,
+  "folder": "nature",
+  "url": "nature/pine-2.glb",
+  "farUrl": "nature/pine-2.far.glb",
+  "box": [
+   -3.4175,
+   0,
+   -2.9405,
+   3.4175,
+   14.055,
+   2.9405
+  ],
+  "farBox": [
+   -3.4175,
+   0,
+   -2.9405,
+   3.4175,
+   14.055,
+   2.9405
+  ]
+ },
+ {
+  "id": "prop/reed-1",
+  "name": "reed-1",
+  "file": "reed-1.glb",
+  "far": null,
+  "triangles": 260,
+  "bytes": 13912,
+  "sizeMetres": [
+   1.863,
+   1.662,
+   1.46
+  ],
+  "todaySizeMetres": [
+   1.863,
+   1.662,
+   1.46
+  ],
+  "clips": [],
+  "parts": [
+   "reed-1"
+  ],
+  "instanced": true,
+  "made": "2026-12-07 21:24",
+  "texture": 512,
+  "trianglesByPart": {
+   "reed-1": 260
+  },
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "folder": "nature",
+  "url": "nature/reed-1.glb",
+  "farUrl": null,
+  "box": [
+   -0.9315,
+   0,
+   -0.73,
+   0.9315,
+   1.662,
+   0.73
+  ],
+  "farBox": null
+ },
+ {
+  "id": "prop/reed-2",
+  "name": "reed-2",
+  "file": "reed-2.glb",
+  "far": null,
+  "triangles": 244,
+  "bytes": 13492,
+  "sizeMetres": [
+   2.424,
+   1.544,
+   1.339
+  ],
+  "todaySizeMetres": [
+   2.424,
+   1.544,
+   1.339
+  ],
+  "clips": [],
+  "parts": [
+   "reed-2"
+  ],
+  "instanced": true,
+  "made": "2026-12-07 21:24",
+  "texture": 512,
+  "trianglesByPart": {
+   "reed-2": 244
+  },
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "folder": "nature",
+  "url": "nature/reed-2.glb",
+  "farUrl": null,
+  "box": [
+   -1.212,
+   0,
+   -0.6695,
+   1.212,
+   1.544,
+   0.6695
+  ],
+  "farBox": null
+ },
+ {
+  "id": "prop/scrub-1",
+  "name": "scrub-1",
+  "file": "scrub-1.glb",
+  "far": null,
+  "triangles": 264,
+  "bytes": 17020,
+  "sizeMetres": [
+   1.521,
+   0.712,
+   1.119
+  ],
+  "todaySizeMetres": [
+   1.521,
+   0.712,
+   1.119
+  ],
+  "clips": [],
+  "parts": [
+   "scrub-1"
+  ],
+  "instanced": true,
+  "made": "2026-12-07 21:24",
+  "texture": 512,
+  "trianglesByPart": {
+   "scrub-1": 264
+  },
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "folder": "nature",
+  "url": "nature/scrub-1.glb",
+  "farUrl": null,
+  "box": [
+   -0.7605,
+   0,
+   -0.5595,
+   0.7605,
+   0.712,
+   0.5595
+  ],
+  "farBox": null
+ },
+ {
+  "id": "prop/scrub-2",
+  "name": "scrub-2",
+  "file": "scrub-2.glb",
+  "far": null,
+  "triangles": 288,
+  "bytes": 18792,
+  "sizeMetres": [
+   2.461,
+   1.152,
+   1.811
+  ],
+  "todaySizeMetres": [
+   2.461,
+   1.152,
+   1.811
+  ],
+  "clips": [],
+  "parts": [
+   "scrub-2"
+  ],
+  "instanced": true,
+  "made": "2026-12-07 21:24",
+  "texture": 512,
+  "trianglesByPart": {
+   "scrub-2": 288
+  },
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "folder": "nature",
+  "url": "nature/scrub-2.glb",
+  "farUrl": null,
+  "box": [
+   -1.2305,
+   0,
+   -0.9055,
+   1.2305,
+   1.152,
+   0.9055
+  ],
+  "farBox": null
+ },
+ {
+  "id": "prop/sedge-1",
+  "name": "sedge-1",
+  "file": "sedge-1.glb",
+  "far": null,
+  "triangles": 78,
+  "bytes": 7364,
+  "sizeMetres": [
+   0.259,
+   0.515,
+   0.29
+  ],
+  "todaySizeMetres": [
+   0.259,
+   0.515,
+   0.29
+  ],
+  "clips": [],
+  "parts": [
+   "sedge-1"
+  ],
+  "instanced": true,
+  "made": "2026-12-07 21:24",
+  "texture": 512,
+  "trianglesByPart": {
+   "sedge-1": 78
+  },
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "folder": "nature",
+  "url": "nature/sedge-1.glb",
+  "farUrl": null,
+  "box": [
+   -0.1295,
+   0,
+   -0.145,
+   0.1295,
+   0.515,
+   0.145
+  ],
+  "farBox": null
+ },
+ {
+  "id": "prop/sedge-2",
+  "name": "sedge-2",
+  "file": "sedge-2.glb",
+  "far": null,
+  "triangles": 102,
+  "bytes": 8380,
+  "sizeMetres": [
+   0.304,
+   0.533,
+   0.203
+  ],
+  "todaySizeMetres": [
+   0.304,
+   0.533,
+   0.203
+  ],
+  "clips": [],
+  "parts": [
+   "sedge-2"
+  ],
+  "instanced": true,
+  "made": "2026-12-07 21:24",
+  "texture": 512,
+  "trianglesByPart": {
+   "sedge-2": 102
+  },
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "folder": "nature",
+  "url": "nature/sedge-2.glb",
+  "farUrl": null,
+  "box": [
+   -0.152,
+   0,
+   -0.1015,
+   0.152,
+   0.533,
+   0.1015
+  ],
+  "farBox": null
+ },
+ {
+  "id": "prop/spruce-1",
+  "name": "spruce-1",
+  "file": "spruce-1.glb",
+  "far": "spruce-1.far.glb",
+  "triangles": 408,
+  "bytes": 25272,
+  "sizeMetres": [
+   3.117,
+   6.127,
+   3.579
+  ],
+  "todaySizeMetres": [
+   3.117,
+   6.127,
+   3.579
+  ],
+  "clips": [],
+  "parts": [
+   "spruce-1"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:24",
+  "texture": 512,
+  "trianglesByPart": {
+   "spruce-1": 408
+  },
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "farTriangles": 166,
+  "farBytes": 12740,
+  "folder": "nature",
+  "url": "nature/spruce-1.glb",
+  "farUrl": "nature/spruce-1.far.glb",
+  "box": [
+   -1.5585,
+   0,
+   -1.7895,
+   1.5585,
+   6.127,
+   1.7895
+  ],
+  "farBox": [
+   -1.5585,
+   0,
+   -1.7895,
+   1.5585,
+   6.127,
+   1.7895
+  ]
+ },
+ {
+  "id": "prop/spruce-2",
+  "name": "spruce-2",
+  "file": "spruce-2.glb",
+  "far": "spruce-2.far.glb",
+  "triangles": 552,
+  "bytes": 32648,
+  "sizeMetres": [
+   3.622,
+   7.798,
+   3.953
+  ],
+  "todaySizeMetres": [
+   3.622,
+   7.798,
+   3.953
+  ],
+  "clips": [],
+  "parts": [
+   "spruce-2"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:24",
+  "texture": 512,
+  "trianglesByPart": {
+   "spruce-2": 552
+  },
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "farTriangles": 196,
+  "farBytes": 14296,
+  "folder": "nature",
+  "url": "nature/spruce-2.glb",
+  "farUrl": "nature/spruce-2.far.glb",
+  "box": [
+   -1.811,
+   0,
+   -1.9765,
+   1.811,
+   7.798,
+   1.9765
+  ],
+  "farBox": [
+   -1.811,
+   0,
+   -1.9765,
+   1.811,
+   7.798,
+   1.9765
+  ]
+ },
+ {
+  "id": "prop/spruce-3",
+  "name": "spruce-3",
+  "file": "spruce-3.glb",
+  "far": "spruce-3.far.glb",
+  "triangles": 568,
+  "bytes": 33260,
+  "sizeMetres": [
+   4.223,
+   9.346,
+   3.904
+  ],
+  "todaySizeMetres": [
+   4.223,
+   9.346,
+   3.904
+  ],
+  "clips": [],
+  "parts": [
+   "spruce-3"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:24",
+  "texture": 512,
+  "trianglesByPart": {
+   "spruce-3": 568
+  },
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "farTriangles": 220,
+  "farBytes": 15612,
+  "folder": "nature",
+  "url": "nature/spruce-3.glb",
+  "farUrl": "nature/spruce-3.far.glb",
+  "box": [
+   -2.1115,
+   0,
+   -1.952,
+   2.1115,
+   9.346,
+   1.952
+  ],
+  "farBox": [
+   -2.1115,
+   0,
+   -1.952,
+   2.1115,
+   9.346,
+   1.952
+  ]
+ },
+ {
+  "id": "prop/spruce-4",
+  "name": "spruce-4",
+  "file": "spruce-4.glb",
+  "far": "spruce-4.far.glb",
+  "triangles": 584,
+  "bytes": 34272,
+  "sizeMetres": [
+   4.612,
+   10.88,
+   4.273
+  ],
+  "todaySizeMetres": [
+   4.612,
+   10.88,
+   4.273
+  ],
+  "clips": [],
+  "parts": [
+   "spruce-4"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 21:24",
+  "texture": 512,
+  "trianglesByPart": {
+   "spruce-4": 584
+  },
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "farTriangles": 196,
+  "farBytes": 14492,
+  "folder": "nature",
+  "url": "nature/spruce-4.glb",
+  "farUrl": "nature/spruce-4.far.glb",
+  "box": [
+   -2.306,
+   0,
+   -2.1365,
+   2.306,
+   10.88,
+   2.1365
+  ],
+  "farBox": [
+   -2.306,
+   0,
+   -2.1365,
+   2.306,
+   10.88,
+   2.1365
+  ]
+ },
+ {
+  "name": "reeds",
+  "file": "reeds.glb",
+  "triangles": 180,
+  "bytes": 14448,
+  "texture": 512,
+  "sizeMetres": [
+   1.036,
+   1.499,
+   0.879
+  ],
+  "clips": [],
+  "parts": [
+   "reeds"
+  ],
+  "instanced": true,
+  "made": "2026-12-07 15:20",
+  "minutes": 0.5,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "minutesNote": "about; wall clock of this agent, from script start to the last accepted build",
+  "folder": "blender",
+  "url": "blender/reeds.glb",
+  "farUrl": null,
+  "box": [
+   -0.518,
+   0,
+   -0.4397,
+   0.518,
+   1.4995,
+   0.4397
+  ],
+  "farBox": null
+ },
+ {
+  "name": "rock-a",
+  "file": "rock-a.glb",
+  "triangles": 288,
+  "bytes": 18992,
+  "texture": 512,
+  "sizeMetres": [
+   0.807,
+   0.491,
+   0.777
+  ],
+  "clips": [],
+  "parts": [
+   "rock-a"
+  ],
+  "instanced": false,
+  "made": "2026-12-07 15:20",
+  "minutes": 0.5,
+  "units": "metres, y up, base at y = 0, centred on footprint, front facing -z",
+  "far": "rock-a.far.glb",
+  "farTriangles": 142,
+  "farBytes": 13032,
+  "minutesNote": "about; wall clock of this agent, from script start to the last accepted build",
+  "folder": "blender",
+  "url": "blender/rock-a.glb",
+  "farUrl": "blender/rock-a.far.glb",
+  "box": [
+   -0.4037,
+   0,
+   -0.3884,
+   0.4037,
+   0.4909,
+   0.3884
+  ],
+  "farBox": [
+   -0.4676,
+   0,
+   -0.3522,
+   0.4676,
+   0.4831,
+   0.3522
+  ]
+ }
+]
