@@ -3,12 +3,13 @@
  * and Tink's. Every shipped model part named smoke is marked, nothing else is, and the smoke material is see-through,
  * thins at each puff's rim, writes no depth and is pale in its own light.
  */
-import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { SMOKE_PART } from '../../../src/look/soft/models.ts';
 import { SMOKE, SMOKE_FRAGMENT, disposeSoftMaterials, softSmoke } from '../../../src/look/soft/materials.ts';
 
+// No Node typings in this project: the one Node module needed is asked for by a plain string.
+const { readFileSync } = (await import('node:fs' as string)) as { readFileSync(path: URL, encoding: 'utf8'): string };
 const manifest = JSON.parse(readFileSync(new URL('../../../public/soft/models.json', import.meta.url), 'utf8')) as { id: string; parts?: string[] }[];
 
 describe('soft chimney smoke', () => {
