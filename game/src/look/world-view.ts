@@ -361,10 +361,11 @@ export class InkWashWorldView implements WorldView {
     this.water = water;
     post.linkWater(water.uniforms.uDrift);
 
-    this.heroes.add(this.canoe.group, this.canoe.ashore, this.placedThings.group);
+    this.heroes.add(this.canoe.group, this.canoe.ashore);
     this.ground = buildGround();
     this.scene.add(sky.mesh, water.mesh, this.ground.group, this.heroes, this.effects.group, this.beacon, this.glows.mesh);
-    this.scene.add(this.beams.mesh, this.plane.group);
+    // Camp things stand with the world, not the heroes: the heroes are drawn only in windows round the crew and canoe.
+    this.scene.add(this.beams.mesh, this.plane.group, this.placedThings.group);
     this.scene.add(createAnimals({ state: () => this.state, camera: this.camera, rung: () => this.ladder.rung }));
     // The forest over all the dry land, two draw calls a pass (forest.ts), or the shore's 49 stands as before stage 4
     // and nothing inland: in a browser drawing in software, on the ladder's floor, and with ?forest=stands (forestForm).
