@@ -36,8 +36,7 @@ const solid = (scene: CanoeScene): Map<string, TriangleGrid> => new Map([...scen
 
 /** Each crossing by what crossed what, over the clip's frames. */
 function crossings(scene: CanoeScene, figure: Seated, clip: string, things: Map<string, TriangleGrid> | null): Record<string, number> {
-  const hull = meshTriangles(scene.hull.root);
-  const hullGrids = (['rails', 'hull'] as const).map((name) => [name, new TriangleGrid(hull.get(name)!)] as const);
+  const hullGrids = (['rails', 'hull'] as const).map((name) => [name, new TriangleGrid(scene.hullParts.get(name)!)] as const);
   const found: Record<string, number> = {};
   const add = (key: string, count: number): void => {
     if (count) found[key] = (found[key] ?? 0) + count;

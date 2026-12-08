@@ -14,8 +14,8 @@ import { makeHullShape } from '../../../src/look/b2/canoe.js';
 import { ASHORE, attachmentIdOf, bladeOf, boxIn, clearRails, drawModel, hullIdOf, paddleMatrix, propFrameOf, railProfile, shownParts, sparShift, stationFit } from '../../../src/look/soft/canoe.ts';
 import type { Drawn, RailProfile } from '../../../src/look/soft/canoe.ts';
 import type { Model, ModelPart } from '../../../src/look/soft/models.ts';
-import { loadShipped, rowOf, shippedRows } from './canoe-files.ts';
-import type { CanoeRow } from './canoe-files.ts';
+import { loadShipped, rowOf, shippedRows, trianglesOf } from './canoe-files.ts';
+import type { CanoeRow, Triangles } from './canoe-files.ts';
 
 /** The old look's lift of a seated figure over the seat's top (`look/canoe.ts` `SEAT_LIFT`). */
 export const SEAT_LIFT = 0.035;
@@ -49,6 +49,8 @@ export function carried(tier: number): AttachmentId[] {
 export interface CanoeScene {
   canoe: THREE.Group;
   hull: Drawn;
+  /** The hull's own parts by name, in canoe space (the drawn hull merges what never moves). */
+  hullParts: Map<string, Triangles>;
   rails: RailProfile;
   things: Map<AttachmentId, Drawn>;
 }
@@ -60,7 +62,14 @@ export async function canoeScene(tier: number, attachments: readonly AttachmentI
   const hull = drawModel(hullModel, hullRow.pivots ?? {}, false);
   hull.root.position.y = -HULL_TIERS[tier].dimensions.draft;
   canoe.add(hull.root);
-  const rails = railProfile((hull.parts.get('rails') as THREE.Mesh).geometry, HULL_TIERS[tier].dimensions.draft);
+  const rails = railProfile(hullModel.parts.find((part) => part.name === 'rails')!.geometry, HULL_TIERS[tier].dimensions.draft);
+  const hullParts = new Map<string, Triangles>();
+  for (const part of hullModel.parts) {
+    const mesh = new THREE.Mesh(part.geometry);
+    mesh.position.y = -HULL_TIERS[tier].dimensions.draft;
+    mesh.updateMatrixWorld(true);
+    hullParts.set(part.name, trianglesOf(mesh));
+  }
   const dimensions = HULL_TIERS[tier].dimensions;
   const shape = makeHullShape(dimensions);
   const things = new Map<AttachmentId, Drawn>();
@@ -91,7 +100,7 @@ export async function canoeScene(tier: number, attachments: readonly AttachmentI
     things.set(key, drawn);
   }
   canoe.updateMatrixWorld(true);
-  return { canoe, hull, rails, things };
+  return { canoe, hull, hullParts, rails, things };
 }
 
 export interface Seated {

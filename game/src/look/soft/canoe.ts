@@ -15,13 +15,14 @@
  * Every moving part's point (a hinge, the glow, the aft spar) is read from the file (`pivots`, written by the sync).
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { HULL_TIERS } from '../../data/index.ts';
 import type { AttachmentId } from '../../data/index.ts';
 import type { CanoeState, GameState } from '../../sim/index.ts';
 import type { CanoeView } from '../canoe.ts';
 import { sparsAlong } from '../canoe/deck-parts.ts';
 import { HIDDEN_LAYER } from './dress.ts';
-import type { Model, ModelLibrary } from './models.ts';
+import type { Model, ModelLibrary, ModelPart } from './models.ts';
 
 /** The four hulls, by tier. */
 export const HULL_IDS = ['hull/leaky_canoe', 'hull/patched_canoe', 'hull/ribbed_canoe', 'hull/long_canoe'] as const;
@@ -80,13 +81,94 @@ export function shownParts(key: string, canoe: Pick<CanoeState, 'sailRaised' | '
   return {};
 }
 
-/** One model drawn: its root, and each named part (a part with a pivot sits in a holder at that pivot, so it turns about it). */
+/** One model drawn: its root, and each part the soft canoe moves or shows by state (`movingPartsOf`; one with a pivot sits in a holder at that pivot, so it turns about it). */
 export interface Drawn {
   id: string;
   root: THREE.Group;
   parts: Map<string, THREE.Object3D>;
   pivots: Pivots;
   triangles: number;
+}
+
+/**
+ * The parts the soft canoe shows, hides or moves by the game's state, by model: each kept as its own mesh (in a holder
+ * at its pivot when it has one). Every other part never moves and is merged into one mesh a material. The models
+ * have more named parts (lids, winch arm, lens, doors, embers, smoke, fish, plants): the game keeps no state that
+ * moves them, so they are drawn still.
+ */
+export function movingPartsOf(id: string): readonly string[] {
+  if (id.startsWith('hull/')) return ['water'];
+  switch (id) {
+    case 'attachment/mast_sail': return ['sail', 'sail_furled'];
+    case 'attachment/canopy': return ['cloth', 'cloth_rolled'];
+    case 'attachment/rudder': return ['blade'];
+    case 'attachment/lantern_mast': return ['glow'];
+    case 'attachment/flag': return ['cloth'];
+    case 'attachment/rain_catcher': return ['water'];
+    case 'attachment/outrigger_port':
+    case 'attachment/outrigger_starboard': return ['spar_aft'];
+    default: return [];
+  }
+}
+
+/** The rest of a model, one mesh for each material: what never moves is one draw, not one per part. Made once per model. */
+const stillOf = new WeakMap<Model, { geometry: THREE.BufferGeometry; material: THREE.Material }[]>();
+
+function stillParts(model: Model, apart: (name: string) => boolean): { geometry: THREE.BufferGeometry; material: THREE.Material }[] {
+  let still = stillOf.get(model);
+  if (still) return still;
+  const byMaterial = new Map<string, ModelPart[]>();
+  for (const part of model.parts) {
+    if (apart(part.name)) continue;
+    const material = part.material;
+    const key = `${material.map?.uuid ?? ''}|${material.color?.getHexString() ?? ''}|${material.vertexColors}|${Object.keys(part.geometry.attributes).sort().join(',')}|${part.geometry.index ? 1 : 0}`;
+    let list = byMaterial.get(key);
+    if (!list) byMaterial.set(key, (list = []));
+    list.push(part);
+  }
+  still = [];
+  for (const list of byMaterial.values()) {
+    const geometry = list.length === 1 ? list[0].geometry : mergeGeometries(list.map((part) => part.geometry), false);
+    if (geometry) still.push({ geometry, material: list[0].material });
+    else for (const part of list) still.push({ geometry: part.geometry, material: part.material });
+  }
+  stillOf.set(model, still);
+  return still;
+}
+
+/** Build one model's meshes, sharing its geometry and materials: its moving parts apart (one with a pivot turns and lifts about it), the rest merged. */
+export function drawModel(model: Model, pivots: Pivots, shadows = true, moving: readonly string[] = movingPartsOf(model.id)): Drawn {
+  const root = new THREE.Group();
+  root.name = `soft-canoe:${model.id}`;
+  const parts = new Map<string, THREE.Object3D>();
+  const apart = (name: string): boolean => moving.includes(name);
+  const dress = (mesh: THREE.Mesh, name: string): THREE.Mesh => {
+    mesh.name = name;
+    mesh.castShadow = shadows;
+    mesh.receiveShadow = shadows;
+    mesh.userData.softCanoe = true;
+    return mesh;
+  };
+  for (const still of stillParts(model, apart)) root.add(dress(new THREE.Mesh(still.geometry, still.material), 'still'));
+  for (const part of model.parts) {
+    if (!apart(part.name)) continue;
+    const mesh = dress(new THREE.Mesh(part.geometry, part.material), part.name);
+    const pivot = pivots[part.name];
+    if (pivot && !parts.has(part.name)) {
+      const holder = new THREE.Group();
+      holder.name = part.name;
+      holder.position.set(pivot[0], pivot[1], pivot[2]);
+      holder.userData.rest = holder.position.clone();
+      mesh.position.set(-pivot[0], -pivot[1], -pivot[2]);
+      holder.add(mesh);
+      root.add(holder);
+      parts.set(part.name, holder);
+    } else {
+      root.add(mesh);
+      if (!parts.has(part.name)) parts.set(part.name, mesh);
+    }
+  }
+  return { id: model.id, root, parts, pivots, triangles: model.triangles };
 }
 
 /** A paddler's half width and a margin: a station beside the centreline keeps this far out from it. */
@@ -120,35 +202,6 @@ export function stationFit(modelBox: readonly number[], codedBox: THREE.Box3, ro
   root.scale.setScalar(scale);
   root.position.set((coded.min.x + coded.max.x) / 2 - turnedX * scale, coded.min.y - modelBox[1] * scale, (coded.min.z + coded.max.z) / 2 - turnedZ * scale);
   return root;
-}
-
-/** Build one model's meshes, sharing its geometry and materials. A part with a pivot turns and lifts about it. */
-export function drawModel(model: Model, pivots: Pivots, shadows = true): Drawn {
-  const root = new THREE.Group();
-  root.name = `soft-canoe:${model.id}`;
-  const parts = new Map<string, THREE.Object3D>();
-  for (const part of model.parts) {
-    const mesh = new THREE.Mesh(part.geometry, part.material);
-    mesh.name = part.name;
-    mesh.castShadow = shadows;
-    mesh.receiveShadow = shadows;
-    mesh.userData.softCanoe = true;
-    const pivot = pivots[part.name];
-    if (pivot && !parts.has(part.name)) {
-      const holder = new THREE.Group();
-      holder.name = part.name;
-      holder.position.set(pivot[0], pivot[1], pivot[2]);
-      holder.userData.rest = holder.position.clone();
-      mesh.position.set(-pivot[0], -pivot[1], -pivot[2]);
-      holder.add(mesh);
-      root.add(holder);
-      parts.set(part.name, holder);
-    } else {
-      root.add(mesh);
-      if (!parts.has(part.name)) parts.set(part.name, mesh);
-    }
-  }
-  return { id: model.id, root, parts, pivots, triangles: model.triangles };
 }
 
 /** Hide an old-look object from every camera (its measures stay), as the dressing hides what it dresses. */
@@ -411,8 +464,8 @@ export class SoftCanoe {
       if (!made) return;
       drawn = made;
       drawn.root.position.y = -HULL_TIERS[tier].dimensions.draft;
-      const rails = drawn.parts.get('rails') as THREE.Mesh | undefined;
-      this.rails.set(tier, rails?.geometry ? railProfile(rails.geometry, HULL_TIERS[tier].dimensions.draft) : null);
+      const rails = this.library.get(hullIdOf(tier))?.parts.find((part) => part.name === 'rails');
+      this.rails.set(tier, rails ? railProfile(rails.geometry, HULL_TIERS[tier].dimensions.draft) : null);
       this.hulls.set(tier, drawn);
       this.hullRoot.add(drawn.root);
     }

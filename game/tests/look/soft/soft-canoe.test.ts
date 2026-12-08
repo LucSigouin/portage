@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { ATTACHMENT_IDS, HULL_TIERS, attachmentTransformForHull } from '../../../src/data/canoe.ts';
 import {
-  ASHORE, CENTRE_CLEAR, HULL_IDS, attachmentIdOf, bilge, bladeOf, drawModel, hullIdOf, outboardTilt, railAt, railProfile, rudderTurn, shownParts, sparShift, stationFit,
+  ASHORE, CENTRE_CLEAR, HULL_IDS, attachmentIdOf, movingPartsOf, bilge, bladeOf, drawModel, hullIdOf, outboardTilt, railAt, railProfile, rudderTurn, shownParts, sparShift, stationFit,
 } from '../../../src/look/soft/canoe.ts';
 import { sparsAlong } from '../../../src/look/canoe/deck-parts.ts';
 import { rowOf, shippedRows } from './canoe-files.ts';
@@ -45,6 +45,24 @@ describe('the shipped canoe files hold what the soft canoe reads', () => {
       for (const part of parts) expect(names, `${id} part ${part}`).toContain(part);
       for (const pivot of pivots) expect(row.pivots?.[pivot], `${id} pivot ${pivot}`).toHaveLength(3);
     }
+  });
+
+  it('what never moves is one draw: each model drawn as its moving parts and one mesh for the rest', async () => {
+    const ids = [...HULL_IDS, ...ATTACHMENT_IDS.map(attachmentIdOf), 'item/paddle'];
+    let meshes = 0;
+    for (const id of ids) {
+      const { model, row } = await modelOf(id);
+      const drawn = drawModel(model, row.pivots ?? {}, false);
+      let count = 0;
+      drawn.root.traverse((object) => {
+        if ((object as THREE.Mesh).isMesh) count += 1;
+      });
+      expect(count, id).toBe(movingPartsOf(id).length + 1);
+      for (const name of movingPartsOf(id)) expect(drawn.parts.has(name), `${id} ${name}`).toBe(true);
+      meshes += count;
+    }
+    // The long canoe fully built, its paddle and the six while bolted on stay near forty meshes (each a draw, and a shadow draw).
+    expect(meshes).toBeLessThanOrEqual(45);
   });
 
   it('the patched hull carries patches and seams, the leaky one seams, the two new hulls neither', async () => {
