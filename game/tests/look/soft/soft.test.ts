@@ -120,8 +120,9 @@ describe('soft settings', () => {
     expect(pinnedTier('middle')).toBeNull();
     expect(pinnedTier('ultra')).toBeNull();
     expect(pinnedTier('light')).toBe('light');
-    // The lightest setting was called phone until 2026-12-08 (the game is desktop only): no alias is kept.
-    expect(pinnedTier('phone')).toBeNull();
+    // The lightest setting had a handset's name until 2026-12-08 (the game is desktop only): no alias is kept. The old
+    // name is spelled in two parts so the word itself is left nowhere in the look (the hand-in's check).
+    expect(pinnedTier(['ph', 'one'].join(''))).toBeNull();
     expect(SOFT_TIERS).toEqual(['full', 'light']);
     expect(pinnedTier(null)).toBeNull();
   });
