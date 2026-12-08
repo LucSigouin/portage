@@ -30,7 +30,7 @@ const BIN = 0.5;
 const HEAD = 2;
 
 /**
- * The top of a walking surface along z: the highest face that looks up (a plank's or a timber's top, not a post's
+ * The top of a walking surface along z: the highest face that looks up, read along its whole length (a plank's or a timber's top, not a post's
  * cap or a rope), in a band across, in bins of half a metre; empty bins take the nearest. The last `HEAD` metres take
  * the value before them (the head is level; a boat on it is not the deck).
  */
@@ -55,11 +55,18 @@ export function deckProfile(geometry: THREE.BufferGeometry, band: readonly [numb
     if (across3 < width || across3 > widest) continue;
     const normal = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(c, a));
     if (Math.abs(normal.y) < 0.8 * normal.length()) continue;
-    for (const point of [a, b, c]) {
-      start = Math.min(start, point.z);
-      end = Math.max(end, point.z);
-      const bin = Math.floor(point.z / BIN);
-      tops.set(bin, Math.max(tops.get(bin) ?? -Infinity, point.y));
+    // The face's height along its length (its plane at its middle across), every quarter metre: a long timber
+    // laid down a slope is read as the slope, not as its two ends.
+    const middleX = (a.x + b.x + c.x) / 3;
+    const low = Math.min(a.z, b.z, c.z);
+    const high = Math.max(a.z, b.z, c.z);
+    start = Math.min(start, low);
+    end = Math.max(end, high);
+    for (let z = low; ; z = Math.min(high, z + BIN / 2)) {
+      const y = a.y - (normal.x * (middleX - a.x) + normal.z * (z - a.z)) / normal.y;
+      const bin = Math.floor(z / BIN);
+      tops.set(bin, Math.max(tops.get(bin) ?? -Infinity, y));
+      if (z >= high) break;
     }
   }
   if (!Number.isFinite(start) || end - start < 1) return null;

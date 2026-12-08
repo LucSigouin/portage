@@ -124,7 +124,8 @@ describe('soft dock laid along each site', () => {
     expect(Math.abs(deck.boundingBox!.max.z - profile.end)).toBeLessThan(0.5);
     // Every metre of the coded walk, the drawn top is the coded top: within 10 cm on the plain dock; the skids are hewn
     // timbers each its own thickness, sagging and lapped by hand, so within 20 cm and 8 cm on the mean.
-    const drawn = deckProfile(deck, band, width, 0, skids ? 0.45 : Infinity)!;
+    // (The laid surface is split into pieces a metre long at most, some narrower across: any up-facing piece counts.)
+    const drawn = deckProfile(deck, band, 0.05, 0, skids ? 0.45 : Infinity)!;
     const off: number[] = [];
     for (let z = profile.start + 0.5; z < profile.end - 2.5; z += 1) off.push(Math.abs(drawn.top(z) - profile.top(z)));
     expect(Math.max(...off), off.map((value) => value.toFixed(2)).join(" ")).toBeLessThan(skids ? 0.2 : 0.1);
