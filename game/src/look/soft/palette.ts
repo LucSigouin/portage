@@ -84,7 +84,7 @@ export function moonAt(hour: number): { bearing: number; elevation: number } {
 }
 
 /** The lowest the key light comes from, degrees, for the shading (the sun and moon drawn in the sky keep their own place). */
-export const KEY_LOWEST = 20;
+export const KEY_LOWEST = 28;
 
 const DAY = {
   zenith: rgb('#5f93c9'), horizon: rgb('#cfe0ea'), haze: rgb('#c3d4dc'),
@@ -93,7 +93,7 @@ const DAY = {
 };
 const DUSK = {
   zenith: rgb('#3e4a7e'), horizon: rgb('#f0a974'), haze: rgb('#b98a86'),
-  sun: rgb('#ff9a5c'), hemiSky: rgb('#8a8cc4'), hemiGround: rgb('#4a3d36'),
+  sun: rgb('#ff9a5c'), hemiSky: rgb('#f0c2ae'), hemiGround: rgb('#6e5442'),
   cloud: rgb('#f3c4a4'), waterDeep: rgb('#273a5c'), waterShallow: rgb('#59607a'), foam: rgb('#f3d9c4'),
 };
 const NIGHT = {
@@ -105,6 +105,9 @@ const NIGHT = {
 const OVERCAST = rgb('#b8c0c6');
 const STORM = rgb('#4f5862');
 const FOG = rgb('#d3d8d6');
+
+/** How much stronger the sky's light is at the middle of dawn and dusk. */
+export const DAWN_LIFT = 0.9;
 
 /** The palette for an hour (0 to 24) and the weather as drawn. */
 export function softPalette(hour: number, look: WeatherLook): SoftPalette {
@@ -146,14 +149,16 @@ export function softPalette(hour: number, look: WeatherLook): SoftPalette {
   const sunColour = mixRgb(DAY.sun, DUSK.sun, clamp01(twilight * 1.1));
   const cover = clamp01(1 - overcast * 0.78 - storm * 0.15 - veil * 0.55);
   const keyColour = keyIsSun ? grey(sunColour, overcast * 0.5) : NIGHT.moon;
-  const keyIntensity = keyIsSun ? DAY.sunIntensity * mix(0.55, 1, clamp01(sunPlace.elevation / 25)) * sunUp * cover
+  const keyIntensity = keyIsSun ? DAY.sunIntensity * mix(0.8, 1, clamp01(sunPlace.elevation / 25)) * sunUp * cover
     : NIGHT.moonIntensity * clamp01(1 - overcast * 0.6) * (1 - veil * 0.5);
 
   let hemiSky = mixRgb(mixRgb(NIGHT.hemiSky, DAY.hemiSky, day), DUSK.hemiSky, twilight * 0.6);
   hemiSky = mixRgb(hemiSky, scale(weatherGrey, mix(1, 0.4, night)), overcast * 0.6);
   const hemiGround = mixRgb(mixRgb(NIGHT.hemiGround, DAY.hemiGround, day), DUSK.hemiGround, twilight * 0.6);
   // Cloud takes the sun away and gives a little more sky: an overcast day is flat, not dark. A storm is dark.
-  const hemiIntensity = mix(NIGHT.hemi, DAY.hemi, day) * (1 + overcast * 0.35 * day) * (1 - storm * 0.3);
+  // Dawn and dusk: a warm sky light, a little stronger, so a shore in the low sun's long shadow reads pink sand (wave B:
+  // the dawn shore read mauve-grey under a violet twilight sky, 104,90,97 where today's look shows 183,157,141).
+  const hemiIntensity = mix(NIGHT.hemi, DAY.hemi, day) * (1 + overcast * 0.35 * day) * (1 - storm * 0.3) * (1 + twilight * DAWN_LIFT);
 
   // Fog: 90% of a shape gone at the weather's visibility.
   const fogDensity = Math.sqrt(Math.log(10)) / Math.max(40, look.visibility);
@@ -166,7 +171,7 @@ export function softPalette(hour: number, look: WeatherLook): SoftPalette {
     sunColour,
     hemiSky, hemiGround, hemiIntensity,
     fogDensity,
-    exposure: mix(1.0, 1.08, day) * (1 + twilight * 0.1),
+    exposure: mix(1.0, 1.08, day) * (1 + twilight * 0.15),
     stars: starsAt(hour, look),
     cloud: clamp01(0.35 + overcast * 0.65),
     cloudColour,

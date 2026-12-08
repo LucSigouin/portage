@@ -342,6 +342,45 @@ export function seeThrough(source: THREE.MeshStandardMaterial, stone: boolean): 
   return material;
 }
 
+/**
+ * The night's colour (wave B): by moonlight the eye loses colour, so at night every soft surface's own colour is taken
+ * toward its grey by `NIGHT_GREY` of the night's depth and the cold moon and sky light paint it blue. A green lawn read
+ * green under the blue light (green takes little blue); today's look washes the night blue. A lamp or a fire still
+ * lights the grey warm, so the firelight keeps its colour. `NIGHT_UNIFORM` is the palette's night (0 day, 1 deep night).
+ */
+export const NIGHT_GREY = 0.7;
+export const NIGHT_UNIFORM = { value: 0 };
+export const NIGHT_FRAGMENT = /* glsl */ `
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.3, .55, .15))), uSoftNight * ${NIGHT_GREY.toFixed(2)});
+`;
+/** The share of a surface's own colour left at a night's depth (the shader's rule, for the tests). */
+export function nightGrey(colour: readonly [number, number, number], night: number): [number, number, number] {
+  const level = colour[0] * 0.3 + colour[1] * 0.55 + colour[2] * 0.15;
+  const share = Math.min(1, Math.max(0, night)) * NIGHT_GREY;
+  return [colour[0] + (level - colour[0]) * share, colour[1] + (level - colour[1]) * share, colour[2] + (level - colour[2]) * share];
+}
+
+/**
+ * Puts the night's grey into a soft material, in place, once (`userData.softNight`): its own shader step runs first,
+ * then the grey once the colour is known (just before the light takes it: every own step has painted it by then). Its program key gains `-night`, so it is built again.
+ */
+export function nightWash(material: THREE.Material): void {
+  if (material.userData.softNight || !(material as THREE.MeshStandardMaterial).isMeshStandardMaterial) return;
+  material.userData.softNight = true;
+  const base = material.onBeforeCompile;
+  const ownKey = material.customProgramCacheKey !== THREE.Material.prototype.customProgramCacheKey;
+  const baseKey = ownKey ? material.customProgramCacheKey.bind(material) : () => base.toString();
+  material.customProgramCacheKey = () => `${baseKey()}-night`;
+  material.onBeforeCompile = (shader, renderer) => {
+    base.call(material, shader, renderer);
+    shader.uniforms.uSoftNight = NIGHT_UNIFORM;
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uSoftNight;')
+      .replace('#include <lights_physical_fragment>', `${NIGHT_FRAGMENT}\n#include <lights_physical_fragment>`);
+  };
+  material.needsUpdate = true;
+}
+
 /** What a source material becomes: a soft one, or null when the soft look leaves it as it is (effects, marks, the sky). */
 export function softSurface(source: THREE.Material): THREE.Material | null {
   if (source.userData.soft) return source;

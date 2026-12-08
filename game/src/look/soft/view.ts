@@ -27,7 +27,7 @@ import { DenseLayer } from './dense.ts';
 import { LINE_UNIFORM, SUBJECT_UNIFORM } from './materials.ts';
 import { Dressing } from './dress.ts';
 import { SoftFigures } from './figure.ts';
-import { seeThrough, setWetGround, softSurface } from './materials.ts';
+import { NIGHT_UNIFORM, nightWash, seeThrough, setWetGround, softSurface } from './materials.ts';
 import type { ModelLibrary } from './models.ts';
 import { softPalette } from './palette.ts';
 import type { SoftPalette } from './palette.ts';
@@ -245,9 +245,12 @@ export class SoftWorldView extends InkWashWorldView {
       const mesh = object as THREE.Mesh;
       if (!mesh.isMesh || !mesh.material || Array.isArray(mesh.material)) return;
       const material = mesh.material;
+      // Every soft surface takes the night's grey (`materials.ts`, NIGHT_FRAGMENT): the night reads blue, not green.
+      if (material.userData.soft) nightWash(material);
       // A walk-on landmark's model (`dress.ts`, SOFT_SOLID): the subject's fade put back, the quarry's stone given beds.
       if (material.userData.soft && (material as THREE.ShaderMaterial).defines?.SOFT_SOLID && !material.userData.softSeeThrough && mesh.name.startsWith('model:landmark/')) {
         mesh.material = seeThrough(material as THREE.MeshStandardMaterial, mesh.name.startsWith('model:landmark/quarry_cut'));
+        nightWash(mesh.material);
         return;
       }
       if (material.userData.soft || material.userData.softKept) return;
@@ -262,6 +265,7 @@ export class SoftWorldView extends InkWashWorldView {
       const soft = softSurface(material);
       if (soft) {
         mesh.material = soft;
+        nightWash(soft);
         const terrain = (soft as THREE.MeshStandardMaterial).name === 'soft-terrain';
         mesh.receiveShadow = true;
         // The mainland forest is one mesh over hundreds of metres: in the shadow's pass it would be drawn whole.
@@ -288,6 +292,7 @@ export class SoftWorldView extends InkWashWorldView {
     const look = this.weather!;
     const palette = softPalette(this.hour, look);
     this.palette = palette;
+    NIGHT_UNIFORM.value = palette.night;
     const renderer = this.renderer!;
     renderer.toneMappingExposure = palette.exposure;
     colourOf(this.fog.color, palette.haze);
