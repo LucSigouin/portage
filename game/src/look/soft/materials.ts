@@ -38,6 +38,25 @@ mat4 softBone(){
  * A node's two halves (`world/spent.ts`): a vertex of the half that does not belong to the instance's state is put
  * outside the view. `SOFT_SPENT_ONLY`: the fresh half is never drawn (its model is drawn in its place, `dress.ts`).
  */
+/**
+ * A model near the eye fades out instead of filling the picture (a crown, a wall the camera stands in): gone under
+ * `NEAR_FADE.gone` metres, whole from `NEAR_FADE.whole`, a screen-door dither between (still drawn opaque: no sorting).
+ */
+export const NEAR_FADE = { gone: 1.2, whole: 3.5 };
+export const NEAR_FADE_VERTEX = /* glsl */ `
+  vSoftEye = length(mvPosition.xyz);
+`;
+export const NEAR_FADE_FRAGMENT = /* glsl */ `
+  {
+    float keep = smoothstep(${NEAR_FADE.gone.toFixed(2)}, ${NEAR_FADE.whole.toFixed(2)}, vSoftEye);
+    if (keep < 1.) {
+      vec2 cell = mod(floor(gl_FragCoord.xy), 4.);
+      float bayer = mod(cell.x * 4. + cell.y * 9., 16.) / 16. + 1. / 32.;
+      if (keep < bayer) discard;
+    }
+  }
+`;
+
 export const HIDE_GONE = /* glsl */ `
 #ifdef SOFT_GONE
   if (aGone * (aInst.y - .5) > 0.) gl_Position = vec4(0., 0., -2., 1.);
