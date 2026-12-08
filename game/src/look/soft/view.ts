@@ -21,6 +21,8 @@ import type { ForestForm } from '../quality.ts';
 import { rainVelocity, wetFor } from '../weather.ts';
 import { InkWashWorldView } from '../world-view.ts';
 import type { LookProbe } from '../world-view.ts';
+import type { Animals } from '../animals/index.ts';
+import { SoftAnimals } from './animals.ts';
 import { DenseLayer } from './dense.ts';
 import { LINE_UNIFORM, SUBJECT_UNIFORM } from './materials.ts';
 import { Dressing } from './dress.ts';
@@ -57,6 +59,8 @@ export interface SoftProbe {
   figures: ReturnType<SoftFigures['report']>;
   /** The undergrowth: placed on every island, drawn now, and each kind as a model or coded. */
   dense: { placed: number; drawn: number; kinds: Record<string, string> };
+  /** The animals as their models: kinds drawn as models, kinds left coded, each drawn one's state and clip. */
+  animals: ReturnType<SoftAnimals['report']>;
   modelIds: string[];
   failures: string[];
 }
@@ -107,6 +111,7 @@ export class SoftWorldView extends InkWashWorldView {
 
   private readonly dressing: Dressing;
   private readonly figures: SoftFigures;
+  private readonly softAnimals: SoftAnimals;
   private readonly survivorRoots: THREE.Object3D[] = [];
   private dense: DenseLayer | null = null;
   /** True once the world is built and dressed: the bench waits for it before its first picture. */
@@ -121,6 +126,7 @@ export class SoftWorldView extends InkWashWorldView {
     this.library = library;
     this.dressing = new Dressing(library);
     this.figures = new SoftFigures(library);
+    this.softAnimals = new SoftAnimals(library);
   }
 
   protected override makeRenderer(): THREE.WebGLRenderer {
@@ -174,6 +180,8 @@ export class SoftWorldView extends InkWashWorldView {
     }
     this.dense = new DenseLayer(this.library, this.islands, this.scene);
     if (this.trees) this.dressing.dressForest(this.trees.near, this.trees.far);
+    // The animals as their models, after the coded animals' mesh in the scene (it decides who is drawn, where, doing what).
+    this.scene.add(this.softAnimals.attach((globalThis as { portageAnimals?: Animals }).portageAnimals ?? null, () => this.camera.position));
     this.softReady = true;
   }
 
@@ -201,6 +209,8 @@ export class SoftWorldView extends InkWashWorldView {
     if (!renderer || !this.water) return;
     this.quality = qualityAt(this.ceiling, rung);
     this.softSettings = SOFT_SETTINGS[softTier(this.graphics, rung, this.pinned)];
+    this.softAnimals.moveReach = this.softSettings.animalsMove;
+    this.softAnimals.shadowReach = this.softSettings.shadowReach;
     this.showForest(forestForm(this.rendererName, this.quality.forest, this.forestForced));
     const ratio = Math.min(this.softSettings.pixelRatio, windowPixelRatio(this.width, this.height, this.pixelRatio))
       * (this.graphics?.renderScale ?? 1) * this.quality.resolution;
@@ -441,6 +451,7 @@ export class SoftWorldView extends InkWashWorldView {
       dressing: this.dressing.report(),
       figures: this.figures.report(),
       dense: { placed: this.dense?.placedCount ?? 0, drawn: this.dense?.drawnCount ?? 0, kinds: Object.fromEntries(this.dense?.kinds ?? []) },
+      animals: this.softAnimals.report(),
       modelIds: this.library.ids(),
       failures: [...this.library.failures],
     };

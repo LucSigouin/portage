@@ -31,6 +31,8 @@ export interface SoftSettings {
   underShare: number;
   /** Most of the screen's pixels drawn each way (the render scale and the ladder's resolution still apply under it). */
   pixelRatio: number;
+  /** Metres within which an animal's clip moves (past it the model holds its pose: a few pixels at that distance). */
+  animalsMove: number;
   /** Triangles a frame, every pass. */
   budget: number;
   /** Multisampled edges. Chosen when the renderer is made (the setting the game starts at): the ladder cannot add it back. */
@@ -38,9 +40,9 @@ export interface SoftSettings {
 }
 
 export const SOFT_SETTINGS: Readonly<Record<SoftTier, SoftSettings>> = {
-  full: { tier: 'full', mirror: 0.5, shadowMap: 2048, shadowReach: 60, full: 70, far: 220, forestAll: Infinity, forestKeep: 1, under: 110, underShare: 1, pixelRatio: 2, budget: 2_000_000, msaa: true },
-  middle: { tier: 'middle', mirror: 0.25, shadowMap: 1024, shadowReach: 45, full: 40, far: 130, forestAll: 400, forestKeep: 0.5, under: 70, underShare: 0.5, pixelRatio: 1, budget: 1_000_000, msaa: false },
-  phone: { tier: 'phone', mirror: 0, shadowMap: 1024, shadowReach: 30, full: 24, far: 80, forestAll: 200, forestKeep: 0.22, under: 32, underShare: 0.2, pixelRatio: 1, budget: 450_000, msaa: false },
+  full: { tier: 'full', mirror: 0.5, shadowMap: 2048, shadowReach: 60, full: 70, far: 220, forestAll: Infinity, forestKeep: 1, under: 110, underShare: 1, pixelRatio: 2, animalsMove: 140, budget: 2_000_000, msaa: true },
+  middle: { tier: 'middle', mirror: 0.25, shadowMap: 1024, shadowReach: 45, full: 40, far: 130, forestAll: 400, forestKeep: 0.5, under: 70, underShare: 0.5, pixelRatio: 1, animalsMove: 80, budget: 1_000_000, msaa: false },
+  phone: { tier: 'phone', mirror: 0, shadowMap: 1024, shadowReach: 30, full: 24, far: 80, forestAll: 200, forestKeep: 0.22, under: 32, underShare: 0.2, pixelRatio: 1, animalsMove: 45, budget: 450_000, msaa: false },
 };
 
 /** The rung of the frame-rate ladder from which a setting is shed: rung 4 drops full to middle, rung 9 middle to phone. */
