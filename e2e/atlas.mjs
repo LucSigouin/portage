@@ -2,7 +2,7 @@
 //
 //   node atlas.mjs                       every section, into scratch/revamp/bench/atlas/
 //   node atlas.mjs --only quests         remake one section, keep the others
-//     [--look soft [--setting full|middle|phone]] --out <folder>  (the soft look: --out is required)
+//     [--look greybox [--setting full|middle|phone]] --out <folder>  (another look: --out is required)
 //     [--out <folder>]  [--url http://localhost:<port> | --port <n>] (default: its own server on a free port)  [--soft]  [--limit N]  (N pictures a section, for a quick try)
 //   node atlas.mjs --help                this text; an unknown flag prints it too and exits 2, starting nothing
 //
@@ -20,7 +20,6 @@
 // section, label, file, thumb, line = the bench line that makes it again, state = the moment in short, fault, errors)
 // and <out>/pics/<section>/*.jpg (1280x720) with small copies in <out>/thumbs/. One headless page, in order.
 // A picture that is black, blank or the same as the one before it in its section is a fault: named at the end, exit 1.
-// In the soft look, so is a frame over its setting's triangle budget.
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import {
@@ -40,7 +39,7 @@ export const SECTIONS = [
 const { value, flag } = readArguments(process.argv.slice(2), {
   values: ['only', 'limit', 'look', 'setting', 'out', 'url', 'port'], flags: ['soft'], usage: usageOf(import.meta.url),
 });
-// The soft look's atlas is proof someone hands in: it is written only where --out says, never into a default folder.
+// Another look's atlas is proof someone hands in: it is written only where --out says, never into a default folder.
 if (value('look') && !value('out')) {
   console.error(`--look ${value('look')} needs --out <folder>: a look's atlas never goes into a default folder`);
   process.exit(2);
@@ -52,7 +51,7 @@ if (only && !SECTIONS.some((section) => section.id === only)) {
 }
 const limit = Number(value('limit', 0)) || 0;
 
-/** `--look soft` (with `--setting`): the atlas in the soft look, into scratch/revamp/look-soft/atlas, never the bench's own folder. */
+/** `--look <name>` (with `--setting`): the atlas in another look, only into --out, never the bench's own folder. */
 const LOOK = lookParameters(value);
 const ATLAS_HOME = ['bench', 'atlas'];
 /** The atlas folder: --out, or scratch/revamp/bench/atlas of the repo this script sits in (main checkout or worktree). */
@@ -313,9 +312,6 @@ try {
       // fire for the evening): there, when the player stood where they stood on the same screen, it is noted, not failed.
       if (fault && fault.startsWith('the same') && SAME_BY_DESIGN.has(row.section) && previousWhere && sameView(previousWhere, moment.where)) out.note = `${fault}: the player had not moved and the same screen showed`;
       else if (fault) out.fault = out.fault ? `${out.fault}; ${fault}` : fault;
-      // The soft look: a frame over its setting's triangle budget is a fault.
-      const over = await page.evaluate(() => window.portage?.worldView?.softProbe?.().over ?? null).catch(() => null);
-      if (over) out.fault = out.fault ? `${out.fault}; ${over}` : over;
       previousWhere = moment.where;
       out.measure = { mean: measured.mean, spread: measured.spread, differenceFromBefore: previousSection === row.section && previous ? Math.round(gridDifference(measured, previous) * 100) / 100 : null, cellsChanged: previousSection === row.section && previous ? changedCells(measured, previous) : null };
       previous = measured;

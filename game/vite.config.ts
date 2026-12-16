@@ -3,7 +3,6 @@ import { defineConfig } from 'vitest/config';
 import { PIN_ROUTE, answerPins } from './src/viewer/pinbook.ts';
 import type { PinStore } from './src/viewer/pinbook.ts';
 import { MARK_ROUTE, answerMark } from './src/bench/marks.ts';
-import { softModelsShipped } from './src/look/soft/shipped.ts';
 
 // No Node typings are installed in this project, so the one Node module needed is asked for by a plain string.
 const { execFileSync } = (await import('node:child_process' as string)) as {
@@ -41,29 +40,6 @@ function buildStamp(command: string): string {
   if (commit === '') return 'unknown';
   const changed = git('status', '--porcelain') !== '';
   return `${commit} (${git('log', '-1', '--format=%cs')})${changed ? ' with uncommitted changes' : ''}, ${command === 'build' ? 'built' : 'dev server'}`;
-}
-
-/**
- * A build without the soft models (PORTAGE_SOFT not set, `src/look/soft/shipped.ts`): `public/soft/` is taken back
- * out of the finished copy, nothing else is touched.
- */
-function leaveOutSoftModels() {
-  let outDir = '';
-  let root = '';
-  return {
-    name: 'portage-no-soft-models',
-    apply: 'build' as const,
-    configResolved(config: { root: string; build: { outDir: string } }) {
-      root = config.root.replace(/\/$/, '');
-      outDir = (config.build.outDir.startsWith('/') ? config.build.outDir : `${root}/${config.build.outDir}`).replace(/\/$/, '');
-    },
-    async closeBundle() {
-      const files = (await import('node:fs' as string)) as { rmSync(path: string, options: { recursive: boolean; force: boolean }): void };
-      // Only ever a copy's own folder: never the game's own `public/soft/`.
-      if (outDir === '' || outDir === root || outDir === `${root}/public`) throw new Error(`not a build folder: ${outDir}`);
-      files.rmSync(`${outDir}/soft`, { recursive: true, force: true });
-    },
-  };
 }
 
 /** Where the relay runs on this computer (`relay/`, `npm run dev`). The dev server passes `/relay` on to it. */
@@ -158,54 +134,6 @@ function pinsPlugin(folder: string) {
 }
 
 /**
- * Model files for the Tripo trial (branch `asset-model`, `src/look/model/`): `/__models/` on the dev server only
- * (`apply: 'serve'`). `index.json` lists the `.glb` files in the models folder, `<name>.glb` is one of them, and
- * `draco/<file>` is the Draco decoder that ships inside the three package. Nothing is fetched from the internet, and a
- * build has none of it. The folder is outside the repository, so no model file is ever committed. PORTAGE_MODELS
- * names another folder.
- */
-const MODELS_FOLDER = scratchFolder('assets/tripo/models');
-const DRACO_FOLDER = decodeURIComponent(new URL('./node_modules/three/examples/jsm/libs/draco/gltf/', import.meta.url).pathname);
-interface ModelFiles {
-  existsSync(path: string): boolean;
-  readFileSync(path: string): Uint8Array;
-  readdirSync(path: string): string[];
-  statSync(path: string): { size: number; mtimeMs: number };
-}
-function modelsPlugin(folder: string) {
-  return {
-    name: 'portage-models',
-    apply: 'serve' as const,
-    async configureServer(server: { middlewares: { use(handler: (request: PinIncoming, response: PinOutgoing, next: () => void) => void): void } }) {
-      const files = (await import('node:fs' as string)) as ModelFiles;
-      const types: Record<string, string> = { glb: 'model/gltf-binary', js: 'text/javascript', wasm: 'application/wasm', json: 'application/json' };
-      server.middlewares.use((request, response, next) => {
-        const url = (request.url ?? '').split('?')[0];
-        if (!url.startsWith('/__models/')) return next();
-        const rest = url.slice('/__models/'.length);
-        const send = (status: number, type: string, body: Uint8Array): void => {
-          response.statusCode = status;
-          response.setHeader('Content-Type', type);
-          response.setHeader('Cache-Control', 'no-store');
-          response.end(body);
-        };
-        const text = (status: number, body: string): void => send(status, 'text/plain', new TextEncoder().encode(body));
-        if (rest === 'index.json') {
-          const list = files.existsSync(folder) ? files.readdirSync(folder).filter((name) => name.endsWith('.glb')).sort() : [];
-          const rows = list.map((name) => ({ name, bytes: files.statSync(`${folder}/${name}`).size }));
-          return send(200, types.json, new TextEncoder().encode(JSON.stringify(rows)));
-        }
-        const draco = /^draco\/(draco_decoder\.js|draco_decoder\.wasm|draco_wasm_wrapper\.js)$/.exec(rest);
-        const path = draco ? `${DRACO_FOLDER}${draco[1]}` : /^[\w.-]+\.glb$/.test(rest) ? `${folder}/${rest}` : null;
-        if (!path) return text(400, `not a model path: ${rest}`);
-        if (!files.existsSync(path)) return text(404, `no such file: ${rest}`);
-        return send(200, types[path.split('.').pop() ?? ''] ?? 'application/octet-stream', new Uint8Array(files.readFileSync(path)));
-      });
-    },
-  };
-}
-
-/**
  * The bench's marks (`src/bench/marks.ts`): `/__bench/mark` on the dev server only (`apply: 'serve'`). A POST keeps
  * Luc's note, the moment as text and a picture in `<folder>/<number>/` and rewrites `<folder>/index.md`; a GET reads
  * the index. A build has none of it. PORTAGE_BENCH_MARKS names another folder.
@@ -269,17 +197,14 @@ function benchMarksPlugin(folder: string) {
 export default defineConfig(({ command, mode }) => {
   // (Read from the environment. The folder named here is this one, so no `.env` file elsewhere is ever opened.)
   const settings = loadEnv(mode, decodeURIComponent(new URL('.', import.meta.url).pathname), 'PORTAGE_');
-  const soft = softModelsShipped(settings.PORTAGE_SOFT, command);
   return {
-  plugins: [...(soft ? [] : [leaveOutSoftModels()]), pinsPlugin(settings.PORTAGE_PINS || PINS_FOLDER), modelsPlugin(settings.PORTAGE_MODELS || MODELS_FOLDER), benchMarksPlugin(settings.PORTAGE_BENCH_MARKS || scratchFolder('revamp/bench/marks'))],
+  plugins: [pinsPlugin(settings.PORTAGE_PINS || PINS_FOLDER), benchMarksPlugin(settings.PORTAGE_BENCH_MARKS || scratchFolder('revamp/bench/marks'))],
   define: {
     __PORTAGE_BUILD__: JSON.stringify(buildStamp(command)),
     __PORTAGE_VERSION__: JSON.stringify(buildVersion()),
     // The one setting that says where the relay is: PORTAGE_RELAY, a `wss://` address or a path on the site's
     // own host (`/relay`). A build made without it has no relay: no crew entries in the lobby and no
     // relay code in the bundle. The dev server points at the relay on this computer.
-    // Whether `public/soft/` (the soft look's models) is in this copy: PORTAGE_SOFT=1, or the dev server.
-    __PORTAGE_SOFT__: JSON.stringify(soft),
     __PORTAGE_RELAY__: JSON.stringify(settings.PORTAGE_RELAY ?? (command === 'serve' ? '/relay' : '')),
   },
   server: { port: 5220, strictPort: true, proxy: relayProxy },

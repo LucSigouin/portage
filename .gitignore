@@ -5,6 +5,6 @@ dist/
 hub/site/
 e2e/test-results/
 
-# Model files of the Tripo trial (branch asset-model) are never committed: they live outside the repository.
+# Model files are never committed.
 *.glb
 *.gltf

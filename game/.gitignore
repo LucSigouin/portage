@@ -1,3 +1,0 @@
-
-# The soft look's models, copied in by tools/sync-soft-models.mjs, are tracked.
-!public/soft/**/*.glb

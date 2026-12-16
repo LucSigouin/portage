@@ -16,7 +16,6 @@ import { SHALLOWS } from '../look/world/shallows.ts';
 import { WILDS } from '../look/world/wilds.ts';
 import { canonicalBuild } from './canonical.ts';
 import { attachmentSections, hullSections, itemSections, nodeSections } from './guide.ts';
-import { modelEntries } from './models.ts';
 import { animalEntries, attachmentAlone, canoeSubject, iconSubject, islandSubject, landmarkSubject, nodeSubject, propSubject, survivorSubject } from './subjects.ts';
 import type { Choice, Control, Entry, Group, Options } from './types.ts';
 
@@ -309,7 +308,7 @@ function icons(): Entry[] {
 /** Every drawn thing, in list order. Made on first use, and the same list after that. */
 let list: Entry[] | null = null;
 export function catalogue(): Entry[] {
-  list ??= [...hulls(), ...attachments(), ...crew(), ...landmarks(), ...nodes(), ...islands(), ...props(), ...icons(), ...animalEntries(), ...modelEntries()].map((entry) => ({
+  list ??= [...hulls(), ...attachments(), ...crew(), ...landmarks(), ...nodes(), ...islands(), ...props(), ...icons(), ...animalEntries()].map((entry) => ({
     ...entry,
     // every build starts from the same place (see canonical.ts), so a link reopens the same picture
     build: (options) => {

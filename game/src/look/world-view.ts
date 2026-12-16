@@ -377,7 +377,7 @@ export class InkWashWorldView implements WorldView {
     if (this.graphics) this.applyGraphicsSettings(this.graphics);
   }
 
-  /** The renderer: no depth or multisampling of its own, the passes have theirs. The soft look (`soft/`) makes its own. */
+  /** The renderer: no depth or multisampling of its own, the passes have theirs. */
   protected makeRenderer(): THREE.WebGLRenderer {
     return new THREE.WebGLRenderer({ antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
   }
