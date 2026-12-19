@@ -97,7 +97,7 @@ function checkWords(words) {
   const fault = (text) => { throw new Error(`feedback.json: ${text}`); };
   const text = (value, where) => { if (typeof value !== 'string' || value === '') fault(`${where} must be a line of text.`); };
   for (const key of ['title', 'subtitle', 'updated', 'intro']) text(words[key], `"${key}"`);
-  if (!Array.isArray(words.notes) || words.notes.length === 0) fault('"notes" must be a list with a note in it.');
+  if (!Array.isArray(words.notes)) fault('"notes" must be a list.');
   const numbers = new Set();
   for (const note of words.notes) {
     if (!Number.isInteger(note.n) || note.n < 1) fault(`a note has the number "${note.n}". It must be a whole number, 1 or more.`);
@@ -129,7 +129,7 @@ function checkWords(words) {
     if (plan[key] === null || typeof plan[key] !== 'object') fault(`plan: "${key}" must hold a line of text for each of: ${SIZES.join(', ')}.`);
     for (const size of SIZES) text(plan[key][size], `plan: "${key}" for "${size}"`);
   }
-  if (!Array.isArray(plan.jobs) || plan.jobs.length === 0) fault('plan: "jobs" must be a list with a job in it.');
+  if (!Array.isArray(plan.jobs)) fault('plan: "jobs" must be a list.');
   const open = new Set(words.notes.filter((note) => note.state === 'open').map((note) => note.n));
   const ids = new Set();
   const planned = new Set();
@@ -232,6 +232,7 @@ function planHtml(plan) {
 
 /** "15 jobs for 19 open notes: 7 small, 4 medium, 2 big, 2 answered", every number counted from the list. */
 function planCount(plan, open) {
+  if (!plan.jobs.length) return '';
   const sizes = SIZES.map((size) => ({ size, count: plan.jobs.filter((job) => job.size === size).length }))
     .filter(({ count }) => count > 0)
     .map(({ size, count }) => `${count} ${plan.sizes[size].toLowerCase()}`).join(', ');
@@ -292,7 +293,10 @@ export function buildFeedback(out, { words = JSON.parse(read(join(HUB, 'feedback
     handled: String(counts.handled),
     open: String(counts.open),
     version: escapeHtml(gameVersion()),
-    kinds: escapeHtml(kinds),
+    kinds: escapeHtml(kinds || 'No player feedback for this period'),
+    plan_hidden: counts.jobs ? '' : ' hidden',
+    notes_hidden: counts.notes ? '' : ' hidden',
+    checks_hidden: counts.checks ? '' : ' hidden',
     filter: button('all', LABELS.all, counts.notes, true) + button('open', LABELS.open, counts.open, false) + button('handled', LABELS.handled, counts.handled, false),
     notes: players.map((note) => noteHtml(note, jobsOf(note))).join('\n'),
     plan_heading: escapeHtml(words.plan.heading),

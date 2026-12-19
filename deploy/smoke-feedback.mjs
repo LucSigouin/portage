@@ -128,7 +128,7 @@ const seen = await page.evaluate(() => {
     notes: count('#notes .note'), handled: count('#notes .note.is-handled'), open: count('#notes .note.is-open'), checks: count('#checks .check'),
     total: figure('total'), handledSaid: figure('handled'), openSaid: figure('open'), version: figure('version'),
     uncrossed, wronglyCrossed,
-    newestFirst: numbers.length > 0 && numbers.every((number, index) => Number.isInteger(number) && (index === 0 || number < numbers[index - 1])),
+    newestFirst: numbers.every((number, index) => Number.isInteger(number) && (index === 0 || number < numbers[index - 1])),
   };
 });
 const planSeen = await planOf(page);
@@ -148,7 +148,7 @@ const links = await page.evaluate(async (site) => {
 const scriptRan = await page.waitForFunction(() => { const filter = document.getElementById('filter'); return Boolean(filter) && filter.hidden === false; }, null, { timeout: 5000 }).then(() => true, () => false);
 // Press "open": every handled note goes away and no open one does. Press "all": every note is back.
 const filterFaults = [];
-if (scriptRan) {
+if (scriptRan && want.notes > 0) {
   const press = (show) => page.click(`#filter [data-show="${show}"]`, { timeout: 5000 }).then(() => true, (error) => { filterFaults.push(`the "${show}" button could not be pressed: ${error.message.split('\n')[0]}`); return false; });
   if (await press('open')) {
     const after = await shown(page);
@@ -174,6 +174,11 @@ if (scriptRan) {
     if (await press('handled')) await follow('second');
     await press('all');
   }
+} else if (scriptRan) {
+  const message = await page.locator('.kinds').innerText();
+  if (!message.includes('No player feedback') || await page.locator('#filter').isVisible()) {
+    filterFaults.push('empty feedback must show its message without filters');
+  }
 } else {
   filterFaults.push('the filter never came out of hiding, so its buttons were not pressed');
 }
@@ -198,7 +203,7 @@ console.log(`${mode} feedback: status ${status}, ${seen.notes} of ${want.notes} 
 const lines = [
   ...(status === 200 ? [] : [`the page answered ${status}, not 200`]),
   ...(seen.notes === want.notes && seen.handled === want.handled && seen.open === want.open ? [] : [`the page holds ${seen.notes} notes (${seen.handled} handled, ${seen.open} open): the words give ${want.notes} (${want.handled} handled, ${want.open} open)`]),
-  ...(want.jobs > 0 ? [] : ['hub/feedback.json has no plan with jobs in it']),
+  ...(want.open === 0 || want.jobs > 0 ? [] : ['open notes need planned jobs']),
   ...(planSeen.jobs === want.jobs && planSeen.jobsSeen === want.jobs ? [] : [`the page holds ${planSeen.jobs} job cards and shows ${planSeen.jobsSeen}: the plan gives ${want.jobs}`]),
   ...(planSeen.fixes === want.fixes ? [] : [`the notes hold ${planSeen.fixes} planned-fix links: the plan gives ${want.fixes}`]),
   ...planSeen.faults.map((fault) => `plan: ${fault}`),
@@ -221,7 +226,7 @@ const lines = [
   ...problems,
 ];
 for (const line of lines) console.log(`  ${line}`);
-const planOk = want.jobs > 0 && planSeen.jobs === want.jobs && planSeen.jobsSeen === want.jobs && planSeen.fixes === want.fixes && planSeen.faults.length === 0
+const planOk = (want.open === 0 || want.jobs > 0) && planSeen.jobs === want.jobs && planSeen.jobsSeen === want.jobs && planSeen.fixes === want.fixes && planSeen.faults.length === 0
   && plainPlan.jobsSeen === want.jobs && plainPlan.fixes === want.fixes && plainPlan.faults.length === 0;
 const ok = planOk && status === 200 && seen.notes === want.notes && seen.handled === want.handled && seen.open === want.open
   && seen.uncrossed.length === 0 && seen.wronglyCrossed.length === 0 && countsOk && versionOk && seen.checks === want.checks && seen.newestFirst

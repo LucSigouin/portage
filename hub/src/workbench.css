@@ -343,6 +343,7 @@ blockquote::before {
 /* ---------- the notebook pages after the steps ---------- */
 .notes { display: grid; gap: var(--s6); margin-top: var(--s7); }
 .notes > * { min-width: 0; }
+.notes > section:has(> :is(ul, dl):empty) { display: none; }
 .notes .page-heading { margin-bottom: var(--s3); }
 /* A call made: a ticked box. A thing still to judge: an empty one. */
 .ticks li, .boxes li { padding-left: 1.9rem; padding-top: 0.3rem; }

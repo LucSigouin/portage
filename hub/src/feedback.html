@@ -45,14 +45,14 @@
     <p><a class="go" href="{{game}}">{{label_play}}</a></p>
   </section>
 
-  <section class="plan" id="plan" aria-labelledby="plan-heading">
+  <section class="plan" id="plan" aria-labelledby="plan-heading"{{plan_hidden}}>
     <h2 class="page-heading" id="plan-heading">{{plan_heading}}</h2>
     <p class="plan-intro">{{plan_intro}}</p>
     <p class="plan-count" id="plan-count">{{plan_count}}</p>
 {{plan}}
   </section>
 
-  <section class="board" aria-labelledby="notes-heading">
+  <section class="board" aria-labelledby="notes-heading"{{notes_hidden}}>
     <div class="board-head">
       <h2 class="page-heading" id="notes-heading">{{label_notes}}</h2>
       <p id="filter" hidden><span class="over">{{label_show}}</span>{{filter}}</p>
@@ -63,7 +63,7 @@
   </section>
 
   <footer class="foot">
-    <details id="checks">
+    <details id="checks"{{checks_hidden}}>
       <summary><span class="over">{{label_checks}} ({{check_count}})</span></summary>
       <p class="why">{{label_checks_why}}</p>
       <ul>{{checks}}</ul>

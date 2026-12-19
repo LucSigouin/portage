@@ -345,28 +345,10 @@
     },
     {
       "title": "Docs",
-      "note": "Copies of the project's written record.",
+      "note": "Reference guides",
       "groups": [
         {
           "links": [
-            {
-              "title": "The original ask",
-              "href": "docs/prompt.html",
-              "see": "Luc's first message, word for word.",
-              "from": "PROMPT.md"
-            },
-            {
-              "title": "Design brief",
-              "href": "docs/brief.html",
-              "see": "The design every worker builds from: rules, world, canoe, quests, screens.",
-              "from": "BRIEF.md"
-            },
-            {
-              "title": "Guide: how the look is built",
-              "href": "docs/look-guide.html",
-              "see": "For workers: where each drawn thing lives and how to add an attachment, landmark or survivor.",
-              "from": "game/LOOK.md"
-            },
             {
               "title": "Guide: how the canoe is drawn",
               "href": "docs/look-canoe.html",
