@@ -192,6 +192,10 @@ function harness(): { session: Session; signals: SessionSignal[] } {
 
 const frame = (session: Session): void => void session.advance(FIXED_STEP, 0);
 
+/** The jars read out loud, and whose they are. */
+const read = (signals: SessionSignal[]): string[] => signals.flatMap((signal) =>
+  signal.type === 'voice' && signal.line.kind === 'jar' ? [`${signal.line.own ? 'own' : 'theirs'} ${signal.line.id}`] : []);
+
 describe('a jar found, and the trip plan', () => {
   it('opens the jar on its card for the one who found it, and the notebook has it after', () => {
     const { session, signals } = harness();
@@ -211,7 +215,7 @@ describe('a jar found, and the trip plan', () => {
     expect(session.panels.notebook).toEqual({ page: 'bottle_01', card: false });
     session.handleIntent({ type: 'close_panel' });
     expect(session.panels.stack).toEqual([]);
-    expect(signals.filter(signal => signal.type === 'jar_reading')).toEqual([{ type: 'jar_reading', bottleId: 'bottle_01' }]);
+    expect(read(signals)).toEqual(['own bottle_01']);
   });
 
   it('starts the local jar even when another find opens its page in the same frame', () => {
@@ -225,15 +229,15 @@ describe('a jar found, and the trip plan', () => {
     );
     frame(session);
     expect(session.panels.notebook?.page).toBe('pilot_tin');
-    expect(signals.filter(signal => signal.type === 'jar_reading')).toEqual([{ type: 'jar_reading', bottleId: 'bottle_18' }]);
+    expect(read(signals)).toEqual(['own bottle_18']);
   });
 
-  it('leaves a crewmate’s jar for them to hear', () => {
+  it('reads a crewmate’s jar to this player too, and leaves its card to them (feedback 66)', () => {
     const { session, signals } = harness();
     session.adoptGame(newGame());
     session.game!.events.push({ type: 'bottle_found', bottleId: 'bottle_02', playerId: 1 });
     frame(session);
-    expect(signals.some(signal => signal.type === 'jar_reading')).toBe(false);
+    expect(read(signals)).toEqual(['theirs bottle_02']);
     expect(session.panels.stack).toEqual([]);
   });
 

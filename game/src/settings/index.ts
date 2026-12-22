@@ -120,6 +120,8 @@ export interface Settings {
     music: number;
     effects: number;
     ambience: number;
+    /** The readings that start by themselves are heard. Off, a Listen button still plays its page. */
+    voices: boolean;
   };
   graphics: {
     qualityPreset: QualityPreset;
@@ -167,7 +169,7 @@ export function cloneKeyBindings(bindings: Readonly<KeyBindings>): KeyBindings {
 export function createDefaultSettings(): Settings {
   return {
     version: SETTINGS_VERSION,
-    audio: { master: 0.5, music: 0.5, effects: 0.5, ambience: 0.5 },
+    audio: { master: 0.5, music: 0.5, effects: 0.5, ambience: 0.5, voices: true },
     graphics: {
       qualityPreset: 'high', renderScale: 1, dynamicResolution: false, shadows: 'high', waterDetail: 'high',
       fieldOfView: 60, fpsCap: 60, showFps: false,
@@ -292,6 +294,7 @@ export function sanitizeSettings(value: unknown): Settings {
       music: volume(audio.music, defaults.audio.music),
       effects: volume(audio.effects, defaults.audio.effects),
       ambience: volume(audio.ambience, defaults.audio.ambience),
+      voices: flag(audio.voices, defaults.audio.voices),
     },
     graphics: {
       qualityPreset: oneOf(graphics.qualityPreset, limits.qualityPresets, defaults.graphics.qualityPreset),

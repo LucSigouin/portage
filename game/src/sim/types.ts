@@ -597,6 +597,8 @@ type GameEventBody =
   | { type: 'meter_low'; meter: 'hunger' | 'thirst' | 'energy' }
   | { type: 'dialogue_opened'; npcId: NpcId }
   | { type: 'dialogue_closed'; npcId: NpcId }
+  /** A line of a talk: the survivor's page, or, with `optionIndex` (into the page's own `options`), this player's answer on it. */
+  | { type: 'spoken'; npcId: NpcId; nodeId: string; optionIndex?: number }
   | { type: 'lantern_toggled'; lit: boolean }
   | { type: 'sail_changed'; raised: boolean }
   | { type: 'rain_collected' }

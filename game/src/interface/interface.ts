@@ -108,7 +108,7 @@ class CompassStrip {
 
   /** The strip's width in rem. Read again only when the window or the type size changes: a read a frame would cost a layout. */
   private stripRem(): number {
-    const key = `${window.innerWidth}x${document.documentElement.style.fontSize}`;
+    const key = `${window.innerWidth}x${window.innerHeight}|${document.documentElement.style.cssText}`;
     if (key !== this.measured.key) {
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
       const width = this.element.clientWidth / rem;

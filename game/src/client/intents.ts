@@ -16,7 +16,7 @@ export type OpenablePanelId = Exclude<PanelId, 'dialogue' | 'confirm'>;
 
 /** Dotted path of one settings value, for example `audio.master`. */
 export type SettingId =
-  | 'audio.master' | 'audio.music' | 'audio.effects' | 'audio.ambience'
+  | 'audio.master' | 'audio.music' | 'audio.effects' | 'audio.ambience' | 'audio.voices'
   | 'graphics.qualityPreset' | 'graphics.renderScale' | 'graphics.dynamicResolution' | 'graphics.shadows' | 'graphics.waterDetail'
   | 'graphics.fieldOfView' | 'graphics.fpsCap' | 'graphics.showFps'
   | 'controls.mouseSensitivity' | 'controls.invertY' | 'controls.cameraAutoCentre'

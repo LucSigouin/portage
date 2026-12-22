@@ -90,6 +90,7 @@ export const SAMPLE_EVENTS: { [Type in GameEventType]: Extract<GameEvent, { type
   meter_low: { type: 'meter_low', meter: 'thirst' },
   dialogue_opened: { type: 'dialogue_opened', npcId: 'wren' },
   dialogue_closed: { type: 'dialogue_closed', npcId: 'wren' },
+  spoken: { type: 'spoken', npcId: 'wren', nodeId: 'meet' },
   lantern_toggled: { type: 'lantern_toggled', lit: true },
   sail_changed: { type: 'sail_changed', raised: true },
   rain_collected: { type: 'rain_collected' },

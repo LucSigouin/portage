@@ -1,0 +1,65 @@
+/* The voice card: top right, over play and over any sheet, so nobody opens a menu to quiet it. */
+.iw-voice {
+  position: absolute;
+  z-index: 30;
+  top: 1.35rem;
+  right: 1.7rem;
+  width: 17rem;
+  max-width: calc(100vw - 3.4rem);
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  column-gap: 0.4rem;
+  padding: 0.5rem 0.6rem 0.7rem 0.85rem;
+  overflow: hidden;
+  color: var(--iw-ink);
+  background-color: var(--iw-paper);
+  background-image: var(--iw-tex);
+  border: 0.09rem solid var(--iw-ink);
+  border-radius: 0.6rem 0.35rem 0.65rem 0.35rem;
+  box-shadow: 0 0.14rem 0.4rem #17202355;
+  pointer-events: auto;
+}
+.iw-voice[hidden] { display: none }
+.iw-voice-words { min-width: 0 }
+.iw-voice b {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: italic 400 1.2rem/1.2 var(--iw-serif);
+}
+.iw-voice span {
+  display: block;
+  min-height: 1.15rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 0.86rem/1.3 var(--iw-hand);
+  color: var(--iw-ink-soft);
+}
+.iw-voice span:empty { display: none }
+.iw-voice button {
+  display: grid;
+  place-items: center;
+  width: 2.2rem;
+  height: 2.2rem;
+  padding: 0;
+  color: inherit;
+  background: var(--iw-paper-bright);
+  border: 0.09rem solid var(--iw-ink);
+  border-radius: 50%;
+  cursor: pointer;
+}
+.iw-voice button:hover { background: #f3dfae }
+.iw-voice button:focus-visible { outline: 0.16rem solid var(--iw-rust); outline-offset: 0.12rem }
+.iw-voice button svg { width: 1.35rem; height: 1.35rem; fill: currentColor }
+.iw-voice .iw-line { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round }
+.iw-voice-bar {
+  position: absolute;
+  inset: auto 0 0;
+  height: 0.24rem;
+  background: var(--iw-ink-faint);
+}
+.iw-voice-bar > i { display: block; width: 0; height: 100%; background: var(--iw-rust) }

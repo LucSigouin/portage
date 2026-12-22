@@ -209,7 +209,7 @@ describe('co-op compatibility', () => {
     expect(rig.game.players).toHaveLength(1);
   });
 
-  it('is version 23', () => {
+  it('is version 24', () => {
     // It was 9 (the pick). The lake country took it to 10 on purpose: a tab on the island valley and a tab on the
     // lakes must never share a canoe, their ground is not the same. It is 11 (the pin was 10) since the state lost
     // the fog of war (`GameState.seen`, save version 6): a tab on 10 would wait for a chart that never comes. It is 12
@@ -217,7 +217,7 @@ describe('co-op compatibility', () => {
     // was 12) since the portage: a tab on 12 cannot read a carrier. It is 14 (the pin was 13) since the side lakes
     // (wave 7): save 8, five places and six quests a tab on 13 has no ground or words for.
     // Version 15 carries portable camps. 16 carries paint.
-    expect(PROTOCOL_VERSION).toBe(23);
+    expect(PROTOCOL_VERSION).toBe(24);
   });
 
   it('an old tab that joins is answered in its own version, the only one it reads: it is told to reload', () => {

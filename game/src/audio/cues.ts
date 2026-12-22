@@ -1129,6 +1129,8 @@ export const EVENT_CUES: EventCueTable = {
   }),
   dialogue_opened: 'dialogue_opened',
   dialogue_closed: 'dialogue_closed',
+  // The voice itself is a recording, played by the reader (`interface/tripReading.ts`).
+  spoken: null,
   lantern_toggled: (event) => ({ cue: event.lit ? 'lantern_lit' : 'lantern_out' }),
   sail_changed: (event) => ({ cue: event.raised ? 'sail_raised' : 'sail_lowered' }),
   rain_collected: 'rain_collected',

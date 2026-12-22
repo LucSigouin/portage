@@ -247,6 +247,7 @@ export function toastForEvent(event: GameEvent, state: GameState, readerId: Play
     case 'boarded':
     case 'dialogue_opened':
     case 'dialogue_closed':
+    case 'spoken':
     case 'autosave_requested':
       return null;
   }

@@ -18,6 +18,9 @@ export const SIDE_QUEST_NEAR_METRES = 300;
 /** Half the ring the map draws round a search (280 m across, `gamepanels.ts`). */
 export const SEARCH_RING_METRES = 140;
 
+/** Nearer than this the place is in front of you: no mark. */
+export const SIDE_QUEST_HERE_METRES = 8;
+
 export interface CompassGoal {
   questId: string;
   label: string;
@@ -45,6 +48,11 @@ export function mainGoal(state: GameState, playerId: PlayerId): CompassGoal | nu
 
 export function sideGoal(state: GameState, playerId: PlayerId): CompassGoal | null {
   const { x, z } = playerOf(state, playerId).position;
+  const goal = chooseSideGoal(state, playerId, x, z);
+  return goal && Math.hypot(goal.x - x, goal.z - z) < SIDE_QUEST_HERE_METRES ? null : goal;
+}
+
+function chooseSideGoal(state: GameState, playerId: PlayerId, x: number, z: number): CompassGoal | null {
   const sides = selectActiveQuests(state, playerId).filter((quest) => quest.kind === 'side');
   for (const quest of sides) {
     if (!quest.tracked) continue;

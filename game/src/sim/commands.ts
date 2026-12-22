@@ -379,6 +379,7 @@ export function dispatch(state: GameState, command: Command, playerId: PlayerId 
       if (!entry) return failure('npc_out_of_reach');
       player.dialogue = { npcId: command.npcId, nodeId: entry.nodeId };
       emit(state, { type: 'dialogue_opened', npcId: command.npcId }, player);
+      emit(state, { type: 'spoken', npcId: command.npcId, nodeId: entry.nodeId }, player);
       // A one-time gift of theirs that is gone comes back with the word (sim/keepsakes.ts).
       returnLostGifts(state, command.npcId, player);
       notifyTalked(state, command.npcId);
@@ -389,9 +390,14 @@ export function dispatch(state: GameState, command: Command, playerId: PlayerId 
       if (!player.dialogue) return failure('no_dialogue_open');
       const option = visibleDialogueOptions(state, player)[command.optionIndex];
       if (!option) return failure('invalid_option');
+      const { npcId, nodeId } = player.dialogue;
+      emit(state, { type: 'spoken', npcId, nodeId, optionIndex: NPCS[npcId].nodes[nodeId].options.indexOf(option) }, player);
       for (const effect of option.effects ?? []) applyDialogueEffect(state, player, effect);
       if (option.next === null) closeDialogue(state, player);
-      else player.dialogue.nodeId = option.next;
+      else {
+        player.dialogue.nodeId = option.next;
+        emit(state, { type: 'spoken', npcId, nodeId: option.next }, player);
+      }
       updateQuests(state, player);
       return success();
     }

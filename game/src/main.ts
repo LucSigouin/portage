@@ -272,12 +272,15 @@ function boot(): void {
     session.handleIntent(intent);
     if (pick && session.game && !parameters.shot && !bench) screenFilm('opening', false, pick);
   });
-  const reader = installTripReading(interfaceElement, () => fieldTest ? { ...session.settings.audio, master: 0 } : session.settings.audio, narration);
+  const reader = installTripReading(interfaceElement, () => fieldTest ? { ...session.settings.audio, master: 0 } : session.settings.audio, narration, {
+    on: () => session.settings.audio.voices,
+    set: (on) => session.handleIntent({ type: 'change_setting', setting: 'audio.voices', value: on }),
+  });
   session.subscribe(signal => {
     if (signal.type === 'screen_changed') reader.stop();
     if (film || bench || perf || parameters.bot) return;
-    if (signal.type === 'quest_reading') reader.readQuest(signal.description);
-    if (signal.type === 'jar_reading') reader.readJar(signal.bottleId);
+    if (signal.type === 'voice') reader.say(signal.line);
+    if (signal.type === 'talk_left') reader.leaveTalk(signal.playerId);
   });
 
   const resize = (): void => {

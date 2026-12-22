@@ -138,6 +138,9 @@ describe('the compass (feedback 61)', () => {
     expect(markOf(state, 'side').map((mark) => mark.label)).toEqual(['Look ashore']);
     state.discoveredIslands.push('orchard_hill');
     expect(markOf(state, 'side').map((mark) => mark.label)).toEqual(['Odile']);
+    // Beside her there is nothing left to point at.
+    teleport(state, 'orchard_hill', odile.x + 2, odile.z + 2);
+    expect(markOf(state, 'side')).toEqual([]);
     floatCanoeAt(state, odile.x, odile.z + SIDE_QUEST_NEAR_METRES + 40, 0);
     expect(markOf(state, 'side')).toEqual([]);
   });

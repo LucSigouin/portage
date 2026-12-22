@@ -65,8 +65,10 @@ import type { WireRun } from './walk.ts';
  * 21: a guest can assign a quick slot and carry the five shortcuts between crews.
  * 22: shore beds, ringing the bell, moving stacks, personal quick supplies and eating or drinking from one stack.
  * 23: Chopping Block moved, Birch Point has a camp, and Tom's second and third jars traded numbers.
+ * 24: what is said in a talk is an event (`spoken`), and four main quests ask for a canoe part. A tab on 23 would keep a
+ *     shorter list of steps than the host sends progress for, so it must reload.
  */
-export const PROTOCOL_VERSION = 23;
+export const PROTOCOL_VERSION = 24;
 
 export interface JoinMessage {
   v: number; type: 'join'; name: string; key: string;

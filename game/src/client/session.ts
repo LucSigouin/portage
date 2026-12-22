@@ -15,7 +15,7 @@ import {
 } from '../settings/index.ts';
 import type { InputAction, Settings, SettingsStorage } from '../settings/index.ts';
 import {
-  FIXED_STEP, NEUTRAL_INPUT, quickSlotsOf, connectedPlayers, createGame, dispatch, drainEvents, playerOf, questWords, removePlayer, selectInteractable,
+  FIXED_STEP, NEUTRAL_INPUT, quickSlotsOf, connectedPlayers, createGame, dispatch, drainEvents, playerOf, removePlayer, selectInteractable,
   atCanoe, canoeAtPutIn, PutInSequence, setConnected, setPlayerCharacter, setPlayerName, step,
 } from '../sim/index.ts';
 import type { Command, CommandResult, GameEvent, GameState, PlayerId, StepInput } from '../sim/index.ts';
@@ -48,6 +48,8 @@ import type { FeedbackDesk } from './feedback.ts';
 import type { FullscreenSwitch } from './fullscreen.ts';
 import { HOST_BACK_TEXT, JOIN_PROBLEM_TEXT, leaveText } from './viewmodels/crew.ts';
 import { crewName } from './viewmodels/hud.ts';
+import { voiceLines } from './voicelines.ts';
+import type { VoiceLine } from './voicelines.ts';
 import { keepCharacter, keptCharacter } from './viewmodels/cast.ts';
 import type { CastDoor, CastView } from './viewmodels/cast.ts';
 import { applySettingChange } from './viewmodels/settings.ts';
@@ -84,8 +86,10 @@ export type SessionSignal =
   | { type: 'game_started'; slot: number | null }
   /** Play the reunion only when the story itself brings up the ending card. */
   | { type: 'ending_reached' }
-  | { type: 'quest_reading'; description: string }
-  | { type: 'jar_reading'; bottleId: BottleId }
+  /** Something is read out loud: this player's or a crewmate's (`voicelines.ts`). */
+  | { type: 'voice'; line: VoiceLine }
+  /** This player walked out of their own talk: the survivor stops. */
+  | { type: 'talk_left'; playerId: PlayerId }
   /** A fresh direction leaves the zoom along its visible bearing. */
   | { type: 'walk_from_build' }
   | { type: 'notice'; text: string; tone: Tone; group?: 'connection' }
@@ -692,14 +696,13 @@ export class Session {
       if (facing !== this.panels.fireFacing) this.panels = { ...this.panels, fireFacing: facing };
     }
     this.expedition.record(events);
-    this.followJars(game, events);
-    // The opening quest belongs to First Light. A chain can also skip
-    // straight through a quest whose objectives the crew already met.
-    if (!this.driver) for (const event of events) {
-      if (event.type !== 'quest_started' || event.questId === 'bail_out') continue;
-      if (game.quests[event.questId].status === 'completed') continue;
-      this.signal({ type: 'quest_reading', description: questWords(game, event.questId).description });
+    if (!this.driver) {
+      for (const event of events) {
+        if (event.type === 'dialogue_closed' && event.playerId === this.localPlayerId) this.signal({ type: 'talk_left', playerId: this.localPlayerId });
+      }
+      for (const line of voiceLines(game, events, this.localPlayerId)) this.signal({ type: 'voice', line });
     }
+    this.followJars(game, events);
     if (events.some((event) => event.type === 'game_completed') && game.beaconLitAt === undefined) this.openEndingCard();
     if (events.some((event) => event.type === 'plane_passed') && game.beaconLitAt !== undefined) {
       this.endingDue = { litAt: game.beaconLitAt, at: game.beaconLitAt + LAST_ACT.endingCardSeconds };
@@ -720,13 +723,11 @@ export class Session {
   /**
    * A jar this screen's player just found opens on its card, whole: a jar is read, never a toast. Not while a driver
    * plays (nobody would close it), and when a conversation or a menu is in the way, a note says where it is instead.
-   * A crewmate's find is a note (`toasts.ts`).
+   * A crewmate's find is a note (`toasts.ts`), and everybody hears it read (`voicelines.ts`).
    */
   private followJars(game: GameState, events: readonly GameEvent[]): void {
     let found: BottleId | null = null;
     for (const event of events) if (event.type === 'bottle_found' && event.playerId === this.localPlayerId) found = event.bottleId;
-    // A guest can receive several finds together. The jar still plays if another page gets the card.
-    if (found && !this.driver) this.signal({ type: 'jar_reading', bottleId: found });
     if (this.followDadsTin(events)) return;
     for (const event of events) {
       if (event.type !== 'pilot_read' || event.playerId !== this.localPlayerId || this.driver) continue;

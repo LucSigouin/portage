@@ -50,6 +50,7 @@ export function settingsRows(settings: Settings, tab: SettingsTabId): SettingRow
         slider('audio.music', 'Music', settings.audio.music, limits.volume, 0.05, percent(settings.audio.music)),
         slider('audio.effects', 'Effects', settings.audio.effects, limits.volume, 0.05, percent(settings.audio.effects)),
         slider('audio.ambience', 'Ambience', settings.audio.ambience, limits.volume, 0.05, percent(settings.audio.ambience)),
+        toggle('audio.voices', 'Read jars, talks and quests out loud', settings.audio.voices),
       ];
     case 'graphics':
       return [

@@ -199,6 +199,8 @@ function wordsOf(model: InterfaceModel): string[] {
   // The full printed line, including the weather name, stays in the check.
   if (panel?.id === 'map') delete panel.paddler;
   if (panel?.id === 'map' && panel.margin) delete panel.margin.weather;
+  // An item's stamp is a drawing (`stamps.ts`), beside its kind in words.
+  if (panel?.id === 'inventory') for (const info of Object.values(panel.info) as { stamp?: string }[]) delete info.stamp;
   // The notebook's card or book is its layout, drawn as a class, never as a word (`notebook.ts`).
   for (const notebook of [panel, pruned.note]) if (notebook?.id === 'notebook') delete notebook.mode;
   if (panel?.id === 'quest_log') {

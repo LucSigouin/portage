@@ -7,7 +7,7 @@ import { FakeStorage } from './support.ts';
 describe('settings schema', () => {
   it('covers every option in the brief', () => {
     const settings = createDefaultSettings();
-    expect(Object.keys(settings.audio).sort()).toEqual(['ambience', 'effects', 'master', 'music']);
+    expect(Object.keys(settings.audio).sort()).toEqual(['ambience', 'effects', 'master', 'music', 'voices']);
     expect(Object.keys(settings.graphics).sort()).toEqual(
       ['dynamicResolution', 'fieldOfView', 'fpsCap', 'qualityPreset', 'renderScale', 'shadows', 'showFps', 'waterDetail'],
     );
@@ -83,7 +83,7 @@ describe('load and save', () => {
     }));
     const settings = loadSettings(storage);
     const defaults = createDefaultSettings();
-    expect(settings.audio).toEqual({ master: 1, music: 0, effects: defaults.audio.effects, ambience: defaults.audio.ambience });
+    expect(settings.audio).toEqual({ master: 1, music: 0, effects: defaults.audio.effects, ambience: defaults.audio.ambience, voices: true });
     expect(settings.graphics).toMatchObject({ qualityPreset: 'high', renderScale: 2, fieldOfView: 45, fpsCap: 60, showFps: false });
     expect(settings.controls.mouseSensitivity).toBe(1);
     expect(settings.controls.keyBindings.bail).toEqual(['KeyQ', 'KeyZ']);
@@ -122,7 +122,7 @@ describe('settings stored by the build before F became the main key', () => {
 
   it('moves untouched old defaults to the new keys: F acts, L is the lantern', () => {
     const settings = loadOld('default');
-    expect(settings).toEqual({ ...createDefaultSettings(), audio: { master: 0.8, music: 0.6, effects: 0.8, ambience: 0.7 } });
+    expect(settings).toEqual({ ...createDefaultSettings(), audio: { master: 0.8, music: 0.6, effects: 0.8, ambience: 0.7, voices: true } });
     expect(settings.controls.keyBindings.interact).toEqual(['KeyF']);
     expect(settings.controls.keyBindings.lantern).toEqual(['KeyL']);
     expect(actionForKey(settings.controls.keyBindings, 'KeyF', 'canoe')).toBe('interact');

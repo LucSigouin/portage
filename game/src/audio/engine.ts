@@ -357,9 +357,12 @@ export function createEngineCore(options: EngineCoreOptions = {}): AudioEngine &
         console.warn('Portage could not route narration through Web Audio. Using media playback.', error);
       }
     }
-    for (const event of ['playing', 'waiting', 'pause', 'ended', 'emptied', 'error']) {
+    let started = false;
+    for (const event of ['playing', 'waiting', 'pause', 'ended', 'emptied', 'error', 'volumechange']) {
       media.addEventListener(event, () => {
-        const playing = event === 'playing' && !media.paused;
+        // A line this player muted runs on unheard: the music has nothing to stand back for.
+        const playing = (event === 'playing' || (event === 'volumechange' && (reading || started))) && !media.paused && !media.muted;
+        if (event !== 'volumechange') started = event === 'playing';
         if (reading === playing) return;
         reading = playing;
         applyDuck(active);

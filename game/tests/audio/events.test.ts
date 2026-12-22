@@ -21,7 +21,8 @@ describe('event cues', () => {
     // 53: the portage's four (51, was 47), then the last act's two (`tom_met`, `plane_passed`, wave 7, now in the union).
     // The camp, earning and applying a finish, and the two loose pages.
     // 58 adds the crew ringing Wren’s bell.
-    expect(EVENT_TYPES.length).toBe(58);
+    // 59: a line of a talk, spoken.
+    expect(EVENT_TYPES.length).toBe(59);
   });
 
   it('plays paper for both pages and one brass catch for the crew reward', () => {
@@ -40,8 +41,9 @@ describe('event cues', () => {
 
   it('keeps silent only the four bookkeeping events, the arrival card and a crewmate\'s mark on the map', () => {
     // `spot_marked`: told by a note and nothing else (the master review of round 3, finding 4: "with no sound").
+    // `spoken`: the voice is a recording, and the reader plays it.
     // The portage's four sound since wave 7 (the sounds part).
-    expect([...SILENT_EVENTS].sort()).toEqual(['autosave_requested', 'crew_changed', 'place_reached', 'rewards_pending', 'spot_marked', 'vote_ended', 'weather_changed']);
+    expect([...SILENT_EVENTS].sort()).toEqual(['autosave_requested', 'crew_changed', 'place_reached', 'rewards_pending', 'spoken', 'spot_marked', 'vote_ended', 'weather_changed']);
   });
 
   it('gives the portage, the plane and Tom their own cues', () => {

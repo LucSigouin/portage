@@ -631,7 +631,7 @@ describe('menus', () => {
 
 describe('settings', () => {
   const ALL_SETTINGS: SettingId[] = [
-    'audio.master', 'audio.music', 'audio.effects', 'audio.ambience',
+    'audio.master', 'audio.music', 'audio.effects', 'audio.ambience', 'audio.voices',
     'graphics.qualityPreset', 'graphics.renderScale', 'graphics.dynamicResolution', 'graphics.shadows', 'graphics.waterDetail',
     'graphics.fieldOfView', 'graphics.fpsCap', 'graphics.showFps',
     'controls.mouseSensitivity', 'controls.invertY', 'controls.cameraAutoCentre',
@@ -649,7 +649,7 @@ describe('settings', () => {
       if (row.kind === 'slider') expect(row.value).toBeGreaterThanOrEqual(row.minimum);
     }
     expect(settingsRows(settings, 'graphics').find((row) => row.setting === 'graphics.fpsCap')!.valueText).toBe('60 fps');
-    expect(settingsRows(settings, 'audio').map(row => row.valueText)).toEqual(['50%', '50%', '50%', '50%']);
+    expect(settingsRows(settings, 'audio').map(row => row.valueText)).toEqual(['50%', '50%', '50%', '50%', 'On']);
   });
 
   it('applies a changed row, clamps it, and ignores a value of the wrong type', () => {

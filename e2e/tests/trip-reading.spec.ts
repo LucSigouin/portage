@@ -372,10 +372,13 @@ test('new quests play their own recording on completion and on accepting an NPC 
   });
   await page.getByText('Can I help with the apples?').click();
   await expect(page.getByText('Six apples. Done.')).toBeVisible();
-  expect(await paused(page)).toBe(true);
+  // Every page of a talk speaks for itself (feedback 65), and the quest it began waits behind it.
+  await expect.poll(playing).toBe('odile_windfall_offer.mp3');
   await page.getByText('Six apples. Done.').click();
-  await expect.poll(playing).toBe('quest_odile_windfall.mp3');
+  await expect.poll(playing).toBe('odile_hub.mp3');
+  await expect(page.locator('.iw-voice')).toContainText('+1 next');
   await page.keyboard.press('Escape');
+  await expect.poll(playing).toBe('quest_odile_windfall.mp3');
   await expect(page.locator('.iw-panel-dialogue')).toHaveCount(0);
   expect(await playing()).toBe('quest_odile_windfall.mp3');
   await page.evaluate(() => { (window as Lake).portage.session.settings.audio.effects = 0; });
