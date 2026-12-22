@@ -182,6 +182,12 @@ test('the illustrated builder previews every fitting without spending supplies, 
     const { attachments, cargo } = (window as unknown as { portage: any }).portage.session.game.canoe;
     return { attachments, cargo };
   });
+  // The rack is aboard by now, built for its quest (feedback 62). Taken off again, with what it costs, so one can be built.
+  await page.evaluate(() => {
+    const { canoe } = (window as unknown as { portage: any }).portage.session.game;
+    canoe.attachments = canoe.attachments.filter((id: string) => id !== 'cargo_rack');
+    canoe.cargo = [{ itemId: 'plank', count: 8 }, { itemId: 'rope', count: 6 }, { itemId: 'nails', count: 8 }, { itemId: 'log', count: 8 }];
+  });
   const before = await canoe();
   const groups = guide.getByRole('group', { name: 'Upgrades' }).getByRole('button');
   await expect(groups).toHaveCount(6);

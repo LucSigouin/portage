@@ -1147,6 +1147,19 @@ test('every row that names an item shows its icon: hotbar, inventory, crafting, 
 test('nothing redraws itself, and opening a panel moves nothing else', async ({ page }) => {
   const problems = watch(page);
 
+  /** What changes on the page inside an element in a second, and how many animations run. */
+  const changesIn = (within: string) => page.evaluate((root) => new Promise<{ changes: string[]; running: number }>((resolve) => {
+    const changes: string[] = [];
+    const observer = new MutationObserver((list) => {
+      for (const change of list) changes.push(`${change.type} ${String((change.target as Element).className ?? '')} ${change.attributeName ?? ''}`);
+    });
+    observer.observe(document.querySelector(root)!, { subtree: true, childList: true, attributes: true, characterData: true });
+    setTimeout(() => {
+      observer.disconnect();
+      resolve({ changes, running: document.getAnimations().filter((animation) => animation.playState === 'running').length });
+    }, 1000);
+  }), within);
+
   // The paper cards, pen borders and tape included, are the same pixels half a second later.
   // The scene is hidden for this, so the only thing in the picture is the interface.
   const samePixels = async (view: View, selectors: string[]): Promise<void> => {
@@ -1174,9 +1187,15 @@ test('nothing redraws itself, and opening a panel moves nothing else', async ({ 
       expect(same, `${view.name}: ${selector} keeps changing with nothing happening`).toBe(true);
     }
   };
-  await samePixels(SHOTS.find((shot) => shot.name === 'play')!, ['.iw-vitals', '.iw-notes', '.iw-hotbar', '.iw-compass', '.iw-side']);
+  await samePixels(SHOTS.find((shot) => shot.name === 'play')!, ['.iw-vitals', '.iw-notes', '.iw-hotbar', '.iw-compass']);
   await samePixels(SHOTS.find((shot) => shot.name === 'inventory')!, ['.iw-panel']);
   await samePixels(MENUS.find((view) => view.name === 'inventory, a tile\'s menu open')!, ['.iw-panel']);
+
+  // The paddler's card is tilted paper too, and now and then the graphics chip rasters it one level of 255 apart, the
+  // page unchanged. So it is held to the same rule as the menus below: not one change in a second, nothing animating.
+  await show(page, SHOTS.find((shot) => shot.name === 'play')!);
+  await page.waitForTimeout(400);
+  expect(await changesIn('.iw-side'), 'play: the card at the right changed with nothing happening').toEqual({ changes: [], running: 0 });
 
   // The two crafting menus and an inventory tile's open menu: not one change to the page in a second, and nothing animating.
   // (Their pixels are not compared: with the scene hidden behind the veil the graphics chip rasters a pixel of the
@@ -1184,17 +1203,7 @@ test('nothing redraws itself, and opening a panel moves nothing else', async ({ 
   for (const view of [SHOTS.find((shot) => shot.name === 'crafting')!, SHOTS.find((shot) => shot.name === 'builder')!,
     MENUS.find((menu) => menu.name === 'inventory, a tile\'s menu open')!]) {
     await show(page, view);
-    const still = await page.evaluate(() => new Promise<{ changes: string[]; running: number }>((resolve) => {
-      const changes: string[] = [];
-      const observer = new MutationObserver((list) => {
-        for (const change of list) changes.push(`${change.type} ${String((change.target as Element).className ?? '')} ${change.attributeName ?? ''}`);
-      });
-      observer.observe(document.querySelector('.iw-veil')!, { subtree: true, childList: true, attributes: true, characterData: true });
-      setTimeout(() => {
-        observer.disconnect();
-        resolve({ changes, running: document.getAnimations().filter((animation) => animation.playState === 'running').length });
-      }, 1000);
-    }));
+    const still = await changesIn('.iw-veil');
     expect(still, `${view.name}: the open panel changed with nothing happening`).toEqual({ changes: [], running: 0 });
   }
   await samePixels(SHOTS.find((shot) => shot.name === 'lobby')!, ['.iw-lobby-col']);
