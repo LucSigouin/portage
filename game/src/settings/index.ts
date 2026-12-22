@@ -31,7 +31,7 @@ export type InputAction =
   | 'interact'
   // panels
   | 'inventory' | 'craft' | 'canoeBuilder' | 'questLog' | 'map' | 'notebook' | 'pause'
-  // tool hotbar
+  // Supply shortcuts retain the old binding names so custom keys carry over.
   | 'tool1' | 'tool2' | 'tool3' | 'tool4' | 'tool5';
 
 export const INPUT_ACTIONS: InputAction[] = [
@@ -63,8 +63,8 @@ export const ACTION_LABELS: Record<InputAction, string> = {
   portage: 'Carry the canoe, set it down',
   interact: 'Land / interact / scavenge / board',
   inventory: 'Inventory', craft: 'Crafting', canoeBuilder: 'Canoe: builder and stations', questLog: 'Quest log', map: 'Map',
-  notebook: 'Notebook: Tom\'s jars', pause: 'Pause',
-  tool1: 'Tool 1', tool2: 'Tool 2', tool3: 'Tool 3', tool4: 'Tool 4', tool5: 'Tool 5',
+  notebook: 'Notebook, jars and Places', pause: 'Pause',
+  tool1: 'Quick slot 1', tool2: 'Quick slot 2', tool3: 'Quick slot 3', tool4: 'Quick slot 4', tool5: 'Quick slot 5',
 };
 
 /** Action to `KeyboardEvent.code` values. Up to two keys per action. */
@@ -125,6 +125,7 @@ export interface Settings {
     qualityPreset: QualityPreset;
     /** 0.5 to 2: share of the device pixel resolution. */
     renderScale: number;
+    dynamicResolution: boolean;
     shadows: ShadowQuality;
     waterDetail: WaterDetail;
     /** Vertical field of view, degrees. */
@@ -166,9 +167,9 @@ export function cloneKeyBindings(bindings: Readonly<KeyBindings>): KeyBindings {
 export function createDefaultSettings(): Settings {
   return {
     version: SETTINGS_VERSION,
-    audio: { master: 0.8, music: 0.6, effects: 0.8, ambience: 0.7 },
+    audio: { master: 0.5, music: 0.5, effects: 0.5, ambience: 0.5 },
     graphics: {
-      qualityPreset: 'high', renderScale: 1, shadows: 'high', waterDetail: 'high',
+      qualityPreset: 'high', renderScale: 1, dynamicResolution: false, shadows: 'high', waterDetail: 'high',
       fieldOfView: 60, fpsCap: 60, showFps: false,
     },
     controls: {
@@ -294,6 +295,7 @@ export function sanitizeSettings(value: unknown): Settings {
     },
     graphics: {
       qualityPreset: oneOf(graphics.qualityPreset, limits.qualityPresets, defaults.graphics.qualityPreset),
+      dynamicResolution: flag(graphics.dynamicResolution, defaults.graphics.dynamicResolution),
       renderScale: numberIn(graphics.renderScale, limits.renderScale.minimum, limits.renderScale.maximum, defaults.graphics.renderScale),
       shadows: oneOf(graphics.shadows, limits.shadows, defaults.graphics.shadows),
       waterDetail: oneOf(graphics.waterDetail, limits.waterDetail, defaults.graphics.waterDetail),

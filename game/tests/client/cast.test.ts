@@ -644,7 +644,10 @@ describe('what the pick does not touch', () => {
       expect(hud(picked).crew).toEqual(hud(plain).crew);
       expect(hud(picked).crew.map((row) => row.color)).toHaveLength(4);
       expect(hud(picked).compass).toEqual(hud(plain).compass);
-      expect(buildMapPanel(picked, playerId)).toEqual(buildMapPanel(plain, playerId));
+      // The map portrait is personal. The rest of the map must be identical.
+      expect(buildMapPanel(picked, playerId)).toEqual({
+        ...buildMapPanel(plain, playerId), paddler: characterOf(picked.players[playerId]),
+      });
     }
     expect(chartPings(picked)).toEqual(chartPings(plain));
     expect(chartPings(picked)).toHaveLength(4);

@@ -46,7 +46,7 @@ describe('the portage key', () => {
 
   it('sends what the snapshot says it would do, and nothing when it would do nothing', () => {
     const input = new InputController({ keyBindings: settings.controls.keyBindings, mouseSensitivity: 1, invertY: false });
-    const base: InputSnapshot = { mode: 'foot', interactable: null, sailRaised: false, tools: [], selectedTool: null };
+    const base: InputSnapshot = { mode: 'foot', interactable: null, sailRaised: false, quick: [] };
     expect(input.keyDown('KeyH', false, { ...base, portage: { type: 'portage_lift' } })).toEqual([{ type: 'command', command: { type: 'portage_lift' } }]);
     input.keyUp('KeyH');
     expect(input.keyDown('KeyH', false, { ...base, portage: null })).toEqual([]);
@@ -83,6 +83,6 @@ describe('the portage on the prompt', () => {
 
   it('How to Play says it, with the key as bound', () => {
     const onFoot = buildHowToPlayPanel(settings).sections.find((section) => section.heading === 'On foot')!;
-    expect(onFoot.controls).toContainEqual({ label: 'Carry the beached canoe over land, set it down. Others take hold to go faster', keys: 'H' });
+    expect(onFoot.controls).toContainEqual({ label: 'Lift the beached canoe, take hold or set it down', keys: 'H' });
   });
 });

@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Portage · Quest and unlock review</title>
+<style>
+@font-face{font-family:Fell;src:url('../game/src/interface/fonts/im-fell-english-latin-400-normal.woff2')}
+@font-face{font-family:Hand;src:url('../game/src/interface/fonts/kalam-latin-400-normal.woff2')}
+:root{--ink:#223336;--rust:#903b21;--pine:#19584d;--line:#2631323d;--paper:#fbf5e6}
+*{box-sizing:border-box}
+body{margin:0;background:#28433f url('../game/public/trip/cedar.webp') center/cover fixed;color:var(--ink);font:16px/1.52 system-ui,sans-serif}
+main{width:min(1080px,96%);margin:2.2em auto;background:linear-gradient(#fff9eae6,#fbf3e0de),url('../game/public/trip/paper.png');box-shadow:0 8px 35px #10191666;padding:clamp(20px,5.4vw,72px)}
+header{position:relative;padding:0 0 22px}
+header img{width:clamp(100px,19%,187px);position:absolute;right:0;top:5px}
+h1,h2,h3,summary{font:normal 2.25em/1.12 Fell,Georgia,serif;margin:0}
+h1{max-width:78%;font-size:clamp(32px,4.4vw,54px);margin:0 0 .24em;letter-spacing:-.02em;text-wrap:balance}
+h3{font-size:1.55em;margin:1em 0 .3em}
+header p{font:1.15em/1.35 Hand,cursive;margin:0;max-width:77%;color:var(--pine)}
+small,th,nav{font:bold .875rem/1.35 system-ui,sans-serif;text-transform:uppercase;letter-spacing:.08em;color:var(--rust)}
+nav{border-block:1px solid var(--ink);padding:13px 0;display:flex;flex-wrap:wrap;gap:13px 32px}
+a{color:var(--pine);text-underline-offset:4px}
+a:hover,summary:hover{color:var(--rust)}
+section,details{padding:30px 0 18px;border-bottom:1px solid var(--line)}
+summary{cursor:pointer;font-size:1.95em;color:var(--pine)}
+summary::marker{font-size:.63em;color:var(--rust)}
+summary small{display:block;margin:.6em 0 0 26px;letter-spacing:.08em}
+p{margin:.7em 0;max-width:78ch}
+aside{padding:8px 18px;background:#95b3a12c;border-left:3px solid var(--pine);margin:22px 0 4px}
+aside b{color:var(--pine)}
+.flex{display:grid;grid-template-columns:repeat(3,1fr);gap:24px}
+.flex>div p{font-size:.95em}
+.flex h3{color:var(--rust)}
+kbd{font:600 .875rem system-ui;padding:0 .29em;border:1px solid var(--line);border-bottom:2px solid var(--line);background:var(--paper);border-radius:4px}
+table{border-collapse:collapse;width:100%;text-align:left;margin:15px 0 5px;font-size:.9375rem}
+td,th{padding:12px 16px 12px 0;vertical-align:top;border-bottom:1px solid var(--line)}
+th{border-bottom:1px solid var(--ink)}
+td:first-child{width:24%;font-weight:650;color:var(--pine)}
+td:nth-child(2){width:40%}
+td:last-child,th:last-child{padding-right:0}
+td:first-child:last-child{width:100%}
+tr:last-child td{border:0}
+em{font:1.1em/1.35 Hand,Georgia,serif;color:var(--rust)}
+.clues{display:grid;grid-template-columns:1fr 1fr;gap:15px 30px;margin-top:20px}
+.clues div{border-top:1px dashed var(--line);padding-top:12px;display:flex;flex-direction:column;gap:6px}
+.swatch{display:inline-block;width:38px;height:14px;vertical-align:middle;transform:rotate(-3deg);margin-right:9px;background:linear-gradient(0deg,var(--a) 30%,var(--b) 30% 67%,var(--c) 67%)}
+footer{padding-top:22px;display:flex;justify-content:space-between;gap:14px;align-items:center;font-size:.88rem}
+@media(max-width:750px){body{font-size:15px}main{width:100%;margin:0}header img{width:22%}header p{max-width:none}nav{gap:12px 18px}.flex,.clues{grid-template-columns:1fr;gap:2px}.clues{gap:14px}
+summary{font-size:1.62em}summary small{margin-left:0}table,tbody,tr,td{display:block}thead{display:none}tr{padding:.6em 0;border-top:1px solid var(--line)}td,td:first-child,td:nth-child(2){width:100%;padding:2px 0;border:0}td:last-child{font-size:.95em;color:#544235}footer{flex-wrap:wrap}}
+@media print{main{width:100%;margin:0;box-shadow:none;background:white;padding:0}body{background:white;font-size:14px}nav,footer a{display:none}tr,aside,h3{break-inside:avoid}details::details-content{content-visibility:visible}table{font-size:14px}}
+</style>
+<main id="top">
+<header>
+<img alt="" src="../game/public/trip/loon.svg">
+<h1>Portage quest &amp; unlock review</h1>
+<p>12 main quests · 6 requests · 9 discoveries · 15 lasting crew perks</p>
+</header>
+<nav><a href="#start">First launch</a><a href="#main">Main route</a><a href="#side">Side quests</a><a href="#looks">Cosmetics</a><a href="#build">Equipment</a><a href="#balance">Balance</a></nav>
+<section id="start">
+<h2>What players see first</h2>
+<div class="flex">
+<div><h3>One action at a time</h3><p>Inspect Dad’s canoe, bail on shore and sight the lean-to. Once aboard, the tracker teaches steering. At the first fire, Tom’s jar offers a knife pin. Make the knife, peel bark and press it over two leaking seams in the canoe.</p></div>
+<div><h3>??? &nbsp; Find Odile</h3><p>The log gives a landmark and a count. Walking up to Odile reveals nothing. Talking reveals her first offer. The next two stay hidden until the crew brings the apples back.</p></div>
+<div><h3>A reason to stop</h3><p>The offer explains the lasting benefit. Windfall takes the starter canoe from eight cargo slots to ten. Every crewmate benefits, even on a saved trip where the quest is already done.</p></div>
+</div>
+<aside><p><b>Try the opening.</b> Open the log with <kbd>J</kbd>, check the undiscovered leads, then land at First Fire. Read the jar, choose <b>Pin Stone knife</b> and gather supplies. The checklist updates as you go. Rebound controls appear in the tips, and the Hints setting hides the guidance.</p></aside>
+<p>On the crew’s first visit to each of 25 islands and five landmarks, a landscape and place name appear in ink. The seal lands last. Arrival Cards can also show the finished drawing without motion or turn these announcements off.</p>
+</section>
+<details id="main" open>
+<summary>The main route <small>12 quests · Includes story destinations</small></summary>
+<p>The tracker gives the next action for the first quest you follow. The log keeps the full checklist, including work already done, with shortcuts to the map, inventory, crafting or a supply pin.</p>
+<table><thead><tr><th>Quest</th><th>What can stall a player</th><th>What helps now</th></tr></thead><tbody>
+<tr><td>01 &nbsp; Bail out</td><td>Players need a direction once the water gauge is low enough.</td><td>The tip moves from bailing to steering toward the flag and stepping ashore.</td></tr>
+<tr><td>02 &nbsp; An edge first</td><td>The knife uses fewer materials than the full gathering objective. Players can overlook the two stones.</td><td>The recipe in Tom’s first jar has a supply pin. The prompts lead from wood to fiber, stone and crafting. Spare wood goes into pitch.</td></tr>
+<tr><td>03 &nbsp; Stop the leak</td><td>Chopping spruce can get in the way of scraping gum. Pitch takes two batches.</td><td>Use the knife on a birch. Scrape gum and make two batches of pitch. In the builder, press three bark strips onto both seams to seal them.</td></tr>
+<tr><td>04 &nbsp; Something to eat</td><td>Water, boiling, cooking and sleeping use different places and controls.</td><td>The inventory shortcut helps with scooping. The next tip points to a fire, then explains when sleep is available.</td></tr>
+<tr><td>05 &nbsp; A proper edge</td><td>Finding the hatchet head leaves a second job.</td><td>Use the map to look for the hunt shack, then pin the hatchet and craft the handle.</td></tr>
+<tr><td>06 &nbsp; Ribs and rails</td><td>The depot tools, workbench and planks depend on one another.</td><td>Find the pry bar, get the blade and make the saw and hammer. A hull pin carries the shopping list.</td></tr>
+<tr><td>07 &nbsp; Steady now</td><td>Landing near the big lake does not count as crossing it.</td><td>Fit the port float, then paddle past the bend into open water.</td></tr>
+<tr><td>08 &nbsp; The bell</td><td>Meeting Wren and learning to sew are separate steps.</td><td>Ask about the sail. Once taught, pin sailcloth and make two widths at a bench.</td></tr>
+<tr><td>09 &nbsp; Catch the wind</td><td>It is easy to leave after fitting the sail alone.</td><td>The next pin switches to the rudder and explains how it helps across the wind.</td></tr>
+<tr><td>10 &nbsp; Three clicks</td><td>Six steps compete for attention. The crystal lives outside regular cargo.</td><td>The supply pin counts the crystal. Fit the long hull, then tune the radio until three clicks register on the dial. The lights and signal meter work with sound off.</td></tr>
+<tr><td>11 &nbsp; Fast water</td><td>The second float and lantern prepare the boat, but the route still needs a bearing.</td><td>At the tower, turn the brass sight to line up the notch with the cairn. Mark the bearing to finish the step.</td></tr>
+<tr><td>12 &nbsp; Bring him home</td><td>Supplies in a backpack do not count toward the crossing.</td><td>Separate cargo counts show six keeping foods and six waters. Follow the radio mark, then speak with Tom and Dad.</td></tr>
+</tbody></table>
+</details>
+<details id="side">
+<summary>The side trips <small>15 quests · Expand to see discoveries and rewards</small></summary>
+<h3>Six conversations</h3>
+<p>Each request needs an eligible conversation. A crewmate can make that introduction for everyone. Closing the conversation keeps the offer in the log. Only acceptance makes it trackable. A hand-in can reveal follow-ups while the conversation stays open.</p>
+<table><thead><tr><th>Request</th><th>What the crew does</th><th>Lasting effect</th></tr></thead><tbody>
+<tr><td>Windfall</td><td>Bring Odile six apples.</td><td>Two extra cargo slots from the first hull onward.</td></tr>
+<tr><td>Something sweet</td><td>After Windfall, bring Odile two jars of jam.</td><td>A batch of jam makes two jars instead of one.</td></tr>
+<tr><td>A garden afloat</td><td>After Windfall, build the planter and return to Odile.</td><td>Twice the dawn harvest of berries and roots.</td></tr>
+<tr><td>The bell rope</td><td>After The bell, speak to Wren again and bring four lengths of rope.</td><td>20% more sail power and a 20% higher sailing speed limit.</td></tr>
+<tr><td>Hot work</td><td>Bring Tink four charcoal and six scrap metal.</td><td>Each batch of hardware produces four pieces, up from two.</td></tr>
+<tr><td>Heavy lifting</td><td>After Hot work, fit the winch and raise a sunk load. Return to Tink.</td><td>Four extra cargo slots for future hauls.</td></tr>
+</tbody></table>
+<h3>Nine discoveries</h3>
+<p>These quests have no giver. Each stays behind a clue until someone makes progress. The crew earns each perk automatically. Tom’s jars also give partial protection along the way.</p>
+<table><thead><tr><th>Discovery</th><th>First lead and goal</th><th>Lasting effect</th></tr></thead><tbody>
+<tr><td>Every jar</td><td>Read Tom’s first jar. Find all 27.</td><td>Storms drain 15% less energy at 9 jars, 30% less at 18 and 50% less at 27. Each rate replaces the last.</td></tr>
+<tr><td>A full rack</td><td>Use the smoker. Preserve eight fish or apples in total.</td><td>Double the output of future smoker batches.</td></tr>
+<tr><td>What the lake took</td><td>Work the winch at a float to bring the first load to the surface. Recover all four.</td><td>A capsize costs a quarter of each cargo stack, down from half, rounded down.</td></tr>
+<tr><td>Below the dam</td><td>Land at Trout Dam and find Dad’s spoon.</td><td>The fishing rig catches fish twice as fast.</td></tr>
+<tr><td>The burn</td><td>Land at The Blue Burn and find the berry pail.</td><td>The rain catcher fills twice as fast.</td></tr>
+<tr><td>The boom ground</td><td>Land at Boom Bay and recover the chain link.</td><td>Two extra cargo slots.</td></tr>
+<tr><td>The yellow plane</td><td>Land at Plane Bay and find the pilot’s compass.</td><td>Regular forward strokes are 15% faster.</td></tr>
+<tr><td>The leaning pine</td><td>Land at Leaning Pine and find Dad’s tin.</td><td>Cold nights drain half as much energy.</td></tr>
+<tr><td>Dad’s envelope</td><td>Find any keepsake to start the collection. Gather all five.</td><td>Running, bailing and power strokes cost 25% less energy.</td></tr>
+</tbody></table>
+<p>All existing supplies, keepsakes and gifts remain. A full pack can delay item delivery, but the crew earns the perk immediately. Completed entries keep the perk visible.</p>
+</details>
+<section id="looks">
+<h2>Cosmetics without solutions</h2>
+<p>Pines comes with the canoe. The paint box previews three locked finishes, each with a clue. The notebook keeps the pilot’s story and sketch. The two decorative fittings hide their costs, icons on reward lists and supply pins until earned.</p>
+<div class="clues">
+<div><b><i class="swatch" style="--a:#217b70;--b:#45998b;--c:#ebc179"></i>Loon</b><em>When the light is low, a quiet paddle near a beaver lodge can bring a visitor.</em></div>
+<div><b><i class="swatch" style="--a:#254072;--b:#356694;--c:#ffbb4e"></i>Bell</b><em>Long after supper, the outpost still has a voice.</em></div>
+<div><b><i class="swatch" style="--a:#c86d19;--b:#f4ac44;--c:#ffebaf"></i>Pilot</b><em>The ranger still remembers the last flight into Plane Bay.</em></div>
+<div><b>Flag &amp; figurehead</b><em>A flash of red once flew above a fishing outpost.</em><em>Someone at the logging camp carves cedar through the long winters.</em></div>
+</div>
+<p>The Voyageur, Trapper, Angler and Scout are available from the start. The choice changes appearance and story details. All four share the same abilities.</p>
+</section>
+<details id="build">
+<summary>Equipment and other unlocks <small>4 hulls · 19 fittings · 22 recipes · 4 portable stations</small></summary>
+<h3>From a leaky canoe to a workshop</h3>
+<p>The leaky canoe starts with eight cargo slots. The patched hull seals the leak and keeps eight. The ribbed hull has twelve slots and opens the first sixteen fittings. The long hull has sixteen slots, raises base speed by 15% and opens the last three fittings.</p>
+<table><thead><tr><th>Purpose</th><th>Fittings</th><th>What opens up</th></tr></thead><tbody>
+<tr><td>Storage</td><td>Cargo rack, plank chest, tin trunk, sea chest.</td><td>Each adds six slots. Build in order. The first two chests also need the port and starboard floats respectively. The sea chest takes the long hull.</td></tr>
+<tr><td>Stability</td><td>Port and starboard outriggers.</td><td>Each adds one stability point and room to build on its side.</td></tr>
+<tr><td>Cooking aboard</td><td>Firebox.</td><td>Cook aboard and keep warm. Workbenches, smokers and forges are available ashore.</td></tr>
+<tr><td>Provisioning</td><td>Rain catcher, fishing rig, planter.</td><td>Collect water, catch fish and grow food. The rig needs a fishing rod. The planter sits on the starboard float.</td></tr>
+<tr><td>Travel and rest</td><td>Mast and sail, rudder, lantern mast, canopy.</td><td>Use the wind, steer on a reach, see at night and sleep aboard while beached.</td></tr>
+<tr><td>Navigation and salvage</td><td>Map table, winch, radio.</td><td>Chart places on sight. The long hull supports salvaging and locating the radio signal.</td></tr>
+<tr><td>Decoration</td><td>Flag, figurehead.</td><td>Once found, both can be fitted to a ribbed or long canoe.</td></tr>
+</tbody></table>
+<h3>Crafting and knowledge</h3>
+<p>The bailing can comes with the crew. Tools are shared. A fire, workbench, smoker and forge can each be built ashore, packed and moved. Only the firebox allows crafting while afloat.</p>
+<table><thead><tr><th>Where</th><th>Recipes</th><th>Progression</th></tr></thead><tbody>
+<tr><td>By hand · 4</td><td>Stone knife, rope, hatchet, fishing rod.</td><td>The knife lets you peel bark. The hatchet opens up logging.</td></tr>
+<tr><td>Fire · 8</td><td>Pitch, charcoal from logs or driftwood, boiled water, cooked fish, roast roots, stew, jam.</td><td>Make repairs and drinking water. Jam counts as food for the last crossing.</td></tr>
+<tr><td>Workbench · 5</td><td>Saw, hammer, pry bar, planks, sailcloth.</td><td>Wren’s lesson unlocks the sole recipe that needs a conversation. You can also find the pry bar.</td></tr>
+<tr><td>Smoker · 2</td><td>Smoked fish, dried apple.</td><td>Both keep for the crossing. Either advances A full rack.</td></tr>
+<tr><td>Forge · 3</td><td>Metal sheet, hardware, wrench.</td><td>Make long-hull parts. Tink can also supply a wrench.</td></tr>
+</tbody></table>
+<p>The notebook records 27 jars and two loose pilot pages. The pilot pages are separate from Tom’s jar count and the five family keepsakes.</p>
+</details>
+<section id="balance">
+<h2>Balance and save compatibility</h2>
+<p>Players can finish the story without side trips. The three storage perks add up to eight extra slots. A long canoe with all four storage fittings holds 40 stacks before perks and 48 with all three. Each completed quest contributes its perk once.</p>
+<p>The jar rewards now help before the collection is complete. Salvage still gives its protection after the fourth haul. Watch how many journeys players take after that point to judge whether it pays off in time.</p>
+<p>Existing completions count immediately, and active requests retain their progress. Older saves did not record which unaccepted offers had been heard. A return conversation reveals those offers again.</p>
+</section>
+<footer><span>Portage · Quest and unlock review</span><a href="#top">Back to the first launch ↑</a></footer>
+</main>
+<script>
+function revealSection(hash) {
+  const section = document.getElementById(hash.slice(1));
+  if (section instanceof HTMLDetailsElement) section.open = true;
+}
+for (const link of document.querySelectorAll('nav a')) {
+  link.addEventListener('click', () => revealSection(link.hash));
+}
+window.addEventListener('hashchange', () => revealSection(location.hash));
+revealSection(location.hash);
+</script>
+</html>

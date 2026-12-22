@@ -8,7 +8,7 @@
  *   but none over a place;
  * - all 15 islands have their own outline from the water;
  * - far islands are cheap: trees, landmarks and ground each drop to a coarser drawing with distance, and come back;
- * - a cottage's roof stands on its walls, high enough to carry the outline, the attic's cupola clears its ridge,
+ * - a cottage's roof stands on its walls, the supply lofts have their own roof,
  *   and what the rules put under it can be seen from outside;
  * - plain wilderness: no kept id drawn again wears what the flooded valley was made of; the Cairn is man-high;
  * - each dock is drawn on its own ground (the depot's skids, Bell Dock's plain dock), and the island's watcher gives
@@ -19,10 +19,10 @@ import { describe, expect, it } from 'vitest';
 import { ISLANDS, ISLANDS_BY_ID, NODES_BY_ISLAND, NODE_TYPES, spotPosition } from '../../src/data/index.ts';
 import type { IslandDefinition, LandmarkDefinition, LandmarkKind, NodeTypeId } from '../../src/data/index.ts';
 import { countryRegion, placeLanding, shoreGap } from '../../src/sim/country.ts';
-import { terrainHeight } from '../../src/sim/index.ts';
+import { nodeYaw, terrainHeight } from '../../src/sim/index.ts';
 import { inkMaterial } from '../../src/look/b2/palette.js';
 import { FITTED_KINDS, LANDMARK_HEIGHT, LANDMARK_KINDS, NEW_KINDS, landmarkFarGeometry, landmarkGeometry, landmarkGeometryAt } from '../../src/look/landmarks.ts';
-import { ATTIC_HEIGHT, NODE_TYPE_IDS, nodeGeometry } from '../../src/look/nodes.ts';
+import { ATTIC_HEIGHT, NODE_MARK_HEIGHT, NODE_TYPE_IDS, nodeGeometry } from '../../src/look/nodes.ts';
 import { floraFor } from '../../src/look/presets.ts';
 import { buildIslandProps, instancedMesh, treeWatcher } from '../../src/look/props.ts';
 import { hashText, scatterIsland, seededRandom } from '../../src/look/scatter.ts';
@@ -70,37 +70,70 @@ describe('the cottages', () => {
     }
   });
 
-  it('let the attic\'s cupola stand through the ridge, windows and all', () => {
-    // Three roofs stood over the cache and two attics until the lore; the one hunt shack left holds the cache
-    // (`BUILD.md`, section 2), so no attic stands under a roof now. The cupola's own numbers are still held.
+  it('leave the supply lofts freestanding, with a marker just above their own ridge', () => {
     expect(cottages.filter(({ island, landmark }) => under(island, landmark) === 'attic')).toEqual([]);
-    // The cupola's windows: their sills are 0.96 m under its eaves (nodes.ts).
-    expect(ATTIC_HEIGHT - 0.96).toBeGreaterThan(COTTAGE_RIDGE);
-    nodeGeometry('attic').computeBoundingBox();
-    expect(nodeGeometry('attic').boundingBox!.max.y).toBeGreaterThan(COTTAGE_RIDGE + 1.5);
+    const loft = nodeGeometry('attic');
+    loft.computeBoundingBox();
+    const roof = loft.boundingBox!.max.y;
+    expect(roof).toBeLessThan(COTTAGE_RIDGE);
+    expect(roof).toBeCloseTo(ATTIC_HEIGHT, 1);
+    expect(NODE_MARK_HEIGHT.attic - roof).toBeGreaterThan(0.2);
+    expect(NODE_MARK_HEIGHT.attic - roof).toBeLessThan(0.6);
   });
 
-  it('show the cache the rules put under a roof: from both sides and the south, where the eye follows a walker from', () => {
-    const withCache = cottages.filter(({ island, landmark }) => under(island, landmark) === 'cache');
-    expect(withCache.length).toBeGreaterThan(0);
+  it('plant all four loft posts and both ladder feet in the sloping ground at each site', () => {
+    const vertices = nodeGeometry('attic').getAttribute('position');
+    const sites = Object.values(NODES_BY_ISLAND).flat().filter(node => node.typeId === 'attic');
+    expect(sites).toHaveLength(3);
+    for (const { id, position: { x, z } } of sites) {
+      const matrix = new THREE.Matrix4().makeRotationY(nodeYaw(id)).setPosition(x, terrainHeight(x, z), z);
+      const planted = new Set<string>();
+      for (let i = 0; i < vertices.count; i++) {
+        if (vertices.getY(i) >= 0) continue;
+        const local = new THREE.Vector3().fromBufferAttribute(vertices, i);
+        const foot = local.z > 0.75 ? 'ladder' : local.z > 0 ? 'front' : 'back';
+        const point = local.clone().applyMatrix4(matrix);
+        if (point.y <= terrainHeight(point.x, point.z)) planted.add(foot + Math.sign(local.x));
+      }
+      expect(planted.size, id).toBe(6);
+    }
+  });
+
+  it('light the supply loft only while it has goods, leaving the frame and ladder in place', () => {
+    const loft = nodeGeometry('attic');
+    const position = loft.getAttribute('position'), gone = loft.getAttribute('aGone'), ink = loft.getAttribute('aInfo');
+    let lamp = 0, empty = 0, ladder = 0;
+    for (let i = 0; i < position.count; i++) {
+      if (gone.getX(i) === 1) lamp = Math.max(lamp, ink.getY(i));
+      else if (ink.getY(i) > 0) throw new Error('A light remains after the loft is searched');
+      if (gone.getX(i) === -1) empty++;
+      if (!gone.getX(i) && position.getZ(i) > 0.75 && position.getY(i) < 0.7) ladder++;
+    }
+    expect(lamp).toBeGreaterThan(0.5);
+    expect(empty).toBeGreaterThan(0);
+    expect(ladder).toBeGreaterThan(0);
+  });
+
+  it('puts the iron on the scored chopping block, visible from the front and both sides', () => {
+    const { island, landmark } = cottages.find(c => c.island.id === 'cabin_roofs')!;
+    const block = NODES_BY_ISLAND[island.id].find(n => n.id === 'cabin_roofs.attic_chest')!;
+    const spot = spotPosition(island, landmark.spot);
+    const local = new THREE.Vector3(block.position.x - spot.x, 0, block.position.z - spot.z)
+      .applyAxisAngle(new THREE.Vector3(0, 1, 0), island.rotation + landmark.bearing);
+    expect(local.x).toBeCloseTo(3.9);
+    expect(local.z).toBeCloseTo(-3.8);
     const cottage = new THREE.Mesh(landmarkGeometry('cabin_roof'), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
     cottage.updateMatrixWorld();
-    // The chest stands on the ground at the landmark's own spot: 0.1 m above its origin. Its lid is 0.7 m up.
-    const reach = 8.5;
-    const seenFrom = (x: number, z: number, pitch: number, height: number): boolean => {
-      const chest = new THREE.Vector3(0, LANDMARK_SUNK + height, 0);
-      const eye = chest.clone().add(new THREE.Vector3(x * Math.cos(pitch), Math.sin(pitch), z * Math.cos(pitch)).multiplyScalar(reach));
-      const ray = new THREE.Raycaster(eye, chest.clone().sub(eye).normalize(), 0, reach - 0.05);
-      return ray.intersectObject(cottage).length === 0;
-    };
-    // The eye follows a walker from 0.34 radians up by default (client/camera.ts) and 0.42 in the staged island view:
-    // the lid shows from a little under the one to a little over the other, the body from 0.42.
-    for (const pitch of [0.26, 0.34, 0.42, 0.46]) {
-      expect(seenFrom(1, 0, pitch, 0.65), `the lid from the east, ${pitch} up`).toBe(true);
-      expect(seenFrom(-1, 0, pitch, 0.65), `the lid from the west, ${pitch} up`).toBe(true);
-      expect(seenFrom(0, 1, pitch, 0.65), `the lid from the south, ${pitch} up`).toBe(true);
+    const top = new THREE.Raycaster(local.clone().setY(1), new THREE.Vector3(0, -1, 0), 0, 1);
+    expect(top.intersectObject(cottage)[0].point.y - LANDMARK_SUNK).toBeCloseTo(.55, 2);
+    for (const pitch of [.26, .34, .42, .46]) {
+      for (const [x, z] of [[1, 0], [-1, 0], [0, -1]]) {
+        const iron = local.clone().setY(LANDMARK_SUNK + .76);
+        const direction = new THREE.Vector3(x * Math.cos(pitch), Math.sin(pitch), z * Math.cos(pitch));
+        const ray = new THREE.Raycaster(iron, direction, 0, 8.5);
+        expect(ray.intersectObject(cottage), `the blade from ${x},${z} at ${pitch}`).toHaveLength(0);
+      }
     }
-    for (const [x, z] of [[1, 0], [-1, 0], [0, 1]]) expect(seenFrom(x, z, 0.42, 0.25), `the body from ${x}, ${z}`).toBe(true);
   });
 });
 
@@ -370,8 +403,16 @@ describe('the docks', () => {
     const plain = landmarkGeometryAt(bell.island, bell.landmark);
     expect(skids).not.toBe(plain);
     expect(skids).not.toBe(landmarkGeometry('dock'));
-    // The skids carry a pointer boat and a sunk one, the stone cribs and the winch: far more than a plank dock.
-    expect(triangles(skids)).toBeGreaterThan(triangles(plain) * 1.5);
+    // The skids keep the winch and pointer boats. The striped T-head
+    // has its own skiff, tackle and ropework on the last eleven boards.
+    expect(triangles(skids)).toBeGreaterThan(5_000);
+    expect(triangles(plain)).toBeGreaterThan(10_000);
+    plain.computeBoundingBox();
+    const bounds = plain.boundingBox!;
+    expect(bounds.min.z).toBeGreaterThan(-2);
+    expect(bounds.max.z).toBeGreaterThan(30);
+    expect(bounds.max.x).toBeCloseTo(2.9, 1);
+    expect(bounds.min.x).toBeCloseTo(-2.9, 1);
   });
 
   it('get a drawing each from the island\'s watcher, with every stroke near by and as an outline far off', () => {

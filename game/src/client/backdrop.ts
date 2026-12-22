@@ -26,10 +26,17 @@ export interface BackdropSlots {
 /** Put a dress on a canoe. Where it is and how it sits do not change. */
 function wear(canoe: CanoeState, dress: CanoeDress): void {
   canoe.hullTier = dress.hullTier;
+  if (dress.finish) canoe.finish = dress.finish;
+  else delete canoe.finish;
   canoe.attachments = dress.attachments;
   canoe.sailRaised = dress.sailRaised;
   canoe.lanternLit = dress.lanternLit;
   canoe.rainProgress = dress.rainProgress;
+}
+
+function dressFigure(state: GameState, dress: CanoeDress): void {
+  if (dress.character) state.players[0].character = dress.character;
+  else delete state.players[0].character;
 }
 
 /** The backdrop's canoe: which one it wears, and the one frame of drift. */
@@ -63,25 +70,34 @@ export class BackdropCanoe {
       }
     }
     const canoe = backdrop.canoe;
-    if (this.dressed === backdrop) wear(canoe, this.plain);
+    if (this.dressed === backdrop) {
+      wear(canoe, this.plain);
+      dressFigure(backdrop, this.plain);
+    }
     this.dressed = null;
     if (!still) step(backdrop, NEUTRAL_INPUT, frameSeconds);
     drainEvents(backdrop);
     if (!this.dress) return;
     // What the rules left is kept for their next step.
+    this.plain.character = backdrop.players[0].character;
     this.plain.hullTier = canoe.hullTier;
+    this.plain.finish = canoe.finish;
     this.plain.attachments = canoe.attachments;
     this.plain.sailRaised = canoe.sailRaised;
     this.plain.lanternLit = canoe.lanternLit;
     this.plain.rainProgress = canoe.rainProgress;
     wear(canoe, this.dress);
+    dressFigure(backdrop, this.dress);
     this.dressed = backdrop;
   }
 
   /** The state as the rules know it: a copy with the dress off. For tests and for measuring the drift. */
   undressed(backdrop: GameState): GameState {
     const copy = structuredClone(backdrop);
-    if (this.dressed === backdrop) wear(copy.canoe, { ...this.plain, attachments: [...this.plain.attachments] });
+    if (this.dressed === backdrop) {
+      wear(copy.canoe, { ...this.plain, attachments: [...this.plain.attachments] });
+      dressFigure(copy, this.plain);
+    }
     return copy;
   }
 }

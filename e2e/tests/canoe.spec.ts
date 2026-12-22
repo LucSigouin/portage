@@ -3,7 +3,7 @@
  *
  * - the four hull tiers tell apart from the paddling camera;
  * - the patched hull is told from the leaky one at a glance: pale bark and black pitch, from 9.5 m and from astern;
- * - each of the 22 attachments draws on the long hull, alone and all together;
+ * - each of the 19 attachments draws on the long hull, alone and all together;
  * - the pieces with a state follow it: sail, lantern, canopy;
  * - the fully fitted canoe with a crew of four is still: held, not one pixel changes;
  * - it holds 55 frames a second with everything bolted on and four aboard;
@@ -20,7 +20,7 @@ const BASE = process.env.PORTAGE_URL ?? 'http://localhost:5221';
 const BREAK = process.env.PORTAGE_CANOE_BREAK ?? '';
 
 const ATTACHMENTS = [
-  'cargo_rack', 'rain_catcher', 'firebox', 'fishing_rig', 'outrigger_port', 'outrigger_starboard', 'workbench', 'smoker', 'planter', 'forge',
+  'cargo_rack', 'rain_catcher', 'firebox', 'fishing_rig', 'outrigger_port', 'outrigger_starboard', 'planter',
   'mast_sail', 'rudder', 'lantern_mast', 'canopy', 'map_table', 'winch', 'radio', 'flag', 'figurehead',
   'plank_chest', 'tin_trunk', 'sea_chest',
 ];
@@ -92,7 +92,7 @@ async function fit(page: Page, change: Partial<Canoe> & { astern?: boolean; orbi
   await page.waitForTimeout(500);
 }
 
-/** How many pixels differ between two captures of one size, and how many of the second are lamp-yellow. */
+/** How many pixels differ, and which of those are lamp-yellow in each capture. */
 async function compare(page: Page, first: Buffer, second: Buffer): Promise<{ different: number; total: number; lampFirst: number; lampSecond: number }> {
   return page.evaluate(async ([a, b]) => {
     const pixels = async (base64: string): Promise<ImageData> => {
@@ -103,11 +103,13 @@ async function compare(page: Page, first: Buffer, second: Buffer): Promise<{ dif
       return context.getImageData(0, 0, bitmap.width, bitmap.height);
     };
     const [one, two] = [await pixels(a), await pixels(b)];
-    // the lit lamp's own yellow (#ffd98a), which nothing else on the canoe is as bright as
+    // Match the lit lens (#ffd98a) only among changed pixels. The sail's
+    // sunlit canvas can carry the same yellow with the lamp on or off.
     const lamp = (data: Uint8ClampedArray, at: number): boolean => data[at] > 238 && data[at + 1] > 196 && data[at + 1] < 236 && data[at + 2] > 100 && data[at + 2] < 170;
     let [different, lampFirst, lampSecond] = [0, 0, 0];
     for (let at = 0; at < one.data.length; at += 4) {
-      if (Math.abs(one.data[at] - two.data[at]) + Math.abs(one.data[at + 1] - two.data[at + 1]) + Math.abs(one.data[at + 2] - two.data[at + 2]) > 24) different += 1;
+      if (Math.abs(one.data[at] - two.data[at]) + Math.abs(one.data[at + 1] - two.data[at + 1]) + Math.abs(one.data[at + 2] - two.data[at + 2]) <= 24) continue;
+      different += 1;
       if (lamp(one.data, at)) lampFirst += 1;
       if (lamp(two.data, at)) lampSecond += 1;
     }
@@ -207,7 +209,7 @@ test('the leaky canoe shows its water at the level the rules give', async ({ pag
   expect(risen.different).toBeGreaterThan(400);
 });
 
-test('each of the 22 attachments draws on the long hull, alone and all together', async ({ page }) => {
+test('each of the 19 attachments draws on the long hull, alone and all together', async ({ page }) => {
   const problems = watchConsole(page);
   await open(page);
   await fit(page, { hullTier: 3, attachments: [], sailRaised: true, lanternLit: true, beached: false });
@@ -221,7 +223,7 @@ test('each of the 22 attachments draws on the long hull, alone and all together'
   }
   await fit(page, { attachments: ATTACHMENTS });
   const all = await compare(page, bare, await page.screenshot({ clip: QUARTER }));
-  console.log(`pixels each attachment adds to the bare long hull: ${drawn.join(', ')}; all 22: ${all.different}`);
+  console.log(`pixels each attachment adds to the bare long hull: ${drawn.join(', ')}; all ${ATTACHMENTS.length}: ${all.different}`);
   expect(all.different).toBeGreaterThan(40_000);
   expect(problems).toEqual([]);
 });

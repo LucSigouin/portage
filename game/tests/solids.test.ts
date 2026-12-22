@@ -224,6 +224,27 @@ describe('the cost', () => {
 });
 
 describe('the bot, with solids in its way', () => {
+  it('walks round the fishing rack beyond the edge of Tower Landing’s hillside', () => {
+    const id = 'fire_tower_ridge';
+    const rack = NODES.find(n => n.islandId === id && n.typeId === 'fishing_spot')!;
+    const { target, range } = walkGoal(rack.position, 1.6);
+    const { shore } = islandLanding(id);
+    const game = walker(id, shore.x, shore.z);
+    const route = findFootPath(id, shore, target);
+    expect(route).not.toBeNull();
+    const walkerAt = () => game.players[0].position;
+    for (const waypoint of route!) {
+      for (let i = 0; i < 900; i++) {
+        const dx = waypoint.x - walkerAt().x, dz = waypoint.z - walkerAt().z;
+        const span = Math.hypot(dx, dz);
+        if (span < .1) break;
+        step(game, { ...NEUTRAL_INPUT, moveX: dx / span, moveY: -dz / span, cameraYaw: 0 }, FIXED_STEP);
+      }
+    }
+    expect(game.players[0].islandId).toBe(id);
+    expect(Math.hypot(target.x - walkerAt().x, target.z - walkerAt().z)).toBeLessThan(range);
+  });
+
   it('squeezes out of a cottage roof through its door when there is no roomier way (Luc\'s stuck save stands in one)', () => {
     const roof = solidIndex().footprints.find((footprint) => footprint.kind === 'cabin_roof')!;
     // The roof's own frame (x to its right, z out of its door) to the world, as the rules place it.

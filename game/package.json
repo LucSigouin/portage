@@ -14,6 +14,7 @@
     "test:audio": "vitest run tests/audio"
   },
   "dependencies": {
+    "@opengamehq/sdk": "0.6.0",
     "three": "^0.187.0"
   },
   "devDependencies": {

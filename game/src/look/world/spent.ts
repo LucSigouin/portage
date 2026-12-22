@@ -21,7 +21,7 @@ export function withSpentSwitch(vertexShader: string): string {
   return vertexShader.replace(DECLARED, `in float aGone;\n${DECLARED}`).replace(PLACED, `${PLACED}\n  ${HIDE}`);
 }
 
-let material: THREE.ShaderMaterial | null = null;
+const materials = new Map<THREE.ShaderMaterial, THREE.ShaderMaterial>();
 
 function derive(source: THREE.ShaderMaterial): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
@@ -34,19 +34,23 @@ function derive(source: THREE.ShaderMaterial): THREE.ShaderMaterial {
   });
 }
 
-/** The node material, made once. */
-export function nodeMaterial(): THREE.ShaderMaterial {
+/** Reuse the base ink's cutaway where a pickup is a whole building. */
+export function nodeMaterial(source = inkMaterial): THREE.ShaderMaterial {
+  let material = materials.get(source);
   if (!material) {
-    material = derive(inkMaterial);
-    const mirror = derive(inkMaterial.userData.mirror as THREE.ShaderMaterial);
+    material = derive(source);
+    const mirror = derive(source.userData.mirror as THREE.ShaderMaterial);
     material.userData.mirror = mirror;
     mirror.userData.plain = material;
+    materials.set(source, material);
   }
   return material;
 }
 
 export function disposeNodeMaterial(): void {
-  (material?.userData.mirror as THREE.ShaderMaterial | undefined)?.dispose();
-  material?.dispose();
-  material = null;
+  for (const material of materials.values()) {
+    material.userData.mirror.dispose();
+    material.dispose();
+  }
+  materials.clear();
 }

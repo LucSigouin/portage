@@ -20,6 +20,7 @@
  * PORTAGE_LOOK_BREAK adds switches to every address: `&bench=24` fails the frame rate, `&hero=0` the heroes.
  * The other checks are broken in the source: see "Weather and night" in game/LOOK.md.
  */
+import { setDynamicResolution } from './resolution';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 
@@ -220,21 +221,23 @@ test('playing in a storm at night, the brightness never jumps from one frame to 
   expect(problems).toEqual([]);
 });
 
-test('playing, the land changes only where a rain stroke is drawn, and lamp light on it holds still', async ({ page }) => {
+test('playing with the foliage still, only rain strokes move and lamp light holds still', async ({ page }) => {
   const problems = watchConsole(page);
   const pair = async (): Promise<{ different: number; total: number }> => {
     const first = await page.screenshot({ clip: LAND });
     await page.waitForTimeout(400);
     return compare(page, first, await page.screenshot({ clip: LAND }));
   };
-  // A storm with the strokes left out: wet ground, storm light, the lot. Nothing moves.
-  await open(page, 'shot=island&live=1&hold=1&rain=0');
-  await stage(page, "W('storm'); H(10);");
+  // Isolate rain and lamp light from the breeze and blinking fireflies
+  // in the same 700 × 300 patch. The live breeze is checked in look.spec.
+  const stillBrush = 'session.settings.accessibility.reduceCameraMotion = true;';
+  await open(page, 'shot=island&live=1&hold=1&animals=0&rain=0');
+  await stage(page, stillBrush + " W('storm'); H(10);");
   const bare = await pair();
   expect((await probe(page)).weather.wet).toBeGreaterThan(0.85);
   // The same with the strokes: something changes, and only a little of the land.
-  await open(page, 'shot=island&live=1&hold=1');
-  await stage(page, "W('storm'); H(10);");
+  await open(page, 'shot=island&live=1&hold=1&animals=0');
+  await stage(page, stillBrush + " W('storm'); H(10);");
   const rained = await pair();
   // Night by the camp fire, dry: the fire's light does not flicker.
   await stage(page, "W('clear'); H(23.5);");
@@ -508,6 +511,7 @@ test('holds 55 frames a second in a storm, at night, and in a storm at night, on
 test('the heroes are drawn at the window\'s size with the full pen in a storm at night, on the last rung', async ({ page }) => {
   const problems = watchConsole(page);
   await open(page, 'shot=night&live=1&rung=11&hold=1');
+  await setDynamicResolution(page, true);
   await stage(page, "W('storm'); H(23.5);", true, 1200);
   const look = await probe(page);
   console.log(`storm at night, rung ${look.rung}: world ${look.drawingWidth}×${look.drawingHeight}, canvas ${look.canvasWidth}×${look.canvasHeight}, `

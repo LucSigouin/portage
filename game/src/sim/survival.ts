@@ -1,10 +1,11 @@
+import { bonus } from './perks.ts';
 import type { IslandId, ItemAmount } from '../data/types.ts';
 import { TUNING } from '../data/tuning.ts';
 import { WEATHER } from '../data/weather.ts';
 import { beachCanoe, settleCanoe } from './canoe.ts';
 import { clearSpot, disembarkSpot, shoreSpotBeside } from './interact.ts';
 import {
-  addToStacks, atCanoe, campInReach, cargoSlots, connectedPlayers, distanceToBed, emit, freeSeat, hasAttachment, playersAboard,
+  addToStacks, atCanoe, campInReach, cargoSlots, connectedPlayers, distanceToBed, emit, freeSeat, hasAttachment, playersAboard, portableInReach,
 } from './inventory.ts';
 import { notifySlept, updateQuests } from './quests.ts';
 import { updateRainFilled } from './rainfill.ts';
@@ -33,9 +34,13 @@ export function secondsUntilDawn(time: number): number {
   return hours * hourSeconds;
 }
 
+function fireInReach(state: GameState, player: PlayerState): boolean {
+  return !!campInReach(player) || state.camp.some((piece) => piece.station === 'fire' && portableInReach(player, piece));
+}
+
 /** True when a fire, a lit lantern or the canopy keeps the cold off this player. */
-export function isSheltered(state: GameState, player: PlayerState): boolean {
-  if (campInReach(player)) return true;
+export function isSheltered(state: GameState, player: PlayerState, byFire = fireInReach(state, player)): boolean {
+  if (byFire) return true;
   if (!atCanoe(state, player)) return false;
   return hasAttachment(state, 'canopy') || hasAttachment(state, 'firebox')
     || (hasAttachment(state, 'lantern_mast') && state.canoe.lanternLit);
@@ -69,16 +74,18 @@ export function updateSurvival(state: GameState, player: PlayerState, input: { m
   const costShare = isWellFed(player) ? tuning.wellFedEnergyCostShare : 1;
   let energyRate = 0;
   if (player.exerting) {
-    if (player.mode === 'foot') energyRate -= tuning.runEnergyPerSecond * costShare;
-    else energyRate -= (player.bailing ? tuning.bailEnergyPerSecond : tuning.powerStrokeEnergyPerSecond) * costShare;
+    const effort = costShare * (1 - bonus(state, 'dads_envelope'));
+    if (player.mode === 'foot' && !player.bailing) energyRate -= tuning.runEnergyPerSecond * effort;
+    else energyRate -= (player.bailing ? tuning.bailEnergyPerSecond : tuning.powerStrokeEnergyPerSecond) * effort;
   } else {
     energyRate += input.moving ? tuning.lightActivityEnergyPerSecond : tuning.restEnergyPerSecond;
   }
-  const sheltered = isSheltered(state, player);
-  if (sheltered && campInReach(player)) energyRate += tuning.fireWarmthEnergyPerSecond;
+  const byFire = fireInReach(state, player);
+  const sheltered = isSheltered(state, player, byFire);
+  if (byFire) energyRate += tuning.fireWarmthEnergyPerSecond;
   if (!sheltered) {
-    if (isNight(state.time)) energyRate -= tuning.coldNightEnergyPerSecond * scale * costShare;
-    energyRate -= tuning.stormEnergyPerSecond * scale * state.weather.stormLevel * costShare;
+    if (isNight(state.time)) energyRate -= tuning.coldNightEnergyPerSecond * scale * costShare * (1 - bonus(state, 'dads_spot_5'));
+    energyRate -= tuning.stormEnergyPerSecond * scale * state.weather.stormLevel * costShare * (1 - bonus(state, 'ten_bottles'));
   }
   const starving = player.hunger <= 0 || player.thirst <= 0;
   if (starving) energyRate = Math.min(energyRate, 0) - tuning.starvingEnergyPerSecond * scale;
@@ -106,14 +113,14 @@ export function updatePassiveAttachments(state: GameState, deltaSeconds: number,
   // The barrels ashore fill by the same rain, on the same two clocks (the step and a night slept).
   updateRainFilled(state, deltaSeconds);
   if (hasAttachment(state, 'rain_catcher') && WEATHER[state.weather.kind].rain) {
-    canoe.rainProgress = Math.min(1, canoe.rainProgress + deltaSeconds / TUNING.canoe.rainCatcherSecondsPerWater);
+    canoe.rainProgress = Math.min(1, canoe.rainProgress + deltaSeconds * (1 + bonus(state, 'dads_spot_2')) / TUNING.canoe.rainCatcherSecondsPerWater);
     if (canoe.rainProgress >= 1 && addToCargo(state, 'clean_water', 1) > 0) {
       canoe.rainProgress = 0;
       emit(state, { type: 'rain_collected' });
     }
   }
   if (hasAttachment(state, 'fishing_rig') && canoe.beached) {
-    canoe.fishProgress = Math.min(1, canoe.fishProgress + deltaSeconds / TUNING.canoe.fishingRigSecondsPerFish);
+    canoe.fishProgress = Math.min(1, canoe.fishProgress + deltaSeconds * (1 + bonus(state, 'dads_spot_1')) / TUNING.canoe.fishingRigSecondsPerFish);
     if (canoe.fishProgress >= 1 && addToCargo(state, 'raw_fish', 1) > 0) {
       canoe.fishProgress = 0;
       emit(state, { type: 'fish_caught' });
@@ -124,8 +131,9 @@ export function updatePassiveAttachments(state: GameState, deltaSeconds: number,
     const dawnsBefore = Math.floor((timeBefore - dawnOffset) / daySeconds);
     const dawnsNow = Math.floor((state.time - dawnOffset) / daySeconds);
     if (dawnsNow > dawnsBefore) {
-      const gathered = addToCargo(state, 'berries', TUNING.canoe.planterBerries)
-        + addToCargo(state, 'cattail_root', TUNING.canoe.planterRoots);
+      const yieldScale = 1 + bonus(state, 'odile_garden_afloat');
+      const gathered = addToCargo(state, 'berries', TUNING.canoe.planterBerries * yieldScale)
+        + addToCargo(state, 'cattail_root', TUNING.canoe.planterRoots * yieldScale);
       if (gathered > 0) emit(state, { type: 'planter_harvested' });
     }
   }
@@ -156,9 +164,10 @@ export type SleepBlock = 'no_bed_in_reach' | 'not_tired';
 
 /** Why this player cannot sleep here and now, or null. */
 export function sleepBlocked(state: GameState, player: PlayerState): SleepBlock | null {
-  const aboardBed = atCanoe(state, player) && state.canoe.beached && hasAttachment(state, 'canopy');
-  // A camp's bed, not its fire: the lean-to, a bedroll, the keeper's hut.
-  if (!aboardBed && distanceToBed(player) === null) return 'no_bed_in_reach';
+  const aboardBed = hasAttachment(state, 'canopy') && (player.mode === 'canoe'
+    || (player.mode === 'foot' && state.canoe.beached && atCanoe(state, player)));
+  const portableBed = state.camp.some(piece => piece.station === 'bed' && portableInReach(player, piece));
+  if (!aboardBed && !portableBed && distanceToBed(player) === null) return 'no_bed_in_reach';
   const hour = hourOfDay(state.time);
   const bedtime = hour >= TUNING.time.sleepFromHour || hour < TUNING.time.dawnHour;
   if (!bedtime && player.energy > TUNING.time.sleepWhenEnergyAtMost) return 'not_tired';
@@ -223,18 +232,18 @@ function wakePoint(state: GameState): WakePoint & { mobile: boolean } {
 /**
  * Where a collapse puts a player, for the map and the words on the screen: `wakePoint`, with `islandId` always a
  * place. Under the canopy on a shore with no place it is the place nearest that shore, for a name to go by.
- * A capsize does not come here: it washes up on the lake it happened on (`washUpPoint`).
+ * A sinking returns to the last landing (`washUpPoint`).
  */
 export function respawnPoint(state: GameState): { islandId: IslandId; x: number; z: number; heading: number; mobile: boolean } {
   const { placeId, x, z, heading, mobile } = wakePoint(state);
   return { islandId: placeId ?? nearestIsland(x, z), x, z, heading, mobile };
 }
 
-/** Take half of every stack. Returns what went, one entry per item. */
-function loseHalf(stacks: ItemStack[]): ItemAmount[] {
+/** Take a share of every stack. Returns what went, one entry per item. */
+function loseShare(stacks: ItemStack[], share = .5): ItemAmount[] {
   const lost: ItemAmount[] = [];
   for (const stack of stacks) {
-    const loss = Math.floor(stack.count / 2);
+    const loss = Math.floor(stack.count * share);
     if (loss > 0) {
       stack.count -= loss;
       const existing = lost.find((entry) => entry.itemId === stack.itemId);
@@ -270,12 +279,12 @@ function standAt(player: PlayerState, spot: { x: number; z: number }): void {
 /**
  * The canoe is lost and washes ashore with `victims`: they wake at `respawn`
  * with the canoe beached beside them, six hours later, meters
- * at 50, half of every cargo stack gone. Tools, attachments and key items
+ * at 50, a share of every cargo stack gone. Tools, attachments and key items
  * are untouched, and so is anyone not among the victims.
  */
 function washAshore(state: GameState, cause: FailCause, victims: readonly PlayerState[], respawn: WakePoint): void {
   const canoe = state.canoe;
-  const lost = loseHalf(canoe.cargo);
+  const lost = loseShare(canoe.cargo, cause === 'capsized' ? .5 - bonus(state, 'every_last_one') : .5);
   endTakeBacksFrom(state, canoe.cargo);
 
   skipTime(state, TUNING.time.failSkipHours * hourSeconds, 0, []);
@@ -296,6 +305,7 @@ function washAshore(state: GameState, cause: FailCause, victims: readonly Player
   canoe.position.y = terrainHeight(canoe.position.x, canoe.position.z);
   settleCanoe(state, 1);
 
+  canoe.lastLanding = { ...canoe.lastBeached };
   const spot = disembarkSpot(state);
   for (const victim of victims) {
     if (spot) {
@@ -315,11 +325,7 @@ function washAshore(state: GameState, cause: FailCause, victims: readonly Player
   updateQuests(state);
 }
 
-/**
- * The canoe went under: everyone aboard washes ashore with it, at the nearest landing on the lake it went under on
- * (`washUpPoint`), never across land to another lake. The canopy changes nothing here: that is for a collapse.
- * An away player stays in their seat and rides along.
- */
+/** The hull and connected passengers return together. Away players retain their seats. */
 export function applyCapsize(state: GameState): void {
   emit(state, { type: 'capsized' });
   const { islandId, x, z, heading } = washUpPoint(state);
@@ -346,7 +352,7 @@ export function applyExhaustion(state: GameState, player: PlayerState): void {
     return;
   }
   const respawn = wakePoint(state);
-  const lost = loseHalf(player.backpack);
+  const lost = loseShare(player.backpack);
   endTakeBacksFrom(state, player.backpack);
   comeRound(player);
   // Beside the berth; failing that the place's landing, or on a shore with no place the berth itself.

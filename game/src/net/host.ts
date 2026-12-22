@@ -28,6 +28,7 @@
 import { applyCarry, freshCarry } from './carry.ts';
 import type { Carry } from './carry.ts';
 import { addPlayer, dispatch, hashState, removePlayer, setConnected, setPlayerCharacter, setPlayerName, cleanPlayerName, NEUTRAL_INPUT } from '../sim/index.ts';
+import { fireFacing } from '../sim/fire-rest.ts';
 import type { CommandResult, GameEvent, GameState, PlayerId, StepInput } from '../sim/index.ts';
 import { PROTOCOL_VERSION, answerVersion, isOtherVersion, readClientMessage } from './messages.ts';
 import type { ClientMessage, HostMessage, JoinMessage, LeaveReason } from './messages.ts';
@@ -78,6 +79,7 @@ interface Connection {
   /** The key this wire first joined with. A wire is one guest: it never gets to join under another. */
   key: string | null;
   input: StepInput;
+  fireRest?: boolean;
   inputSeq: number;
   inputAt: number;
   /** The newest snapshot the guest has said it holds. */
@@ -109,6 +111,7 @@ interface Snapshot {
 }
 
 export class HostLink {
+  fireSeats = 0;
   readonly session: number;
   readonly stats: HostStats = { refused: 0, statesSent: 0, fullStatesSent: 0, commandsRun: 0 };
   private readonly game: GameState;
@@ -257,6 +260,8 @@ export class HostLink {
         if (message.seq > connection.inputSeq) {
           connection.inputSeq = message.seq;
           connection.input = message.input;
+          const { moveX, moveY, jump } = message.input;
+          connection.fireRest = !!message.fireRest && !moveX && !moveY && !jump;
           connection.inputAt = this.clock;
           // The guest could not use the changes it was sent: start it over from a whole state.
           if (message.have === -1) connection.have = -1;
@@ -456,7 +461,7 @@ export class HostLink {
 
     const snapshot = this.snapshot();
     this.send(connection, {
-      v: PROTOCOL_VERSION, type: 'welcome', session: this.session, sitting: connection.sitting, playerId, hostId: this.hostPlayerId,
+      v: PROTOCOL_VERSION, type: 'welcome', fireRest: true, session: this.session, sitting: connection.sitting, playerId, hostId: this.hostPlayerId,
       id: snapshot.id, step: snapshot.step, hash: snapshot.hash, state: snapshot.state, events: this.eventCount,
       walked: connection.walk.walked,
     });
@@ -497,7 +502,7 @@ export class HostLink {
    * Once a frame, after the step and the drain. `events` is everything the
    * frame drained: every guest gets all of it, as the host's own screen does.
    */
-  afterFrame(events: readonly GameEvent[], frameSeconds: number): void {
+  afterFrame(events: readonly GameEvent[], frameSeconds: number, fireRest = false): void {
     if (this.closed) return;
     this.clock += frameSeconds;
 
@@ -522,6 +527,16 @@ export class HostLink {
         this.send(connection, { v: PROTOCOL_VERSION, type: 'events', first, step, events: [...events] });
         connection.eventsSentAt = this.clock;
       }
+    }
+
+    // A guest asks only for its own pose. Derive eligibility from the host's
+    // position, movement and camp, including portable fires packed by others.
+    this.fireSeats = fireRest && fireFacing(this.game, this.hostPlayerId) !== undefined ? 1 << this.hostPlayerId : 0;
+    for (const peer of this.connections) {
+      const id = peer.playerId;
+      if (id === null || !peer.fireRest || this.clock - peer.inputAt > STALE_INPUT_SECONDS) continue;
+      const player = this.game.players.find(p => p.id === id);
+      if (player?.connected && !player.gait?.speed && fireFacing(this.game, id) !== undefined) this.fireSeats |= 1 << id;
     }
 
     this.sinceState += frameSeconds;
@@ -551,6 +566,7 @@ export class HostLink {
     this.stats.statesSent += 1;
     this.send(connection, {
       v: PROTOCOL_VERSION, type: 'state', id: snapshot.id, step: snapshot.step, hash: snapshot.hash,
+      ...(this.fireSeats ? { fireSeats: this.fireSeats } : {}),
       ack: connection.inputSeq, walked: connection.walk.walked, base: base ? base.id : null, changed,
     });
   }

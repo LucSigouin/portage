@@ -47,7 +47,7 @@ describe('swim out to the canoe', () => {
     const { game, luc, sam } = crewAshore();
     lucSailsOff(game);
     put(sam, inTheWater('home_knoll', DEEP_ENOUGH));
-    expect(distanceToHull(game, sam.position.x, sam.position.z)).toBeGreaterThan(TUNING.canoe.swimOutRange);
+    expect(distanceToHull(game, sam.position.x, sam.position.z)).toBeGreaterThan(TUNING.canoe.boardRange);
     expect(prompt(game, sam)).toBe(SWIM_OUT_PROMPT);
     expect(selectInteractable(game, sam.id)).toMatchObject({ kind: 'board', command: { type: 'board' } });
     drainEvents(game);
@@ -78,15 +78,17 @@ describe('swim out to the canoe', () => {
     expect(dispatch(game, { type: 'board' }, sam.id)).toMatchObject({ ok: false, reason: 'not_at_canoe' });
   });
 
-  it('wading with the canoe close: the old rule, in reach or not at all', () => {
+  it('wading with the canoe close: no gap between swimming and boarding', () => {
     const { game, luc, sam } = crewAshore();
     const spot = inTheWater('home_knoll', DEEP_ENOUGH);
     put(sam, spot);
-    // Afloat ten metres off: too far to step in, too near to swim out.
+    // Afloat ten metres off: swimming is available as soon as normal boarding is out of reach.
     floatCanoeAt(game, spot.x + 10, spot.z);
     luc.seat = 0;
-    expect(prompt(game, sam)).toBeNull();
-    expect(dispatch(game, { type: 'board' }, sam.id)).toMatchObject({ ok: false, reason: 'not_at_canoe' });
+    expect(prompt(game, sam)).toBe(SWIM_OUT_PROMPT);
+    expect(dispatch(game, { type: 'board' }, sam.id).ok).toBe(true);
+    Object.assign(sam, { mode: 'foot', seat: null, islandId: 'home_knoll' });
+    put(sam, spot);
     // Alongside: "Board the canoe", as ever.
     floatCanoeAt(game, spot.x + 1, spot.z);
     expect(prompt(game, sam)).toBe('Board the canoe');
@@ -110,26 +112,42 @@ describe('swim out to the canoe', () => {
     expect(dispatch(game, { type: 'board' }, sam.id)).toMatchObject({ ok: false, reason: 'not_at_canoe' });
   });
 
-  /**
-   * Stage 5: on a mainland the rule asks the ground, not the names (was: "beached on another island than mine", read
-   * from `lastBeached.islandId`, which is null on any shore between places). Each half below gives the beach the
-   * WRONG name on purpose, to show the name is not what decides.
-   */
-  it('the canoe beached across the water: yes. Beached where they can wade to it, however far along the shore: no, walk to it', () => {
+  it('requires an away guest with the canoe and water between the host and the hull', () => {
+    const { game, luc, sam } = crewAshore();
+    const shore = inTheWater('home_knoll', DEEP_ENOUGH);
+    put(luc, shore);
+    put(sam, shore);
+    const berth = landingBerth('cabin_roofs', game.canoe.hullTier);
+    Object.assign(game.canoe, { position: { x: berth.x, y: 0, z: berth.z }, heading: berth.heading,
+      lastBeached: { ...berth, islandId: 'cabin_roofs' } });
+    setConnected(game, sam.id, false);
+    // The guest left beside the host, not with the canoe.
+    expect(prompt(game, luc)).not.toBe(SWIM_OUT_PROMPT);
+    expect(dispatch(game, { type: 'board' }, luc.id)).toMatchObject({ ok: false, reason: 'not_at_canoe' });
+
+    Object.assign(sam, { mode: 'canoe', seat: 1, islandId: null, position: { ...game.canoe.position } });
+    expect(prompt(game, luc)).toBe(SWIM_OUT_PROMPT);
+    const along = wadeableBeach(shore);
+    Object.assign(game.canoe.position, along);
+    Object.assign(sam.position, along);
+    expect(prompt(game, luc)).not.toBe(SWIM_OUT_PROMPT);
+    expect(dispatch(game, { type: 'board' }, luc.id)).toMatchObject({ ok: false, reason: 'not_at_canoe' });
+  });
+
+  it('boards a beached canoe across water or farther along the same shore', () => {
     const { game, sam } = crewAshore();
     const spot = inTheWater('home_knoll', DEEP_ENOUGH);
     put(sam, spot);
     // Luc landed on Cabin Roofs and stepped out. The beach is named as Sam's own shore: the water between still decides.
     const berth = landingBerth('cabin_roofs', game.canoe.hullTier);
     Object.assign(game.canoe, { position: { x: berth.x, y: 0, z: berth.z }, heading: berth.heading, beached: true, lastBeached: { ...berth, islandId: 'home_knoll' } });
-    expect(distanceToHull(game, sam.position.x, sam.position.z)).toBeGreaterThan(TUNING.canoe.swimOutRange);
+    expect(distanceToHull(game, sam.position.x, sam.position.z)).toBeGreaterThan(TUNING.canoe.boardRange);
     expect(prompt(game, sam)).toBe(SWIM_OUT_PROMPT);
     // A hull on Sam's own shore, further than the swim's range, the straight way to it never deeper than a wade.
     const along = wadeableBeach(spot);
     Object.assign(game.canoe, { position: { x: along.x, y: 0, z: along.z }, beached: true, lastBeached: { ...along, heading: 0, islandId: 'cabin_roofs' } });
-    expect(distanceToHull(game, sam.position.x, sam.position.z)).toBeGreaterThan(TUNING.canoe.swimOutRange);
-    expect(prompt(game, sam)).toBeNull();
-    expect(dispatch(game, { type: 'board' }, sam.id)).toMatchObject({ ok: false, reason: 'not_at_canoe' });
+    expect(distanceToHull(game, sam.position.x, sam.position.z)).toBeGreaterThan(TUNING.canoe.boardRange);
+    expect(prompt(game, sam)).toBe(SWIM_OUT_PROMPT);
     // Back across the water, and the swim is on again.
     Object.assign(game.canoe, { position: { x: berth.x, y: 0, z: berth.z }, heading: berth.heading, lastBeached: { ...berth, islandId: 'home_knoll' } });
     expect(dispatch(game, { type: 'board' }, sam.id)).toMatchObject({ ok: true });

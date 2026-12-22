@@ -13,6 +13,8 @@ import {
   ISLAND_SAVES, ISLAND_SAVE_NAMES, LAKE_SAVES, LAKE_SAVE_NAMES, VALLEY_VERSION, loadLakeSaves, migratedToValley,
 } from './saves-support.ts';
 import { FakeStorage, give, newGame, run, standOn, teleportToBed } from './support.ts';
+import beforeWorkshops from './fixtures/preworkshop-v9-seed7-min047.json?raw';
+import beforeCamp from './fixtures/precamp-lake-v8-seed7-min012.json?raw';
 
 /**
  * The canoe brought in to Home Knoll's landing, still afloat with everyone aboard in their seats, ready to step
@@ -305,10 +307,10 @@ describe('saves of the lake country', () => {
   // Made by `fixtures/make-lake-saves.mjs`: the bot's own play on the lake country, saved as the game saves.
   // Seed 3 at 14 and 32 minutes (afloat), seed 7 at 12 and 47 minutes (ashore).
 
-  it('has the four to test with, two afloat and two ashore, each of this version and this world', () => {
+  it('has the four to test with, two afloat and two ashore, each saved before Chopping Block moved', () => {
     expect(Object.keys(LAKE_SAVES).sort()).toEqual(LAKE_SAVE_NAMES);
     const saved = LAKE_SAVE_NAMES.map((name) => JSON.parse(LAKE_SAVES[name]!));
-    expect(saved.map((save) => [save.version, save.state.worldId])).toEqual(Array.from({ length: 4 }, () => [SAVE_VERSION, WORLD_ID]));
+    expect(saved.map((save) => [save.version, save.state.worldId])).toEqual(Array.from({ length: 4 }, () => [SAVE_VERSION, 'lakes-c-3']));
     expect(saved.map((save) => [save.state.seed, Math.round(save.state.playedSeconds / 60), save.state.players[0].mode]))
       .toEqual([[3, 14, 'canoe'], [3, 32, 'canoe'], [7, 12, 'foot'], [7, 47, 'foot']]);
     for (const save of saved) expect(save.state.flags.beacon_lit ?? false).toBe(false);
@@ -319,13 +321,27 @@ describe('saves of the lake country', () => {
     expect(loaded.ok, loaded.ok ? '' : loaded.reason).toBe(true);
     if (!loaded.ok) return;
     expect(loaded.migratedFrom).toBeNull();
-    expect(loaded.state).toEqual(JSON.parse(LAKE_SAVES[name]!).state);
+    expect(loaded.state).toEqual({ ...JSON.parse(LAKE_SAVES[name]!).state, worldId: WORLD_ID });
     const storage = new FakeStorage();
     storage.setItem(`${SAVE_KEY_PREFIX}1`, LAKE_SAVES[name]!);
     const store = createSaveStore(storage, () => 1000);
     expect(store.list()[1]).toMatchObject({ empty: false, corrupt: false, playedSeconds: loaded.state.playedSeconds });
     expect(store.load(1).ok).toBe(true);
     expect(store.latestSlot()).toBe(1);
+  });
+
+  it('keeps the original letters and packs the old shore camp once when Chopping Block moves', () => {
+    const state = newGame();
+    state.worldId = 'lakes-c-3';
+    state.bottlesFound = ['bottle_03', 'bottle_01', 'bottle_02'];
+    state.camp = [{ station: 'bench', owner: 0, position: { x: -558, z: 1269 }, islandId: 'cabin_roofs', heading: 0 }];
+    state.canoe.lastBeached = { x: -555, z: 1265, heading: 0, islandId: 'cabin_roofs' };
+    const loaded = deserialize(serialize(state, 0));
+    if (!loaded.ok) throw new Error(loaded.reason);
+    expect(loaded.state.bottlesFound).toEqual(['bottle_02', 'bottle_01', 'bottle_03']);
+    expect(loaded.state.camp).toMatchObject([{ station: 'bench', position: null, islandId: null }]);
+    expect(loaded.state.canoe.lastBeached.islandId).toBeNull();
+    expect(deserialize(serialize(loaded.state, 0))).toEqual(loaded);
   });
 
   it('plays on from a loaded save: afloat it paddles, ashore it walks and gets hungry', () => {
@@ -371,6 +387,87 @@ describe('saves of the lake country', () => {
     const again = deserialize(serialize(state, 5));
     expect(again.ok && again.migratedFrom).toBeNull();
     expect(again.ok && again.state).toEqual({ ...state, events: [] });
+  });
+});
+
+describe('portable camp saves', () => {
+  it('moves a real fitted workbench into the pack while retaining the canoe and its order', () => {
+    const saved = JSON.parse(beforeWorkshops);
+    const loaded = deserialize(beforeWorkshops);
+    if (!loaded.ok) throw new Error(loaded.reason);
+    expect(loaded.migratedFrom).toBe(9);
+    expect(loaded.state.canoe.attachments).toEqual(['outrigger_port', 'mast_sail', 'rudder', 'cargo_rack']);
+    expect(loaded.state.camp).toEqual([{ owner: 0, station: 'bench', islandId: null, position: null, heading: 0 }]);
+    expect(loaded.state.quests).toEqual(saved.state.quests);
+    expect(deserialize(serialize(loaded.state, 7))).toMatchObject({ ok: true, migratedFrom: null, state: loaded.state });
+  });
+
+  it('preserves existing camp gear, active pins and Hot work across the change', () => {
+    const saved = JSON.parse(beforeWorkshops);
+    const old = saved.state;
+    old.canoe.attachments.push('smoker', 'forge', 'firebox');
+    old.pinnedBuilds = [{ piece: 'smoker', by: 0 }, { piece: 'radio', by: 0 }];
+    old.camp = [{ station: 'forge', owner: 0, heading: 1, offset: { x: 2, z: 0 }, position: null, islandId: null }];
+    old.keyItems.bellows = 1;
+    old.quests.tink_hot_work.status = 'completed';
+    const loaded = deserialize(JSON.stringify(saved));
+    if (!loaded.ok) throw new Error(loaded.reason);
+    expect(loaded.state.pinnedBuilds).toEqual([{ piece: 'radio', by: 0 }]);
+    expect(loaded.state.camp[0]).toEqual(old.camp[0]);
+    expect(loaded.state.camp.map(p => p.station)).toEqual(['forge', 'bench', 'smoker']);
+    expect(loaded.state.keyItems).not.toHaveProperty('bellows');
+    expect(loaded.state.quests.tink_hot_work.status).toBe('completed');
+    expect(loaded.state.canoe.attachments).toEqual(['outrigger_port', 'mast_sail', 'rudder', 'cargo_rack', 'firebox']);
+  });
+
+  it('rejects malformed or retired fittings in a current save', () => {
+    for (const attachments of ['mast_sail', ['forge'], ['missing']]) {
+      const saved = JSON.parse(serialize(newGame(), 0));
+      saved.state.canoe.attachments = attachments;
+      expect(deserialize(JSON.stringify(saved))).toEqual({ ok: false, reason: 'corrupt' });
+    }
+  });
+
+  it('opens a version 8 journey with an empty camp and keeps all existing progress', () => {
+    const old = JSON.parse(beforeCamp);
+    expect(old.version).toBe(8);
+    expect(old.state).not.toHaveProperty('camp');
+    const loaded = deserialize(beforeCamp);
+    expect(loaded).toEqual({
+      ok: true, savedAt: old.savedAt, migratedFrom: 8, state: { ...old.state, version: SAVE_VERSION, worldId: WORLD_ID, camp: [] },
+    });
+    if (!loaded.ok) return;
+    expect(deserialize(serialize(loaded.state, 3))).toEqual({ ...loaded, savedAt: 3, migratedFrom: null });
+  });
+
+  it('autosaves placed and packed stations for the whole crew, including away players', () => {
+    const game = newGame(7, { crew: 2 });
+    teleportToBed(game, 'home_knoll');
+    const { x, z } = game.players[0].position;
+    game.players[1].connected = false;
+    game.camp = [
+      { station: 'bench', owner: 0, position: { x, z }, heading: 1.2, islandId: 'home_knoll' },
+      { station: 'bench', owner: 1, position: null, heading: -0.8, islandId: null, offset: { x: 1.5, z: 2 } },
+    ];
+    const store = createSaveStore(new FakeStorage());
+    const autosaver = createAutosaver(store, 0, 0);
+    expect(autosaver.update(game, [{ type: 'camp_changed', action: 'build', stations: ['bench'], playerId: 0 }], 0)).toBe('camp');
+    const loaded = store.load(0);
+    expect(loaded.ok && loaded.state.camp).toEqual(game.camp);
+  });
+
+  it('refuses damaged camp records, duplicate pieces and positions outside their island', () => {
+    const saved = JSON.parse(serialize(newGame(), 0));
+    const packed = { station: 'fire', owner: 0, position: null, heading: 0, islandId: null };
+    for (const camp of [
+      undefined, {}, [null], [packed, packed], [{ ...packed, station: 'hands' }], [{ ...packed, owner: 1 }],
+      [{ ...packed, heading: null }], [{ ...packed, offset: { x: 100, z: 0 } }], [{ ...packed, offset: null }],
+      [{ ...packed, islandId: 'home_knoll' }], [{ ...packed, position: { x: 1, z: 2 } }],
+      [{ ...packed, islandId: 'home_knoll', position: { x: 10000, z: 10000 } }],
+    ]) {
+      saved.state.camp = camp;
+      expect(deserialize(JSON.stringify(saved)), JSON.stringify(camp)).toEqual({ ok: false, reason: 'corrupt' });
+    }
   });
 });
 
@@ -715,7 +812,7 @@ describe('a save of the beta before the fog of war went (version 5)', () => {
     expect(old.state.worldId).toBe('lakes-c-1');
     expect(WORLD_ID).not.toBe('lakes-c-1');
     expect(typeof old.state.seen).toBe('string');
-    expect(SAVE_VERSION).toBe(8);
+    expect(SAVE_VERSION).toBe(10);
     expect(SAVE_MIGRATIONS[5]).toBeUndefined();
   });
 
@@ -756,7 +853,7 @@ describe('a save of the beta before the side lakes (versions 6 and 7)', () => {
     const text = OLD[name]!;
     const old = JSON.parse(text);
     expect(old.version).toBe(version);
-    expect(SAVE_VERSION).toBe(8);
+    expect(SAVE_VERSION).toBe(10);
     expect(SAVE_MIGRATIONS[version]).toBeUndefined();
     expect(deserialize(text)).toEqual({ ok: false, reason: 'no_migration' });
     expect(LOAD_FAILURE_WORDS.no_migration).toBe('The map is new. Your old journey cannot follow.');
@@ -771,7 +868,7 @@ describe('a save of the beta before the side lakes (versions 6 and 7)', () => {
   it('the version 7 journey stamped with today\'s version is refused for its world: the side lakes moved Trout Dam', () => {
     const old = JSON.parse(OLD['./fixtures/beta-v7-seed7-min012.json']!);
     expect(old.state.worldId).toBe('lakes-c-2');
-    expect(WORLD_ID).toBe('lakes-c-3');
+    expect(WORLD_ID).toBe('lakes-c-4');
     const stamped = JSON.stringify({ ...old, version: SAVE_VERSION, state: { ...old.state, version: SAVE_VERSION } });
     expect(deserialize(stamped)).toEqual({ ok: false, reason: 'other_world' });
   });

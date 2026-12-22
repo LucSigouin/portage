@@ -14,7 +14,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { HULL_TIERS, TOOL_IDS } from '../../src/data/index.ts';
 import type { ToolId } from '../../src/data/index.ts';
-import { createGame } from '../../src/sim/index.ts';
+import { createGame, groundHeight } from '../../src/sim/index.ts';
 import type { GameState } from '../../src/sim/index.ts';
 import { createCrew } from '../../src/look/b2/canoe.js';
 import type { Crew as Figure } from '../../src/look/b2/canoe.js';
@@ -79,6 +79,35 @@ function worldBox(mesh: THREE.Object3D): THREE.Box3 {
 }
 
 for (const lineup of SAME) {
+it(`${lineup.name}: both soles follow the slope while turning on the beach at First Fire`, () => {
+  const state = castAs(createGame(7), lineup);
+  const view = new CanoeView();
+  const x = -275.82, z = 1299.744;
+  const player = state.players[0];
+  ashore(state, 0);
+  player.position = { x, y: groundHeight(x, z), z };
+  const vertex = new THREE.Vector3();
+  for (let turn = 0; turn < 12; turn++) {
+    player.heading = turn * Math.PI / 6;
+    view.sync(state, crewOf(state), FRAME, turn * FRAME, true, false);
+    const { root, paddler } = figureOf(view, 0);
+    root.updateMatrixWorld(true);
+    for (const { boot } of [paddler.L, paddler.R]) {
+      const positions = boot.geometry.getAttribute('position');
+      let worst = 0, samples = 0;
+      for (let i = 0; i < positions.count; i++) {
+        if (positions.getY(i) > -0.049) continue;
+        vertex.fromBufferAttribute(positions, i).applyMatrix4(boot.matrixWorld);
+        worst = Math.max(worst, Math.abs(vertex.y - groundHeight(vertex.x, vertex.z)));
+        samples++;
+      }
+      expect(samples).toBeGreaterThan(0);
+      expect(worst, `gap or burial in metres at ${turn * 30} degrees`).toBeLessThan(0.02);
+    }
+  }
+  view.dispose();
+});
+
 describe(`${lineup.name}: ashore, the paddle stays in the canoe`, () => {
   it('stepping out, the paddle is no longer carried: it lies across the gunwales at the seat, and comes back aboard', () => {
     const state = castAs(createGame(7), lineup);
@@ -294,3 +323,26 @@ describe(`${lineup.name}: standing still is still`, () => {
   });
 });
 }
+
+it('sits facing the fire with both boots forward and puts the selected tool back in hand on standing', () => {
+  const state = createGame(7);
+  ashore(state, 0);
+  state.players[0].selectedTool = 'wrench';
+  const view = new CanoeView();
+  view.sync(state, crewOf(state), FRAME, 0, true, true);
+  const figure = figureOf(view, 0);
+  const height = figure.paddler.R.S.y;
+  // Reduced motion goes directly to the settled pose.
+  view.sync(state, crewOf(state), FRAME, FRAME, true, false, undefined, true, Math.PI / 2);
+  expect(figure.root.rotation.y).toBeCloseTo(Math.PI / 2);
+  expect(figure.paddler.R.S.y).toBeLessThan(height - .5);
+  for (const side of [figure.paddler.L, figure.paddler.R]) {
+    expect(side.boot.position.z).toBeGreaterThan(.45);
+    expect(side.H.z).toBeGreaterThan(.4);
+  }
+  expect(toolsShown(view, 0)).toEqual([]);
+  expect(state.players[0].selectedTool).toBe('wrench');
+  view.sync(state, crewOf(state), FRAME, FRAME * 2, true, false, undefined, true);
+  expect(toolsShown(view, 0)).toEqual(['wrench']);
+  expect(figure.paddler.R.S.y).toBeCloseTo(height);
+});

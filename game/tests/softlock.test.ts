@@ -8,7 +8,7 @@ import { deserialize, serialize } from '../src/save/index.ts';
 import { dispatch, drainEvents, selectQuestLog, step, NEUTRAL_INPUT, FIXED_STEP } from '../src/sim/index.ts';
 import type { GameEvent, GameState } from '../src/sim/index.ts';
 import { objectiveRequired } from '../src/sim/quests.ts';
-import {
+import { standByWorkshop,
   build, countIn, floatCanoeAt, give, newGame, run, scavenge, standOn, teleport, teleportToBed, teleportToNode,
 } from './support.ts';
 import { openWater } from './country-support.ts';
@@ -171,7 +171,8 @@ function standBeside(state: GameState, npcId: keyof typeof NPCS): void {
 
 /** A step whose node only answers once its own quest is open and the rest is done: it cannot be done early. */
 function cannotBeDoneEarly(quest: QuestDefinition, objective: Step): boolean {
-  return objective.type === 'node' && NODES_BY_ID[objective.nodeId].actions[0].questGate === quest.id;
+  return (objective.type === 'talk' && objective.npcId === 'dad')
+    || (objective.type === 'node' && NODES_BY_ID[objective.nodeId].actions[0].questGate === quest.id);
 }
 
 /** Whether a step the player has already done and used up can be done again. Read from the tables. */
@@ -239,8 +240,8 @@ function doStep(state: GameState, objective: Step, events: GameEvent[]): void {
     case 'craft': {
       const recipe = Object.values(RECIPES).find((candidate) => objective.itemIds.includes(candidate.output.itemId))!;
       const times = Math.ceil(objective.count / recipe.output.count);
-      build(state, 'firebox', 'workbench', 'smoker', 'forge');
-      standOn(state, 'home_knoll');
+      if (recipe.station === 'hands') standOn(state, 'home_knoll');
+      else standByWorkshop(state, recipe.station);
       for (const toolId of recipe.tools) give(state, toolId);
       for (const input of recipe.inputs) give(state, input.itemId, input.count * times);
       if (recipe.requiresFlag) state.flags[recipe.requiresFlag] = true;
@@ -316,6 +317,8 @@ function giveQuest(state: GameState, quest: QuestDefinition, events: GameEvent[]
   if (quest.giver === null) return;
   expect(state.quests[quest.id].status).toBe('available');
   standBeside(state, quest.giver);
+  expect(dispatch(state, { type: 'talk', npcId: quest.giver }).ok).toBe(true);
+  dispatch(state, { type: 'end_dialogue' });
   expect(dispatch(state, { type: 'accept_quest', questId: quest.id }).ok, 'accepting').toBe(true);
   settle(state, events);
 }
@@ -332,7 +335,11 @@ describe('every step of every quest, done before the quest is given', () => {
       const state = newGame(7);
       const events: GameEvent[] = [];
       if (cannotBeDoneEarly(quest, objective)) {
-        // The Beacon lamp only answers once its quest is open and the rest is done: nothing to strand.
+        if (objective.type === 'talk') {
+          standBeside(state, objective.npcId);
+          expect(dispatch(state, { type: 'talk', npcId: objective.npcId })).toMatchObject({ ok: false, reason: 'quest_not_ready' });
+          expect(state.flags.dad_found).toBeUndefined();
+        }
         return;
       }
 
@@ -412,6 +419,9 @@ describe('a quest that arrives already finished', () => {
     expect(state.quests.odile_garden_afloat.status).toBe('available');
     expect(state.quests.odile_garden_afloat.progress).toEqual([1]);
     standBeside(state, 'odile');
+    expect(dispatch(state, { type: 'talk', npcId: 'odile' }).ok).toBe(true);
+    dispatch(state, { type: 'end_dialogue' });
+    drainEvents(state);
     expect(dispatch(state, { type: 'accept_quest', questId: 'odile_garden_afloat' }).ok).toBe(true);
     const events = drainEvents(state);
     expect(events.map((event) => event.type)).toEqual(['quest_started', 'quest_advanced', 'quest_ready']);
@@ -426,6 +436,8 @@ describe('a hand-over', () => {
     run(state, {}, 0.4);
     expect(state.quests.odile_windfall).toEqual({ status: 'available', progress: [0] });
     standBeside(state, 'odile');
+    expect(dispatch(state, { type: 'talk', npcId: 'odile' }).ok).toBe(true);
+    dispatch(state, { type: 'end_dialogue' });
     expect(dispatch(state, { type: 'accept_quest', questId: 'odile_windfall' }).ok).toBe(true);
     expect(state.quests.odile_windfall).toEqual({ status: 'ready', progress: [6] });
     expect(dispatch(state, { type: 'eat', itemId: 'apple' }).ok).toBe(true);

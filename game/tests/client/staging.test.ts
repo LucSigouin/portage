@@ -12,7 +12,7 @@ import { clearOfFog, inFog, offLanding, openWater } from '../../src/client/debug
 import { ISLAND_IDS, ISLANDS_BY_ID, TUNING } from '../../src/data/index.ts';
 import type { IslandId, RegionId } from '../../src/data/index.ts';
 import { countryRegion, placeAt, placeLanding, shoreGap } from '../../src/sim/country.ts';
-import { bodyBlocked, selectTimeOfDay, terrainHeight } from '../../src/sim/index.ts';
+import { bodyBlocked, groundHeight, selectTimeOfDay, terrainHeight } from '../../src/sim/index.ts';
 import type { GameState } from '../../src/sim/index.ts';
 import { openWater as testOpenWater } from '../country-support.ts';
 
@@ -32,7 +32,7 @@ const AFLOAT: [ShotName, RegionId][] = [['play', 'shallows'], ['storm', 'reach']
 /** The shots ashore, and the place each stands at. */
 const ASHORE: [ShotName, IslandId][] = [
   ['island', 'home_knoll'], ['inventory', 'home_knoll'], ['crafting', 'home_knoll'], ['builder', 'home_knoll'], ['pause', 'home_knoll'],
-  ['quests', 'steeple_rock'], ['map', 'steeple_rock'], ['dialogue', 'orchard_hill'], ['jar', 'home_knoll'], ['notebook', 'home_knoll'],
+  ['quests', 'steeple_rock'], ['map', 'steeple_rock'], ['dialogue', 'orchard_hill'], ['jar', 'home_knoll'], ['notebook', 'home_knoll'], ['lore', 'home_knoll'],
 ];
 
 describe('the staged shots stand on the lake country', () => {
@@ -104,6 +104,7 @@ describe('the staged shots stand on the lake country', () => {
     expect(lead.mode).toBe('foot');
     expect(lead.islandId).toBe(placeId);
     expect(placeAt(lead.position.x, lead.position.z)).toBe(placeId);
+    expect(lead.position.y).toBe(groundHeight(lead.position.x, lead.position.z));
     expect(terrainHeight(lead.position.x, lead.position.z)).toBeGreaterThanOrEqual(0);
     expect(bodyBlocked(lead.position.x, lead.position.z)).toBe(false);
   });

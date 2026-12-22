@@ -9,13 +9,16 @@
  *   that drops to nothing a few steps up the beach.
  * - A tool, a station, a smaller hull or an earlier piece that is missing is said in plain words under the counts.
  */
-import { ATTACHMENTS, HULL_TIERS, ITEMS, RECIPES, STATIONS } from '../../data/index.ts';
-import type { AttachmentId, ItemAmount, RecipeId, ToolId } from '../../data/index.ts';
-import { accessibleStations } from '../../sim/crafting.ts';
+import { ATTACHMENTS, HULL_TIERS, ITEMS, LOOT_TABLES, NODES_BY_ISLAND, RECIPES, STATIONS, isStackable } from '../../data/index.ts';
+import type { AttachmentId, ItemAmount, ItemId, NodeDefinition, NodeId, RecipeId, ToolId } from '../../data/index.ts';
+import { HANDLE_WOOD, recipeInputs, woodenHandle } from '../../data/recipes.ts';
+import { accessibleStations, toolAlreadyOwned } from '../../sim/crafting.ts';
+import { wildNodesOn } from '../../sim/gathering.ts';
+import { chooseNodeAction, PICK_UP_ACTION } from '../../sim/interact.ts';
 import { countAccessible, countInStacks, hasTool } from '../../sim/inventory.ts';
-import { hullTierOf, pinnedBuildsOf, pinnedRecipesOf, playerOf } from '../../sim/index.ts';
+import { bearingBetween, hullTierOf, nearestIsland, pinnedBuildsOf, pinnedRecipesOf, playerOf } from '../../sim/index.ts';
 import type { BuildPiece, Command, GameState, PlayerId, PlayerState } from '../../sim/index.ts';
-import { FLAG_SOURCES } from './format.ts';
+import { cardinalName, FLAG_SOURCES } from './format.ts';
 import { crewName } from './hud.ts';
 import type { ButtonModel } from './types.ts';
 
@@ -27,6 +30,10 @@ export interface PinLineModel {
   /** "2 / 4". What the player has is written as it is, also when it is more than enough. */
   progressText: string;
   done: boolean;
+  /** The same nearby source gets a red pin in the world. */
+  source?: { nodeId: NodeId; bearing: string };
+  /** A place to look when a wild supply is still beyond sketch range. */
+  clue?: string;
 }
 
 export interface PinCardModel {
@@ -52,10 +59,72 @@ export const PIN_FOLD_OVER = 3;
 
 const article = (word: string): string => (/^[aeiou]/i.test(word) ? `an ${word}` : `a ${word}`);
 
-function lines(cost: readonly ItemAmount[], have: (itemId: ItemAmount['itemId']) => number): PinLineModel[] {
+type FindSource = (itemId: ItemId) => Pick<PinLineModel, 'source' | 'clue'> | undefined;
+const CLEARING = 45;
+const WILD_SOURCE: Partial<Record<ItemId, NodeDefinition['typeId']>> = {
+  spruce_gum: 'spruce', log: 'spruce', birch_bark: 'birch', stone: 'stone_outcrop',
+};
+
+/** Only what F would give here and now. Loose leftovers are worth a
+ * nearby pin but say nothing about what grows in the woods. */
+function supplies(state: GameState, player: PlayerState, node: NodeDefinition, nearby: boolean) {
+  const action = chooseNodeAction(state, player, node);
+  if (!action?.allowed) return [];
+  if (action.actionIndex === PICK_UP_ACTION) return nearby ? state.nodes[node.id].leftover : [];
+  return LOOT_TABLES[node.actions[action.actionIndex].lootTableId].guaranteed;
+}
+
+/** Search once per set of cards, only when an ingredient is short. */
+function sourceIndex(state: GameState, player: PlayerState) {
+  const found = new Map<ItemId, { node: NodeDefinition; distance: number }>();
+  const farther: NodeDefinition[] = [];
+  const { x, z } = player.position;
+  const island = player.islandId ?? nearestIsland(x, z);
+  const consider = (node: NodeDefinition, range: number) => {
+    if (node.reach !== 'foot') return;
+    const distance = Math.hypot(node.position.x - x, node.position.z - z);
+    if (distance > range) {
+      if (distance <= CLEARING) farther.push(node);
+      return;
+    }
+    for (const item of supplies(state, player, node, true)) {
+      if (distance < (found.get(item.itemId)?.distance ?? Infinity)) found.set(item.itemId, { node, distance });
+    }
+  };
+  // Search the whole clearing for placed supplies. Within normal sketch
+  // range, let a closer wild tree or boulder take the same pin.
+  for (const node of NODES_BY_ISLAND[island]) consider(node, CLEARING);
+  for (const wild of wildNodesOn(island)) consider(wild.definition, 23);
+  return { found, farther };
+}
+
+function nearbySources(state: GameState, player: PlayerState): FindSource {
+  if (player.mode !== 'foot') return () => undefined;
+  let index: ReturnType<typeof sourceIndex> | undefined;
+  return (itemId) => {
+    const { found, farther } = index ??= sourceIndex(state, player);
+    const nearest = found.get(itemId);
+    if (!nearest) {
+      // Check farther trees and rocks only when there's no pin. Even a
+      // matching tree may be spent, need a tool, or give logs instead of gum.
+      const type = WILD_SOURCE[itemId];
+      const wild = type && farther.find(node => node.typeId === type
+        && supplies(state, player, node, false).some(item => item.itemId === itemId));
+      if (!wild) return undefined;
+      return { clue: itemId === 'stone' ? `Try a ${wild.name.toLowerCase()}` : 'Try the woods' };
+    }
+    const { node, distance } = nearest;
+    const { x, z } = player.position;
+    const direction = cardinalName(bearingBetween(x, z, node.position.x, node.position.z), 8);
+    return { source: { nodeId: node.id, bearing: distance < 1 ? 'Here' : `${Math.round(distance)} m ${direction}` } };
+  };
+}
+
+function lines(cost: readonly ItemAmount[], have: (itemId: ItemId) => number, find: FindSource): PinLineModel[] {
   return cost.map(({ itemId, count }) => {
     const held = have(itemId);
-    return { name: ITEMS[itemId].name, have: held, need: count, progressText: `${held} / ${count}`, done: held >= count };
+    return { name: ITEMS[itemId].name, have: held, need: count, progressText: `${held} / ${count}`, done: held >= count,
+      ...(held < count && find(itemId)) };
   });
 }
 
@@ -76,19 +145,30 @@ function card(
   };
 }
 
-function recipeCard(state: GameState, player: PlayerState, recipeId: keyof typeof RECIPES): PinCardModel {
+function recipeCard(state: GameState, player: PlayerState, recipeId: keyof typeof RECIPES, find: FindSource): PinCardModel {
   const recipe = RECIPES[recipeId];
   const needs = toolNotes(state, recipe.tools);
   if (!accessibleStations(state, player).includes(recipe.station)) needs.push(article(STATIONS[recipe.station].name.toLowerCase()));
   if (recipe.requiresFlag && !state.flags[recipe.requiresFlag]) needs.push(FLAG_SOURCES[recipe.requiresFlag]);
+  const have = (itemId: ItemId) => countAccessible(state, player, itemId);
+  const inputs = recipeInputs(recipeId, have);
+  const materials = lines(inputs, have, find);
+  if (woodenHandle(recipeId)) {
+    const wood = materials.find((line, i) => !line.done && inputs[i].itemId === 'driftwood');
+    if (wood) {
+      wood.name = 'Any wood';
+      // If the beach is bare, a nearby tree or plank can guide the player too.
+      if (!wood.source) Object.assign(wood, HANDLE_WOOD.slice(1).map(find).find(hit => hit?.source));
+    }
+  }
   return card(
     `recipe:${recipeId}`, 'recipe', recipe.name,
-    lines(recipe.inputs, (itemId) => countAccessible(state, player, itemId)), needs, null,
+    materials, needs, null,
     { type: 'pin_recipe', recipeId, pinned: false },
   );
 }
 
-function buildCard(state: GameState, player: PlayerState, piece: BuildPiece, by: PlayerId): PinCardModel {
+function buildCard(state: GameState, player: PlayerState, piece: BuildPiece, by: PlayerId, find: FindSource): PinCardModel {
   const tier = hullTierOf(piece);
   const definition = tier ?? ATTACHMENTS[piece as AttachmentId];
   const needs = toolNotes(state, definition.tools);
@@ -102,9 +182,11 @@ function buildCard(state: GameState, player: PlayerState, piece: BuildPiece, by:
       if (!state.canoe.attachments.includes(required)) needs.push(`the ${ATTACHMENTS[required].name.toLowerCase()} first`);
     }
   }
-  const have = (itemId: ItemAmount['itemId']): number => countInStacks(player.backpack, itemId) + countInStacks(state.canoe.cargo, itemId);
+  const have = (itemId: ItemId): number => isStackable(itemId)
+    ? countInStacks(player.backpack, itemId) + countInStacks(state.canoe.cargo, itemId)
+    : countAccessible(state, player, itemId);
   return card(
-    `build:${piece}`, 'build', definition.name, lines(definition.cost, have), needs,
+    `build:${piece}`, 'build', definition.name, lines(definition.cost, have, find), needs,
     state.players.length > 1 ? `Pinned by ${crewName(state, by)}` : null,
     { type: 'pin_build', piece, pinned: false },
   );
@@ -113,9 +195,13 @@ function buildCard(state: GameState, player: PlayerState, piece: BuildPiece, by:
 /** This player's pin cards: the crew's canoe pieces first (everyone's card starts the same), then their own recipes. */
 export function buildPinCards(state: GameState, playerId: PlayerId = 0): PinCardModel[] {
   const player = playerOf(state, playerId);
+  const builds = pinnedBuildsOf(state), recipes = pinnedRecipesOf(player);
+  if (!builds.length && !recipes.length) return [];
+  const find = nearbySources(state, player);
   return [
-    ...pinnedBuildsOf(state).map((pin) => buildCard(state, player, pin.piece, pin.by)),
-    ...pinnedRecipesOf(player).map((recipeId) => recipeCard(state, player, recipeId)),
+    ...builds.map((pin) => buildCard(state, player, pin.piece, pin.by, find)),
+    // Finished belt tools leave the HUD. Their Craft rows still offer Unpin.
+    ...recipes.filter((id) => !toolAlreadyOwned(state, id)).map((id) => recipeCard(state, player, id, find)),
   ];
 }
 

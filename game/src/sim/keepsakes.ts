@@ -1,7 +1,7 @@
 /**
  * One-time items (Luc's list, line 6): what a player can find or be given once only. A cache's find (the hatchet
  * head, the saw blade, the pry bar, the lens, the lodestone, the radio crystal, the Beacon's bearing) and a
- * survivor's gift (Tink's wrench and bellows, Wren's flag, Tink's figurehead).
+ * survivor's gift (Tink's wrench, Wren's flag, Tink's figurehead).
  *
  * None of them can be dropped or lost in a fail: tools and key items are the crew's for good. Each is spent only
  * into a tool or an attachment, and those are never lost either, so a quest that asks for the find counts what it
@@ -23,7 +23,7 @@ import type { GameState, PlayerState } from './types.ts';
 
 /** Where an item comes from, as the tables say. */
 interface Sources {
-  /** A node action that grows back, or a recipe: the item can be had again and again. */
+  /** A node action that grows back, or a repeatable recipe. */
   repeatable: boolean;
   /** Node actions that give it once, as [node, action index]. */
   caches: [NodeId, number][];
@@ -53,7 +53,10 @@ function readSources(): Map<ItemId, Sources> {
       if (action.respawnDays !== null) for (const entry of table.pool) of(entry.itemId).repeatable = true;
     });
   }
-  for (const recipe of Object.values(RECIPES)) of(recipe.output.itemId).repeatable = true;
+  // A crew makes each tool only once. Keep its cache or gift recoverable in an old save that lost it.
+  for (const { output } of Object.values(RECIPES)) {
+    if (ITEMS[output.itemId].category !== 'tool') of(output.itemId).repeatable = true;
+  }
   for (const quest of QUEST_LIST) {
     for (const reward of quest.rewards.items) {
       if (quest.giver) of(reward.itemId).gifts.push({ npcId: quest.giver, questId: quest.id, flag: null });
@@ -78,7 +81,7 @@ function readSources(): Map<ItemId, Sources> {
 const SOURCES = readSources();
 
 /**
- * Every item a player can find or be given only once: nothing that grows back gives it and no recipe makes it.
+ * Every item a player can find or be given only once. No renewable source or repeatable recipe supplies it.
  * Stackable things are left out on purpose: every one of them grows back somewhere.
  */
 export const ONE_TIME_ITEMS: readonly ItemId[] = ITEM_IDS.filter((itemId) => {

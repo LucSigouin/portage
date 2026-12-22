@@ -191,6 +191,7 @@ export interface AudioGraph {
   gain(value?: number): GainNode;
   /** An oscillator, not yet started. */
   oscillator(type: OscillatorType, frequency: number): OscillatorNode;
+  sample(buffer: AudioBuffer): AudioBufferSourceNode;
   /** A looping noise source, not yet started. */
   noise(color: NoiseColor, playbackRate?: number): AudioBufferSourceNode;
   /** A random offset into a noise buffer, so two sources never line up. */
@@ -262,6 +263,11 @@ export function createAudioGraph(context: AudioContext, random: () => number): A
       const node = track(context.createOscillator());
       node.type = type;
       node.frequency.value = frequency;
+      return node;
+    },
+    sample(buffer: AudioBuffer): AudioBufferSourceNode {
+      const node = track(context.createBufferSource());
+      node.buffer = buffer;
       return node;
     },
     noise(color: NoiseColor, playbackRate = 1): AudioBufferSourceNode {

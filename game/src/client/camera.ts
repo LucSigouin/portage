@@ -49,6 +49,12 @@ export interface CameraOptions {
 export interface CameraSurface {
   ground(x: number, z: number): number;
   water(x: number, z: number): number;
+  drawn?: {
+    height(x: number, z: number): number;
+    campFloor(x: number, z: number): number;
+    footing(position: Vector3): { floor: number };
+    slope(x: number, y: number, z: number, dx: number, dz: number, span: number, walking?: boolean): number;
+  };
 }
 
 interface ModeTuning {
@@ -115,11 +121,37 @@ export function easeBearing(current: number, target: number, share: number): num
 }
 
 /** The surface the live game uses: the shared terrain and wave functions. */
-export function surfaceFromState(state: GameState): CameraSurface {
+export function surfaceFromState(state: GameState, drawn?: CameraSurface['drawn']): CameraSurface {
   return {
     ground: terrainHeight,
+    drawn,
     water: (x, z) => waveHeight(x, z, state.time, waterRoughnessAt(x, z, state.weather.stormLevel)),
   };
+}
+
+function footHeight(p: Vector3, surface: CameraSurface): number {
+  return surface.drawn?.footing(p).floor ?? p.y;
+}
+
+/** Keep the boots in view when walking downhill. Raise the eye along the
+ * same orbit. This preserves zoom, mouse bearing and the player's pitch
+ * setting on the other side of the hill. */
+function footOrbit(focus: Vector3, yaw: number, pitch: number, distance: number, surface: CameraSurface): Vector3 {
+  const ground = surface.drawn;
+  if (ground && distance > 0) {
+    const span = distance * Math.cos(pitch);
+    const feet = focus.y - CAMERA_TUNING.foot.focusHeight;
+    const ankle = Math.max(feet, ground.height(focus.x, focus.z)) + .06;
+    const rise = focus.y - ankle - SURFACE_CLEARANCE;
+    const required = ground.slope(focus.x, ankle, focus.z, -Math.sin(yaw), Math.cos(yaw), span, true);
+    // The line from the ankle to an eye at elevation a has slope
+    // (rise + distance sin a) / (distance cos a). Solve for a once.
+    if (required * span > rise + distance * Math.sin(pitch)) {
+      const clear = Math.atan(required) - Math.asin(clamp(rise / (distance * Math.hypot(1, required)), -1, 1));
+      pitch = clamp(clear, pitch, 1.48);
+    }
+  }
+  return orbitPosition(focus, yaw, pitch, distance);
 }
 
 /**
@@ -152,9 +184,10 @@ export class ChaseCamera {
   private onFigure = false;
   /** A distance placed by hand (`setOrbit`), or null. While it holds, the zoom limits do not act. */
   private heldDistance: number | null = null;
+  private departing = false;
 
   /** Jump straight behind the subject: a new game, a load, a respawn. */
-  snapBehind(subject: CameraSubject): void {
+  snapBehind(subject: CameraSubject, departure = false): void {
     const tuning = CAMERA_TUNING[subject.mode];
     this.mode = subject.mode;
     this.yaw = subject.heading;
@@ -164,6 +197,14 @@ export class ChaseCamera {
     this.secondsSinceOrbit = Infinity;
     this.onFigure = subject.mode === 'foot';
     this.heldDistance = null;
+    // The first scoop is seen across the near gunwale. Hold this pose without
+    // a timer until the canoe moves, or the player takes the camera.
+    this.departing = departure && subject.mode === 'canoe';
+    if (this.departing) {
+      this.yaw -= 0.55;
+      this.pitch = 0.15;
+      this.distance = 5.8;
+    }
   }
 
   /**
@@ -172,6 +213,7 @@ export class ChaseCamera {
    * is a picture from 200 m.
    */
   setOrbit(orbit: { yaw?: number; pitch?: number; distance?: number }): void {
+    this.departing = false;
     if (orbit.yaw !== undefined) this.yaw = orbit.yaw;
     if (orbit.pitch !== undefined) this.pitch = clamp(orbit.pitch, MINIMUM_PITCH, MAXIMUM_PITCH);
     if (orbit.distance !== undefined) {
@@ -192,6 +234,7 @@ export class ChaseCamera {
     if (this.mode === null) this.snapBehind(subject);
     if (this.mode !== subject.mode) {
       // Boarding or stepping ashore: keep the view direction, take the new mode's framing.
+      this.departing = false;
       this.mode = subject.mode;
       this.distance = tuning.defaultDistance;
       this.onFigure = false;
@@ -199,6 +242,7 @@ export class ChaseCamera {
 
     // Orbit and zoom from the mouse.
     const orbiting = input.dragging || input.yawDelta !== 0 || input.pitchDelta !== 0;
+    if (orbiting || input.zoomDelta !== 0 || !options.autoCentre || options.reduceMotion) this.departing = false;
     this.yaw += input.yawDelta;
     this.pitch = clamp(this.pitch + input.pitchDelta, MINIMUM_PITCH, MAXIMUM_PITCH);
     if (input.zoomDelta !== 0) this.heldDistance = null;
@@ -208,7 +252,13 @@ export class ChaseCamera {
     // Aboard, swing back behind the canoe once the mouse has been left alone. On foot, never: only the mouse turns it.
     if (options.autoCentre && tuning.recentreRate > 0 && subject.moving && this.secondsSinceOrbit >= RECENTRE_DELAY_SECONDS) {
       const rate = tuning.recentreRate * (options.reduceMotion ? 0.5 : 1);
-      this.yaw = easeBearing(this.yaw, subject.heading, 1 - Math.exp(-rate * frameSeconds));
+      const share = 1 - Math.exp(-rate * frameSeconds);
+      this.yaw = easeBearing(this.yaw, subject.heading, share);
+      if (this.departing) {
+        this.pitch += (tuning.defaultPitch - this.pitch) * share;
+        this.distance += (tuning.defaultDistance - this.distance) * share;
+        if (Math.abs(this.distance - tuning.defaultDistance) < 0.001) this.departing = false;
+      }
     }
     // Keep the bearing small so it never loses precision.
     this.yaw = bearingDifference(this.yaw, 0);
@@ -245,8 +295,13 @@ export class ChaseCamera {
       };
     }
 
-    const position = liftAboveSurface(orbitPosition(this.focus, this.yaw, this.pitch, this.distance), this.focus, surface);
-    return { position, target: { ...this.focus }, fieldOfView: options.fieldOfView };
+    const target = { ...this.focus };
+    const walking = subject.mode === 'foot' && this.onFigure;
+    if (walking) target.y = footHeight(subject.position, surface) + tuning.focusHeight;
+    const eye = walking ? footOrbit(target, this.yaw, this.pitch, this.distance, surface)
+      : orbitPosition(target, this.yaw, this.pitch, this.distance);
+    const position = liftAboveSurface(eye, target, surface);
+    return { position, target, fieldOfView: options.fieldOfView };
   }
 }
 
@@ -271,4 +326,72 @@ export function lobbyCameraPose(
   const bearing = yaw - framing.turn;
   const target = { x: position.x + Math.sin(bearing) * reach, y: focus.y, z: position.z - Math.cos(bearing) * reach };
   return { position, target, fieldOfView: options.fieldOfView };
+}
+
+/** A still view of the player, chalk circles and nearby stations. Keep the
+ * familiar low angle where possible. At a crest the old aim point could be
+ * underground, so test the actual sight lines before choosing an elevation. */
+export function campCameraPose(
+  subject: CameraSubject, surface: CameraSurface, sites: readonly { x: number; z: number }[] = [], aspect = 16 / 9,
+): CameraPose {
+  const { position, heading } = subject;
+  const ground = surface.drawn?.campFloor ?? surface.ground;
+  const fx = Math.sin(heading), fz = -Math.cos(heading);
+  const floor = footHeight(position, surface);
+  const points = [{ ...position, y: floor + .1, radius: .42, height: 2 },
+    ...sites.map(p => ({ ...p, y: ground(p.x, p.z) + .04, radius: 1, height: 1.55 }))];
+  const fieldOfView = 56;
+  const tanY = .84 * Math.tan(fieldOfView * Math.PI / 360);
+  const tanX = tanY * aspect;
+  const fit = (pitch: number) => {
+    const c = Math.cos(pitch), s = Math.sin(pitch);
+    let left = Infinity, bottom = Infinity, right = -Infinity, top = -Infinity;
+    for (const p of points) {
+      const x = p.x - position.x, z = p.z - position.z;
+      const side = -x * fz + z * fx;
+      const forward = x * fx + z * fz;
+      // Project both ends of each subject onto the sides of the view
+      // frustum. An object behind the player needs more room than one
+      // ahead. Centre between the upper and lower limits on each axis.
+      for (const y of [p.y - floor, p.y + p.height - floor]) {
+        const up = forward * s + y * c;
+        const depth = (forward - p.radius) * c - y * s;
+        left = Math.min(left, side - p.radius + depth * tanX);
+        right = Math.max(right, side + p.radius - depth * tanX);
+        bottom = Math.min(bottom, up - p.radius * s + depth * tanY);
+        top = Math.max(top, up + p.radius * s - depth * tanY);
+      }
+    }
+    const side = (left + right) / 2, up = (bottom + top) / 2;
+    const target = {
+      x: position.x - fz * side + fx * up * s,
+      y: floor + up * c,
+      z: position.z + fx * side + fz * up * s,
+    };
+    const distance = Math.max(sites.length ? 6 : 5, (right - left) / (2 * tanX), (top - bottom) / (2 * tanY));
+    return { position: orbitPosition(target, heading, pitch, distance), target, fieldOfView };
+  };
+  const clear = (eye: Vector3) => points.every(p => {
+    const dx = eye.x - p.x, dz = eye.z - p.z;
+    const span = Math.hypot(dx, dz);
+    if (surface.drawn && span > 1e-6) {
+      const slope = surface.drawn.slope(p.x, p.y - .02, p.z, dx / span, dz / span, span);
+      return slope * span <= eye.y - p.y - SURFACE_CLEARANCE;
+    }
+    const steps = Math.max(1, Math.ceil(span / .35));
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps;
+      const h = ground(p.x + dx * t, p.z + dz * t);
+      if (p.y + (eye.y - p.y) * t < h + .02 + t * SURFACE_CLEARANCE) return false;
+    }
+    return true;
+  });
+  for (const pitch of [.51, .7, .88, 1.05, 1.22, 1.36, 1.48]) {
+    const pose = fit(pitch);
+    if (clear(pose.position)) return pose;
+  }
+  // A spread across two terraces needs a view over the lip of both.
+  const pose = fit(1.54);
+  for (let i = 0; i < 5 && !clear(pose.position); i++) pose.position.y += 4;
+  return pose;
 }

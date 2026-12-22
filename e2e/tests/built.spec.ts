@@ -1,20 +1,4 @@
-/**
- * The built view, in a real browser on the real graphics card. Building from the canoe builder steps the panel
- * aside and holds one still, framed view of the canoe with the new piece on it, then gives the screen back.
- *
- * - a build cuts to the view: the panel, the HUD and the notes are put away, a slip names the piece, the whole
- *   canoe is in the frame, and it lasts about six seconds;
- * - nothing in it moves by itself: two captures 0.3 s apart are the same, pixel for pixel, and the camera pose
- *   is one pose from the first frame to the last;
- * - the screen comes back as it was: the panel where it was scrolled to, the notes, and the camera pose to the digit;
- * - any key ends it at once and does nothing else; so does a click;
- * - a build draws no puff of smoke;
- * - in a crew a build asks the crew first: nobody is shown anything until the vote passes, then the asker is shown it and
- *   the one who did not build too, with the builder's name on the slip; a key ends it for them alone and their panel comes back.
- *
- * Needs the dev server (PORTAGE_URL, default http://localhost:5221).
- * To prove a check can fail, break the line it guards: the list is in scratch/fix-canoe/tools/break-sets.py.
- */
+/** Build a part, zoom in during live gameplay and restore the builder. */
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 
@@ -32,6 +16,7 @@ interface Seen {
   built: { piece: Record<string, unknown>; secondsLeft: number } | null;
   panels: string;
   paused: boolean;
+  tick: number;
   pose: Pose;
   attachments: string[];
   hullTier: number;
@@ -74,7 +59,7 @@ function see(page: Page): Promise<Seen> {
     } : null;
     return {
       built: session.builtView ? { piece: { ...session.builtView.piece }, secondsLeft: session.builtView.secondsLeft } : null,
-      panels: session.panels.stack.join(','), paused: session.paused, pose: JSON.parse(JSON.stringify(app.lastPose)),
+      panels: session.panels.stack.join(','), paused: session.paused, tick: session.game.tick, pose: JSON.parse(JSON.stringify(app.lastPose)),
       attachments: [...session.game.canoe.attachments], hullTier: session.game.canoe.hullTier,
       panelShown: shown('.iw-panel-canoe_builder'), hudShown: shown('.iw-vitals'), notesShown: shown('.iw-toast'),
       notes: [...document.querySelectorAll('.iw-toast')].map((note) => note.textContent ?? ''),
@@ -93,6 +78,7 @@ async function openBuilder(page: Page): Promise<void> {
     return hooks?.worldView?.probe !== undefined && hooks.worldView.probe().drawingWidth > 0 && hooks.session?.game;
   });
   await expect(page.locator('.iw-panel-canoe_builder')).toBeVisible();
+  await page.getByRole('button', { name: 'All parts & stats' }).click();
   await page.waitForTimeout(1200);
 }
 
@@ -132,7 +118,7 @@ async function differingPixels(page: Page, first: Buffer, second: Buffer): Promi
   }, [first.toString('base64'), second.toString('base64')]);
 }
 
-test('a build cuts to a still, framed view of the canoe with the new piece, then gives the screen back as it was', async ({ page }) => {
+test('a build zooms into the live canoe and restores the builder', async ({ page }) => {
   const problems = watchConsole(page);
   await openBuilder(page);
   // Scroll the long list a little, to see that it is given back where it was.
@@ -152,19 +138,21 @@ test('a build cuts to a still, framed view of the canoe with the new piece, then
 
   const began = Date.now();
   const made = await build(page);
+  await page.waitForFunction(() => (window as any).portage.app.lastPose?.fieldOfView < 36);
   const during = await see(page);
-  // The panel has stepped aside: it is still open, and the game is still frozen behind it, but it is not on the screen.
+  // Only the sheet steps aside.
   expect(during.built?.piece).toEqual({ kind: 'attachment', attachmentId: made });
   expect(during.panels).toBe('canoe_builder');
-  expect(during.paused).toBe(true);
+  expect(during.paused).toBe(false);
+  expect(during.tick).toBeGreaterThan(before.tick);
   expect(during.panelShown, 'the builder panel is off the screen').toBe(false);
   expect(during.hudShown, 'the HUD is off the screen').toBe(false);
   expect(during.notesShown, 'the notes are off the screen').toBe(false);
   // A slip names the piece.
   expect(during.slip).toMatch(/^Built \| .+ \| .+ \| Any key$/);
-  // A cut to another pose, through the view's own lens.
+  // The zoom reaches the new part.
   expect(during.pose).not.toEqual(before.pose);
-  expect(during.pose.fieldOfView).toBe(34);
+  expect(during.pose.fieldOfView).toBeLessThan(36);
   // Framed: the whole canoe is inside the frame, clear of its edges and of the slip, and fills over a third of its
   // width (the player standing at the bow is in the picture too, head to foot).
   expect(during.canoe, 'the canoe is on the screen').not.toBeNull();
@@ -176,20 +164,19 @@ test('a build cuts to a still, framed view of the canoe with the new piece, then
   expect(canoe.bottom).toBeLessThan(0.76);
   expect(canoe.right - canoe.left, 'the share of the frame the canoe fills, side to side').toBeGreaterThan(0.36);
 
-  // Nothing moves by itself: 0.3 s apart, the same picture and the same pose.
+  // The camera and the world are both in motion.
   const first = await page.screenshot();
   await page.waitForTimeout(300);
   const second = await page.screenshot();
-  const still = await see(page);
-  expect(still.built, `still held 0.3 s on (${Date.now() - began} ms after the press, two pictures taken)`).not.toBeNull();
-  expect(still.pose).toEqual(during.pose);
+  const moving = await see(page);
+  expect(moving.tick).toBeGreaterThan(during.tick);
+  expect(moving.pose).not.toEqual(during.pose);
   const moved = await differingPixels(page, first, second);
-  expect(moved, 'pixels that changed in 0.3 s of the held view').toBe(0);
+  expect(moved).toBeGreaterThan(0);
 
-  // About six seconds (round 7: it was two), then the screen is given back.
   await expect.poll(async () => (await see(page)).built, { message: 'the view ends by itself', timeout: 10000, intervals: [16] }).toBeNull();
   const lasted = (Date.now() - began) / 1000;
-  expect(lasted).toBeGreaterThan(5.5);
+  expect(lasted).toBeGreaterThan(2);
   expect(lasted).toBeLessThan(7.5);
   const after = await see(page);
   expect(after.panels).toBe('canoe_builder');
@@ -197,7 +184,7 @@ test('a build cuts to a still, framed view of the canoe with the new piece, then
   expect(after.hudShown, 'the HUD as it was before the build').toBe(before.hudShown);
   expect(after.slip).toBeNull();
   expect(after.scrolled, 'the list is where it was scrolled to').toBe(60);
-  // A cut back to the very pose the player left.
+  // Back at the original orbit.
   expect(after.pose).toEqual(before.pose);
   // The build's note waited: it is on the screen now.
   expect(after.notes.some((note) => note.startsWith('Built: '))).toBe(true);
@@ -301,7 +288,16 @@ test('in a crew, the one who did not build is shown it too, by name, and a key e
   // The host builds from the panel, and is shown it.
   await host.keyboard.press('KeyB');
   await expect(host.locator('.iw-panel-canoe_builder')).toBeVisible();
+  // Ashore, B starts on the camp sheet. Leave the guest there while the
+  // host chooses the hull from the canoe sheet.
+  await host.getByRole('button', { name: 'Canoe builder', exact: true }).click();
+  await host.getByRole('button', { name: 'All parts & stats' }).click();
+  await expect(buildButtons(host).first()).toBeVisible();
   await buildButtons(host).first().click();
+  const repair = host.locator('.iw-work[data-job=patch]');
+  for (let step = 0; step < 3; step++) await repair.getByRole('button', { name: 'Press bark' }).click();
+  await expect(repair).toHaveAttribute('data-ready', 'true');
+  await host.keyboard.press('Enter');
   // In a crew a build asks first (round 7, `sim/vote.ts`): the guest's card has Yes on Y, over their open builder.
   await expect(guest.locator('.iw-vote-card')).toBeVisible();
   // Asked, not built: neither screen is taken yet. The view waits for the crew's yes, however long it takes.
@@ -317,7 +313,7 @@ test('in a crew, the one who did not build is shown it too, by name, and a key e
   await expect.poll(async () => (await see(guest)).slip ?? '', { timeout: 3000, intervals: [16] }).toMatch(/^Hull rebuilt by Luc \| Patched canoe \| /);
   const held = await see(guest);
   expect(held.panelShown, 'the guest\'s panel is put away for the view').toBe(false);
-  expect(held.pose.fieldOfView).not.toBe(before.pose.fieldOfView);
+  await expect.poll(async () => (await see(guest)).pose.fieldOfView).toBeLessThan(before.pose.fieldOfView);
   expect(held.puffs).toBe(0);
   // Any key ends it for the guest alone, and does nothing else: the host's view holds, the guest's panel is back.
   await guest.keyboard.press('Space');
@@ -331,6 +327,8 @@ test('in a crew, the one who did not build is shown it too, by name, and a key e
   expect(after.hudShown, 'the guest\'s HUD as it was').toBe(before.hudShown);
   expect(after.pose.fieldOfView).toBe(before.pose.fieldOfView);
   expect(after.hullTier).toBe(1);
-  await expect(guest.locator('.iw-panel-canoe_builder .iw-stats')).toContainText('Patched canoe');
+  await expect(guest.getByRole('dialog', { name: 'Shore camp' })).toBeVisible();
+  await guest.getByRole('button', { name: 'Canoe builder', exact: true }).click();
+  await expect(guest.locator('.iw-panel-canoe_builder .iw-sub')).toContainText('Patched canoe');
   await context.close();
 });

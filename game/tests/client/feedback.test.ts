@@ -395,9 +395,9 @@ const settle = async (): Promise<void> => {
 describe('Feedback in the menus', () => {
   it('is in the lobby above Credits and on the pause card above quitting, and opens from those two places only', () => {
     const each = client(relayDoor().fetch);
-    expect(labels(each.model().lobby!.buttons)).toEqual(['Continue', 'New Game', 'Settings', 'How to Play', 'Feedback', 'Credits']);
+    expect(labels(each.model().lobby!.buttons)).toEqual(['Continue', 'New Game', 'Settings', 'How to Play', 'Changelog', 'Feedback', 'Credits']);
     // The line has its side words again: the still sketch of the canoe that stood beside the menu's last lines is gone (Round 4).
-    expect(each.model().lobby!.buttons.slice(-3).map((button) => [button.label, button.note])).toEqual([['How to Play', null], ['Feedback', 'A bug, an idea, anything'], ['Credits', null]]);
+    expect(each.model().lobby!.buttons.slice(-3).map((button) => [button.label, button.note])).toEqual([['Changelog', null], ['Feedback', 'A bug, an idea, anything'], ['Credits', null]]);
     each.press(named(each.model().lobby!.buttons, 'Feedback'));
     expect(each.panel('feedback').title).toBe('Feedback');
     each.press(each.panel('feedback').close);
@@ -409,7 +409,7 @@ describe('Feedback in the menus', () => {
     each.send({ type: 'open_panel', panel: 'feedback' });
     expect(each.model().openPanels).not.toContain('feedback');
     each.send({ type: 'open_panel', panel: 'pause' });
-    expect(labels(each.panel('pause').buttons)).toEqual(['Resume', 'Settings', 'How to Play', 'Feedback', 'Save and quit to the lobby']);
+    expect(labels(each.panel('pause').buttons)).toEqual(['Resume', 'Settings', 'How to Play', 'Changelog', 'Feedback', 'Save and quit to the lobby']);
     expect(named(each.panel('pause').buttons, 'Feedback').note).toBeNull();
     each.press(named(each.panel('pause').buttons, 'Feedback'));
     expect(each.model().openPanels).toEqual(['pause', 'feedback']);

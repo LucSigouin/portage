@@ -266,11 +266,11 @@ describe('the small menu at a tile', () => {
     const menu = tileMenuView(panel, 'backpack:berries:0')!;
     expect(menu.attributes).toMatchObject({ role: 'menu', 'data-for': 'backpack:berries:0', 'aria-label': 'Berries: what to do' });
     expect(collectText(withClass([menu], 'iw-menu-head'))).toBe('Berries x3');
-    expect(linesOf(menu)).toEqual(['Eat', 'Stow', 'Drop']);
+    expect(linesOf(menu)).toEqual(['Eat', 'Eat until full', 'Stow', 'Drop']);
     expect(collectIntents([menu])).toEqual(panel.backpack.slots[0]!.buttons.map((button) => button.intent));
     for (const line of find([menu], (node) => node.tag === 'button')) expect(line.attributes).toMatchObject({ type: 'button', role: 'menuitem' });
     // A drop is drawn quietly, as everywhere.
-    expect(find([menu], (node) => node.tag === 'button').map((line) => has(line, 'iw-quiet'))).toEqual([false, false, true]);
+    expect(find([menu], (node) => node.tag === 'button').map((line) => has(line, 'iw-quiet'))).toEqual([false, false, false, true]);
   });
 
   it('gives each kind of item its own lines: a drink, a stack in the boat, a tool in hand and one put away, a key item', () => {
@@ -282,15 +282,15 @@ describe('the small menu at a tile', () => {
     give(state, 'lens');
     state.players[0].selectedTool = 'hatchet';
     const panel = panelOf(state);
-    expect(linesOf(tileMenuView(panel, 'backpack:clean_water:0')!)).toEqual(['Drink', 'Stow', 'Drop']);
+    expect(linesOf(tileMenuView(panel, 'backpack:clean_water:0')!)).toEqual(['Drink', 'Drink until full', 'Stow', 'Drop']);
     expect(linesOf(tileMenuView(panel, 'cargo:clay:0')!)).toEqual(['Take', 'Drop']);
-    expect(linesOf(tileMenuView(panel, 'belt:hatchet:0')!)).toEqual(['Put away', 'To 1', 'To 3', 'To 4', 'To 5', 'Drop (off) [Tools stay on the belt. They are never dropped]']);
-    expect(linesOf(tileMenuView(panel, 'belt:bailing_can:0')!)).toEqual(['Hold', 'To 2', 'To 3', 'To 4', 'To 5', 'Drop (off) [Tools stay on the belt. They are never dropped]']);
+    expect(linesOf(tileMenuView(panel, 'belt:hatchet:0')!)).toEqual(['Put away', 'To I', 'To III', 'To IV', 'To V', 'Drop (off) [Tools stay on the belt. They are never dropped]']);
+    expect(linesOf(tileMenuView(panel, 'belt:bailing_can:0')!)).toEqual(['Hold', 'To II', 'To III', 'To IV', 'To V', 'Drop (off) [Tools stay on the belt. They are never dropped]']);
     expect(linesOf(tileMenuView(panel, 'key:lens:0')!)).toEqual(['Drop (off) [A key item stays with the crew. It is never dropped]']);
     // A tool's moves to another slot stand together on one row, between Hold and Drop.
     const tool = tileMenuView(panel, 'belt:hatchet:0')!;
     const [row] = withClass([tool], 'iw-menu-row');
-    expect(find([row!], (node) => node.tag === 'button').map((button) => collectText([button]))).toEqual(['To 1', 'To 3', 'To 4', 'To 5']);
+    expect(find([row!], (node) => node.tag === 'button').map((button) => collectText([button]))).toEqual(['To I', 'To III', 'To IV', 'To V']);
     expect(tool.children.map((child) => (has(child, 'iw-menu-row') ? 'row' : has(child, 'iw-menu-line') ? 'line' : 'head'))).toEqual(['head', 'line', 'row', 'line']);
   });
 
@@ -304,7 +304,7 @@ describe('the small menu at a tile', () => {
     state.canoe.beached = false;
     const panel = panelOf(state);
     expect(panel.cargo.accessible).toBe(false);
-    expect(linesOf(tileMenuView(panel, 'backpack:berries:0')!)).toEqual(['Eat', 'Stow (off) [The canoe is out of reach]', 'Drop']);
+    expect(linesOf(tileMenuView(panel, 'backpack:berries:0')!)).toEqual(['Eat', 'Eat until full', 'Stow (off) [The canoe is out of reach]', 'Drop']);
     expect(linesOf(tileMenuView(panel, 'cargo:clay:0')!)).toEqual(['Take (off) [The canoe is out of reach]', 'Drop (off) [The canoe is out of reach]']);
     // Off is the button's own `disabled`: it cannot be pressed, and the keyboard steps over it.
     const [stow] = find([tileMenuView(panel, 'backpack:berries:0')!], (node) => node.tag === 'button' && collectText([node]).startsWith('Stow'));
@@ -386,16 +386,16 @@ describe('the top row', () => {
     const [belt] = withClass([inventoryBodyView(panelOf(state), NONE)], 'iw-belt-tiles');
     const tiles = belt!.children;
     expect(tiles).toHaveLength(6);
-    expect(tiles.map((tile) => collectText([tile]))).toEqual(['1', '2', '3', '4', '5', 'spare']);
+    expect(tiles.map((tile) => collectText([tile]))).toEqual(['I', 'II', 'III', 'IV', 'V', 'spare']);
     expect(tiles.map((tile) => has(tile, 'iw-held'))).toEqual([false, false, true, false, false, false]);
     const labels = tiles.map((tile) => find([tile], (node) => node.tag === 'button')[0]!.attributes['aria-label']);
-    expect(labels[2]).toBe('Slot 3: Hatchet, in hand');
+    expect(labels[2]).toBe('Slot III: Hatchet, in hand');
     expect(labels[5]).toBe('Spare slot: Hammer');
     // With two tools the other three numbers stand empty, each with its number.
     const few = newGame();
     give(few, 'hatchet');
     const [short] = withClass([inventoryBodyView(panelOf(few), NONE)], 'iw-belt-tiles');
-    expect(short!.children.map((tile) => [collectText([tile]), has(tile, 'iw-blank')])).toEqual([['1', false], ['2', false], ['3', true], ['4', true], ['5', true]]);
+    expect(short!.children.map((tile) => [collectText([tile]), has(tile, 'iw-blank')])).toEqual([['I', false], ['II', false], ['III', true], ['IV', true], ['V', true]]);
   });
 });
 

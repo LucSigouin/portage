@@ -28,6 +28,7 @@ export const BOARD_COLOURS = {
 } as const;
 
 export const ANIMAL_COLOURS: Record<AnimalKind, string> = {
+  squirrel: '#bd5126', hare: '#856240',
   loon: '#3f68a3', heron: '#6fa9c2', beaver: '#9a6a3a', otter: '#c79a2e', moose: '#8a5a8c', gull: '#8e98a3', jay: '#4f9a62', raven: '#3a3e48',
 };
 

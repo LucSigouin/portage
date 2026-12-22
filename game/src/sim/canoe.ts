@@ -1,3 +1,4 @@
+import { bonus } from './perks.ts';
 import { ATTACHMENTS, HULL_TIERS } from '../data/canoe.ts';
 import type { IslandId } from '../data/types.ts';
 import { ISLANDS } from '../data/world.ts';
@@ -152,7 +153,7 @@ export function stepCanoe(state: GameState, crew: readonly CrewMember[], deltaSe
     player.running = false;
     if (paddle !== 0) {
       strokes.push(paddle >= 0
-        ? paddle * (powerStroke ? tuning.powerStrokeSpeed : tuning.paddleSpeed) * hull.speedMultiplier
+        ? paddle * (powerStroke ? tuning.powerStrokeSpeed : tuning.paddleSpeed * (1 + bonus(state, 'dads_spot_4'))) * hull.speedMultiplier
         : paddle * tuning.backPaddleSpeed);
     }
     steer += input.steer;
@@ -170,14 +171,15 @@ export function stepCanoe(state: GameState, crew: readonly CrewMember[], deltaSe
   canoe.lostInFog = lost;
 
   // Target speed from paddle and sail.
+  const sailBoost = 1 + bonus(state, 'wren_bell_rope');
   let targetSpeed = paddleSpeed;
   if (lost) targetSpeed = Math.abs(targetSpeed);
   if (canoe.sailRaised && hasAttachment(state, 'mast_sail')) {
     const factor = sailFactor(canoe.heading, state.weather.windDirection, hasAttachment(state, 'rudder'));
-    targetSpeed += factor > 0 ? state.weather.windSpeed * tuning.sailDrivePerWind * factor : -tuning.luffingDragSpeed;
+    targetSpeed += factor > 0 ? state.weather.windSpeed * tuning.sailDrivePerWind * sailBoost * factor : -tuning.luffingDragSpeed;
   }
   // The sail tops out at its own limit. A crew paddling hard may beat it.
-  targetSpeed = clamp(targetSpeed, -tuning.backPaddleSpeed * crewScale, Math.max(tuning.sailMaximumSpeed, Math.abs(paddleSpeed)));
+  targetSpeed = clamp(targetSpeed, -tuning.backPaddleSpeed * crewScale, Math.max(tuning.sailMaximumSpeed * sailBoost, Math.abs(paddleSpeed)));
   targetSpeed *= 1 - tuning.waterloggedSpeedLoss * (canoe.waterLevel / tuning.capsizeLevel);
   const response = strokes.length > 0 || canoe.sailRaised ? tuning.thrustResponse : tuning.coastResponse;
   canoe.speed += (targetSpeed - canoe.speed) * Math.min(1, response * deltaSeconds);
@@ -229,6 +231,7 @@ export function stepCanoe(state: GameState, crew: readonly CrewMember[], deltaSe
         emit(state, { type: 'canoe_launched' });
       }
     } else if (Math.abs(canoe.speed) > 0.05 || !canoe.beached) {
+      canoe.lastLanding ??= { ...canoe.lastBeached };
       beachCanoe(state);
     } else {
       canoe.speed = 0;

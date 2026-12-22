@@ -19,6 +19,7 @@ import type {
   AttachmentDefinition, AttachmentId, FlagId, HullTierDefinition, IslandId, ItemAmount, ItemId, NodeActionDefinition,
   NodeDefinition, NodeTypeId, ObjectiveDefinition, QuestDefinition, RecipeDefinition, StationId, ToolId, WildKind,
 } from '../data/index.ts';
+import { HANDLE_WOOD, woodenHandle } from '../data/recipes.ts';
 import { wildIndex } from '../sim/gathering.ts';
 
 // --- The three facts from the game's code -------------------------------------------------------------------------------
@@ -83,7 +84,8 @@ const itemName = (itemId: ItemId): string => ITEMS[itemId].name;
 const lower = (text: string): string => text.replace(/^./, (letter) => letter.toLowerCase());
 const range = (minimum: number, maximum: number): string => (minimum === maximum ? String(minimum) : `${minimum} to ${maximum}`);
 const listOf = (words: string[]): string => (words.length <= 1 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`);
-const amounts = (list: ItemAmount[], joiner = ', '): string => list.map((entry) => `${entry.count} ${lower(itemName(entry.itemId))}`).join(joiner);
+const amounts = (list: ItemAmount[], joiner = ', ', handle = false): string => list.map(({ itemId, count }) =>
+  handle && itemId === 'driftwood' ? '1 piece of wood (driftwood, log or plank)' : `${count} ${lower(itemName(itemId))}`).join(joiner);
 const toolWords = (tools: ToolId[]): string => listOf(tools.map((tool) => `the ${lower(itemName(tool))}`));
 const unique = <T>(list: T[]): T[] => [...new Set(list)];
 
@@ -124,7 +126,7 @@ export function stationWords(stationId: StationId): string {
   if (stationId === 'hands') return 'by hand, anywhere';
   const camps = ISLANDS.filter((island) => island.camp?.stations.includes(stationId)).map((island) => island.id);
   const aboard = ATTACHMENT_IDS.filter((attachmentId) => ATTACHMENTS[attachmentId].station === stationId).map((attachmentId) => ATTACHMENTS[attachmentId].name);
-  const places = [...(camps.length > 0 ? [`camps on ${islandWords(camps)}`] : []), ...aboard.map((name) => `the ${lower(name)} aboard`)];
+  const places = ['your shore camp', ...(camps.length > 0 ? [`camps on ${islandWords(camps)}`] : []), ...aboard.map((name) => `the ${lower(name)} aboard`)];
   return `at a ${lower(STATIONS[stationId].name)}: ${places.length > 0 ? places.join('; or ') : 'none built yet'}`;
 }
 
@@ -292,8 +294,9 @@ function whereLines(itemId: ItemId): GuideLine[] {
     const taught = recipe.requiresFlag ? ` ${teacher ? `${teacher} teaches it first.` : 'Has to be learned first.'}` : '';
     lines.push({
       lead: `Make it${recipe.name === itemName(itemId) ? '' : `: ${recipe.name}`}`,
-      text: `${amounts(recipe.inputs, ' + ')} make ${recipe.output.count}, ${stationWords(recipe.station)}.${tools}${taught}`,
-      refs: [{ kind: 'recipe', id: recipe.id }, { kind: 'station', id: recipe.station }, ...recipe.inputs.map((entry): GuideRef => ({ kind: 'item', id: entry.itemId }))],
+      text: `${amounts(recipe.inputs, ' + ', woodenHandle(recipe.id))} make ${recipe.output.count}, ${stationWords(recipe.station)}.${tools}${taught}`,
+      refs: [{ kind: 'recipe', id: recipe.id }, { kind: 'station', id: recipe.station }, ...recipe.inputs.flatMap(({ itemId }): GuideRef[] =>
+        (itemId === 'driftwood' && woodenHandle(recipe.id) ? HANDLE_WOOD : [itemId]).map(id => ({ kind: 'item', id })))],
       again: true,
     });
   }
@@ -438,7 +441,8 @@ function usedForLines(itemId: ItemId): GuideLine[] {
   }
   for (const recipeId of RECIPE_IDS) {
     const recipe: RecipeDefinition = RECIPES[recipeId];
-    const taken = recipe.inputs.find((entry) => entry.itemId === itemId);
+    const material = woodenHandle(recipeId) && HANDLE_WOOD.includes(itemId) ? 'driftwood' : itemId;
+    const taken = recipe.inputs.find((entry) => entry.itemId === material);
     const tool = recipe.tools.includes(itemId as ToolId);
     if (!taken && !tool) continue;
     const parts = [...(taken ? [`takes ${taken.count}`] : []), ...(tool ? ['the tool for it'] : [])];

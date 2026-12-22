@@ -5,10 +5,9 @@
  * The lake country refuses every one (`save.test.ts` holds that, with the word the player is told). They prove nothing
  * else any more: no test may play from one.
  *
- * `LAKE_SAVES`: `fixtures/lake-*.json`, version 6, made on the lake country by `fixtures/make-lake-saves.mjs` (the
+ * `LAKE_SAVES`: `fixtures/lake-*.json`, version 10, made on the lake country by `fixtures/make-lake-saves.mjs` (the
  * bot's own play: two afloat, two ashore). A test that needs a saved game to load and play from takes these.
- * (Moved from version 5 to 6 on 2026-11-15 by taking `seen` out and stamping 6, the whole of that step: the fog of
- * war went. `fixtures/beta-v5-seed7-min012.json` is one of them as version 5 wrote it, kept to be refused.)
+ * Upgraded through the camp and workshop migrations. `fixtures/precamp-lake-v8-seed7-min012.json` is the original version 8 save.
  */
 import { expect } from 'vitest';
 import { SAVE_MIGRATIONS, deserialize } from '../src/save/index.ts';
@@ -53,7 +52,7 @@ export function loadLakeSaves(): [name: string, state: GameState][] {
   return LAKE_SAVE_NAMES.map((name) => {
     const loaded = deserialize(LAKE_SAVES[name]!);
     if (!loaded.ok) throw new Error(`${name}: ${loaded.reason}`);
-    // Made by this version on this world: nothing was migrated on the way in.
+    // These saves need only a map update, no change to the envelope version.
     expect(loaded.migratedFrom, name).toBeNull();
     return [name, loaded.state];
   });

@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tonight in Portage · December 17, 2026</title>
+<style>
+@font-face{font-family:Fell;src:url('../game/src/interface/fonts/im-fell-english-latin-400-normal.woff2')}
+@font-face{font-family:Hand;src:url('../game/src/interface/fonts/kalam-latin-400-normal.woff2')}
+:root{--ink:#223336;--rust:#8b391e;--pine:#19584d;--faint:#344e49;--line:#2631323d;--paper:#fbf5e6;accent-color:var(--pine)}
+*{box-sizing:border-box}
+body{margin:0;background:#28433f url('../game/public/trip/cedar.webp') center/cover fixed;color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+::selection{color:white;background:var(--pine)}
+main{width:min(1190px,96%);margin:1.2rem auto;padding:clamp(20px,3vw,44px);background:linear-gradient(#fff9eae6,#fbf3e0de),url('../game/public/trip/paper.png');box-shadow:0 8px 36px #12292240}
+header,.heading,.legend,.slides,.bottom{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{border-bottom:2px solid var(--ink);padding-bottom:12px}
+h1,h2,h3,summary{font:normal 2rem/1.1 Fell,Georgia,serif;margin:0;text-wrap:balance}
+h1{font-size:clamp(37px,4.6vw,58px);letter-spacing:-.025em}
+h2{font-size:clamp(28px,2.8vw,37px)}
+h3{font-size:1.6rem}
+header img{width:106px;height:auto}
+time,.caption,.ink{font:1.16rem/1.32 Hand,cursive;color:var(--pine)}
+header time{margin-left:auto}
+p{margin:.55rem 0;max-width:76ch}
+a,button{color:var(--pine);text-decoration-thickness:1px;text-underline-offset:4px}
+a:hover,button:hover,summary:hover{color:var(--rust)}
+button,select{font:inherit;cursor:pointer}
+button{border:none;padding:0;background:none}
+:focus-visible{outline:3px solid #9f461f;outline-offset:3px}
+.legend{padding:14px 0 18px;align-items:baseline}
+.legend p{font-size:1.06rem;max-width:83ch;margin:0}
+.legend a{flex:none;font-weight:600}
+.review{display:grid;grid-template-columns:clamp(255px,26%,294px) minmax(0,1fr);gap:clamp(23px,3vw,48px);border-top:1px solid var(--line);padding:22px 0 30px}
+nav{align-self:start}
+#topics{display:grid}
+.topic{text-align:left;padding:10px 13px 9px;border-bottom:1px solid var(--line);display:grid;gap:2px;color:var(--ink)}
+.topic:first-child{border-top:1px solid var(--line)}
+.topic strong{font:normal 1.37rem/1.16 Fell,Georgia,serif}
+.topic span{font-size:.89rem;font-variant-numeric:tabular-nums;color:var(--faint)}
+.topic[aria-pressed=true]{background:var(--pine);color:#fff9e8}
+.topic[aria-pressed=true] span{color:#f8ebc9}
+.topic:not([aria-pressed=true]):hover{background:#19584d12}
+.topic:focus-visible{position:relative}
+article{min-width:0}
+.heading{align-items:baseline;flex-wrap:wrap;gap:5px 12px}
+.heading .ink{color:var(--rust)}
+figure{margin:14px 0 8px}
+#zoom{display:block;width:100%;position:relative;background:#233934;overflow:hidden;cursor:zoom-in}
+#image{display:block;width:100%;aspect-ratio:16/9;object-fit:contain}
+#zoom span{position:absolute;right:10px;bottom:10px;background:#fff9ebed;color:var(--ink);border-radius:3px;padding:5px 10px;font-size:.9rem}
+#zoom:hover span{background:white}
+.slides{min-height:48px;gap:8px;padding:7px 0;border-bottom:1px dashed var(--line)}
+.caption{font-size:1.06rem;line-height:1.24}
+.arrows{display:flex;align-items:center;gap:8px;flex:none}
+.arrows button,dialog button{width:38px;height:36px;border:1px solid #315752a3;border-radius:5px;font-size:1.2rem}
+.arrows button:hover,dialog button:hover{background:#e4dbc5}
+#number,#largecount{font-size:.9rem;font-variant-numeric:tabular-nums}
+#note{font-size:.96rem;color:var(--faint)}
+#more{display:inline-block;font-weight:600}
+.block{padding:24px 0;border-top:1px solid var(--ink)}
+.block p{max-width:86ch}
+table{border-collapse:collapse;width:100%;margin-top:1.25rem;text-align:left;font-size:.96rem}
+td,th{padding:11px 15px 11px 0;vertical-align:top;border-bottom:1px solid var(--line)}
+thead th{color:var(--rust);font-weight:600}
+tbody th{color:var(--pine)}
+th:first-child{width:19%}
+td:nth-child(2){width:32%}
+td:last-child{padding-right:0}
+details{border-bottom:1px solid var(--line);padding:16px 0}
+summary{color:var(--pine);font-size:1.5rem;cursor:pointer}
+summary::marker{font-size:.75em}
+ol{margin:1rem 0 0;padding-left:1.45rem}
+li{padding:0 .5em .78rem;max-width:91ch}
+li::marker{color:var(--rust);font-weight:650}
+code{font: .9em/1.3 ui-monospace,monospace;overflow-wrap:anywhere}
+.bottom{flex-wrap:wrap;color:var(--faint);font-size:.9rem}
+dialog{max-width:98vw;width:max-content;padding:10px;background:var(--paper);color:var(--ink);border:0}
+dialog::backdrop{background:#102321e8}
+dialog img{display:block;max-width:94vw;max-height:76vh;margin:auto;object-fit:contain}
+dialog .slides{padding:10px 5px 0;border:0}
+dialog .close{font-size:1rem;width:auto;padding:0 12px}
+[hidden]{display:none!important}
+.mobile,#context{display:none}
+@media(max-width:890px){
+main{width:100%;margin:0;padding:20px}
+.review{grid-template-columns:1fr;gap:18px;padding-top:16px}
+#topics{display:none}
+.mobile{display:flex;align-items:center;gap:12px}
+#context{display:inline}
+#pick{height:44px;flex:1 1 0;max-width:calc(100% - 65px);font:16px system-ui}
+select{min-width:0;width:100%;border:1px solid var(--pine);background:var(--paper);padding:10px;color:var(--pine);border-radius:5px}
+header img{width:80px}
+.legend{flex-wrap:wrap;gap:9px}
+}
+@media(max-width:625px){
+main{padding:16px}
+header{align-items:flex-start;gap:3px;flex-wrap:wrap}
+header time{margin:0;width:100%;font-size:1.05rem}
+header img{width:58px;position:absolute;right:16px;top:32px}
+h1{font-size:min(8vw,40px)}
+.legend p{font-size:1rem}
+.heading .ink{font-size:1rem}
+.slides{align-items:flex-start;flex-wrap:wrap}
+.arrows{margin-left:auto}
+.arrows button{width:44px;height:40px}
+table,tbody,tr,td,th{display:block}
+table{margin-top:10px}
+thead{display:none}
+tr{padding:9px 0;border-bottom:1px solid var(--line)}
+th:first-child,td:nth-child(2),td{width:100%;border:0;padding:3px 0}
+td::before{content:attr(data-label) " · ";color:var(--rust);font-weight:600}
+dialog .slides{gap:4px}
+#zoom span{display:none}
+}
+@media(prefers-reduced-motion:no-preference){.appears{animation:ink .2s ease-out}@keyframes ink{from{opacity:.55}to{opacity:1}}}
+</style>
+<main id="top">
+<header><h1>Tonight in Portage</h1><time datetime="2026-12-17">December 17, 2026</time><img src="../game/public/trip/loon.svg" alt=""></header>
+<div class="legend"><p>Four updates went live today. <b>1.0.921</b> is on the site. <b>1.0.922</b> adds quests and arrivals. The illustrated builder is still local.</p><a href="#checks">Release checks ↓</a></div>
+<div class="review" id="review">
+<nav aria-label="Work reviewed">
+<div id="topics"></div><label class="mobile">Review <select id="pick"></select></label>
+</nav>
+<article aria-labelledby="title">
+<div class="heading"><h2 id="title"></h2><span class="ink"><span id="context"></span><span id="state"></span></span></div>
+<p id="copy"></p>
+<figure>
+<button type="button" id="zoom" aria-label="Enlarge screenshot"><img id="image" alt=""><span>Enlarge ↗</span></button>
+<figcaption class="slides"><span class="caption" id="caption" aria-live="polite"></span>
+<div class="arrows" id="controls"><button type="button" aria-label="Previous picture" data-step="-1">←</button><span id="number"></span><button type="button" aria-label="Next picture" data-step="1">→</button></div>
+</figcaption>
+</figure>
+<p id="note"></p><a id="more"></a>
+</article>
+</div>
+<section class="block" id="checks">
+<h2>What I’d ship next</h2>
+<p><b>Keep 1.0.922 as the quest update.</b> It gives players a guided first trip and lasting rewards while keeping the canoe and saves they use today. Give the workshop move its own release so that everyone knows where their gear went.</p>
+<table>
+<thead><tr><th scope="col">Build</th><th scope="col">What players get</th><th scope="col">What I verified</th></tr></thead>
+<tbody>
+<tr><th scope="row">Live · 1.0.921<br><code>93dc20e</code></th><td data-label="Play">22 attachments. Workbench, smoker and forge can still travel aboard.</td><td data-label="Evidence">The public game page and JavaScript matched the published copy. The release run passed 4,044 tests and a live multiplayer check.</td></tr>
+<tr><th scope="row">Queued · 1.0.922<br><code>3fc8126</code></th><td data-label="Play">Same 22 attachments. Adds the quest work and painted arrivals. Tink still gives bellows and now teaches double hardware output.</td><td data-label="Evidence">4,096 tests passed. Nine browser checks covered the tutorial, crew play, quest discovery, instruments and paint clues. The local release build passed the site’s security checks.</td></tr>
+<tr><th scope="row">Local builder</th><td data-label="Play">19 attachments. The firebox stays aboard. The other three workshops move to shore. Tink’s perk replaces the retired bellows.</td><td data-label="Evidence">TypeScript passed. 4,082 of 4,088 tests passed. All 19 fittings and four hull drawings loaded at 1280 × 720. Six test failures remain below.</td></tr>
+</tbody>
+</table>
+<details open>
+<summary>What happens to old trips</summary>
+<p>I loaded three 1.0.921 saves in the quest build. Odile’s request stayed hidden before the conversation, stayed active after acceptance and added two cargo slots exactly once after completion. Returning to all 30 locations after a reload produced no duplicate announcements.</p>
+<p><b>The workshop change is one-way.</b> In a two-person test, the local game converted all three deck workshops to packed gear. The existing camp, active quest, 18 jars and earned perks carried over. Both earlier builds refused the newly saved trip. Retain the original save before the first conversion and tell the crew who gets each packed station.</p>
+<p>All three builds use different multiplayer versions. Crewmates should refresh together after an update. The quest build asks a player on an older version to reload before a guest sends a winch or sighting action that the older game would ignore.</p>
+</details>
+<details open>
+<summary>Why six local checks failed</summary>
+<ol>
+<li><b>Three builder checks expect the entire catalogue on one screen.</b> The guide presents one selection at a time. The browser showed 6 satisfied costs in the guide and all 66 in <i>All parts &amp; stats</i>. Check the words, actions and cost indicators in each view separately.</li>
+<li><b>One quest marker check expects two red marks and gets three.</b> The builder marks the menu, group and part. Decide whether all three reminders help players find the part, then test the intended locations.</li>
+<li><b>One save check sorts a valid lake trip into the old island group.</b> Its filename starts with <code>preworkshop-v9</code>. The game loads it correctly. Classify the test by saved map and version, then run its collision check.</li>
+<li><b>One sea chest check is case-sensitive.</b> The test looks for “Six more stacks” and the new line says “Add six more stacks.” Check the six-slot gain and allow the updated wording.</li>
+</ol>
+<p>These failures are in the workshop build. The evidence points to outdated expectations. Verify every action in both views before revising those checks, then rerun the suite.</p>
+</details>
+<details><summary>What stayed in the design studies</summary>
+<p>The menu work has 33 interactive screens. The paddler picker, notebook and found note kept their previous designs. Pause previews the current canoe, credits were refined, and Journey’s end has its own illustration. The shipped family reunion is separate from this proposed ending screen.</p>
+<p>The broader review also tried tool motion and alternative menu layouts. The adjustable camp placement, recovery and ending changes can already be played. The new menu layouts and tool animation studies remain proposals.</p>
+</details>
+</section>
+<footer class="bottom"><span>Reviewed against today’s release branches, deployment records, test logs and agent handoffs.</span><a href="#top">Back to the review ↑</a></footer>
+</main>
+<dialog id="large" aria-label="Full-size picture"><img id="photo" alt=""><div class="slides"><span class="caption" id="othercaption" aria-live="polite"></span><div class="arrows"><button type="button" aria-label="Previous picture" data-step="-1">←</button><span id="largecount"></span><button type="button" aria-label="Next picture" data-step="1">→</button><button type="button" class="close">Close</button></div></div></dialog>
+<script>
+const entries=[
+{
+ id:'islands',name:'Islands & first launch',status:'Live · 1.0.918',title:'The first crossing',time:'4:16 pm',
+ copy:'The landing now leads players from Dad’s canoe to the first fire. The team reworked the forest edges, animal activity and shore details, along with portable camp setup and map labels.',
+ slides:[['13-land.png','Approaching First Fire and the landing prompt.'],['15-driftwood.png','Driftwood and undergrowth along the new shoreline.']],
+ note:'The same release brought First Light, canoe paint discoveries and the pilot’s pages into the game. The island team checked 25 locations. All 4,021 release tests passed.',
+ link:'mockups/portage-islands.html',call:'Explore the islands'
+},
+{
+ id:'compass',name:'Compass & movement',status:'Live · 1.0.919',title:'Returning to your canoe',time:'6:15 pm',
+ copy:'A first visit opens at Kettle Lake. Returning players see the compass, notebook and their own canoe. The map holds its centre as you zoom, and paddling, walking and wildlife move more smoothly.',
+ slides:[['live-compass.png','A saved game opens on the compass desk.'],['live-lake.png','First-time players start by the lake.'],['live-whole.png','The chart at the full lake scale.'],['live-near.png','The same map after zooming in.']],
+ note:'The crew verified Continue, map zoom and multiplayer after publishing. The build passed 4,041 tests. The workbench has nine before-and-after comparisons.',
+ link:'mockups/portage-workbench/index.html',call:'Compare movement and menus'
+},
+{
+ id:'camp',name:'Camps & rescue',status:'Live · 1.0.920',title:'A way back to the crew',time:'8:33 pm',
+ copy:'Each paddler can place, rotate and pack their own stations. A stranded crewmate can wade in and swim out to the canoe. A sinking returns the boat and those aboard to the last landing, even if they brushed another shore on the way.',
+ slides:[['washup.jpg','Two paddlers back at the landing after a sinking.'],['rescue.jpg','A stranded paddler can swim out from the shallows.'],['camp-aim.jpg','The shore plan lets each player aim a station.'],['before-lake.jpg','The far bank before the distance fog adjustment.'],['fog-lake.jpg','The same bank with the revised fog.']],
+ note:'Dad now joins the family at the Cairn. The team also steadied the trees and adjusted distant fog. The crew release passed 4,045 checks including reruns, and the live two-browser test reported no sync errors.',
+ link:'mockups/portage-review.html',call:'Read the crew playtest'
+},
+{
+ id:'art',name:'Item drawings',status:'Live · 1.0.921',title:'Recognising what you carry',time:'9:28 pm',
+ copy:'The artists replaced the small inventory symbols with ink-and-wash drawings. The same item now looks familiar in your pack, at a crafting station, in the canoe builder and on Tom’s notes.',
+ slides:[['live-inventory.jpg','The inventory on the live site.'],['live-crafting.jpg','Items inside the crafting recipes.'],['live-builder.jpg','The current builder still uses a list of parts.'],['live-jar.jpg','Tom’s note uses the same drawings as the inventory.']],
+ note:'The live build includes the 86 approved drawings plus Tink’s bellows. I checked the public game files against the release. This is the version people can play today.',
+ link:'mockups/portage-icons.html',call:'Compare the old and new item art'
+},
+{
+ id:'quests',name:'Quests & arrivals',status:'Queued · 1.0.922',title:'Finding the next lead',time:'Ready for release',
+ copy:'The 12 main quests now guide one action at a time. Six NPC requests stay behind “???” until someone speaks to the right person. Nine discoveries reveal themselves through play. All 15 side quests give lasting crew benefits.',
+ slides:[['tower.png','A landscape, brush stroke and seal mark the crew’s first visit.'],['first-log.png','The log gives leads without revealing the requests.'],['offer.png','A conversation with Odile reveals her first offer.'],['patch.png','Press three sheets of bark over the two leaking seams.'],['tuned.png','Tune the radio until Tom’s three clicks come through.'],['sight.png','Use the brass sight to find the bearing to the Cairn.'],['raised.png','Turn the winch to bring a load clear of the water.'],['jars.png','At nine jars the journal shows the first storm benefit.']],
+ note:'Pin the knife from Tom’s first jar. The repair, radio, sight and winch each have hands-on controls. Storm energy loss drops by 15%, 30% and 50% at 9, 18 and 27 jars. Locked cosmetics give clues. Each of 30 named places gets an illustrated arrival with Still and Off options.',
+ link:'quest-review.html',call:'Read the full quest and reward review'
+},
+{
+ id:'boat',name:'Canoe builder',status:'Local game',title:'The workshop decision',time:'In the shared game',
+ copy:'Press B to browse illustrated hulls, sailing gear, storage, survival equipment, exploration tools and keepsakes. Quest links take you to the fitting you need. You can still open the full list and compare costs.',
+ slides:[['portage-review17-default.jpg','The local illustrated guide opens on the fitting for your quest.'],['portage-review17-test-mast_sail.jpg','The mast and sail fitted to a canoe.'],['portage-review17-test-radio.jpg','The radio and its requirements.'],['portage-review17-list.jpg','All parts & stats keeps the complete list available.'],['live-builder.jpg','For comparison, this is the builder on the live site.']],
+ note:'The local design moves the workbench, smoker and forge ashore, keeping the firebox on the canoe. That takes the attachment count from 22 to 19. The saved-trip consequences are in the release checks below.',
+ link:'mockups/portage-upgrades/index.html',call:'Compare the two canoe layouts'
+},
+{
+ id:'menus',name:'Menu designs',status:'Prototype',title:'Less text on the lake',time:'33 interactive screens',
+ copy:'The menu study explores shorter wording and more room for illustrations. Its pause view shows the trip’s hull, fittings and paint. The Canoe shortcut lets you change the mockup and see the result.',
+ slides:[['menu.png','The proposed pause menu, with the current canoe in view.'],['paint.jpg','A fitted sailing canoe in the menu study.']],
+ note:'The paddler picker, notebook and found note kept their original designs. Credits and pause were refined, and Journey’s end got an illustrated scene. Use the comparison switch to see the proposed changes.',
+ link:'mockups/portage-menus.html',call:'Try the menu comparisons'
+},
+{
+ id:'trailer',name:'Trailer',status:'Film in progress',title:'Three Clicks',time:'45 seconds · 1080p60',
+ copy:'The completed cut opens on the lake, uses updated canoe art and ends at sunset. Fresh dialogue sits over an acoustic ElevenLabs score, with water, wind and campfire sounds connecting the scenes.',
+ slides:[['trailer.jpg','The title image from the completed Three Clicks cut.']],
+ note:'The trailer team is working on a separate island gameplay cut with a new score. The link below opens tonight’s completed film. Neither film changes the game build.',
+ link:'../trailer/film/Watch.html',call:'Watch Three Clicks'
+}];
+const $=id=>document.getElementById(id);
+let current=entries[4],pos=0;
+for(const work of entries){
+ const btn=document.createElement('button'); btn.className='topic';btn.type='button';
+ const title=document.createElement('strong'),status=document.createElement('span');
+ title.textContent=work.name;status.textContent=work.status;btn.append(title,status);
+ btn.addEventListener('click',()=>choose(work));$('topics').append(btn);
+ $('pick').add(new Option(work.name,work.id));
+}
+function choose(work){
+ current=work;pos=0;
+ $('pick').value=work.id;
+ [...$('topics').children].forEach((b,i)=>b.setAttribute('aria-pressed',String(entries[i]===work)));
+ for(const id of ['title','copy','note'])$(id).textContent=work[id];
+ $('context').textContent=work.status+' · '; $('state').textContent=work.time;
+ $('more').href=work.link;$('more').textContent=work.call+' →';
+ display();
+}
+function display(){
+ const [file,caption]=current.slides[pos];
+ const path='dec17/'+file;
+ for(const el of [$('image'),$('photo')]){el.src=path;el.alt=caption}
+ $('caption').textContent=$('othercaption').textContent=caption;
+ $('controls').hidden=$('largecount').hidden=current.slides.length===1;
+ document.querySelectorAll('[data-step]').forEach(el=>el.hidden=current.slides.length===1);
+ $('number').textContent=$('largecount').textContent=(pos+1)+' / '+current.slides.length;
+}
+function step(delta){pos=(pos+delta+current.slides.length)%current.slides.length;display()}
+$('pick').onchange=()=>choose(entries.find(e=>e.id===$('pick').value));
+document.querySelectorAll('[data-step]').forEach(b=>b.onclick=()=>step(Number(b.dataset.step)));
+$('zoom').onclick=()=>$('large').showModal();
+document.querySelector('.close').onclick=()=>$('large').close();
+$('large').onclick=e=>{if(e.target===$('large'))$('large').close()};
+document.addEventListener('keydown',e=>{
+ if(e.altKey||e.ctrlKey||e.metaKey||e.target.closest('select,a,summary'))return;
+ if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();step(e.key==='ArrowLeft'?-1:1)}
+});
+$('image').onload=()=>{$('image').classList.remove('appears');void $('image').offsetWidth;$('image').classList.add('appears')};
+choose(current);
+</script>
+</html>
+

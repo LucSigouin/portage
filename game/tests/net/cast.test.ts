@@ -200,15 +200,24 @@ describe('the host puts the pick on the player', () => {
   });
 });
 
-describe('version 13, and a tab of another version', () => {
-  it('is version 13', () => {
+describe('co-op compatibility', () => {
+  it.each([17, 18, 19])('asks a guest using version %i to refresh before joining the crew', (v) => {
+    const rig = createRig();
+    const wire = rawWire(rig);
+    wire.say({ v, type: 'join', name: 'Old', key: key('Old'), character: 'scout' });
+    expect(wire.heard).toEqual([{ v, type: 'leave', reason: 'version' }]);
+    expect(rig.game.players).toHaveLength(1);
+  });
+
+  it('is version 23', () => {
     // It was 9 (the pick). The lake country took it to 10 on purpose: a tab on the island valley and a tab on the
     // lakes must never share a canoe, their ground is not the same. It is 11 (the pin was 10) since the state lost
     // the fog of war (`GameState.seen`, save version 6): a tab on 10 would wait for a chart that never comes. It is 12
     // (the pin was 11) since the lore's places moved: a tab on 11 would draw them where they were. It is 13 (the pin
     // was 12) since the portage: a tab on 12 cannot read a carrier. It is 14 (the pin was 13) since the side lakes
     // (wave 7): save 8, five places and six quests a tab on 13 has no ground or words for.
-    expect(PROTOCOL_VERSION).toBe(14);
+    // Version 15 carries portable camps. 16 carries paint.
+    expect(PROTOCOL_VERSION).toBe(23);
   });
 
   it('an old tab that joins is answered in its own version, the only one it reads: it is told to reload', () => {
@@ -240,11 +249,14 @@ describe('version 13, and a tab of another version', () => {
     const unsided = rawWire(rig);
     unsided.say({ v: 13, type: 'join', name: 'Unside', key: key('Unside'), character: 'scout' });
     expect(unsided.heard).toEqual([{ v: 13, type: 'leave', reason: 'version' }]);
-    // A tab from the future is answered the same way (15: it was 14, which is this build now), and a version that is
-    // no number in this build's own.
+    // A tab of version 14 cannot read the camp commands.
+    const beforeCamp = rawWire(rig);
+    beforeCamp.say({ v: 14, type: 'join', name: 'Old', key: key('Old'), character: 'scout' });
+    expect(beforeCamp.heard).toEqual([{ v: 14, type: 'leave', reason: 'version' }]);
+    // A tab from the future is answered the same way.
     const next = rawWire(rig);
-    next.say({ v: 15, type: 'join', name: 'New', key: key('New'), character: 'scout' });
-    expect(next.heard).toEqual([{ v: 15, type: 'leave', reason: 'version' }]);
+    next.say({ v: v + 1, type: 'join', name: 'New', key: key('New'), character: 'scout' });
+    expect(next.heard).toEqual([{ v: v + 1, type: 'leave', reason: 'version' }]);
     const odd = rawWire(rig);
     odd.say({ v: 1e99, type: 'leave' });
     expect(odd.heard).toEqual([{ v, type: 'leave', reason: 'version' }]);

@@ -13,15 +13,15 @@ import { findWildNode, wildIndex, wildNodesNear, wildNodesOn } from '../src/sim/
 import type { WildNode } from '../src/sim/gathering.ts';
 import { ISLAND_BOULDERS, keepOutCircles, scatterIsland } from '../src/sim/scatter.ts';
 import { approachTo, bodyBlocked, dressingAnchors } from '../src/sim/solids.ts';
-import { terrainHeight } from '../src/sim/world.ts';
+import { islandAt, terrainHeight } from '../src/sim/world.ts';
 import { toastForEvent } from '../src/client/viewmodels/toasts.ts';
-import { countIn, newGame, standOn } from './support.ts';
+import { countIn, newGame, run, standOn } from './support.ts';
 
 /** Put a player on foot at a point. */
-function putAt(player: PlayerState, islandId: IslandId, x: number, z: number): void {
+function putAt(player: PlayerState, x: number, z: number): void {
   player.mode = 'foot';
   player.seat = null;
-  player.islandId = islandId;
+  player.islandId = islandAt(x, z);
   player.position = { x, y: terrainHeight(x, z), z };
 }
 
@@ -38,7 +38,7 @@ function standBy(state: GameState, wild: WildNode, playerId = 0): boolean {
         const x = circle.x + Math.sin(angle) * (circle.radius + out);
         const z = circle.z - Math.cos(angle) * (circle.radius + out);
         if (terrainHeight(x, z) < -TUNING.foot.wadeDepth || bodyBlocked(x, z)) continue;
-        putAt(player, wild.definition.islandId, x, z);
+        putAt(player, x, z);
         const target = selectInteractable(state, playerId);
         if (target?.kind === 'node' && target.nodeId === wild.definition.id) return true;
       }
@@ -108,7 +108,8 @@ describe('every tree and stone counts', () => {
     // 418 (spruce 200, pine 79, birch 139). The 22 jars moved none: measured with and without them.
     // The side lakes (wave 7) seated five plans more and moved Trout Dam's marsh to Hourglass Pond: 541 trees (spruce
     // 270, pine 90, birch 181), and boulders 354, the 326 plus the five new counts in `ISLAND_BOULDERS` (28).
-    expect(counts).toEqual({ spruce: 270, pine: 90, birch: 181, boulder: 354, crag: 26 });
+    // Today's clearings keep 541 trees, with two more birches and two fewer spruces.
+    expect(counts).toEqual({ spruce: 268, pine: 90, birch: 183, boulder: 354, crag: 26 });
     // 41 placed until the lore's places (`BUILD.md`, section 2) gave theirs; 49, and the side lakes' five (wave 7: a
     // spruce and four stone outcrops) make 54.
     expect(NODES.filter((node) => ['spruce', 'birch', 'stone_outcrop'].includes(node.typeId))).toHaveLength(54);
@@ -212,6 +213,25 @@ describe('a tree works like a spot', () => {
     }
   });
 
+  it('gathers at the outer tree line even after the place name drops off the HUD', () => {
+    const state = ashore();
+    const player = state.players[0];
+    const id = 'home_knoll.scatter.106';
+    putAt(player, -253.73, 1294.24);
+    expect(bodyBlocked(player.position.x, player.position.z)).toBe(false);
+    expect(player.position.y).toBeGreaterThan(0);
+    // Walked out of First Fire. The periodic location update clears the cached name.
+    player.islandId = 'home_knoll';
+    expect(selectInteractable(state)).toMatchObject({ nodeId: id, available: true });
+    run(state, {}, .4);
+    expect(player.islandId).toBeNull();
+    expect(selectInteractable(state)).toMatchObject({ nodeId: id, available: true });
+    const before = countIn(player.backpack, 'stone');
+    expect(dispatch(state, { type: 'scavenge' }).ok).toBe(true);
+    expect(countIn(player.backpack, 'stone')).toBeGreaterThan(before);
+    expect(selectInteractable(state)).not.toEqual(expect.objectContaining({ nodeId: id }));
+  });
+
   it('a pine: logs with the hatchet and nothing by hand', () => {
     const state = ashore();
     const pine = wildOf(state, 'home_knoll', 'pine');
@@ -269,7 +289,7 @@ describe('a tree works like a spot', () => {
       const x = spot.position.x + (tree.definition.position.x - spot.position.x) * share;
       const z = spot.position.z + (tree.definition.position.z - spot.position.z) * share;
       if (bodyBlocked(x, z)) continue;
-      putAt(state.players[0], 'home_knoll', x, z);
+      putAt(state.players[0], x, z);
       const candidates = [
         ...NODES.filter((node) => node.islandId === 'home_knoll' && node.reach === 'foot')
           // A solid spot (Luc, Round 4) is used from its edge: its middle is as deep in as `approachTo` says.

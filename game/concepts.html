@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Portage · In-game concepts</title>
+  <link rel="icon" href="/favicon.svg">
+  <link rel="stylesheet" href="/src/interface/fonts.css">
+  <link rel="stylesheet" href="/src/viewer/review/concepts/page.css">
+</head>
+<body>
+<header>
+  <h1><img src="/favicon.svg" width="38" height="38" alt=""><i>Portage</i> <span>Concepts</span></h1>
+  <button id="clean" aria-pressed="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 12Q12 -3 23 12Q12 27 1 12Z"/><circle cx="12" cy="12" r="4"/></svg>
+    Game only
+  </button>
+</header>
+<main>
+  <figure>
+    <div id="stage">
+      <div class="painting" role="img"></div>
+      <div id="overlay"></div>
+    </div>
+    <figcaption>
+      <span id="note" role="status"></span>
+      <button id="prev" aria-label="Previous scene"><svg viewBox="0 0 28 20"><path d="M25 10H3m9-8-9 8 9 8"/></svg></button>
+      <button id="next" aria-label="Next scene"><svg viewBox="0 0 28 20"><path d="M3 10H25m-9-8 9 8-9 8"/></svg></button>
+    </figcaption>
+  </figure>
+  <nav aria-label="Choose a scene"></nav>
+</main>
+<script type="module" src="/src/viewer/review/concepts/main.ts"></script>
+</body>
+</html>

@@ -35,7 +35,7 @@ Deploy it with `bash deploy/deploy-relay.sh --yes`, on Luc's go each time.
 | Frame size | 16 K characters from a guest, 256 K from the host | `LIMITS` |
 | Frame rate | 60 a second from a guest, 240 from the host, 2 s of burst | `LIMITS` |
 | Idle room | closed after 3 looks with nothing through it (looks are 10 min apart) | `LIMITS.quietSweeps`, `IDLE_SWEEP_SECONDS` |
-| Where a connection comes from | On this computer: `https://sigouin.net`, `localhost` and `127.0.0.1` on any port. Live: `https://portage.sigouin.net` alone (the deploy script sets it) | `ALLOWED_ORIGINS` |
+| Where a connection comes from | Local tests allow `https://sigouin.net` and loopback. The deploy script allows `https://portage.sigouin.net`. Room sockets also allow Portage’s exact OpenGame frame. | `ALLOWED_ORIGINS`, `OPENGAME_ORIGIN` |
 | Room codes | 6 characters of `FHJKLMQRTWXY34679`, shown as `FHJ-K3M`: 24 million codes | `ROOM_CODE_ALPHABET` |
 | Dials from one address | 30 a minute. An IPv6 address is counted by its first 64 bits. This computer is never limited | `DIALS_PER_MINUTE` in `src/dial.ts`, `ratelimits` in `wrangler.jsonc` |
 
@@ -366,9 +366,9 @@ PORTAGE_URL=http://localhost:5222 PORTAGE_BARE_URL=http://localhost:5226 PORTAGE
   window at 1920x1080 stalled everything for twenty seconds and two tests failed on "Connecting to the relay…".
   The spec now opens two big windows at most, and small ones (800x450) for the four-player test.
 
-## The one setting in the game
+## Game builds
 
-`PORTAGE_RELAY`, read when the game is built.
+The standalone build reads `PORTAGE_RELAY`.
 
 | Value | Result |
 |---|---|
@@ -377,6 +377,16 @@ PORTAGE_URL=http://localhost:5222 PORTAGE_BARE_URL=http://localhost:5226 PORTAGE
 | `wss://relay.example` | The relay somewhere else. The site's `connect-src` must name it. |
 
 The dev server uses `/relay` too.
+
+The OpenGame manifest builds with `--mode opengame`. This uses `wss://portage.sigouin.net/relay`
+and the bundled SDK. An OpenGame invite uses `?join=CODE` and seats the player with their last character.
+The standalone site's `?invite=CODE` still opens its join card. In both builds, friends wait in the room
+until the host finishes or skips the opening film.
+
+For a new OpenGame listing, check `gameOrigin` in the deploy record against the published game frame.
+Set `OPENGAME_ORIGIN` in `wrangler.jsonc` to that exact origin and update the Worker test.
+This extra origin only applies to room sockets. The feedback endpoint still uses `ALLOWED_ORIGINS`.
+The local browser test instructions are in `e2e/tests/opengame.spec.ts`.
 
 ## The deploy (Luc's go each time)
 

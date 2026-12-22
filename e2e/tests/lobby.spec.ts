@@ -1,205 +1,322 @@
 /**
- * The canoe behind the main menu in a real browser, headless (Luc, Round 4: "the video portion where its floating
- * around can you put it there?", and of the still sketch beside the menu: "drop the still").
- *
- * - with a save: the scene behind the menu wears that save's canoe, and the canoe is whole in the painted part of
- *   the sheet all round the camera's circle, at 1920x1080 and 1366x768;
- * - with no save, or a broken one: the scene's own canoe, a clean console, and the text in the slot left alone;
- * - reading the save for the scene never writes to it;
- * - the still sketch is gone: nothing of it on the page, and one 3D context where there were two;
- * - the lobby's words stay on the lobby's page, the Feedback line's side words too.
+ * Two menus in a real browser. The lake or Tom's keepsakes, a single WebGL context ready for play,
+ * and Continue opens the most recent journey without a new film or a change to the saved canoe.
  *
  * Needs the dev server on http://localhost:5220, or PORTAGE_URL.
  */
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import type { GameState } from '../../game/src/sim/index.ts';
 
 const BASE = process.env.PORTAGE_URL ?? 'http://localhost:5220';
-/**
- * A save of a real journey on the lake country, the bot's seed 7 at 47 minutes (`fixtures/make-lake-saves.mjs`). The
- * save it stood in for, `save-live-seed7-min100.json`, is of the island world and is refused now ("The map is new."),
- * so the lobby rightly drew no canoe from it. What its canoe carries is read from the file, not written here.
- */
+/** A real journey saved 47 minutes in, with a hull upgrade and attachments. */
 const LIVE = readFileSync(new URL('../../game/tests/fixtures/lake-seed7-min047.json', import.meta.url), 'utf8');
-const LIVE_CANOE = (JSON.parse(LIVE) as { state: { canoe: { hullTier: number; attachments: string[]; sailRaised: boolean; lanternLit: boolean } } }).state.canoe;
+const LAKE = '.iw-kettle-lake';
+const DESK = '[data-kettle-desk]';
 const SIZES: [number, number][] = [[1920, 1080], [1366, 768]];
 
 test.use({
-  viewport: { width: 1920, height: 1080 },
+  viewport: { width: 1366, height: 768 },
+  reducedMotion: 'no-preference',
   launchOptions: { args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] },
 });
-test.setTimeout(180_000);
+test.setTimeout(90_000);
 
-interface Seen {
-  hullTier: number;
-  attachments: number;
-  sailRaised: boolean;
-  lanternLit: boolean;
-  saved: boolean;
-  reads: number;
-  measures: number;
-  figures: number;
-  sketch: number;
-  contexts: number;
-  pageEdge: number;
-  lines: { words: string; right: number }[];
-  storage: string[];
-}
+type LobbyWindow = typeof window & {
+  contexts: unknown[];
+  portage: {
+    session: { slot: number | null; game: GameState | null; backdrop: GameState; settings: { audio: { master: number } } };
+    worldView: { frameCount: number; showingLake: boolean; state: GameState; canoe: { attachmentsKey: string }; probe(): { drawingWidth: number } };
+  };
+};
 
-interface Round { turns: number; inside: boolean; box: Record<'left' | 'right' | 'top' | 'bottom', number>; painted: Record<'left' | 'right' | 'top' | 'bottom', number> }
-
-/* eslint-disable @typescript-eslint/no-explicit-any */
-
-/** Open the lobby with `save` in slot 1 (null: no save), counting every 3D context the page makes. Returns what the console complained of. */
-async function openLobby(page: Page, save: string | null): Promise<string[]> {
+/** Put journeys in storage before the game reads them. Count every 3D context the page makes. */
+async function openLobby(page: Page, saves: string[]): Promise<string[]> {
   const problems: string[] = [];
   page.on('console', (message) => {
     if ((message.type() === 'error' || message.type() === 'warning') && !message.text().includes('GL Driver Message')) problems.push(`${message.type()}: ${message.text()}`);
   });
   page.on('pageerror', (error) => problems.push(`pageerror: ${error.message}`));
-  await page.addInitScript((text) => {
-    if (text !== null && window.localStorage.getItem('portage.save.0') === null) window.localStorage.setItem('portage.save.0', text);
+  await page.addInitScript((slots) => {
+    slots.forEach((text, slot) => {
+      const key = `portage.save.${slot}`;
+      if (localStorage.getItem(key) === null) localStorage.setItem(key, text);
+    });
     const made: unknown[] = [];
-    (window as any).contexts = made;
+    (window as LobbyWindow).contexts = made;
     const original = HTMLCanvasElement.prototype.getContext;
     HTMLCanvasElement.prototype.getContext = function getContext(this: HTMLCanvasElement, type: string, ...rest: unknown[]) {
       const context = (original as (...parts: unknown[]) => unknown).call(this, type, ...rest);
       if (context && /webgl/.test(type) && !made.includes(context)) made.push(context);
       return context;
     } as typeof original;
-  }, save);
+  }, saves);
   await page.goto(BASE);
-  await page.waitForFunction(() => (window as any).portage?.worldView?.probe?.().drawingWidth > 0, null, { timeout: 60_000 });
+  await page.waitForFunction(() => (window as LobbyWindow).portage?.worldView?.probe().drawingWidth > 0);
   await page.evaluate(() => document.fonts.ready);
-  await page.waitForSelector('.iw-lobby-col .iw-mi');
+  const title = page.getByRole('heading', { name: 'Portage', exact: true });
+  await expect(title).toBeVisible();
+  await expect(title).toHaveAccessibleDescription('Tom hasn’t come home. Follow the jars he left at each camp.');
+  await expect(page.locator('.iw-lobby canvas, [class*="preview"], [class*="pv-"]')).toHaveCount(0);
+  expect(await page.evaluate(() => (window as LobbyWindow).contexts.length)).toBe(1);
   return problems;
 }
 
-/** What the lobby shows, read off the page. */
-const see = (page: Page): Promise<Seen> => page.evaluate(() => {
-  const portage = (window as any).portage;
-  const canoe = portage.session.backdrop.canoe;
-  const lobby = document.querySelector('.iw-lobby')!;
-  return {
-    hullTier: canoe.hullTier, attachments: canoe.attachments.length, sailRaised: canoe.sailRaised, lanternLit: canoe.lanternLit,
-    saved: portage.session.backdropCanoe.dress !== null, reads: portage.session.backdropCanoe.reads, measures: portage.app.lobbyCanoe.measures,
-    figures: portage.worldView.probe().hero.figures.length,
-    sketch: document.querySelectorAll('[class*="preview"], [class*="pv-"], .iw-lobby canvas').length,
-    contexts: (window as any).contexts.length,
-    // The torn edge of the lobby's page comes no further left than 81% of the page's width (as `interface.spec.ts` holds it).
-    pageEdge: Number.parseFloat(getComputedStyle(lobby, '::before').width) * 0.81,
-    lines: [...document.querySelectorAll<HTMLElement>('.iw-lobby-col .iw-mi')].map((line) => {
-      const range = document.createRange();
-      range.selectNodeContents(line);
-      return { words: line.innerText.replace(/\s+/g, ' ').trim(), right: Math.max(...[...range.getClientRects()].map((box) => box.right)) };
-    }),
-    storage: Object.keys(localStorage).filter((key) => key.startsWith('portage.save')).sort().map((key) => `${key}:${localStorage.getItem(key)!.length}`),
-  };
-});
+const frameCount = (page: Page) => page.evaluate(() => (window as LobbyWindow).portage.worldView.frameCount);
 
-/**
- * One full circle of the lobby's camera and a little more, in the page: frames of a quarter second run back to
- * back, and on each one the eight corners of the canoe's box (as the look drew it) through the look's own camera.
- * The box of all of them, as shares of the window, beside the painted part of the sheet (`look/b2/post.js`: the
- * left 0.4 of the width is bare paper and its torn edge reaches 0.145 of the height further in, the other three
- * edges stop 0.066 of the height short).
- */
-const circle = (page: Page): Promise<Round> => page.evaluate(() => {
-  const { app, worldView, session } = (window as any).portage;
-  const view = worldView.canoe;
-  const box = view.bounds();
-  const Vector = box.min.constructor;
-  const seen = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
-  const from = session.backdrop.playedSeconds;
-  for (let frame = 0; frame < 520; frame += 1) {
-    app.frame(0.25);
-    view.group.updateMatrixWorld(true);
-    worldView.camera.updateMatrixWorld(true);
-    for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) {
-      const at = new Vector(x, y, z).applyMatrix4(view.group.matrixWorld).project(worldView.camera);
-      seen.left = Math.min(seen.left, (at.x + 1) / 2);
-      seen.right = Math.max(seen.right, (at.x + 1) / 2);
-      seen.top = Math.min(seen.top, (1 - at.y) / 2);
-      seen.bottom = Math.max(seen.bottom, (1 - at.y) / 2);
-    }
+async function expectPlaying(page: Page): Promise<void> {
+  await expect(page.locator(LAKE)).toBeVisible();
+  await expect(page.locator(LAKE + ' video')).toHaveCount(0);
+  await expect(page.getByRole('switch', { name: 'Animated scenery' })).toBeChecked();
+  const first = await frameCount(page);
+  await expect.poll(() => frameCount(page)).toBeGreaterThan(first + 1);
+}
+
+async function expectStill(page: Page): Promise<void> {
+  await expect(page.locator(LAKE)).toBeVisible();
+  await expect(page.getByRole('switch', { name: 'Animated scenery' })).not.toBeChecked();
+  await page.waitForTimeout(200);
+  const first = await frameCount(page);
+  await page.waitForTimeout(300);
+  expect(await frameCount(page)).toBe(first);
+}
+
+/** The art covers the viewport. Menu labels fit and every action is reachable at its centre. */
+async function checkMenu(page: Page): Promise<void> {
+  const size = page.viewportSize()!;
+  const desk = await page.locator(DESK).count();
+  for (const layer of desk ? [DESK] : [LAKE, '#world canvas']) {
+    const art = page.locator(layer);
+    expect(await art.boundingBox()).toEqual({ x: 0, y: 0, ...size });
   }
-  const aspect = worldView.viewAspect();
-  const painted = { left: 0.4 + 0.145 / aspect, right: 1 - 0.066 / aspect, top: 0.066, bottom: 1 - 0.066 };
-  return {
-    turns: ((session.backdrop.playedSeconds - from) * 0.05) / (2 * Math.PI), box: seen, painted,
-    inside: seen.left > painted.left && seen.right < painted.right && seen.top > painted.top && seen.bottom < painted.bottom,
-  };
-});
+  await expect(page.getByRole('button', { name: 'Feedback' }).locator('.iw-n')).toHaveText('A bug, an idea, anything');
+  const issues = await page.locator('.iw-lobby-col').evaluate((menu) => {
+    const issues: string[] = [];
+    const controls = [...menu.querySelectorAll<HTMLElement>('button, input, h1')].filter(node => !node.closest('dialog'));
+    for (const [index, control] of controls.entries()) {
+      const name = control.getAttribute('aria-label') ?? control.innerText;
+      const box = control.getBoundingClientRect();
+      if (!box.width || !box.height || box.left < 0 || box.top < 0 || box.right > innerWidth || box.bottom > innerHeight) issues.push(name);
+      if (control.matches('button:enabled, input:enabled')) {
+        const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+        if (!control.contains(hit) && hit?.closest('label')?.control !== control) issues.push(`covered: ${name}`);
+      }
+      const range = document.createRange();
+      range.selectNodeContents(control);
+      for (const line of range.getClientRects()) {
+        if (line.left < 0 || line.top < 0 || line.right > innerWidth || line.bottom > innerHeight) issues.push(`clipped: ${name}`);
+      }
+      for (const other of controls.slice(index + 1)) {
+        // Rotated paper corners can share a bounding box. Check the actual hit targets above.
+        if (control.hasAttribute('data-keepsake') && other.hasAttribute('data-keepsake')) continue;
+        const b = other.getBoundingClientRect();
+        if (b.left < box.right && b.right > box.left && b.top < box.bottom && b.bottom > box.top) {
+          issues.push(`${name} overlaps ${other.getAttribute('aria-label') ?? other.innerText}`);
+        }
+      }
+    }
+    return issues;
+  });
+  expect(issues).toEqual([]);
+}
 
-/** The fullest canoe there is, as a save: the long hull, everything built, the sail up, the lantern lit. Made by the game's own code. */
+const saved = (page: Page) => page.evaluate(() => Object.keys(localStorage)
+  .filter(key => key.startsWith('portage.save.')).sort().map(key => localStorage.getItem(key)));
+
+/** The fullest canoe there is, as a save: the long hull, everything built, the sail up, the lantern lit. */
 const fullestSave = (page: Page): Promise<string> => page.evaluate(async () => {
   const sim = await import('/src/sim/index.ts' as string);
   const store = await import('/src/save/index.ts' as string);
   const data = await import('/src/data/index.ts' as string);
   const state = sim.createGame(7);
-  Object.assign(state.canoe, { hullTier: 3, attachments: [...data.ATTACHMENT_IDS], sailRaised: true, lanternLit: true, rainProgress: 0.5 });
+  state.flags.wren_heard = true;
+  Object.assign(state.canoe, { finish: 'bell', hullTier: 3, attachments: [...data.ATTACHMENT_IDS], sailRaised: true, lanternLit: true, rainProgress: 0.5 });
   return store.serialize(state, Date.now());
 });
 
-for (const [width, height] of SIZES) {
-  test(`the canoe of the save played last drifts behind the menu, whole in the painting all round the circle (${width}x${height})`, async ({ browser }) => {
-    // The fullest canoe is made in a page of its own, then stands in slot 1 of a fresh one.
-    const maker = await browser.newPage();
-    await maker.goto(BASE);
-    const full = await fullestSave(maker);
-    await maker.close();
+async function expectDesk(page: Page): Promise<void> {
+  const desk = page.locator(DESK);
+  await expect(desk).toBeVisible();
+  await expect(page.locator(LAKE)).toHaveCount(0);
+  await expect(desk.locator('video, [data-kettle-switch="motion"]')).toHaveCount(0);
+  const compass = desk.locator('img.iw-trip-compass');
+  await expect(compass).toBeVisible();
+  await compass.evaluate((image: HTMLImageElement) => image.decode());
+}
 
-    // The journey's canoe is a built one, not the bare hull the scene wears with no save: the check below would not tell them apart otherwise.
-    expect(LIVE_CANOE.hullTier, 'the journey\'s hull').toBeGreaterThan(1);
-    expect(LIVE_CANOE.attachments.length, 'the journey\'s attachments').toBeGreaterThan(0);
-    const canoes: [string, string, number, number, boolean, boolean][] = [
-      ['a save from a live build', LIVE, LIVE_CANOE.hullTier, LIVE_CANOE.attachments.length, LIVE_CANOE.sailRaised, LIVE_CANOE.lanternLit],
-      ['the fullest canoe', full, 3, 22, true, true],
-    ];
-    for (const [what, save, hull, built, sail, lantern] of canoes) {
-      const context = await browser.newContext({ viewport: { width, height } });
-      const page = await context.newPage();
-      const problems = await openLobby(page, save);
-      const seen = await see(page);
-      expect(seen, what).toMatchObject({ hullTier: hull, attachments: built, sailRaised: sail, lanternLit: lantern, saved: true });
-      // Nobody aboard, as before; nothing of the sketch; one 3D context.
-      expect(seen.figures, what).toBe(0);
-      expect(seen.sketch, what).toBe(0);
-      expect(seen.contexts, what).toBe(1);
-      // The menu's words stay on the lobby's page, and the Feedback line has its side words.
-      expect(seen.lines.map((line) => line.words), what).toContain('Feedback A bug, an idea, anything');
-      for (const line of seen.lines) expect(line.right, `${what}: "${line.words}"`).toBeLessThanOrEqual(seen.pageEdge);
-
-      const round = await circle(page);
-      expect(round.turns, what).toBeGreaterThan(1);
-      expect(round.inside, `${what}: its box ${JSON.stringify(round.box)} in the painting ${JSON.stringify(round.painted)}`).toBe(true);
-
-      const after = await see(page);
-      // Measured once, read once, and the save is the text it was.
-      expect(after.measures, what).toBe(1);
-      expect(after.reads, what).toBe(1);
-      expect(after.storage, what).toEqual([`portage.save.0:${save.length}`]);
-      expect(await page.evaluate(() => localStorage.getItem('portage.save.0')), what).toBe(save);
-      expect(problems, what).toEqual([]);
-      await context.close();
+async function inspectKeepsakes(page: Page, keyboard: boolean): Promise<void> {
+  const desk = page.locator(DESK);
+  const print = desk.locator('button[data-keepsake="photo"] img');
+  await expect(print).toBeVisible();
+  await expect(print).toHaveAttribute('src', /\/trip\/red-canoe\.jpg$/);
+  await print.evaluate((image: HTMLImageElement) => image.decode());
+  const thumbnail = await print.boundingBox();
+  const dialog = page.locator('dialog.iw-keepsake[open]');
+  await expect(dialog).toHaveCount(0);
+  for (const item of ['trip', 'photo']) {
+    const button = desk.locator(`button[data-keepsake="${item}"]`);
+    if (keyboard) await button.press(item === 'trip' ? 'Enter' : 'Space');
+    else await button.click();
+    await expect(dialog).toBeVisible();
+    if (item === 'trip') {
+      await expect(dialog.locator('[data-trip-reading="trip_plan"]')).toBeVisible();
+      await expect(dialog).toContainText('setup run');
+      await expect(dialog).toContainText('use a bucket');
+    } else {
+      const photo = dialog.locator('img');
+      await expect(photo).toBeVisible();
+      await photo.evaluate((image: HTMLImageElement) => image.decode());
+      expect(await photo.getAttribute('src')).toBe(await print.getAttribute('src'));
+      expect((await photo.boundingBox())!.width).toBeGreaterThan(thumbnail!.width);
     }
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(button).toBeFocused();
+  }
+}
+
+for (const [width, height] of SIZES) {
+  test(`the compass desk opens both keepsakes before the first journey (${width}x${height})`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const problems = await openLobby(page, []);
+    await expectDesk(page);
+    await checkMenu(page);
+    await inspectKeepsakes(page, width === 1366);
+    expect(await saved(page)).toEqual([]);
+    expect(problems).toEqual([]);
+  });
+
+  test(`the lake and Continue show the latest canoe (${width}x${height})`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const saves = [LIVE];
+    if (width === 1366) {
+      // A newer slot beats the first slot. Make it with the game's own serializer.
+      await page.goto(BASE);
+      saves.push(await fullestSave(page));
+    }
+    const latest = saves.length - 1;
+    const { hullTier, attachments, lanternLit, sailRaised } = (JSON.parse(saves[latest]!) as { state: GameState }).state.canoe;
+    expect(hullTier).toBeGreaterThan(1);
+    expect(attachments.length).toBeGreaterThan(0);
+
+    const problems = await openLobby(page, saves);
+    await expectPlaying(page);
+    const finish = JSON.parse(saves[latest]!).state.canoe.finish ?? 'pines';
+    const drawn = await page.evaluate(() => {
+      const world = (window as LobbyWindow).portage.worldView;
+      return { active: world.showingLake, key: world.canoe.attachmentsKey, canoe: world.state.canoe };
+    });
+    expect(drawn.active).toBe(true);
+    expect(drawn.key).toBe([hullTier, finish, attachments.join(',')].join(':'));
+    expect(drawn.canoe).toMatchObject({ hullTier, attachments, lanternLit, sailRaised });
+    const canoe = await page.evaluate(() => (window as LobbyWindow).portage.session.backdrop.canoe);
+    expect(canoe).toMatchObject({ hullTier, attachments, lanternLit, sailRaised });
+    await checkMenu(page);
+    const sound = page.getByRole('switch', { name: 'Game sound' });
+    const volume = () => page.evaluate(() => (window as LobbyWindow).portage.session.settings.audio.master);
+    const initial = await volume();
+    expect(initial).toBeGreaterThan(0);
+    await sound.click();
+    await expect.poll(volume).toBe(0);
+    await sound.press('Space');
+    await expect.poll(volume).toBe(initial);
+    const resume = page.getByRole('button', { name: 'Continue' });
+    await expect(resume).toBeEnabled();
+    await expect(resume.locator('.iw-n')).toContainText(`Slot ${latest + 1}: day `);
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await expect(page.locator('.iw-panel-settings')).toBeVisible();
+    await expect(page.locator('.iw-lobby')).toHaveJSProperty('inert', true);
+    await expect(page.locator('dialog.iw-keepsake[open]')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.iw-panel-settings')).toHaveCount(0);
+    await expect(page.locator('.iw-lobby')).toHaveJSProperty('inert', false);
+    expect(await saved(page)).toEqual(saves);
+
+    await resume.click();
+    await expect(page.locator('.iw-lobby')).toBeHidden();
+    await expect(page.locator('.iw-cinema')).toHaveCount(0);
+    const continued = await page.evaluate(() => {
+      const { session } = (window as LobbyWindow).portage;
+      const { hullTier, attachments, lanternLit, sailRaised } = session.game!.canoe;
+      return { slot: session.slot, finish: session.game!.canoe.finish ?? 'pines', hullTier, attachments, lanternLit, sailRaised, contexts: (window as LobbyWindow).contexts.length };
+    });
+    expect(continued).toEqual({ slot: latest, finish, hullTier, attachments, lanternLit, sailRaised, contexts: 1 });
+    expect(problems).toEqual([]);
   });
 }
 
-test('no save, and a broken save: the scene\'s own canoe, a clean console, and the broken text left alone', async ({ browser }) => {
-  const BROKEN = 'not a save at all {"version":4';
-  for (const [what, save] of [['no save', null], ['a broken save', BROKEN]] as [string, string | null][]) {
-    const context = await browser.newContext({ viewport: { width: 1366, height: 768 } });
-    const page = await context.newPage();
-    const problems = await openLobby(page, save);
-    const seen = await see(page);
-    // The patched hull, bare: the canoe the scene always had.
-    expect(seen, what).toMatchObject({ hullTier: 1, attachments: 0, sailRaised: false, lanternLit: false, saved: false, figures: 0, sketch: 0, contexts: 1 });
-    const round = await circle(page);
-    expect(round.inside, `${what}: its box ${JSON.stringify(round.box)} in the painting ${JSON.stringify(round.painted)}`).toBe(true);
-    expect(await page.evaluate(() => localStorage.getItem('portage.save.0')), what).toBe(save);
-    expect(problems, what).toEqual([]);
-    await context.close();
-  }
+for (const [reason, saves] of [['No saved game yet', []], ['This save cannot be read.', ['not a save at all {"version":4']]] as const) {
+  test(`${reason} New Game is the first action and the slot stays untouched`, async ({ page }) => {
+    const problems = await openLobby(page, [...saves]);
+    await expectDesk(page);
+    await checkMenu(page);
+    const status = page.getByRole('button', { name: 'Continue' });
+    await expect(status).toBeDisabled();
+    await expect(status.locator('.iw-n')).toHaveText(reason);
+    await page.keyboard.press('ArrowDown');
+    await expect(page.getByRole('button', { name: 'New Game' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.iw-panel-save_slots')).toBeVisible();
+    expect(await saved(page)).toEqual(saves);
+    expect(problems).toEqual([]);
+  });
+}
+
+test('saving returns to the lake and deleting the last slot restores the compass', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const problems = await openLobby(page, [LIVE]);
+  const motion = page.getByRole('switch', { name: 'Animated scenery' });
+  await expectStill(page);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.locator('.iw-lobby')).toBeHidden();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: /Save and quit to the lobby/ }).click();
+  await page.getByRole('button', { name: 'Save and quit', exact: true }).click();
+  await expectStill(page);
+  await page.getByRole('button', { name: 'New Game', exact: true }).click();
+  await page.locator('.iw-panel-save_slots').getByRole('button', { name: 'Delete' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expectDesk(page);
+  await expect(page.getByRole('button', { name: 'Continue' })).toBeDisabled();
+  await expect(motion).toHaveCount(0);
+  expect(await saved(page)).toEqual([]);
+  expect(problems).toEqual([]);
+});
+
+test('reduced motion holds the lake until asked, and mute restores the chosen volume', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const problems = await openLobby(page, [LIVE]);
+  const motion = page.getByRole('switch', { name: 'Animated scenery' });
+  const sound = page.getByRole('switch', { name: 'Game sound' });
+  await expect(motion).not.toBeChecked();
+  await expectStill(page);
+  await motion.focus();
+  await page.keyboard.press('Enter');
+  await expectPlaying(page);
+  await page.keyboard.press('Space');
+  await expectStill(page);
+  await page.keyboard.press('ArrowLeft');
+  await expect(sound).toBeFocused();
+
+  await page.getByRole('button', { name: 'Settings' }).click();
+  const master = page.locator('[data-setting="audio.master"]');
+  await master.fill('0.35');
+  await expect(page.locator('.iw-row', { hasText: 'Master volume' }).locator('output')).toHaveText('35%');
+  await master.press('Escape');
+  // The panel closes on the next draw. The lobby cannot take focus while it is covered.
+  await expect(page.locator('.iw-panel-settings')).toHaveCount(0);
+  await expect(page.locator('.iw-lobby')).toHaveJSProperty('inert', false);
+  await sound.focus();
+  await expect(sound).toBeFocused();
+  const volume = () => page.evaluate(() => (window as LobbyWindow).portage.session.settings.audio.master);
+  await expect.poll(volume).toBe(0.35);
+  await page.keyboard.press('Space');
+  await expect.poll(volume).toBe(0);
+  await page.keyboard.press('Enter');
+  await expect.poll(volume).toBe(0.35);
+  await expectStill(page);
+  expect(problems).toEqual([]);
 });

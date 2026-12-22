@@ -1,3 +1,4 @@
+import { betaLandmark } from '../beta/landmarks.ts';
 /**
  * Landmarks: the big things that name an island. Each kind is one mesh in
  * B2's hand, built round the origin (ground at y = 0, front toward -z) and
@@ -11,6 +12,7 @@
  */
 import * as THREE from 'three';
 import type { IslandDefinition, LandmarkDefinition, LandmarkKind } from '../data/index.ts';
+import { places } from './art/places/index.js';
 import { Builder } from './b2/geo.js';
 import { onSite, siteAt } from './world/kit.ts';
 import type { LandmarkBuilder } from './world/kit.ts';
@@ -24,6 +26,8 @@ export type { LandmarkBuilder } from './world/kit.ts';
 /** Each kind is drawn in one file; the kept ids redrawn for the lore (the cabin roof as the hunt shack, the radio tower as the Cairn...) are in `wilds.ts` alone. */
 const BUILDERS = { ...SHALLOWS, ...REACH, ...NARROWS, ...WILDS } as Record<LandmarkKind, LandmarkBuilder>;
 
+// Original low-poly silhouettes still form the distant shoreline.
+const drawings = { ...places };
 export { NEW_KINDS };
 
 /**
@@ -35,6 +39,7 @@ export const LANDMARK_HEIGHT: Partial<Record<LandmarkKind, number>> = { radio_to
 /** Replace how a landmark is drawn. `build` is called twice: with `detail` true for the near mesh, false for the far one. */
 export function registerLandmark(kind: LandmarkKind, build: LandmarkBuilder): void {
   BUILDERS[kind] = build;
+  delete drawings[kind];
   const built = geometries.get(kind);
   if (built) {
     (built.userData.far as THREE.BufferGeometry).dispose();
@@ -46,6 +51,12 @@ export function registerLandmark(kind: LandmarkKind, build: LandmarkBuilder): vo
 const geometries = new Map<LandmarkKind, THREE.BufferGeometry>();
 
 function build(kind: LandmarkKind, detail: boolean): THREE.BufferGeometry {
+  if (detail && import.meta.env?.MODE === 'beta') {
+    const near = betaLandmark(kind);
+    if (near) return near;
+  }
+  const drawing = drawings[kind];
+  if (detail && drawing) return drawing();
   const builder = new Builder(1200 + Object.keys(BUILDERS).indexOf(kind));
   BUILDERS[kind](builder, detail);
   return builder.geometry();

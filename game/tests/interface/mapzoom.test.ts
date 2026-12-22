@@ -13,7 +13,7 @@ import type { InterfaceIntent } from '../../src/client/contracts.ts';
 import type { ChartPingModel } from '../../src/client/viewmodels/chart.ts';
 import { LAKE_BOX } from '../../src/data/lakes.ts';
 import {
-  MAP_ZOOM_MOST, MapChart, chartClick, clampZoom, mapChartView, panBy, spotUnder, toCanvas, wheelFactor, wholeSheet,
+  MAP_ZOOM_LOCAL, MAP_ZOOM_MOST, PING_GRAB, MapChart, chartClick, clampZoom, mapChartView, panBy, spotUnder, toCanvas, wheelFactor, wholeSheet,
   zoomAt, zoomedChartView,
 } from '../../src/interface/chart.ts';
 import type { MapZoom } from '../../src/interface/chart.ts';
@@ -169,7 +169,106 @@ describe('the zoom is this screen\'s own, for the game', () => {
   };
   const chart = { pings: [], named: [] };
 
-  it('opens on the whole sheet, keeps its zoom shut and opened again, and forgets it when the game ends', () => {
+  it('starts local, keeps a close inspection on a quick reopen and points to the moving player without jerking the chart', () => {
+    const [width, height] = SIZES[0];
+    const rect = { left: 0, top: 0, width, height, right: width, bottom: height };
+    const point = (x: number, z: number) => ({ dataset: {
+      left: String((x - box.westX) / (box.eastX - box.westX)),
+      top: String((z - box.northZ) / (box.southZ - box.northZ)),
+    } });
+    const map = new MapChart();
+    const notes: InterfaceIntent[] = [];
+    map.listen(intent => notes.push(intent));
+    const attrs = new Map<string, string>();
+    const handlers = new Map<string, (event: Partial<PointerEvent>) => void>();
+    let player = point(-270, 1300);
+    const open = () => {
+      attrs.clear();
+      const card = {
+        addEventListener: handlers.set.bind(handlers), removeEventListener: handlers.delete.bind(handlers),
+        setAttribute: attrs.set.bind(attrs), removeAttribute: attrs.delete.bind(attrs),
+        style: { setProperty: attrs.set.bind(attrs), removeProperty: attrs.delete.bind(attrs) },
+        querySelector: (selector: string) => selector === '.iw-chart-layer' ? { getBoundingClientRect: () => rect }
+          : selector === '.iw-map-point[data-kind="player"]' ? player : null,
+        querySelectorAll: () => [],
+      };
+      const canvas = { getBoundingClientRect: () => rect, parentElement: card, ownerDocument: { elementFromPoint: () => null } };
+      return { querySelector: () => canvas, querySelectorAll: () => [] } as unknown as HTMLElement;
+    };
+    const marked = { ...chart, pings: [{ playerId: 0, x: -270, z: 1250, color: '#aa3322' }] };
+    map.follow(open(), marked);
+    expect(map.zoomNow()).toEqual(clampZoom(box, width, height, { zoom: MAP_ZOOM_LOCAL, middleX: -270, middleZ: 1300 }));
+    map.zoomToSpot(player as unknown as HTMLElement);
+    const original = map.zoomNow();
+    expect(attrs.has('data-player-edge')).toBe(false);
+    map.follow(null, marked);
+    const panel = open();
+    map.follow(panel, marked);
+    expect(map.zoomNow()).toEqual(original);
+    // In a crew the game goes on while the chart is open.
+    player = point(-613, 1215);
+    map.follow(panel, marked, true);
+    expect(map.zoomNow()).toEqual(original);
+    expect(attrs.has('data-player-edge')).toBe(true);
+    const value = (key: string) => parseFloat(attrs.get('--player-' + key)!);
+    const dx = -613 - original.middleX, dy = 1215 - original.middleZ;
+    expect(value('angle')).toBeCloseTo(Math.atan2(dy, dx), 8);
+    expect(value('x')).toBeGreaterThan(0);
+    expect(value('x')).toBeLessThan(30);
+    expect((value('y') - height / 2) / (value('x') - width / 2)).toBeCloseTo(dy / dx, 8);
+    // A crewmate adds a mark exactly under the locator while the panel is unchanged.
+    const rim = value('x');
+    const other = { playerId: 1, x: -434, z: 1233, color: '#455566' };
+    const view = zoomedChartView(box, width, height, 1, original);
+    const [px, py] = toCanvas(view, width, other.x, other.z, height);
+    expect(Math.hypot(px - rim, py - value('y'))).toBeLessThan(1);
+    map.follow(panel, { ...chart, pings: [other] });
+    expect(value('x')).toBeGreaterThan(rim);
+    expect(Math.hypot(px - value('x'), py - value('y'))).toBeGreaterThan(1.7 * value('size') + PING_GRAB);
+    expect((value('y') - height / 2) / (value('x') - width / 2)).toBeCloseTo(dy / dx, 8);
+    expect(commandOf(chartClick(box, [other], width, height, value('x'), value('y'), undefined, original))?.type).toBe('ping');
+    expect(commandOf(chartClick(box, [other], width, height, px, py, undefined, original))).toEqual({ type: 'clear_ping', playerId: 1 });
+    expect(map.zoomNow()).toEqual(original);
+    // Even four marks in a line cannot cover the disc or force it past the centre.
+    const row = [-434, -379, -324, -275].map((x, playerId) => ({ ...other, playerId, x,
+      z: Math.round(original.middleZ + (x - original.middleX) * dy / dx) }));
+    map.follow(panel, { ...chart, pings: row });
+    expect(value('x')).toBeCloseTo(rim, 8);
+    for (const mark of row) {
+      const [mx, my] = toCanvas(view, width, mark.x, mark.z, height);
+      expect(Math.hypot(mx - value('x'), my - value('y'))).toBeGreaterThan(1.7 * value('size') + PING_GRAB);
+    }
+    const [walkerX, walkerY] = toCanvas(view, width, -613, 1215, height);
+    expect(value('angle')).toBeCloseTo(Math.atan2(walkerY - value('y'), walkerX - value('x')), 8);
+    map.follow(panel, marked);
+    expect(value('x')).toBeCloseTo(rim, 8);
+    handlers.get('click')!({ button: 0, clientX: width / 2, clientY: height / 2 });
+    expect(notes).toEqual([{ type: 'command', command: { type: 'clear_ping', playerId: 0 } }]);
+    handlers.get('pointerdown')!({ button: 0, pointerId: 1, clientX: 20, clientY: 200 });
+    handlers.get('pointermove')!({ pointerId: 1, clientX: 300, clientY: 200 });
+    handlers.get('pointerup')!({ pointerId: 1 });
+    expect(map.zoomNow()).toEqual(panBy(box, width, height, original, 280, 0));
+    expect(attrs.has('data-player-edge')).toBe(false);
+    player = point(-700, 100);
+    map.follow(panel, marked, true);
+    expect(attrs.has('data-player-edge')).toBe(true);
+    expect(value('y')).toBeGreaterThan(0);
+    expect(value('y')).toBeLessThan(30);
+    map.follow(null, marked);
+    map.follow(open(), marked);
+    expect(map.zoomNow()).toMatchObject({ zoom: MAP_ZOOM_LOCAL, middleX: expect.closeTo(-700), middleZ: expect.closeTo(100) });
+    expect(attrs.has('data-player-edge')).toBe(false);
+    map.zoomKey('whole');
+    expect(attrs.has('data-player-edge')).toBe(false);
+    expect(map.zoomNow()).toEqual(wholeSheet(box));
+    map.follow(null, marked);
+    map.follow(open(), marked);
+    expect(map.zoomNow().zoom).toBe(MAP_ZOOM_LOCAL);
+    expect(notes).toHaveLength(1);
+    map.dispose();
+  });
+
+  it('falls back to the whole sheet without a player point, and forgets the view when the game ends', () => {
     const map = new MapChart();
     map.follow(openMap(), chart);
     expect(map.zoomNow()).toEqual(wholeSheet(box));

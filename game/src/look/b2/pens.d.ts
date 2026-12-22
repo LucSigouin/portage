@@ -3,7 +3,7 @@ export type PenName = 'today' | 'full' | 'bold' | 'near' | 'soon' | 'calm' | 'fi
 
 /** The samples by name, in the order they are shown. */
 export const PEN_NAMES: readonly PenName[];
-/** The game's pen: `calm-hull` (Luc's pick, round pen-far): C up close, a thinner and steadier line on a small canoe or figure. `bold` is C as it was. */
+/** The game's pen (`calm-hull`) stays centred and thins with distance on scenery, the canoe and figures. `bold` is the original C. */
 export const DEFAULT_PEN: PenName;
 
 /**

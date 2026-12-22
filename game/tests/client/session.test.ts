@@ -69,12 +69,15 @@ function frames(session: Session, seconds: number): void {
   for (let elapsed = 0; elapsed < seconds - 1e-9; elapsed += FIXED_STEP) session.advance(FIXED_STEP, 0);
 }
 
-/** Put the canoe just off Home Knoll's beach, bow toward it, so one press of E lands. */
+/** Put the crew just off Home Knoll's beach, bow toward it, so one press of F lands. */
 function nearShore(state: GameState): void {
   const landing = islandLanding('home_knoll');
   state.canoe.position = { x: landing.shore.x, y: 0, z: landing.shore.z - 2 };
   state.canoe.heading = landing.bearing;
+  state.canoe.beached = false;
   state.canoe.speed = 0;
+  state.players[0].mode = 'canoe';
+  state.players[0].seat = 0;
   state.players[0].position = { ...state.canoe.position };
 }
 
@@ -83,7 +86,7 @@ describe('lobby and save slots', () => {
     const { session } = harness();
     expect(session.screen).toBe('lobby');
     expect(session.game).toBeNull();
-    expect(session.settings.audio.master).toBe(0.8);
+    expect(session.settings.audio).toEqual({ master: 0.5, music: 0.5, effects: 0.5, ambience: 0.5 });
     expect(session.latestSlot()).toBeNull();
     const before = session.backdrop.time;
     expect(session.advance(0.2, 0)).toEqual([]);
@@ -265,6 +268,7 @@ describe('autosave', () => {
     const { session, storage } = h;
     session.newGame(0);
     nearShore(session.game!);
+    expect(session.saveNow()).toBe(true); // The slot holds the crew just offshore.
     session.keyDown('KeyF'); // the interact key follows selectInteractable: here it lands
     session.keyUp('KeyF');
     expect(session.game!.players[0].mode).toBe('foot');
@@ -574,6 +578,7 @@ describe('settings', () => {
     // The new binding drives the game.
     session.handleIntent({ type: 'close_panel' });
     session.newGame(0);
+    expect(session.dispatch({ type: 'board' }).ok).toBe(true);
     session.keyDown('KeyF');
     frames(session, 2);
     expect(session.game!.canoe.speed).toBeGreaterThan(0.5);
@@ -662,6 +667,7 @@ describe('keys and commands', () => {
   it('drives the canoe from the keyboard, and not while a panel is open', () => {
     const { session } = harness();
     session.newGame(0);
+    expect(session.dispatch({ type: 'board' }).ok).toBe(true);
     session.keyDown('KeyW');
     frames(session, 2);
     expect(session.game!.canoe.speed).toBeGreaterThan(0.5);
@@ -754,6 +760,7 @@ describe('a step driver (the bot)', () => {
     const h = harness();
     const { session } = h;
     session.newGame(0);
+    expect(session.dispatch({ type: 'board' }).ok).toBe(true);
     let asked = 0;
     const driver: StepDriver = {
       next: () => {

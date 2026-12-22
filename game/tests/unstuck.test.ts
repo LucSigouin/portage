@@ -6,6 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { ISLANDS, NODES, NODES_BY_ID, TUNING } from '../src/data/index.ts';
+import { WORLD_ID } from '../src/data/country.ts';
 import type { IslandDefinition } from '../src/data/index.ts';
 import { createSaveStore, deserialize, serialize } from '../src/save/index.ts';
 import {
@@ -16,7 +17,6 @@ import { canWalk } from '../src/sim/foot.ts';
 import { clearSpot, disembarkSpot } from '../src/sim/interact.ts';
 import { Session } from '../src/client/session.ts';
 import { FakeStorage, build, floatCanoeAt, newGame, runUntilFail, standOn } from './support.ts';
-import { nearestLandingOn } from './mainland-support.ts';
 
 /**
  * True when a walker standing here can get `reach` metres away over ground the rules let them walk: clear of every
@@ -161,14 +161,14 @@ describe('waking after a fail', () => {
   it.each(camps.map((island) => island.id))('%s: capsized at this camp\'s landing, the player wakes on its lake on clear ground', (islandId) => {
     const state = newGame(7);
     const berth = landingBerth(islandId, state.canoe.hullTier);
-    const nearest = nearestLandingOn(berth.x, berth.z);
+    standOn(state, islandId);
     floatCanoeAt(state, berth.x, berth.z, berth.heading);
     // Full to the brim at once: at 99 a hull at Home Knoll's shallow berth runs up its beach before it fills.
     state.canoe.waterLevel = TUNING.canoe.capsizeLevel;
     runUntilFail(state, {}, 5);
     expect(state.statistics.fails).toBe(1);
-    expect(state.players[0].islandId).toBe(nearest);
-    expectFree(state.players[0], `${islandId} capsized, woke at ${nearest}`);
+    expect(state.players[0].islandId).toBe(islandId);
+    expectFree(state.players[0], `${islandId} capsized, woke at ${islandId}`);
   });
 
   it.each(camps.map((island) => island.id))('%s: one of a crew fails alone and wakes there on clear ground, beside nobody', (islandId) => {
@@ -222,17 +222,14 @@ describe('a save made before these things were solid', () => {
     return state;
   }
 
-  // The saves kept from the live game are all of the island valley (`save-*`, `stuck-*`, `wedged-*`: versions 1 to
-  // 4). The lake country refuses each one in the save's own word, `no_migration` ("The map is new. Your old journey
-  // cannot follow."), so there is nobody to step clear in them. The check itself is held on the saves of the lake
-  // country (`lake-*`, written by `tests/fixtures/make-lake-saves.mjs`: the bot's own play, two afloat and two ashore; and
-  // `wedged-lake-*`, a walker lodged in a roof's corner, written by `tests/fixtures/make-wedged-save.mjs`).
-  it('every island save is refused in the save\'s own word, and every lake save loads with nobody on foot in a solid, once stepped clear', () => {
-    const island = saves.filter(([name]) => !name.includes('lake-'));
-    const lake = saves.filter(([name]) => name.includes('lake-'));
-    expect(island.length).toBeGreaterThanOrEqual(9);
-    for (const [name, text] of island) expect(deserialize(text), name).toEqual({ ok: false, reason: 'no_migration' });
-    expect(lake.length).toBeGreaterThanOrEqual(5);
+  it('refuses saves from retired maps and steps every walker on the current lake map clear of solids', () => {
+    // Migration fixtures can name a feature (such as workshops) instead of the map.
+    const currentMap = ([, text]: [string, string]) => [WORLD_ID, 'lakes-c-3'].includes(JSON.parse(text).state.worldId);
+    const retired = saves.filter(save => !currentMap(save));
+    const lake = saves.filter(currentMap);
+    expect(retired.length).toBeGreaterThanOrEqual(9);
+    for (const [name, text] of retired) expect(deserialize(text), name).toEqual({ ok: false, reason: 'no_migration' });
+    expect(lake.length).toBeGreaterThanOrEqual(7);
     expect(lake.filter(([, text]) => (JSON.parse(text).state as GameState).players[0].mode === 'foot').length, 'lake saves with someone on foot').toBeGreaterThanOrEqual(2);
     for (const [name, text] of lake) {
       const loaded = deserialize(text);

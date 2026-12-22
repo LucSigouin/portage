@@ -14,6 +14,9 @@ import { daylightAt, overcastFor } from './daylight.ts';
 
 /** Clear-day mist never thins past this visibility, metres: B2's look needs air in it. */
 export const THINNEST_MIST = 1300;
+/** Thin the rendered air, low banks and veil together. Never change
+ * charting distance, encounter rules, or the lifetime of fog weather. */
+export const MIST_STRENGTH = .9;
 /** Rain level of steady rain. A full storm is 1. */
 export const STEADY_RAIN = 0.6;
 /** The fog wall round the Beacon cuts the visibility to this share. */
@@ -101,6 +104,24 @@ export function starsAt(hour: number, look: WeatherLook): number {
 export function lampShareAt(hour: number, look: WeatherLook): number {
   const daylight = daylightAt(hour);
   return clamp01(1 - daylight + daylight * 0.4 * look.storm);
+}
+
+/** A little vapour wells up off the lake before sunrise, even in fine
+ * weather. By nine only the fog weather has banks of its own. */
+export function lowMistAt(hour: number, look: Pick<WeatherLook, 'veil' | 'rain'>): number {
+  const dawn = smooth((hour - 4.6) / 1.6) * smooth((9 - hour) / 1.7);
+  return Math.max(look.veil, .56 * dawn * (1 - look.rain));
+}
+
+/**
+ * Hold the wave fronts perpendicular to a storm's eventual wind while the
+ * trees themselves lean into the easing wind. Projecting distant world
+ * coordinates onto a turning heading makes the front race across a hillside.
+ * Keep the old front as that storm dies away, until its influence is zero.
+ */
+export function stormBearing(weather: WeatherState, previous: number): number {
+  if (weather.kind !== 'storm' && weather.stormLevel > 0) return previous;
+  return weather.windDirection + (weather.windTurn ?? 0);
 }
 
 /** Wet ground and wet wood: follows the rain. */

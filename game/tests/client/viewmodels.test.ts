@@ -15,7 +15,7 @@ import type { SlotSummary } from '../../src/save/index.ts';
 import { INPUT_ACTIONS, createDefaultSettings } from '../../src/settings/index.ts';
 import { buildSettingsPanel } from '../../src/client/viewmodels/settings.ts';
 import { GAME_VERSION, versionLine } from '../../src/client/version.ts';
-import { dispatch, selectInteractable, selectMap } from '../../src/sim/index.ts';
+import { dispatch, selectInteractable, selectTrackedQuestTarget } from '../../src/sim/index.ts';
 import type { GameEvent, GameState, Missing } from '../../src/sim/index.ts';
 import { SETTINGS_TABS } from '../../src/client/panels.ts';
 import { openWater } from '../country-support.ts';
@@ -31,8 +31,8 @@ const nodeOfType = (typeId: string): string => NODES_BY_ISLAND.home_knoll.find((
 
 describe('wording', () => {
   it('says what is missing the way a person would', () => {
-    expect(needsText(missing({ items: [{ itemId: 'plank', count: 3 }] }))).toBe('Needs 3 more plank');
-    expect(needsText(missing({ items: [{ itemId: 'plank', count: 3 }], tools: ['hammer'] }))).toBe('Needs 3 more plank, hammer');
+    expect(needsText(missing({ items: [{ itemId: 'plank', count: 3 }] }))).toBe('Needs 3 more planks');
+    expect(needsText(missing({ items: [{ itemId: 'plank', count: 3 }], tools: ['hammer'] }))).toBe('Needs 3 more planks, hammer');
     expect(needsText(missing({ station: 'bench', hullTier: 2, attachments: ['outrigger_port'] })))
       .toBe('Needs the bench, the ribbed canoe, the port outrigger');
     expect(needsText(missing({ flag: 'wren_taught_sailcloth' }))).toBe('Needs Wren to teach you');
@@ -80,7 +80,7 @@ describe('the HUD', () => {
   it('shows the water gauge rising in the leaky canoe, falling while bailing, and gone on dry land', () => {
     const state = newGame();
     const afloat = buildHudModel(state, settings, 0).water;
-    expect(afloat).toMatchObject({ visible: true, value: 60, warning: false, trend: 'rising', label: 'Leaking' });
+    expect(afloat).toMatchObject({ visible: true, value: 30, warning: false, trend: 'rising', label: 'Leaking' });
     run(state, { bail: true }, 1);
     expect(buildHudModel(state, settings, 0).water).toMatchObject({ trend: 'falling', label: 'Bailing' });
     state.canoe.waterLevel = 80;
@@ -89,18 +89,19 @@ describe('the HUD', () => {
     expect(buildHudModel(state, settings, 0).water.visible).toBe(false);
   });
 
-  it('lays the tool belt on five hotbar slots with the bound keys', () => {
+  it('reserves five bound slots for food and water, separate from held tools', () => {
     const state = newGame();
     give(state, 'stone_knife');
     state.players[0].selectedTool = 'stone_knife';
+    expect(buildHudModel(state, settings, 0).hotbar.every((slot) => !slot.itemId)).toBe(true);
+    state.players[0].quickSlots = [{ itemId: 'clean_water', count: 2 }, { itemId: 'berries', count: 4 }, null, null, null];
     const hotbar = buildHudModel(state, settings, 0).hotbar;
     expect(hotbar).toHaveLength(5);
-    expect(hotbar[0]).toMatchObject({ number: 1, keyLabel: '1', toolId: 'bailing_can', name: 'Bailing can', selected: false });
-    expect(hotbar[0].intent).toEqual({ type: 'command', command: { type: 'select_tool', toolId: 'bailing_can' } });
-    // Clicking the selected tool puts it away.
-    expect(hotbar[1]).toMatchObject({ selected: true });
-    expect(hotbar[1].intent).toEqual({ type: 'command', command: { type: 'select_tool', toolId: null } });
-    expect(hotbar[2]).toMatchObject({ toolId: null, intent: null });
+    expect(hotbar[0]).toMatchObject({ number: 1, keyLabel: '1', itemId: 'clean_water', count: 2 });
+    expect(hotbar[0].intent).toEqual({ type: 'command', command: { type: 'use_quick', slot: 0, itemId: 'clean_water' } });
+    expect(hotbar[1]).toMatchObject({ count: 4 });
+    expect(hotbar[1].intent).toEqual({ type: 'command', command: { type: 'use_quick', slot: 1, itemId: 'berries' } });
+    expect(hotbar[2]).toMatchObject({ itemId: null, intent: null });
   });
 
   it('tracks the current quest with its objectives', () => {
@@ -120,7 +121,8 @@ describe('the HUD', () => {
     // 160 degrees" facing north and "under 20" facing south. On the lake country the launch lies where the lake data
     // puts it, so the mark is held to the true bearing of the tracked target from the player, to half a degree.
     const quest = facingNorth.marks.find((mark) => mark.kind === 'quest')!;
-    const target = selectMap(state).markers.find((marker) => marker.kind === 'quest')!.position;
+    const target = selectTrackedQuestTarget(state)!.position;
+    expect(quest.label).toBe('Landing');
     const from = state.players[0].position;
     const bearing = (Math.atan2(target.x - from.x, -(target.z - from.z)) * 180) / Math.PI;
     expect(Math.hypot(target.x - from.x, target.z - from.z)).toBeGreaterThan(20);
@@ -203,7 +205,7 @@ describe('the HUD', () => {
 
   it('ashore with the bail step still open, says that bailing is done aboard, with both keys as they are bound', () => {
     const state = newGame();
-    // A new game: the canoe is half full, and the first quest asks for it to be bailed.
+    // The first quest asks for bailing below the usual high-water warning.
     expect(state.canoe.waterLevel).toBeGreaterThan(10);
     expect(buildHudModel(state, settings, 0).tracker!.objectives[0]).toMatchObject({ text: 'Bail the canoe nearly dry', done: false });
     expect(buildHudModel(state, settings, 0).hint).toBe('Hold R to bail.');
@@ -278,6 +280,57 @@ describe('toasts', () => {
       { type: 'item_gained', itemId: 'hatchet', count: 1, container: 'belt' },
     ];
     expect(toastsFromEvents(events, state).map((toast) => toast.text)).toEqual(['+3 Driftwood', '+3 Cattail fiber', 'New tool: Hatchet']);
+  });
+
+  it('shows the latest pickup above the player and totals recent gains on one slip', () => {
+    const ashore = newGame();
+    standOn(ashore, 'home_knoll');
+    const queue = new ToastQueue();
+    const gather = (count: number, container: 'cargo' | 'backpack') => queue.addAll(toastsFromEvents([
+      { type: 'item_gained', itemId: 'stone', count, container, playerId: 0 },
+    ], ashore));
+    gather(2, 'backpack');
+    const id = queue.models()[0].id;
+    queue.update(2);
+    expect(queue.models()[0].pickup?.latest).toBe(0);
+    gather(2, 'backpack');
+    expect(queue.models()).toMatchObject([{ id, text: '+4 Stone', life: 1, pickup: { count: 4, latest: 2 } }]);
+    queue.add({ text: 'Game saved', tone: 'info' });
+    gather(1, 'cargo');
+    expect(queue.models()).toMatchObject([{ text: 'Game saved' }, {
+      id, text: '+5 Stone · 1 in canoe', pickup: { name: 'Stone', count: 5, latest: 1 },
+    }]);
+    queue.update(4);
+    expect(queue.models()).toMatchObject([{ id, pickup: { count: 5, latest: 0 } }]);
+    queue.update(1);
+    expect(queue.models()).toEqual([]);
+    gather(1, 'cargo');
+    expect(queue.models()[0].text).toBe('+1 Stone · In canoe');
+  });
+
+  it('keeps a recovered drop separate from newly gathered supplies', () => {
+    const queue = new ToastQueue();
+    const gain = { type: 'item_gained', itemId: 'stone', count: 2, container: 'backpack' } as const;
+    queue.addAll(toastsFromEvents([gain], state));
+    queue.addAll(toastsFromEvents([{ type: 'item_lost', itemId: 'stone', count: 2, dropId: 9 }], state));
+    queue.addAll(toastsFromEvents([{ ...gain, dropId: 9 }], state));
+    expect(queue.models().map(t => t.pickup?.count)).toEqual([2, undefined]);
+    expect(queue.models().some(t => t.action)).toBe(false);
+  });
+
+  it('tells a walker where overflow went, including crafted supplies and a split haul', () => {
+    const ashore = newGame();
+    standOn(ashore, 'home_knoll');
+    const events: GameEvent[] = [
+      { type: 'item_gained', itemId: 'pitch', count: 1, container: 'cargo', playerId: 0 },
+      { type: 'crafted', recipeId: 'pitch', count: 1, playerId: 0 },
+      { type: 'item_gained', itemId: 'driftwood', count: 2, container: 'backpack', playerId: 0 },
+      { type: 'item_gained', itemId: 'driftwood', count: 1, container: 'cargo', playerId: 0 },
+      { type: 'item_gained', itemId: 'stone', count: 3, container: 'cargo', playerId: 0 },
+    ];
+    expect(toastsFromEvents(events, ashore).map(note => note.text)).toEqual([
+      'Made 1 x Pitch · In canoe', '+3 Driftwood · 1 in canoe', '+3 Stone · In canoe',
+    ]);
   });
 
   it('tells a capsize once, with what the lake took', () => {
@@ -404,10 +457,10 @@ describe('the panels', () => {
     expect(panel.hull).toMatchObject({ id: 'hull', name: 'Hull: Patched canoe', built: false });
     expect(panel.hull!.missingText).toBe('Needs 2 more pitch, 3 more birch bark');
     expect(panel.hull!.build).toMatchObject({ enabled: false, intent: { type: 'command', command: { type: 'upgrade_hull' } } });
-    expect(panel.attachments).toHaveLength(22);
+    expect(panel.attachments).toHaveLength(19);
     const outrigger = panel.attachments.find((row) => row.id === 'outrigger_port')!;
     expect(outrigger.missingText).toContain('the ribbed canoe');
-    expect(outrigger.missingText).toContain('2 more spruce log');
+    expect(outrigger.missingText).toContain('2 more logs');
     expect(outrigger.build!.enabled).toBe(false);
     // What no item chip can say is a chip of its own: the hull it needs. The items are chips already.
     expect(outrigger.needs).toEqual([{ kind: 'hull', name: 'Ribbed canoe' }]);
@@ -444,8 +497,8 @@ describe('the panels', () => {
     const berries = panel.backpack.slots[0];
     expect(berries).toMatchObject({ itemId: 'berries', name: 'Berries', count: 4 });
     // The lines of the small menu at the tile (round 4): Stow is what "To cargo" was, Take what "To backpack" was.
-    expect(berries.buttons.map((button) => button.label)).toEqual(['Eat', 'Stow', 'Drop']);
-    expect(berries.buttons[1].intent).toEqual({ type: 'command', command: { type: 'transfer', from: 'backpack', itemId: 'berries', count: 4 } });
+    expect(berries.buttons.map((button) => button.label)).toEqual(['Eat', 'Eat until full', 'Stow', 'Drop']);
+    expect(berries.buttons[2].intent).toEqual({ type: 'command', command: { type: 'transfer', from: 'backpack', itemId: 'berries', count: 4 } });
     expect(panel.cargo.slots).toHaveLength(8);
     expect(panel.cargo.slots[0].buttons.map((button) => button.label)).toEqual(['Take', 'Drop']);
     expect(panel.stow.enabled).toBe(true);
@@ -559,7 +612,7 @@ describe('menus', () => {
 
   it('enables Continue only when there is a save, and says which', () => {
     const none = buildLobbyModel([summary({ slot: 0 }), summary({ slot: 1 }), summary({ slot: 2 })], null);
-    expect(none.buttons.map((button) => button.label)).toEqual(['Continue', 'New Game', 'Settings', 'How to Play', 'Credits']);
+    expect(none.buttons.map((button) => button.label)).toEqual(['Continue', 'New Game', 'Settings', 'How to Play', 'Changelog', 'Credits']);
     expect(none.buttons[0]).toMatchObject({ enabled: false, note: 'No saved game yet' });
     const some = buildLobbyModel([summary({ slot: 0 }), summary({ slot: 1, empty: false, day: 2, mainQuestId: 'first_haul' })], 1);
     expect(some.buttons[0]).toMatchObject({ enabled: true, note: 'Slot 2: day 2, Quest 2: An edge first', intent: { type: 'continue_game' } });
@@ -579,7 +632,7 @@ describe('menus', () => {
 describe('settings', () => {
   const ALL_SETTINGS: SettingId[] = [
     'audio.master', 'audio.music', 'audio.effects', 'audio.ambience',
-    'graphics.qualityPreset', 'graphics.renderScale', 'graphics.shadows', 'graphics.waterDetail',
+    'graphics.qualityPreset', 'graphics.renderScale', 'graphics.dynamicResolution', 'graphics.shadows', 'graphics.waterDetail',
     'graphics.fieldOfView', 'graphics.fpsCap', 'graphics.showFps',
     'controls.mouseSensitivity', 'controls.invertY', 'controls.cameraAutoCentre',
     'gameplay.difficulty', 'gameplay.autosaveIntervalSeconds', 'gameplay.hints',
@@ -596,7 +649,7 @@ describe('settings', () => {
       if (row.kind === 'slider') expect(row.value).toBeGreaterThanOrEqual(row.minimum);
     }
     expect(settingsRows(settings, 'graphics').find((row) => row.setting === 'graphics.fpsCap')!.valueText).toBe('60 fps');
-    expect(settingsRows(settings, 'audio')[0].valueText).toBe('80%');
+    expect(settingsRows(settings, 'audio').map(row => row.valueText)).toEqual(['50%', '50%', '50%', '50%']);
   });
 
   it('applies a changed row, clamps it, and ignores a value of the wrong type', () => {
@@ -611,7 +664,7 @@ describe('settings', () => {
     expect(applySettingChange(louder, 'audio.music', 'loud')).toBe(louder);
     expect(applySettingChange(settings, 'graphics.qualityPreset', 'cinematic')).toBe(settings);
     // The original is never touched.
-    expect(settings.audio.master).toBe(0.8);
+    expect(settings.audio.master).toBe(0.5);
   });
 
   it('lets a quality preset set the detailed options it stands for', () => {
@@ -697,4 +750,19 @@ describe('the staged play picture', () => {
     const hud = buildHudModel(stageShot('play').state!, createDefaultSettings(), 0);
     expect(hud.hint).toBe('Hold R to bail.');
   });
+});
+
+it('keeps the seated player’s camp manifest in sight, including a station left behind', () => {
+  const state = newGame(3, { crew: 2 });
+  state.camp = [
+    { owner: 0, station: 'fire', position: null, islandId: null, heading: 0 },
+    { owner: 0, station: 'bench', position: { x: -276, z: 1306 }, islandId: 'home_knoll', heading: 0 },
+    { owner: 1, station: 'forge', position: null, islandId: null, heading: 0 },
+  ];
+  const manifest = (playerId: number) => buildHudModel(state, settings, 0, playerId).canoeLines
+    .find((line) => line.text.startsWith('Camp ·'))?.text;
+  expect(manifest(0)).toBe('Camp · 1 packed, 1 ashore');
+  expect(manifest(1)).toBe('Camp · 1 packed');
+  standOn(state, 'home_knoll');
+  expect(manifest(0)).toBeUndefined();
 });

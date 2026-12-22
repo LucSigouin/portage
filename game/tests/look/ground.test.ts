@@ -526,6 +526,28 @@ describe('the ground as the eye moves', () => {
 });
 
 describe('what the ground wears on the lake country', () => {
+  it('carries the local washes across a tile change without moving the leaves, gravel, peat or ash', () => {
+    const span = NEAR_CELLS / FAR_CELLS;
+    for (const [channel, id] of (['birch_islet', 'quarry_face', 'heron_marsh', 'blue_burn'] as const).entries()) {
+      const { x, z } = ISLANDS_BY_ID[id].center;
+      const { column, row } = tileOf(x, z);
+      const far = drawTile(column, row, FAR_CELLS)!.parts.get('country')!;
+      const near = drawTile(column, row, NEAR_CELLS)!.parts.get('country')!;
+      const paint = far.getAttribute('aSoil'), detail = near.getAttribute('aSoil');
+      expect(paint.normalized).toBe(true);
+      let strongest = 0;
+      for (let i = 0; i < paint.count; i++) {
+        const j = (Math.floor(i / (FAR_CELLS + 1)) * (NEAR_CELLS + 1) + i % (FAR_CELLS + 1)) * span;
+        const value = paint.getComponent(i, channel);
+        strongest = Math.max(strongest, value);
+        expect(detail.getComponent(j, channel), id).toBe(value);
+      }
+      expect(strongest, id).toBe(1);
+      far.dispose();
+      near.dispose();
+    }
+  });
+
   it('is one cover on every bit of dry ground in the box, with nothing left bare', () => {
     const random = seeded(31);
     let dry = 0;
@@ -685,7 +707,7 @@ describe('what the ground wears on the lake country', () => {
 });
 
 describe('bare granite (lore 1b, fix 6)', () => {
-  it('draws Drying Rocks as bare rock out to its edge, and leaves every other place\'s ground as the cover gives it', () => {
+  it('shows exposed granite at the three treeless stops and preserves the natural cover elsewhere', () => {
     const rocks = ISLANDS_BY_ID.dam_crest;
     // At its middle and half way out, as steep as rock (the shader's moss wants about 0.9).
     expect(bareLevel(rocks.center.x, rocks.center.z, 1)).toBeCloseTo(BARE_ROCK_LEVEL, 6);
@@ -693,8 +715,8 @@ describe('bare granite (lore 1b, fix 6)', () => {
     // Steeper ground there stays as steep.
     expect(bareLevel(rocks.center.x, rocks.center.z, 0.3)).toBeCloseTo(0.3, 6);
     for (const island of ISLANDS) {
-      if (island.id === 'dam_crest') continue;
-      expect(bareLevel(island.center.x, island.center.z, 1), island.id).toBe(1);
+      const bare = ['dam_crest', 'the_beacon', 'whistle_rock'].includes(island.id);
+      expect(bareLevel(island.center.x, island.center.z, 1), island.id).toBeCloseTo(bare ? BARE_ROCK_LEVEL : 1, 6);
     }
     // The tile under it carries the bare level in its colour's blue.
     const tile = drawTile(Math.floor((rocks.center.x - GROUND_BOX.westX) / TILE_SIZE), Math.floor((rocks.center.z - GROUND_BOX.northZ) / TILE_SIZE), NEAR_CELLS)!;

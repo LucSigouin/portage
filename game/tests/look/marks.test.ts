@@ -11,7 +11,7 @@
 import * as THREE from 'three';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ISLANDS, ISLANDS_BY_ID, NPCS, NPC_IDS, TUNING } from '../../src/data/index.ts';
-import type { IslandDefinition, IslandId } from '../../src/data/index.ts';
+import type { IslandDefinition, IslandId, NodeTypeId } from '../../src/data/index.ts';
 import { LOOT_POOL, Marks, islandNameOpacity } from '../../src/look/marks.ts';
 import { islandCharted, selectMap } from '../../src/sim/index.ts';
 import type { GameState } from '../../src/sim/index.ts';
@@ -36,6 +36,27 @@ const cameraAt = (x: number, y: number, z: number): THREE.PerspectiveCamera => {
 const shown = (marks: Marks): THREE.Object3D[] => marks.scene.children.filter((child) => child.visible);
 
 describe('the marks over the world: no mark on a landing', () => {
+  it('fades a supply behind the walker and restores it again as the camera turns', () => {
+    const marks = new Marks([], []);
+    const boots = { x: 0, y: 0, z: 0 };
+    const camp = [{ x: 0, y: 1.2, z: -3 }, { x: 3, y: 1.2, z: -3 }];
+    const camera = cameraAt(0, 1.2, 6);
+    const aim = () => {
+      camera.lookAt(0, 1.2, 0);
+      camera.updateMatrixWorld();
+      marks.update(camera, boots, false, camp, true, false, () => true);
+    };
+    aim();
+    expect(shown(marks)).toHaveLength(1);
+    // The turn reveals the first find. The second has passed the right edge (NDC x=1.21).
+    camera.position.set(6, 1.2, 0);
+    aim();
+    expect(shown(marks).map((sprite) => sprite.position.x)).toEqual([0]);
+    camera.position.set(8, 1.2, 0);
+    aim();
+    expect(shown(marks)).toHaveLength(2);
+    marks.dispose();
+  });
   it('holds a name for each survivor, the loot ticks, a name for each place once it is found, and nothing else', () => {
     const marks = new Marks(islandAnchors(), survivorAnchors());
     // Was ISLANDS.length more from the start: a place's tag is painted only once its place is on the crew's map.
@@ -59,6 +80,123 @@ describe('the marks over the world: no mark on a landing', () => {
     expect(visible.length).toBeGreaterThan(0);
     for (const sprite of visible) expect(names.has(sprite)).toBe(true);
     marks.dispose();
+  });
+});
+
+describe('field sketches over finds', () => {
+  const eye = cameraAt(0, 1.2, 6);
+  eye.updateMatrixWorld();
+  const subject = { x: 0, y: 0, z: 0 };
+  const at = (typeId: NodeTypeId, screenX: number, depth = 12, screenY = 0) => ({
+    typeId, x: screenX * depth / eye.projectionMatrix.elements[0], z: 6 - depth,
+    y: 1.2 + screenY * depth / eye.projectionMatrix.elements[5],
+  });
+  const names = (marks: Marks) => shown(marks).map((child) => child.name);
+
+  it('keeps a pinned outcrop distinct from clay, even when it would normally be a distant tip', () => {
+    const marks = new Marks([], []);
+    const clay = at('clay_bank', -.32);
+    const stone = { ...at('stone_outcrop', .36, 46), pinned: true };
+    marks.update(eye, subject, false, [clay, at('spruce', .36), stone], true, false, () => false);
+    expect(names(marks)).toEqual(['pin-stone', 'clay']);
+    const [pin, bank] = shown(marks);
+    expect(pin.scale.y).toBeGreaterThan(bank.scale.y);
+    stone.pinned = false;
+    marks.update(eye, subject, false, [clay, stone], true, false, () => false);
+    expect(names(marks)).toEqual(['clay', 'tip']);
+    marks.update(eye, subject, false, [{ ...at('spruce', -.32), gum: true }, at('birch', .36)], true, false, () => false);
+    expect(names(marks)).toEqual(['gum', 'bark']);
+    marks.dispose();
+  });
+
+  it('gives one-off finds first claim, then the nearest clear supplies and only two faint distant tips', () => {
+    const marks = new Marks([], []);
+    const shore = [
+      at('spruce', .26), at('berry_bush', -.27), at('stone_outcrop', .46), at('clay_bank', -.49),
+      at('message_bottle', .26, 22), // behind the spruce, on exactly the same sightline
+      at('cattail_stand', -.16, 42), at('driftwood_pile', .61, 42), at('apple_tree', -.72, 42),
+    ];
+    marks.update(eye, subject, false, shore, true, false, () => false);
+    expect(names(marks)).toEqual(['letter', 'berries', 'stone', 'tip', 'tip']);
+    const sprites = shown(marks) as THREE.Sprite[];
+    expect(sprites[0].position.toArray()).toEqual([shore[4].x, shore[4].y, shore[4].z]);
+    expect(sprites[3].material.opacity).toBeLessThan(sprites[0].material.opacity);
+    expect(sprites[3].scale.y).toBeLessThan(sprites[0].scale.y);
+    marks.update(eye, subject, false, shore, false, false, () => false);
+    expect(shown(marks)).toHaveLength(0);
+    marks.dispose();
+  });
+
+  it('keeps the first jar glint and bench clear, including the jar reading state', () => {
+    const marks = new Marks([], []);
+    const note = at('message_bottle', -.32);
+    const bench = at('spruce', .33);
+    const ready = [note, at('apple_tree', -.35), at('berry_bush', .36), at('fishing_spot', .63)];
+    marks.update(eye, subject, false, ready, true, false, () => false, { note, bench, gleam: 1 });
+    expect(names(marks)).toEqual(['fish', 'note', 'gleam', 'bench']);
+    marks.update(eye, subject, false, [note], true, false, () => false, { note, bench: null, gleam: 0, reading: true });
+    expect(shown(marks)).toHaveLength(0);
+    marks.dispose();
+  });
+
+  it('groups neighbouring garden beds until the view separates them or the closest one is picked', () => {
+    const marks = new Marks([], []);
+    const near = at('garden_bed', .52, 12);
+    const far = at('garden_bed', .51, 19, .16);
+    marks.update(eye, subject, false, [near, far], true, false, () => false);
+    expect(names(marks)).toEqual(['leaf']);
+    expect(shown(marks)[0].position.z).toBe(near.z);
+    marks.update(eye, subject, false, [near, at('garden_bed', .76, 19, .16)], true, false, () => false);
+    expect(names(marks)).toEqual(['leaf', 'leaf']);
+    marks.update(eye, subject, false, [far], true, false, () => false);
+    expect(names(marks)).toEqual(['leaf']);
+    expect(shown(marks)[0].position.z).toBe(far.z);
+    marks.dispose();
+  });
+
+  it('keeps name slips, compass and margins clear without using up slots offscreen or behind the eye', () => {
+    const marks = new Marks(
+      [{ ...at('cache', -.36, 150), id: 'home_knoll', text: 'First Fire' }],
+      [{ ...at('cache', .35), text: 'Wren' }],
+    );
+    const supplies = [
+      at('birch', .7, -3), at('berry_bush', 1.2), at('clay_bank', -.995),
+      at('stone_outcrop', .14, 12, .8), at('cattail_stand', -.36), at('crate', .35),
+      at('rain_barrel', .66), at('garden_bed', -.7), at('mushroom_log', 0),
+    ];
+    marks.update(eye, subject, true, supplies, true, true, () => true);
+    expect(names(marks).filter(Boolean)).toEqual(['water', 'leaf', 'mushroom']);
+    expect(shown(marks)).toHaveLength(5);
+    marks.dispose();
+  });
+
+  it('retains distant cues afloat and clears them beyond reach on shore', () => {
+    const marks = new Marks([], []);
+    const buoy = at('wreck_buoy', .22, 64);
+    marks.update(eye, subject, true, [buoy], true, false, () => false);
+    expect(names(marks)).toEqual(['tip']);
+    marks.update(eye, subject, false, [buoy], true, false, () => false);
+    expect(names(marks)).toEqual([]);
+    marks.dispose();
+  });
+
+  it('shares each drawing across sprites, reuses it after a turn, and frees even inactive textures once', () => {
+    const marks = new Marks([], []);
+    const draw = (a: NodeTypeId, b: NodeTypeId) => {
+      marks.update(eye, subject, false, [at(a, -.25), at(b, .25)], true, false, () => false);
+      return (shown(marks) as THREE.Sprite[]).map((s) => s.material.map!);
+    };
+    const [log, wood] = draw('spruce', 'driftwood_pile');
+    expect(log).toBe(wood);
+    const [tools, reeds] = draw('cache', 'cattail_stand');
+    expect(names(marks)).toEqual(['cache', 'reed']);
+    expect(new Set([tools, reeds, log]).size).toBe(3);
+    const disposals = [tools, reeds, log].map((texture) => vi.spyOn(texture, 'dispose'));
+    expect(draw('spruce', 'birch')[0]).toBe(log);
+    draw('beacon_lamp', 'apple_tree');
+    expect(names(marks)).toEqual(['fire', 'apple']);
+    marks.dispose();
+    for (const spy of disposals) expect(spy).toHaveBeenCalledTimes(1);
   });
 });
 

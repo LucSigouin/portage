@@ -55,6 +55,7 @@ export function settingsRows(settings: Settings, tab: SettingsTabId): SettingRow
       return [
         choice('graphics.qualityPreset', 'Quality preset', settings.graphics.qualityPreset, limits.qualityPresets, word),
         slider('graphics.renderScale', 'Render scale', settings.graphics.renderScale, limits.renderScale, 0.05, percent(settings.graphics.renderScale)),
+        toggle('graphics.dynamicResolution', 'Lower resolution when frames slow down', settings.graphics.dynamicResolution),
         choice('graphics.shadows', 'Shadows', settings.graphics.shadows, limits.shadows, word),
         choice('graphics.waterDetail', 'Water detail', settings.graphics.waterDetail, limits.waterDetail, word),
         slider('graphics.fieldOfView', 'Field of view', settings.graphics.fieldOfView, limits.fieldOfView, 1, `${Math.round(settings.graphics.fieldOfView)} degrees`),

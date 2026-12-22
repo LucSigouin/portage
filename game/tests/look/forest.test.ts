@@ -2,13 +2,15 @@
  * The forest (stage 4, builder 4c): where its trees stand, and what it costs a frame in instances and triangles.
  * The budget it is held to is `look/budget.ts`.
  */
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { COUNTRY } from '../../src/data/country.ts';
-import { COUNTRY_BOX, bushEdge, placeAt, shoreGap, walkable } from '../../src/sim/country.ts';
+import { COUNTRY_BOX, TRAIL_HALF_WIDTH, bushEdge, placeAt, shoreGap, walkable } from '../../src/sim/country.ts';
 import { trailDistance } from '../../src/sim/lakes.ts';
 import { terrainHeight } from '../../src/sim/index.ts';
 import { BUSH_FRINGE, CANOPY, CANOPY_LOWEST, FOREST_NEAR, SHORE_FOREST_BAND, TREE_TRIANGLES, buildForest, bushStandIn, forestGeometry, forestTrees, tileIndexAt } from '../../src/look/forest.ts';
 import { TILE_SIZE } from '../../src/look/ground.ts';
+import { buildShoreForest } from '../../src/look/props.ts';
 
 const tiles = forestTrees();
 const all = tiles.flat();
@@ -47,6 +49,21 @@ describe('the forest', () => {
     expect(far.getAttribute('position').count / 3).toBe(TREE_TRIANGLES.far);
   });
 
+  it('keeps the same spruce silhouette and trunk when the forest drops to shore stands', () => {
+    const { near, far } = forestGeometry();
+    const stands = buildShoreForest();
+    const tree = stands[0].mesh.geometry;
+    expect(tree.getAttribute('position').array).toEqual(near.getAttribute('position').array);
+    tree.computeBoundingBox();
+    expect(tree.boundingBox!.min.y).toBeLessThanOrEqual(0);
+    for (const { mesh } of stands) {
+      mesh.geometry.dispose();
+      mesh.dispose();
+    }
+    near.dispose();
+    far.dispose();
+  });
+
   it('draws full trees on the tiles within reach and spires on the rest, refilled only when the near tiles change', () => {
     const forest = buildForest(tiles);
     forest.update({ x: -800, z: -1320 });
@@ -54,19 +71,136 @@ describe('the forest', () => {
     console.log(`forest from the lawn eye (-800, -1320): ${first.near} full trees on ${first.nearTiles} tiles, ${first.far} spires, ${first.triangles} triangles a pass`);
     expect(first.near + first.far).toBe(all.length);
     expect(first.near).toBeGreaterThan(1000);
-    // The folded spires of the near tiles: drawn at no size (a zero scale).
-    const matrices = forest.far.instanceMatrix.array as Float32Array;
-    let folded = 0;
-    for (let tree = 0; tree < all.length; tree += 1) if (matrices[tree * 16 + 5] === 0) folded += 1;
-    expect(folded).toBe(first.near);
+    // Without a camera every tree appears exactly once in the two batches.
+    expect(forest.near.count).toBe(first.near);
+    expect(forest.far.count).toBe(first.far);
+    expect(first.triangles).toBe(first.near * TREE_TRIANGLES.near + first.far * TREE_TRIANGLES.far);
+    const matrices = forest.far.instanceMatrix.array;
+    expect(matrices.subarray(0, first.far * 16).every((v, i) => i % 16 !== 5 || v > 0)).toBe(true);
     // A step that crosses no tile's line changes nothing.
     const version = forest.near.instanceMatrix.version;
+    const spireVersion = forest.far.instanceMatrix.version;
     forest.update({ x: -799, z: -1320 });
     expect(forest.near.instanceMatrix.version).toBe(version);
+    expect(forest.far.instanceMatrix.version).toBe(spireVersion);
     // Far off, every near tree is someone else's: the counts move with the eye.
     forest.update({ x: 700, z: 1300 });
     expect(forest.count().near + forest.count().far).toBe(all.length);
     expect(FOREST_NEAR).toBe(650);
+    forest.dispose();
+  });
+
+  it('packs distant trees with their original ink through small turns, zooms, reversals and teleports', () => {
+    const sample = tiles.map(() => [] as (typeof tiles)[number]);
+    for (const [x, z] of [[0, -940], [-121, -935], [350, -930], [0, 940], [0, -420], [0, 108]]) {
+      sample[tileIndexAt(x, z)].push({ x, y: 0, z, yaw: z * .01, scale: 1, canopy: true });
+    }
+    const forest = buildForest(sample);
+    const { near, far } = forest;
+    const camera = new THREE.PerspectiveCamera(10, 1, .3, 1700);
+    const ink = (mesh: THREE.InstancedMesh) => mesh.geometry.getAttribute('aInst') as THREE.InstancedBufferAttribute;
+    const instances = (mesh: THREE.InstancedMesh) => Array.from({ length: mesh.count }, (_, i) => ({
+      matrix: Array.from(mesh.instanceMatrix.array.subarray(i * 16, i * 16 + 16)),
+      ink: Array.from(ink(mesh).array.subarray(i * 4, i * 4 + 4)),
+    }));
+    const original = instances(far);
+    const check = (spires: number[], full: number[]) => {
+      camera.updateMatrixWorld();
+      forest.update(camera.position, camera);
+      expect(instances(far)).toEqual(original.filter(p => spires.includes(p.matrix[14])));
+      expect(instances(near)).toEqual(original.filter(p => full.includes(p.matrix[14])));
+      expect(forest.count().triangles).toBe(spires.length * TREE_TRIANGLES.far + full.length * TREE_TRIANGLES.near);
+    };
+    camera.position.set(0, 4, 0);
+    camera.lookAt(0, 4, -940);
+    check([-940, -935], [-420]);
+    const version = far.instanceMatrix.version;
+    const pen = ink(far).version;
+    // The second spire starts just outside the view and enters on this turn.
+    camera.lookAt(-60, 4, -940);
+    check([-940, -935], [-420]);
+    check([-940, -935], [-420]);
+    expect(far.instanceMatrix.version).toBe(version);
+    expect(ink(far).version).toBe(pen);
+    camera.fov = 64;
+    camera.updateProjectionMatrix();
+    check([-940, -935, -930], [-420]);
+    expect(far.instanceMatrix.version).toBeGreaterThan(version);
+    expect(ink(far).updateRanges).toEqual([{ start: 0, count: 12 }]);
+    expect(far.instanceMatrix.updateRanges).toEqual([{ start: 0, count: 48 }]);
+    camera.lookAt(0, 4, 940);
+    check([940], [108]);
+    camera.position.z = 670;
+    check([], [940]);
+    camera.position.z = -670;
+    camera.lookAt(0, 4, -940);
+    check([], [-940, -935]);
+    forest.update(camera.position);
+    expect(far.count).toBe(forest.count().far);
+    expect(near.count + far.count).toBe(original.length);
+    check([], [-940, -935]);
+    forest.dispose();
+  });
+
+  it('keeps a distant crown in a narrow view even when the entire tile at ground level is below it', () => {
+    const sample = tiles.map(() => [] as (typeof tiles)[number]);
+    sample[tileIndexAt(0, -940)].push({ x: 0, y: 0, z: -940, yaw: 0, scale: 1.4, canopy: true });
+    const forest = buildForest(sample);
+    const camera = new THREE.PerspectiveCamera(.25, 1, .3, 1700);
+    camera.position.set(0, 10, 0);
+    camera.updateMatrixWorld();
+    expect(new THREE.Vector3(0, 0, -940).project(camera).y).toBeLessThan(-1);
+    expect(Math.abs(new THREE.Vector3(0, 10, -940).project(camera).y)).toBeLessThan(1);
+    forest.update(camera.position, camera);
+    expect(forest.far.count).toBe(1);
+    // The same tile becomes near while still in view. No double drawing.
+    camera.position.z = -480;
+    camera.updateMatrixWorld();
+    forest.update(camera.position, camera);
+    expect(forest.far.count).toBe(0);
+    expect(forest.near.count).toBe(1);
+    forest.dispose();
+  });
+
+  it('releases both instance buffers and geometries when the forest is discarded', () => {
+    const forest = buildForest(tiles.map(() => []));
+    const resources = [forest.near, forest.far, forest.near.geometry, forest.far.geometry];
+    let releases = 0;
+    for (const mesh of [forest.near, forest.far]) {
+      mesh.addEventListener('dispose', () => releases++);
+      mesh.geometry.addEventListener('dispose', () => releases++);
+    }
+    forest.dispose();
+    expect(releases).toBe(resources.length);
+    expect(forest.group.children).toHaveLength(0);
+  });
+
+  it('keeps reflected crowns and local shadow casters when turning away from a wooded slope', () => {
+    const sample = tiles.map(() => [] as (typeof tiles)[number]);
+    for (const [y, z] of [[48, -490], [0, 108], [0, 490]]) {
+      sample[tileIndexAt(0, z)].push({ x: 0, y, z, yaw: 0, scale: 1, canopy: false });
+    }
+    const forest = buildForest(sample);
+    const camera = new THREE.PerspectiveCamera(6, 1, 0.3, 1700);
+    camera.position.set(0, 2, 0);
+    const draw = (y: number, z: number, subject?: { x: number; z: number }) => {
+      camera.lookAt(0, y, z);
+      camera.updateMatrixWorld();
+      forest.update(camera.position, camera, subject);
+      const data = forest.near.instanceMatrix.array;
+      return Array.from({ length: forest.near.count }, (_, i) => data[i * 16 + 14]);
+    };
+    // The tree is high above the top of this frame. The water sees its reflection.
+    expect(draw(-50, -490)).toEqual([-490]);
+    const version = forest.near.instanceMatrix.version;
+    expect(draw(-49, -490)).toEqual([-490]);
+    expect(forest.near.instanceMatrix.version).toBe(version);
+    expect(draw(-50, -490, camera.position)).toEqual([-490, 108]);
+    expect(draw(2, 490)).toEqual([108, 490]);
+    // With the same camera, a moving subject may need a different caster.
+    expect(draw(2, 490, { x: 0, z: -490 })).toEqual([-490, 108, 490]);
+    expect(draw(2, 490, { x: 0, z: 490 })).toEqual([108, 490]);
+    expect(forest.count().far).toBe(0);
     forest.dispose();
   });
 
@@ -78,7 +212,7 @@ describe('the forest', () => {
   });
 
   it('plants no shore-band tree on a portage trail: the worn path stays open for the carry (wave 6 merge)', () => {
-    const onTrail = tiles.flat().filter((tree) => !tree.canopy && trailDistance(COUNTRY, tree.x, tree.z) < 3);
+    const onTrail = tiles.flat().filter((tree) => !tree.canopy && trailDistance(COUNTRY, tree.x, tree.z) < TRAIL_HALF_WIDTH);
     expect(onTrail).toEqual([]);
   });
 

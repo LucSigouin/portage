@@ -14,7 +14,8 @@
  */
 import { CAMP_LANDMARK_KINDS, ISLANDS, NODES_BY_ISLAND, NPCS, NPC_IDS, spotPosition } from '../data/index.ts';
 import { COUNTRY } from '../data/country.ts';
-import type { FloraMix, IslandDefinition, IslandId, LandmarkKind } from '../data/index.ts';
+import { PUT_IN } from '../data/putin.ts';
+import type { FloraMix, IslandDefinition, IslandId, IslandSpot, LandmarkKind, NodeId } from '../data/index.ts';
 import { COUNTRY_BOX, groundOf, landingPath, placeShoreGap, shoreGap, walkable } from './country.ts';
 import { isMarsh } from './lakes.ts';
 import { anchorSolids, dressingAnchors, waterlines } from './solids.ts';
@@ -125,6 +126,67 @@ export function hashText(text: string): number {
 
 interface Circle { x: number; z: number; radius: number }
 
+// Wild resource IDs depend on the seeded rejection sequence. Keep each moved
+// node's original island-local clearing. A single extra rejection can renumber
+// all the trees that follow it in a save.
+const ORIGINAL_CLEARINGS: Partial<Record<NodeId, IslandSpot>> = {
+  'home_knoll.driftwood_pile.1': { along: -0.5, across: -0.55 },
+  'cabin_roofs.driftwood_pile.1': { along: 0.6, across: 0.35 },
+  'birch_islet.driftwood_pile.1': { along: -0.65, across: 0.3 },
+  'orchard_hill.driftwood_pile.1': { along: 0.72, across: 0.3 },
+  'the_boathouse.driftwood_pile.1': { along: -0.7, across: 0.1 },
+  'heron_marsh.driftwood_pile.1': { along: -0.7, across: 0.05 },
+  'supper_rock.driftwood_pile.1': { along: -0.45, across: 0.6 },
+  'silo_twins.driftwood_pile.1': { along: 0.55, across: 0.3 },
+  'blue_burn.driftwood_pile.1': { along: -0.45, across: 0.65 },
+  'steeple_rock.driftwood_pile.1': { along: -0.3, across: 0.7 },
+  'pylon_line.driftwood_pile.1': { along: -0.75, across: -0.2 },
+  'scrapyard_bar.driftwood_pile.1': { along: 0.55, across: 0.45 },
+  'truss_bridge.driftwood_pile.1': { along: 0.1, across: 0.7 },
+  'dam_crest.driftwood_pile.1': { along: -0.6, across: 0.2 },
+  'otter_rock.driftwood_pile.1': { along: 0.0, across: 0.65 },
+  'plane_bay.driftwood_pile.1': { along: 0.6, across: 0.05 },
+  'fogbound.driftwood_pile.1': { along: 0.3, across: 0.6 },
+  'wolf_sand.driftwood_pile.1': { along: 0.2, across: 0.65 },
+  'dads_lean_to.driftwood_pile.1': { along: 0.3, across: 0.7 },
+  'cabin_roofs.attic_chest': { along: -0.3, across: -0.2 },
+  'home_knoll.fishing_spot.1': { along: 0.32, across: -0.84 },
+  'the_boathouse.fishing_spot.1': { along: -0.6, across: 0.66 },
+  'heron_marsh.fishing_spot.1': { along: -0.75, across: -0.4 },
+  'heron_marsh.fishing_spot.2': { along: -0.6, across: 0.62 },
+  'silo_twins.fishing_spot.1': { along: 0.75, across: -0.3 },
+  'pylon_line.fishing_spot.1': { along: 0.82, across: -0.3 },
+  'boom_bay.fishing_spot.1': { along: -0.75, across: 0.55 },
+  'otter_rock.fishing_spot.1': { along: 0.7, across: 0.45 },
+  'otter_rock.fishing_spot.2': { along: -0.72, across: 0.4 },
+  'quarry_face.machinery.1': { along: 0.55, across: 0 },
+  'quarry_face.fishing_spot.1': { along: 0.8, across: -0.2 },
+  'fire_tower_ridge.fishing_spot.1': { along: -0.86, across: 0.12 },
+  'home_knoll.cattail_stand.1': { along: -0.72, across: -0.2 },
+  'home_knoll.cattail_stand.2': { along: -0.65, across: 0.35 },
+  'cabin_roofs.cattail_stand.1': { along: -0.7, across: -0.25 },
+  'birch_islet.cattail_stand.1': { along: -0.55, across: -0.5 },
+  'orchard_hill.cattail_stand.1': { along: 0.6, across: 0.5 },
+  'the_boathouse.cattail_stand.1': { along: -0.6, across: 0.45 },
+  'the_boathouse.cattail_stand.2': { along: 0.35, across: 0.6 },
+  'heron_marsh.cattail_stand.1': { along: -0.5, across: 0.2 },
+  'heron_marsh.cattail_stand.2': { along: -0.3, across: -0.35 },
+  'heron_marsh.cattail_stand.3': { along: 0.1, across: 0.45 },
+  'heron_marsh.cattail_stand.4': { along: 0.4, across: -0.1 },
+  'heron_marsh.cattail_stand.5': { along: 0.55, across: 0.4 },
+  'steeple_rock.cattail_stand.1': { along: -0.65, across: 0.4 },
+  'plane_bay.cattail_stand.1': { along: 0.55, across: 0.55 },
+  'plane_bay.cattail_stand.2': { along: -0.75, across: 0.45 },
+  'fogbound.cattail_stand.1': { along: -0.6, across: 0.55 },
+  'wolf_sand.cattail_stand.1': { along: -0.6, across: 0.5 },
+  'the_boathouse.boat_wreck.1': { along: -0.5, across: -0.45 },
+  'the_boathouse.boat_wreck.2': { along: 0.65, across: 0.3 },
+  'heron_marsh.boat_wreck.1': { along: 0.6, across: -0.4 },
+  'scrapyard_bar.boat_wreck.1': { along: 0.2, across: 0.7 },
+  'fire_tower_ridge.mushroom_log.1': { along: -0.7, across: -0.15 },
+  'dads_lean_to.mushroom_log.1': { along: 0.35, across: 0.35 },
+};
+
 /** The ground the game needs clear on an island. */
 export function keepOutCircles(island: IslandDefinition): Circle[] {
   const circles: Circle[] = [];
@@ -169,10 +231,15 @@ export function keepOutCircles(island: IslandDefinition): Circle[] {
       circles.push({ x: spot.x + x * Math.cos(turn) + z * Math.sin(turn), z: spot.z - x * Math.sin(turn) + z * Math.cos(turn), radius });
     }
   }
-  for (const node of NODES_BY_ISLAND[island.id] ?? []) circles.push({ x: node.position.x, z: node.position.z, radius: 2.4 });
+  for (const node of NODES_BY_ISLAND[island.id] ?? []) {
+    const original = ORIGINAL_CLEARINGS[node.id];
+    const spot = original ? spotPosition(island, original) : node.position;
+    circles.push({ x: spot.x, z: spot.z, radius: 2.4 });
+  }
   for (const npcId of NPC_IDS) {
     if (NPCS[npcId].islandId !== island.id) continue;
-    const spot = spotPosition(island, NPCS[npcId].spot);
+    // Preserve the clearing used by older saves, even though Dad’s memory is now at the fire.
+    const spot = spotPosition(island, npcId === 'dad' ? { along: 0.25, across: 0.30 } : NPCS[npcId].spot);
     circles.push({ x: spot.x, z: spot.z, radius: 3 });
   }
   return circles;
@@ -326,6 +393,25 @@ export function scatterIsland(island: IslandDefinition, mix: FloraMix): Placemen
     crowded(point.x, point.z, CROWD_HALF);
     stones.push(point);
     place('boulder', point.x, point.z, 0.65 + random() * 0.7);
+  }
+  // Give the lean-to a gap in the trees as seen from Dad's canoe. Do this after the
+  // seeded draws so every gathered tree and stone keeps its index in existing saves.
+  const shelter = island.id === 'home_knoll' && island.landmarks.find((item) => item.kind === 'lean_to');
+  if (shelter) {
+    const lean = spotPosition(island, shelter.spot);
+    const angle = Math.atan2(lean.x - PUT_IN.knee.x, lean.z - PUT_IN.knee.z);
+    const dx = Math.sin(angle), dz = Math.cos(angle);
+    for (const tree of placements) {
+      if (tree.kind !== 'pine' && tree.kind !== 'birch' && tree.kind !== 'spruce') continue;
+      const depth = (lean.x - tree.x) * dx + (lean.z - tree.z) * dz;
+      const side = (tree.x - lean.x) * dz - (tree.z - lean.z) * dx;
+      if (depth <= 0 || depth > 12 || Math.abs(side) > 2.4) continue;
+      const x = lean.x - dx * depth - dz * TREE_SPACING, z = lean.z - dz * depth + dx * TREE_SPACING;
+      const y = terrainHeight(x, z);
+      if (!walkable(x, z) || y < 1.1 || inside(circles, x, z) || byCrag(x, z)) continue;
+      if (placements.some((other) => other !== tree && Math.hypot(x - other.x, z - other.z) < TREE_SPACING)) continue;
+      Object.assign(tree, { x, z, y });
+    }
   }
   return placements;
 }

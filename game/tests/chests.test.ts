@@ -65,7 +65,7 @@ describe('the table of storage builds', () => {
   });
 
   it('says in each description what it gives', () => {
-    for (const attachmentId of STORAGE) expect(ATTACHMENTS[attachmentId].description, attachmentId).toMatch(/Six more stacks/);
+    for (const attachmentId of STORAGE) expect(ATTACHMENTS[attachmentId].description, attachmentId).toMatch(/\bsix more stacks\b/i);
   });
 });
 

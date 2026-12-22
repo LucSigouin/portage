@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Portage · Hourglass Carry</title>
+<link rel="icon" href="art/seal.svg">
+<link rel="stylesheet" href="workbench.css">
+<style>
+.top nav{margin-left:auto}
+.lead{display:grid;grid-template-columns:1.5fr 1fr;gap:4.5%;align-items:center}
+h1{font-size:clamp(41px,4.4vw,71px);line-height:1}
+.lead p{font-size:clamp(16px,1.24vw,20px);line-height:1.45;max-width:39ch;margin:1em 0}
+.lead .photo img{aspect-ratio:8/5;object-fit:contain}
+.photo>span:after{content:"↗";position:absolute;right:12px;top:12px;border-radius:50%;background:#132c28cb;color:#fff;width:29px;height:29px;text-align:center;line-height:29px}
+.switches{display:flex;flex-wrap:wrap;gap:4px 18px;border-top:1px solid var(--line);padding-top:10px}
+.switches button{padding:6px 0;font-weight:560;color:var(--teal);font-size:14px}
+.switches button[aria-pressed=true]{color:var(--rust);border-bottom:2px solid}
+#note{margin-top:13px;min-height:3em;display:block;font-size:14px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);padding:22px 0;border-block:1px solid var(--line);margin:26px 0}
+.stats div{padding-left:10%;border-left:1px solid var(--line)}
+.stats div:first-child{padding-left:0;border:none}
+.stats b{display:block;font:clamp(26px,2.4vw,38px)/1.1 Fell,Georgia,serif;letter-spacing:-.03em}
+.stats small{display:block;margin-top:5px;font-size:14px}
+.notices{display:grid;grid-template-columns:repeat(3,1fr);gap:5%}
+.notices p{font-size:15px;margin:5px 0 10px}
+.notices .kicker{margin:0 0 5px}
+.notices article>div:last-child{display:flex;gap:15px;flex-wrap:wrap}
+audio{height:35px;width:min(100%,320px)}
+.lightHead button{font-size:24px}
+.lightHead b{font-size:20px}
+.fold .jump{display:inline-flex;margin-right:16px}
+@media(max-width:1040px){.lead{gap:3%;grid-template-columns:1.28fr 1fr}.lead p{font-size:16px;margin:.65em 0}.top time{display:none}.notices{gap:3%}.stats div{padding-left:5%}}
+@media(max-width:780px){.lead,.notices{grid-template-columns:1fr;gap:20px}.lead section{display:contents}.lead .kicker{grid-row:1;margin:0 0 -10px}.lead h1{grid-row:2}.lead p{grid-row:3;margin:0;max-width:none}.switches{padding:0;border:none;gap:2px 15px}#note{margin-top:-10px;min-height:0}.brand span,.top time{display:none}.top{min-height:64px;gap:6px}.top nav{display:flex;gap:14px}.top nav a{font-size:13px}.brand{font-size:29px}.brand img{width:28px}.stats{grid-template-columns:1fr;gap:16px}.stats div{padding:0;border:none}.stats b{font-size:29px}.stats small{margin-top:1px}.notices{gap:26px}}
+</style>
+</head>
+<body>
+<header><div class="wrap top">
+<a class="brand" href="index.html"><img src="art/seal.svg" alt="">Portage<span>Workbench</span></a>
+<nav aria-label="Reviews"><a href="index.html#issues/0">Original audit</a><a href="verified.html">Save fixes</a><a href="updates.html" aria-current="page">Updates</a></nav>
+<time datetime="2026-12-18">18 Dec 2026</time>
+</div></header>
+<main class="wrap">
+<div class="lead">
+<button class="photo" id="large"><span><img id="still" src="updates/blaze.jpg" alt="Hourglass Carry looking toward the red fish sign"></span></button>
+<section>
+<div class="kicker flag">Optional detour · Pointer Landing</div>
+<h1>Carry for your supper</h1>
+<p>Beach south of Pointer Landing. Press <b>H</b> to lift the canoe and carry it 40 metres to the red sign. Earn <b>two smoked fish</b> once per crew. If supplies are full, claim them later.</p>
+<div class="switches" role="group" aria-label="Trail views">
+<button data-scene="chart" aria-pressed="false">Map</button>
+<button data-scene="blocked" aria-pressed="false">Before</button>
+<button data-scene="blaze" aria-pressed="true">After</button>
+<button data-scene="catch" aria-pressed="false">Reward</button>
+</div>
+<small id="note" aria-live="polite">The trail stays clear of low branches. The sign sits 12 m ahead.</small>
+</section>
+</div>
+<section class="stats" aria-label="Local results">
+<div><b>28.8% less to load</b><small>First menu &nbsp; 4.30 → 3.06 MB</small></div>
+<div><b>12.68 MB smaller</b><small>Game build &nbsp; 127.52 → 114.84 MB</small></div>
+<div><b>6 of 7 issues fixed</b><small>03 stays as written. Local build only.</small></div>
+</section>
+<section class="notices" aria-label="Other changes">
+<article><div class="kicker">Getting started</div><h3>Know what to pack</h3>
+<p>Boarding shows the paddle key. Knife supplies are separate from reserves. First Fire names its permanent stations. The log folds 15 hidden quests into one line.</p>
+<div><button class="jump" data-shot="folded-log.jpg">Quest log ↗</button><button class="jump" data-shot="coat.jpg">Saved Trapper ↗</button></div>
+</article>
+<article><div class="kicker">Story · Jar 19</div><h3>Day six at the tower</h3>
+<p>Tom’s note and recording now agree with the trip plan. The edit removes “I am due home tomorrow.” The opening film is unchanged.</p>
+<audio aria-label="Jar 19, The tower" preload="metadata" controls src="../../game/public/lore/bottle_19.mp3"></audio>
+</article>
+<article><div class="kicker">Sound &amp; visibility</div><h3>Three clicks at dusk</h3>
+<p>After you meet Tink, your first salvaged radio part triggers a signal. The dusk clicks have a caption, even on mute. The compass outlines the active destination after dark.</p>
+<div><button class="jump" data-shot="signal.jpg">Radio cue ↗</button><button class="jump" data-shot="night.jpg">Night crossing ↗</button></div>
+</article>
+</section>
+<details class="fold"><summary>Tests and measurements <i class="plus"></i></summary><div>
+<p id="checks">TypeScript and the production build passed. All 4,114 game checks and 23 browser checks passed, including retests. The staged trail run used H and W. The map zooms to the sign, and the keyboard reaches the folded quest list.</p>
+<p>Two browsers used the local relay. One paddled and the other steered in a storm. Both confirmed the crew’s vote and the new port outrigger on shore.</p>
+<button class="jump" data-shot="storm.jpg">On the water ↗</button><button class="jump" data-shot="vote.jpg">Crew vote ↗</button>
+<p>Each menu opened in a fresh Chromium profile at 1440 × 900. The numbers include HTML and compressed response bodies before the film. The live menu no longer fetches an unused poster. Two unused videos and the poster are archived outside the build. Graphics defaults are unchanged.</p>
+<p>The README now describes Tom’s rescue, 25 landings and invite links. The November brief is marked as history. Camera control stays with the player during conversations.</p>
+<a class="jump" href="index.html#performance">Original frame tests →</a>
+</div></details>
+</main>
+<dialog aria-labelledby="caption"><div class="lightbox"><div class="lightHead"><b id="caption"></b><button aria-label="Close">×</button></div><div class="canvas"><img alt=""></div></div></dialog>
+<script>
+const notes={
+ chart:'The map points to the trailhead, then to the sign once the canoe is up.',
+ blocked:'Before the clearing, a spruce covered the camera with 12 m to go.',
+ blaze:'The trail stays clear of low branches. The sign sits 12 m ahead.',
+ catch:'The fish survive a reload. Continue to the pond or turn back.'
+};
+const still=document.querySelector('#still'), modal=document.querySelector('dialog');
+for(const button of document.querySelectorAll('[data-scene]'))button.onclick=()=>{
+ const id=button.dataset.scene;
+ for(const b of document.querySelectorAll('[data-scene]'))b.setAttribute('aria-pressed',String(b===button));
+ still.src='updates/'+id+'.jpg';
+ still.alt=notes[id];
+ document.querySelector('#note').textContent=notes[id];
+};
+for(const button of document.querySelectorAll('[data-shot],#large'))button.onclick=()=>{
+ const image=modal.querySelector('img'), name=button.dataset.shot;
+ image.src=name?'updates/'+name:still.src;
+ image.alt=name?button.textContent.replace(' ↗',''):still.alt;
+ document.querySelector('#caption').textContent=image.alt;
+ modal.showModal();
+};
+modal.onclick=e=>{if(e.target===modal||e.target.closest('button'))modal.close()};
+</script>
+</body>
+</html>

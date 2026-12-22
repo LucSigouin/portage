@@ -14,15 +14,16 @@
  * reach there is no Give line at all. `info` is what the panel on the right says each item is for.
  */
 import { ITEMS, QUESTS, STATIONS } from '../../data/index.ts';
+import { campButton } from './shorecamp.ts';
 import {
-  NUMBERED_BELT_SLOTS, beltOf, crewInGiveReach, giveRoom, playerOf, questHolding, roomFor, selectInventory,
+  NUMBERED_BELT_SLOTS, QUICK_SLOT_COUNT, beltOf, crewInGiveReach, giveRoom, playerOf, questHolding, roomFor, selectInventory,
 } from '../../sim/index.ts';
 import type { Command, CommandResult, Container, GameState, InventoryView, ItemStack, PlayerId, PlayerState } from '../../sim/index.ts';
 import type { InterfaceIntent } from '../intents.ts';
 import { DEFAULT_KEY_BINDINGS } from '../../settings/index.ts';
 import type { InputAction, KeyBindings } from '../../settings/index.ts';
-import { countedName, failureText, itemName, keyLabel } from './format.ts';
-import { crewTag } from './hud.ts';
+import { countedName, failureText, itemName, primaryKey } from './format.ts';
+import { buildHotbar, buildMeters, crewTag } from './hud.ts';
 import { itemInfo, questLines } from './iteminfo.ts';
 import type { BeltSlotModel, ButtonModel, ItemInfoModel, ItemSlotModel, PanelModel } from './types.ts';
 import type { ItemId } from '../../data/index.ts';
@@ -35,14 +36,8 @@ const button = (label: string, intent: InterfaceIntent, enabled = true, note: st
   label, intent, enabled, note,
 });
 
-const BELT_ACTIONS: readonly InputAction[] = ['tool1', 'tool2', 'tool3', 'tool4', 'tool5'];
-
-/** What a belt slot is called: the key that picks it, or its number when the key is unbound. Empty for a spare slot. */
-function slotLabel(bindings: KeyBindings, slot: number): string {
-  if (slot >= NUMBERED_BELT_SLOTS) return '';
-  const keys = bindings[BELT_ACTIONS[slot]];
-  return keys.length > 0 ? keyLabel(keys[0]) : String(slot + 1);
-}
+// Belt positions no longer answer the number keys. Roman labels distinguish them from food shortcuts.
+const slotLabel = (slot: number): string => ['I', 'II', 'III', 'IV', 'V'][slot] ?? '';
 
 /** Why a tool and a key item have no drop: the rules' own words for it, without the full stop. */
 const KEPT_ON_BELT = failureText('tool_kept', null).replace(/\.$/, '');
@@ -65,11 +60,11 @@ function giveButtons(stack: ItemStack, crew: readonly PlayerState[]): ButtonMode
 }
 
 function itemSlots(
-  stacks: ItemStack[], capacity: number, container: Container, inventory: InventoryView, state: GameState, crew: readonly PlayerState[],
+  stacks: ItemStack[], capacity: number, container: Container, inventory: InventoryView, state: GameState, player: PlayerState, crew: readonly PlayerState[],
 ): ItemSlotModel[] {
   const toCargo = container === 'backpack';
   const usable = container === 'backpack' || inventory.cargoAccessible;
-  const slots: ItemSlotModel[] = stacks.map((stack) => {
+  const slots: ItemSlotModel[] = stacks.map((stack, slot) => {
     const definition = ITEMS[stack.itemId];
     const buttons: ButtonModel[] = [];
     if (definition.edible) {
@@ -78,6 +73,14 @@ function itemSlots(
         command(definition.isDrink ? { type: 'drink', itemId: stack.itemId } : { type: 'eat', itemId: stack.itemId }),
         usable, usable ? null : OUT_OF_REACH,
       ));
+      if (stack.count > 1) {
+        const full = Math.round(definition.isDrink ? player.thirst : player.hunger) >= 100;
+        buttons.push(button(
+          definition.isDrink ? 'Drink until full' : 'Eat until full',
+          command({ type: 'consume_stack', from: container, slot, itemId: stack.itemId }),
+          usable && !full, !usable ? OUT_OF_REACH : full ? 'Already full' : null,
+        ));
+      }
     }
     const move = command({ type: 'transfer', from: container, itemId: stack.itemId, count: stack.count });
     const room = toCargo
@@ -100,6 +103,9 @@ function itemSlots(
     return {
       itemId: stack.itemId, name: definition.name, count: stack.count, description: definition.description, buttons,
       shift: move, drop,
+      ...(definition.edible && usable && {
+        assignments: Array.from({ length: QUICK_SLOT_COUNT }, (_, target) => command({ type: 'assign_quick', itemId: stack.itemId, slot: target, from: container, index: slot })),
+      }),
     };
   });
   while (slots.length < capacity) slots.push({ itemId: null, name: '', count: 0, description: '', buttons: [], shift: null, drop: null });
@@ -110,14 +116,14 @@ function itemSlots(
  * The belt as this player has laid it out: the numbered slots always, a spare slot only while a tool is on it.
  * A tool's buttons: take it in hand or put it away, then one button a numbered slot it is not on.
  */
-function beltSlots(state: GameState, playerId: PlayerId, bindings: KeyBindings): BeltSlotModel[] {
+function beltSlots(state: GameState, playerId: PlayerId): BeltSlotModel[] {
   const player = playerOf(state, playerId);
   const belt = beltOf(state, player);
   const slots: BeltSlotModel[] = [];
   belt.forEach((toolId, slot) => {
     if (toolId === null) {
       if (slot < NUMBERED_BELT_SLOTS) {
-        slots.push({ slot, keyLabel: slotLabel(bindings, slot), toolId: null, itemId: null, name: '', description: '', selected: false, buttons: [], drop: null });
+        slots.push({ slot, keyLabel: slotLabel(slot), toolId: null, itemId: null, name: '', description: '', selected: false, buttons: [], drop: null });
       }
       return;
     }
@@ -126,27 +132,28 @@ function beltSlots(state: GameState, playerId: PlayerId, bindings: KeyBindings):
       button(selected ? 'Put away' : 'Hold', command({ type: 'select_tool', toolId: selected ? null : toolId })),
     ];
     for (let target = 0; target < NUMBERED_BELT_SLOTS; target += 1) {
-      if (target !== slot) buttons.push(button(`To ${slotLabel(bindings, target)}`, command({ type: 'move_tool', toolId, slot: target })));
+      if (target !== slot) buttons.push(button(`To ${slotLabel(target)}`, command({ type: 'move_tool', toolId, slot: target })));
     }
     // The rules refuse it and say why: a tool is never dropped. The menu's Drop line is there, off, saying so.
     const drop = command({ type: 'discard', from: 'backpack', itemId: toolId, count: 1 });
     buttons.push(button('Drop', drop, false, KEPT_ON_BELT));
     slots.push({
-      slot, keyLabel: slotLabel(bindings, slot), toolId, itemId: toolId, name: ITEMS[toolId].name,
+      slot, keyLabel: slotLabel(slot), toolId, itemId: toolId, name: ITEMS[toolId].name,
       description: ITEMS[toolId].description, selected, buttons, drop,
     });
   });
   return slots;
 }
 
-/** `bindings` are the keys as they are bound now, for the numbers on the belt. */
-export function buildInventoryPanel(state: GameState, playerId: PlayerId = 0, bindings: KeyBindings = DEFAULT_KEY_BINDINGS): InventoryBody {
+/** `bindings` are the keys as they are bound now, for the quick slots. */
+export function buildInventoryPanel(state: GameState, playerId: PlayerId = 0, bindings: KeyBindings = DEFAULT_KEY_BINDINGS, patternedMeters = false): InventoryBody {
   const inventory = selectInventory(state, playerId);
   const rewards = inventory.pendingRewards;
-  const crew = crewInGiveReach(state, playerOf(state, playerId));
-  const backpack = itemSlots(inventory.backpack, inventory.backpackSlots, 'backpack', inventory, state, crew);
-  const cargo = itemSlots(inventory.cargo, inventory.cargoSlots, 'cargo', inventory, state, crew);
-  const belt = beltSlots(state, playerId, bindings);
+  const player = playerOf(state, playerId);
+  const crew = crewInGiveReach(state, player);
+  const backpack = itemSlots(inventory.backpack, inventory.backpackSlots, 'backpack', inventory, state, player, crew);
+  const cargo = itemSlots(inventory.cargo, inventory.cargoSlots, 'cargo', inventory, state, player, crew);
+  const belt = beltSlots(state, playerId);
   // What the info panel says of each item on the sheet: once an item, however many stacks of it there are.
   const info: Partial<Record<ItemId, ItemInfoModel>> = {};
   const describe = (itemId: ItemId | null): void => {
@@ -159,8 +166,22 @@ export function buildInventoryPanel(state: GameState, playerId: PlayerId = 0, bi
   for (const slot of backpack) describe(slot.itemId);
   for (const item of inventory.keyItems) describe(item.itemId);
   for (const slot of cargo) describe(slot.itemId);
+  const link = (label: string, panel: Extract<InterfaceIntent, { type: 'open_panel' }>['panel'], key: InputAction): ButtonModel =>
+    button(label, { type: 'open_panel', panel }, true, bindings[key].length ? primaryKey(bindings, key) : null);
   return {
     id: 'inventory',
+    navigation: [
+      link('Crafting', 'crafting', 'craft'), link('Canoe Builder', 'canoe_builder', 'canoeBuilder'),
+      link('Quests', 'quest_log', 'questLog'), link('Map', 'map', 'map'), link('Notebook', 'notebook', 'notebook'),
+      button('Menu', { type: 'open_panel', panel: 'pause' }),
+    ],
+    patternedMeters,
+    meters: buildMeters(state, playerId),
+    quick: buildHotbar(state, bindings, playerId).map((entry, slot) => ({
+      ...entry, clear: entry.itemId ? command({ type: 'assign_quick', slot, itemId: null }) : null,
+    })),
+    clearQuick: button('Clear slots', command({ type: 'assign_quick', slot: null, itemId: null }), !!player.quickSlots),
+    campButton: campButton(state, playerId),
     backpack: {
       label: `Backpack ${inventory.backpack.length} / ${inventory.backpackSlots}`,
       slots: backpack,

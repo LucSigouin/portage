@@ -3,7 +3,7 @@
  * and each standing ping is a mark in its player's colour on the map. (The minimap, which pinned far pings to its
  * rim, is gone: Luc, 2026-11-16. The map's repaint on a ping is held in chart.test.ts.)
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { CREW_MARKS } from '../../src/data/index.ts';
 import { buildInterfaceModel } from '../../src/client/viewmodels/index.ts';
 import { chartPings } from '../../src/client/viewmodels/chart.ts';
@@ -82,19 +82,86 @@ describe('a click on the map panel', () => {
 
 describe('the map panel\'s chart, clicked', () => {
   /** A stand-in for the page: a round card holding a canvas 400 pixels a side, its corner at (100, 50). */
-  function page() {
+  function page(withCamp = false) {
     const listeners = new Map<string, (event: unknown) => void>();
     const attributes = new Map<string, string>();
+    const camp = { dataset: { left: '0.5', top: '0.5' } };
     const card = {
+      style: { setProperty() {}, removeProperty() {} },
+      contains: (node: unknown) => node === camp,
+      querySelector: (name: string) => name === '.iw-chart-layer' ? canvas : null,
+      querySelectorAll: () => [],
+      removeAttribute: (name: string) => void attributes.delete(name),
       addEventListener: (type: string, listener: (event: unknown) => void) => void listeners.set(type, listener),
       removeEventListener: (type: string) => void listeners.delete(type),
       setAttribute: (name: string, value: string) => void attributes.set(name, value),
     };
-    const canvas = { parentElement: card, getBoundingClientRect: () => ({ left: 100, top: 50, width: 400, height: 545 }), getContext: () => null };
+    const canvas = {
+      parentElement: card,
+      ownerDocument: {
+        elementFromPoint: (x: number, y: number) => ({
+          closest: (selector: string) => withCamp && x === 300 && y === 322.5 && selector === '.iw-site-pin' ? camp : null,
+        }),
+      },
+      getBoundingClientRect: () => ({ left: 100, top: 50, width: 400, height: 545 }),
+      getContext: () => null,
+    };
     const holder = { querySelector: () => canvas } as unknown as HTMLElement;
     return { holder, listeners, attributes };
   }
   const chartOf = (pings: ChartPingModel[]) => ({ pings, named: [] });
+
+  it('marks the spot on the visible frame of a wheel glide and cancels that glide on press', () => {
+    const { holder, listeners } = page();
+    const chart = new MapChart();
+    const sent: InterfaceIntent[] = [];
+    chart.listen(intent => sent.push(intent));
+    let now = 0;
+    let frame: (() => void) | undefined;
+    vi.stubGlobal('window', { matchMedia: () => ({ matches: false }) });
+    vi.stubGlobal('requestAnimationFrame', (callback: () => void) => { frame = callback; return 1; });
+    vi.stubGlobal('cancelAnimationFrame', () => { frame = undefined; });
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
+    try {
+      chart.follow(holder, chartOf([]));
+      const wheel = { clientX: 300, clientY: 322.5, deltaY: -100, preventDefault() {} };
+      listeners.get('wheel')!(wheel);
+      listeners.get('wheel')!(wheel);
+      now = 40;
+      frame!();
+      const visible = chart.zoomNow();
+      expect(visible.zoom).toBeGreaterThan(1);
+      expect(visible.zoom).toBeLessThan(Math.exp(.44));
+      const press = { button: 0, pointerId: 1, clientX: 332, clientY: 322.5 };
+      listeners.get('pointerdown')!(press);
+      expect(frame).toBeUndefined();
+      listeners.get('pointerup')!(press);
+      listeners.get('click')!(press);
+      expect(sent.map(commandOf)).toEqual([{ type: 'ping', x: Math.round(32 * 3000 / (545 * visible.zoom)), z: 0 }]);
+      chart.follow(holder, { ...chartOf([]), reduceMotion: true });
+      listeners.get('wheel')!({ ...wheel, deltaY: 300 });
+      expect(frame).toBeUndefined();
+      expect(chart.zoomNow().zoom).toBe(1);
+    } finally {
+      chart.dispose();
+      clock.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('a click captured by the sheet over a camp zooms in and back without moving the shared mark', () => {
+    const sent: InterfaceIntent[] = [];
+    const chart = new MapChart();
+    chart.listen((intent) => void sent.push(intent));
+    const { holder, listeners } = page(true);
+    chart.follow(holder, chartOf([ping(0, middle.x, middle.z)]));
+    const click = () => listeners.get('click')!({ button: 0, clientX: 300, clientY: 322.5 });
+    click();
+    expect(chart.zoomNow().zoom).toBeGreaterThan(1);
+    click();
+    expect(chart.zoomNow().zoom).toBe(1);
+    expect(sent).toEqual([]);
+  });
 
   it('sends the ping for the spot clicked, and says on the card that it can be clicked', () => {
     const sent: InterfaceIntent[] = [];
@@ -176,8 +243,8 @@ describe('a ping\'s mark', () => {
     };
     paintPingMarks(context as unknown as CanvasRenderingContext2D, [{ x: 50, y: 60, color: '#d5a542' }, { x: 120, y: 30, color: '#6b8396' }], 2);
     expect(calls).toEqual([
-      'fill #d5a542 8', 'stroke #2a2b33', 'fill #2a2b33 1',
-      'fill #6b8396 8', 'stroke #2a2b33', 'fill #2a2b33 1',
+      'stroke #fff7d9', 'fill #d5a542 8', 'stroke #2a2b33', 'fill #ffdc84 1', 'stroke #2a2b33',
+      'stroke #fff7d9', 'fill #6b8396 8', 'stroke #2a2b33', 'fill #ffdc84 1', 'stroke #2a2b33',
     ]);
     // Taller than wide, and big enough to hit: its grab reaches past its own points.
     expect(PING_MARK.tall).toBeGreaterThan(PING_MARK.wide);

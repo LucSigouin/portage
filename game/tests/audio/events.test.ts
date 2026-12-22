@@ -19,7 +19,15 @@ describe('event cues', () => {
     expect(Object.keys(EVENT_CUES).sort()).toEqual([...EVENT_TYPES].sort());
     expect([...SEAM_TYPES].sort()).toEqual([...SEAM_EVENTS].sort());
     // 53: the portage's four (51, was 47), then the last act's two (`tom_met`, `plane_passed`, wave 7, now in the union).
-    expect(EVENT_TYPES.length).toBe(53);
+    // The camp, earning and applying a finish, and the two loose pages.
+    // 58 adds the crew ringing Wren’s bell.
+    expect(EVENT_TYPES.length).toBe(58);
+  });
+
+  it('plays paper for both pages and one brass catch for the crew reward', () => {
+    expect(cueOf(SAMPLE_EVENTS.pilot_read)).toBe('paper_turn');
+    expect(cueOf({ ...SAMPLE_EVENTS.pilot_read, type: 'pilot_read', page: 'pilot_log' })).toBe('paper_turn');
+    expect(cueOf({ ...SAMPLE_EVENTS.finish_earned, type: 'finish_earned', finish: 'pilot' })).toBe('map_case');
   });
 
   it('gives every event a known cue or a deliberate silence', () => {

@@ -3,11 +3,14 @@
 // B2's own hull space: bow toward +z, y = 0 at the keel amidships. canoe.ts turns it to face -z and
 // sinks it by the draft. Attachments live in attachments.js and attachments.ts.
 import * as THREE from 'three';
-import { Builder, piece, setSpan, nextId, THIN } from './geo.js';
+import { Builder, nextId, THIN } from './geo.js';
+import { FINISHES } from '../../data/finishes.ts';
 import { PAL } from './palette.js';
 import { KIND } from './detail.js';
 import { CREW_LAYER } from './post.js';
 import { dressAs } from '../cast.ts';
+import { kneelAtHull } from '../canoe/shore-bail.ts';
+import { bendKnee, stepFoot } from '../gait.ts';
 
 const B2_LENGTH = 5.6;
 
@@ -56,7 +59,7 @@ const BARK = '#ece5d2';
 const CRACK = '#232327';
 const flake = (i, j) => (((i * 73 + j * 151 + 7) * 2654435761) >>> 0) / 4294967296;
 
-export function buildHull(shape, tier = 0) {
+export function buildHull(shape, tier = 0, finish = 'pines', fishBlaze = false) {
   const { HULL, HL, hullHW, hullSheer, hullKeel, hullPoint } = shape;
   const b = new Builder(11);
   const old = tier < 2;
@@ -120,9 +123,9 @@ export function buildHull(shape, tier = 0) {
     const side = sideOf(j);
     return patches.find((p) => p.side === side && i >= p.i0 && i <= p.i1 && p.rows.includes(r));
   };
-  const paint = tier === 3 ? [PAL.woodLight, '#efe6cf', PAL.rust, '#a04c37', '#874233', '#874233', '#874233']
+  const paint = FINISHES[finish].paint ?? (tier === 3 ? [PAL.woodLight, '#efe6cf', PAL.rust, '#a04c37', '#874233', '#874233', '#874233']
     : tier === 2 ? [PAL.woodLight, PAL.rust, '#bd5c40', '#a04c37', '#874233', '#874233', '#874233']
-      : ['#cfc5ad', '#b9917f', '#ad8776', '#a17f70', '#93786b', '#93786b', '#93786b']; // sun-faded
+      : ['#cfc5ad', '#b9917f', '#ad8776', '#a17f70', '#93786b', '#93786b', '#93786b']); // sun-faded
   // on the old hull the paint has flaked off in places, down to grey wood
   const bare = (i, j) => old && rowOf(j) > 0 && flake(i, j) < 0.42;
   // each patch carries its own frame (metres along the hull, metres up the strakes) for its row of stitches
@@ -218,7 +221,7 @@ export function buildHull(shape, tier = 0) {
 
   // gunwales, tacked down every hand-span
   const railR = old ? 0.027 : 0.036;
-  const railColor = old ? PAL.woodDark : tier >= 3 ? '#efe6cf' : PAL.wood;
+  const railColor = FINISHES[finish].paint?.[0] ?? (old ? PAL.woodDark : tier >= 3 ? '#efe6cf' : PAL.wood);
   for (const j of [0, NR]) {
     const pts = outer.map((row) => [row[j].x, row[j].y + 0.004, row[j].z]);
     if (old && j === 0) {
@@ -332,6 +335,27 @@ export function buildHull(shape, tier = 0) {
     });
     for (const z of [-0.36 * HL, 0, 0.36 * HL]) b.box(0.52, 0.012, 0.05, PAL.woodDark, { pos: [0, HULL.floor + 0.024, z] });
   }
+  // Hourglass Portage's two ivory fish, swimming bow-ward on a red
+  // cedar blaze. Leave repairs, sheathing and the original paint intact.
+  // A single strip of coloured cells follows each flank near the stern.
+  if (fishBlaze) {
+    const profile = [[-.99, .03], [-.83, .03], [-.82, .25], [-.55, .07],
+      [-.32, .21], [.06, .28], [.38, .25], [.48, .23], [.67, .15], [.78, .03], [.99, .03]];
+    for (const side of [-1, 1]) {
+      const id = nextId();
+      const strip = profile.map(([x, r]) => {
+        const edge = Math.abs(x) > .92 ? .77 : 1;
+        return [-edge, -.41 - r, -.41, -.41 + r * .5, -.41 + r, 0, .41 - r, .41, .41 + r * .5, .41 + r, edge].map(y =>
+          hullPoint(-.411 + x * .056, side * (old ? .834 + y * .105 : .695 + y * .089), -.004));
+      });
+      if (side < 0) strip.reverse();
+      b.grid(strip, (i, j) => {
+        const col = side > 0 ? i : profile.length - 2 - i;
+        if (col === 6 && j % 5 === 2) return '#582d20';
+        return col >= 2 && col <= 8 && j % 5 >= 1 && j % 5 <= 3 ? '#fff2bd' : '#b43319';
+      }, () => id, { kind: KIND.PLAIN });
+    }
+  }
   const mesh = b.mesh();
   // The hero pass (post.js) takes the world's water out from inside this shape: see PREFILL there.
   mesh.userData.hull = { halfLength: HL, halfBeam: HULL.B / 2, depth: HULL.D, scale: HULL.k };
@@ -356,7 +380,7 @@ export function buildBilge(shape) {
 
 // Everything a broke paddler owns. crewed: someone kneels amidships (seats 2 and 3 of the rules engine), so the
 // loose kit is shoved up against the thwart, out of their way. Left out, it is B2's layout exactly.
-export function buildStarterKit(shape, crewed = false) {
+export function buildStarterKit(shape, crewed = false, packed = false) {
   const b = new Builder(23);
   // B2 laid it out in a 5.6 m hull, on a floor 6 cm up
   b.root = new THREE.Matrix4().makeTranslation(0, shape.HULL.floor - 0.06, 0).multiply(new THREE.Matrix4().makeScale(1, shape.HULL.D / 0.4, shape.HULL.k));
@@ -367,35 +391,54 @@ export function buildStarterKit(shape, crewed = false) {
   const cordZ = crewed ? 0.1 : 0.3;
   // bailing tin
   b.cyl(0.07, 0.065, 0.13, PAL.tin, { pos: [0.16, 0.16, tinZ], rot: [0.5, 0.3, 0.9] }, 9);
+  // Keep the loose tin at the start of the kit's vertex stream. Lifting it never needs another draw.
+  const afterTin = b.p.length / 3;
   // rope coil in the bow
   b.torus(0.13, 0.03, '#d9c79b', { pos: [0, 0.16, 1.95], rot: [Math.PI / 2, 0, 0], kind: KIND.ROPE }, 14);
   b.torus(0.1, 0.028, '#cdb98a', { pos: [0.01, 0.2, 1.95], rot: [Math.PI / 2, 0, 0.6], kind: KIND.ROPE }, 14);
   b.torus(0.075, 0.026, '#d9c79b', { pos: [0.005, 0.24, 1.955], rot: [Math.PI / 2, 0, 1.4], kind: KIND.ROPE }, 12);
-  // pack and bedroll amidships
-  b.box(0.42, 0.3, 0.3, PAL.canvasSage, { pos: [0, 0.27, packZ], rot: [0, 0.15, 0], kind: KIND.CLOTH });
-  for (const sx of [-0.1, 0.1]) b.box(0.035, 0.31, 0.31, PAL.woodDark, { pos: [sx, 0.27, packZ + sx * -0.15], rot: [0, 0.15, 0], kind: KIND.PLAIN }); // pack straps
-  b.box(0.44, 0.05, 0.1, PAL.woodDark, { pos: [0, 0.34, packZ], rot: [0, 0.15, 0] });
-  b.cyl(0.1, 0.1, 0.5, PAL.cream, { pos: [0, 0.48, packZ], rot: [0, 0.15, Math.PI / 2] }, 9);
-  for (const sx of [-0.14, 0.14]) b.cyl(0.104, 0.104, 0.04, PAL.rust, { pos: [sx, 0.48, packZ + sx * -0.15], rot: [0, 0.15, Math.PI / 2] }, 9);
+  // A real camp bag on the shelf replaces this generic bedroll.
+  if (!packed) {
+    b.box(0.42, 0.3, 0.3, PAL.canvasSage, { pos: [0, 0.27, packZ], rot: [0, 0.15, 0], kind: KIND.CLOTH });
+    for (const sx of [-0.1, 0.1]) b.box(0.035, 0.31, 0.31, PAL.woodDark, { pos: [sx, 0.27, packZ + sx * -0.15], rot: [0, 0.15, 0], kind: KIND.PLAIN }); // pack straps
+    b.box(0.44, 0.05, 0.1, PAL.woodDark, { pos: [0, 0.34, packZ], rot: [0, 0.15, 0] });
+    b.cyl(0.1, 0.1, 0.5, PAL.cream, { pos: [0, 0.48, packZ], rot: [0, 0.15, Math.PI / 2] }, 9);
+    for (const sx of [-0.14, 0.14]) b.cyl(0.104, 0.104, 0.04, PAL.rust, { pos: [sx, 0.48, packZ + sx * -0.15], rot: [0, 0.15, Math.PI / 2] }, 9);
+  }
   // spruce-gum tin and a stick, lying about
   b.cyl(0.045, 0.045, 0.06, PAL.ochre, { pos: [-0.15, 0.13, gumZ] }, 8);
-  // the painter line trailing off the bow
+  // The painter is tied to the deck, independent of the raised cargo floor.
+  // Work in hull space, using the same centre ridge as the deck in buildHull.
+  const kitFrame = b.root;
+  b.root = null;
+  const bow = shape.HL;
+  const tie = 0.965 * bow;
   b.tube(
     [
-      [0, 0.69, 2.74],
-      [0.05, 0.62, 2.83],
-      [0.09, 0.3, 2.86],
-      [0.1, 0.02, 2.8],
+      [0, shape.sheerAt(tie) + 0.032, tie],
+      [0.01, shape.sheerAt(bow) + 0.055, bow],
+      [0.035, shape.sheerAt(bow) + 0.01, bow + 0.045],
+      [0.065, shape.HULL.D, bow + 0.052],
+      [0.09, shape.HULL.draft - 0.04, bow - 0.02],
     ],
     0.014,
     '#d9c79b',
-    { steps: 10, kind: KIND.ROPE },
+    { steps: 12, id: THIN, kind: KIND.ROPE },
     5
   );
+  b.root = kitFrame;
   // a tin patch kit and a twist of spare cord
   b.box(0.13, 0.05, 0.09, PAL.tin, { pos: [0.14, 0.125, patchZ], rot: [0, 0.5, 0] });
   b.torus(0.05, 0.013, '#cdb98a', { pos: [-0.17, 0.115, cordZ], rot: [Math.PI / 2, 0, 0.3], kind: KIND.ROPE }, 10);
-  return b.mesh();
+  const kit = b.mesh();
+  kit.name = 'Starter kit';
+  kit.userData.afterTin = afterTin;
+  return kit;
+}
+
+export function showStarterTin(kit, aboard) {
+  const start = aboard ? 0 : kit.userData.afterTin;
+  if (kit.geometry.drawRange.start !== start) kit.geometry.setDrawRange(start, Infinity);
 }
 
 function buildPaddle() {
@@ -411,6 +454,19 @@ function buildPaddle() {
 const _v = new THREE.Vector3();
 const _n = new THREE.Vector3();
 const _h = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0);
+const DOWN = new THREE.Vector3(0, -1, 0);
+const FLIP = new THREE.Quaternion(1, 0, 0, 0);
+const along = new THREE.Vector3();
+
+// A sleeve and a trouser leg hang DOWN. Swinging from +y directly made
+// them spin around the vertical as a knee or elbow passed under its joint.
+function limb(mesh, from, to, radius) {
+  along.subVectors(to, from);
+  mesh.position.addVectors(from, to).multiplyScalar(0.5);
+  mesh.scale.set(radius, along.length(), radius);
+  mesh.quaternion.setFromUnitVectors(DOWN, along.normalize()).multiply(FLIP);
+}
 // An arm: shoulder to elbow, elbow to hand, and how far short of dead straight it stops.
 const ARM_UPPER = 0.28;
 const ARM_FORE = 0.27;
@@ -431,56 +487,18 @@ function ik(a, c, l1, l2, hint, elbow, hand) {
 }
 
 // outfit: { coat, toque, legs } colours, so each of a crew of four reads as their own person
-// character: who this is (data/cast.ts). Left out, or 'voyageur': the paddler below, as ever.
+// character: one of the four drawings on this rig (data/cast.ts).
 export function createPaddler({ coat: coatColor = PAL.ochre, toque = '#a9483a', legs = '#57697b' } = {}, character = 'voyageur') {
   const root = new THREE.Group();
   const torso = new THREE.Group();
   root.add(torso);
-  const tb = new Builder(5);
-  tb.kind = KIND.CLOTH; // wool coat, scarf and toque
-  const coat = nextId();
-  tb.cyl(0.135, 0.195, 0.5, coatColor, { pos: [0, 0.25, 0], id: coat, flat: true }, 10);
-  tb.sphere(0.16, coatColor, { pos: [0, 0.46, 0], scale: [1.3, 0.5, 0.92], id: coat, flat: true }, 10);
-  tb.box(0.012, 0.36, 0.01, '#a57f2e', { pos: [0, 0.27, 0.172], rot: [0.12, 0, 0], flat: true }); // button placket
-  tb.torus(0.1, 0.036, PAL.rust, { pos: [0, 0.525, 0], rot: [Math.PI / 2, 0, 0] }, 10);
-  tb.box(0.07, 0.2, 0.03, PAL.rust, { pos: [0.07, 0.43, -0.14], rot: [0.25, 0, -0.15] });
-  // storybook proportions: a big head under a toque
-  const head = tb.sphere(0.135, PAL.skin, { pos: [0, 0.69, 0.008], flat: true, kind: KIND.PLAIN }, 12);
-  tb.sphere(0.143, toque, { pos: [0, 0.772, -0.014], scale: [1, 0.8, 1], flat: true }, 12);
-  tb.torus(0.136, 0.034, PAL.cream, { pos: [0, 0.758, -0.012], rot: [Math.PI / 2 + 0.16, 0, 0] }, 12);
-  tb.sphere(0.05, PAL.cream, { pos: [0, 0.905, -0.03] }, 8);
-  for (const sx of [-0.052, 0.052]) tb.sphere(0.02, PAL.ink, { pos: [sx, 0.675, 0.128], id: head, flat: true, kind: KIND.PLAIN }, 6);
-  for (const y of [0.16, 0.26, 0.36]) tb.sphere(0.014, '#6b4f1e', { pos: [0.012, y, 0.176 - (y - 0.27) * 0.12], id: coat, flat: true, kind: KIND.PLAIN }, 6); // coat buttons
-  torso.add(tb.mesh());
-
-  const limbGeo = new THREE.CylinderGeometry(1, 1, 1, 8);
-  const ballGeo = new THREE.SphereGeometry(1, 8, 6);
-  const bootGeo = new THREE.BoxGeometry(0.1, 0.09, 0.21);
-  const mk = (geo, color, id) => {
-    const m = piece(geo, color, 0, id);
-    root.add(m);
-    return m;
+  const dressed = dressAs(character, torso, { coat: coatColor, toque, legs });
+  const side = (meshes) => {
+    root.add(...Object.values(meshes));
+    return { ...meshes, S: new THREE.Vector3(), E: new THREE.Vector3(), H: new THREE.Vector3(), hip: new THREE.Vector3() };
   };
-  const side = (color, legColor) => {
-    const aid = nextId();
-    const lid = nextId();
-    return {
-      upper: mk(limbGeo, color, aid),
-      fore: mk(limbGeo, color, aid),
-      elbow: mk(ballGeo, color, aid),
-      mitt: mk(ballGeo, '#454d5c'),
-      thigh: mk(limbGeo, legColor, lid),
-      shin: mk(limbGeo, legColor, lid),
-      knee: mk(ballGeo, legColor, lid),
-      boot: mk(bootGeo, '#5a4538'),
-      S: new THREE.Vector3(),
-      E: new THREE.Vector3(),
-      H: new THREE.Vector3(),
-      hip: new THREE.Vector3(),
-    };
-  };
-  const L = side(coatColor, legs);
-  const R = side(coatColor, legs);
+  const L = side(dressed.L);
+  const R = side(dressed.R);
 
   const paddle = buildPaddle();
   root.add(paddle);
@@ -496,9 +514,11 @@ export function createPaddler({ coat: coatColor = PAL.ochre, toque = '#a9483a', 
   // cannot reach rides up the shaft toward the grip until the arm can, by slideL or slideR at the most: the hand
   // stays on the shaft, and no arm is drawn short of it. Left out: the hands go where they are told, as far as they reach.
   function pose(p) {
-    torso.position.set(0, p.hipY, 0);
+    torso.position.set(p.shift ?? 0, p.hipY, 0);
     torso.rotation.set(p.lean, p.twist, p.tilt || 0, 'YXZ');
     torso.updateMatrix();
+    dressed.neck.rotation.set(p.nod ?? 0, p.look ?? 0, p.level ?? 0, 'YXZ');
+    dressed.neck.updateMatrixWorld();
     for (const [s, sg, hand, knee, foot, bend, slide] of [
       [L, 1, p.handL, p.kneeL, p.footL, p.elbowL, p.slideL],
       [R, -1, p.handR, p.kneeR, p.footR, p.elbowR, p.slideR],
@@ -514,19 +534,33 @@ export function createPaddler({ coat: coatColor = PAL.ochre, toque = '#a9483a', 
       if (bend) hint.copy(bend);
       else hint.set(sg * 0.5, -1, -0.45);
       ik(s.S, hand, ARM_UPPER, ARM_FORE, hint, s.E, s.H);
-      setSpan(s.upper, s.S, s.E, 0.058);
-      setSpan(s.fore, s.E, s.H, 0.05);
+      limb(s.upper, s.S, s.E, 0.058);
+      limb(s.fore, s.E, s.H, 0.05);
       s.elbow.position.copy(s.E);
       s.elbow.scale.setScalar(0.058);
       s.mitt.position.copy(s.H);
       s.mitt.scale.setScalar(0.062);
-      s.hip.set(sg * 0.09, p.hipY + 0.03, 0);
-      setSpan(s.thigh, s.hip, knee, 0.075);
-      setSpan(s.shin, knee, foot, 0.062);
+      s.mitt.rotation.set(sg > 0 ? p.wristL ?? 0 : p.wristR ?? 0, 0, 0);
+      const bootZ = foot.z + 0.045 * Math.cos(p.footYaw || 0);
+      if (p.sole) {
+        // The sole is 5 cm below the boot's origin. Put its whole plane against
+        // the slope, sharing the difference between thigh and shin.
+        const n = p.sole;
+        const rise = (0.05 - n.x * foot.x - n.z * bootZ) / n.y - 0.05;
+        foot.y += rise;
+        knee.y += rise * 0.5;
+      }
+      s.hip.set(sg * 0.09 + (p.shift ?? 0), p.hipY + 0.03, sg * (p.hipSwing ?? 0));
+      if (p.bend) bendKnee(s.hip, knee, foot, p.bend);
+      limb(s.thigh, s.hip, knee, 0.075);
+      limb(s.shin, knee, foot, 0.062);
       s.knee.position.copy(knee);
       s.knee.scale.setScalar(0.075);
-      s.boot.position.set(foot.x, foot.y - 0.01, foot.z + 0.045 * Math.cos(p.footYaw || 0));
-      s.boot.rotation.set(0, p.footYaw || 0, 0);
+      s.boot.position.set(foot.x, foot.y - 0.01, bootZ);
+      if (p.sole) s.boot.quaternion.setFromUnitVectors(UP, p.sole);
+      else s.boot.rotation.set(0, p.footYaw || 0, 0);
+      const pitch = sg > 0 ? p.pitchL : p.pitchR;
+      if (pitch) s.boot.rotateX(pitch);
     }
   }
 
@@ -541,11 +575,9 @@ export function createPaddler({ coat: coatColor = PAL.ochre, toque = '#a9483a', 
     paddle.position.copy(G);
   }
 
-  // Anyone but the voyageur: look/cast.ts redraws the torso, the head and the limbs' sizes and colours on this rig.
-  dressAs(character, { torso, L, R }, { coat: coatColor, toque, legs });
   // every piece of a figure is the crew's: the pen draws its edge against anything else as a contour
   root.traverse((object) => object.layers.enable(CREW_LAYER));
-  return { root, pose, setPaddle, paddle, L, R };
+  return { root, pose, setPaddle, paddle, L, R, stance: dressed.stance };
 }
 
 // The stroke, as keys round one cycle, paddling on the figure's left (+x; the right mirrors it). Each key:
@@ -689,6 +721,8 @@ export function createCrew(outfit, character) {
     if (!tin) {
       const b = new Builder(31);
       b.cyl(0.07, 0.065, 0.13, PAL.tin, { pos: [0, 0, 0] }, 9);
+      b.cyl(0.072, 0.072, 0.012, PAL.cream, { pos: [0, 0.064, 0] }, 9);
+      b.cyl(0.061, 0.061, 0.004, PAL.inkBlue, { pos: [0, 0.071, 0] }, 9);
       tin = b.mesh();
       tin.layers.enable(CREW_LAYER);
       paddler.root.add(tin);
@@ -723,6 +757,7 @@ export function createCrew(outfit, character) {
       const bail = more?.bail ?? 0;
       const doze = more?.sleep ?? 0;
       const s = side >= 0 ? 1 : -1;
+      const pour = more?.bailSide ?? s;
       const cross = Math.min(1, Math.max(0, more?.cross ?? 1));
       const pull = phase < STROKE_PULL;
       // stroke pose (paddler-local), from the keys round the cycle: grip, aim, feather, reach
@@ -755,8 +790,9 @@ export function createCrew(outfit, character) {
       // rests on, not through it.
       const working = effort > 0 ? smooth(0, 1, effort) : 0;
       const laid = restHeight(more?.rail);
-      Gi.set(-0.5, laid, 0.4);
-      Ai.set(0.95, laid - 0.02, 0.44);
+      const stow = more?.bailSide ? 0.28 * bail : 0;
+      Gi.set(-0.5, laid, 0.4 + stow);
+      Ai.set(0.95, laid - 0.02, 0.44 + stow);
       if (working > 0) {
         const over = REST_LIFT * 4 * working * (1 - working);
         G.lerp(Gi, 1 - working);
@@ -847,23 +883,29 @@ export function createCrew(outfit, character) {
       elbowL.set(0.5 + (TOP_ELBOW[0] - 0.5) * gripL, lowDown + (TOP_ELBOW[1] - lowDown) * gripL, -0.45 + (TOP_ELBOW[2] + 0.45) * gripL);
       elbowR.set(-0.5 - (TOP_ELBOW[0] - 0.5) * gripR, lowDown + (TOP_ELBOW[1] - lowDown) * gripR, -0.45 + (TOP_ELBOW[2] + 0.45) * gripR);
       const reach = key[7];
-      let lean = 0.1 + effort * (0.06 + 0.12 * reach);
-      let twist = -lead * effort * (0.34 * (reach - 0.5));
+      // Load the blade on entry, unwind through the pull, then sit up
+      // for the exit. Ease the shoulders ahead into the next catch. Keep
+      // the shortened stroke between an outrigger's spars as drawn.
+      const drive = well > 0 ? 0 : working * (1 - carried);
+      const press = smooth(0.06, 0.23, phase) * (1 - smooth(0.23, 0.385, phase));
+      const release = smooth(0.585, 0.715, phase) * (1 - smooth(0.715, 0.96, phase));
+      let lean = 0.1 + effort * (0.06 + 0.12 * reach) - 0.055 * release * drive;
+      let twist = -lead * (effort * (0.34 * (reach - 0.5)) + drive * (0.035 * press - 0.05 * release));
       // Working in an outrigger's well, the kneeler leans out over the gunwale.
-      let tilt = -lead * effort * (well > 0 ? 0.05 + STROKE_WELL_LEAN : 0.05);
+      let tilt = -lead * (effort * (well > 0 ? 0.05 + STROKE_WELL_LEAN : 0.05) + drive * (0.009 * press - 0.025 * release));
       if (bail > 0) {
         // dip the tin between the knees, lift it, tip it over the side; the other hand braces on the far gunwale
         const u = more.bailPhase ?? 0;
         const up = u < 0.45 ? 1 - smooth(0, 0.35, u) : smooth(0.45, 0.8, u); // 0 in the bilge, 1 over the side
-        scoop.set(-s * 0.02, -0.1, 0.42);
-        toss.set(s * 0.5, 0.2, 0.26);
+        scoop.set(-pour * 0.02, -0.1, 0.42);
+        toss.set(pour * 0.5, more?.bailSide ? 0.32 : 0.2, 0.26);
         tinAt.lerpVectors(scoop, toss, up);
         tinAt.y += 0.1 * Math.sin(up * Math.PI);
-        brace.set(-s * 0.4, 0.1, 0.3);
-        (s >= 0 ? handL : handR).lerp(tinAt, bail);
-        (s >= 0 ? handR : handL).lerp(brace, bail);
+        brace.set(-pour * 0.4, 0.1, 0.3);
+        (pour >= 0 ? handL : handR).lerp(tinAt, bail);
+        (pour >= 0 ? handR : handL).lerp(brace, bail);
         lean += (0.5 - 0.34 * up - lean) * bail;
-        twist += (s * 0.3 * up - twist) * bail;
+        twist += (pour * 0.3 * up - twist) * bail;
         tilt *= 1 - bail;
       }
       if (doze > 0) {
@@ -883,11 +925,21 @@ export function createCrew(outfit, character) {
         kFootL.set(0.13, down + 0.02, -0.06);
         kFootR.set(-0.13, down + 0.02, -0.06);
       }
+      // Keep the eyes up through the drive. Sight down the coming turn
+      // and glance down to follow the tin as the bilge is scooped dry.
+      const awake = (1 - bail) * (1 - doze);
+      const steering = (more?.steering ?? 0) * awake;
+      const roll = working * awake * (0.12 + 0.23 * feather);
       paddler.pose({
         hipY: 0.02,
         lean,
         twist,
         tilt,
+        look: -0.76 * twist * awake - 0.38 * steering + 0.09 * lead * working * awake,
+        nod: -0.72 * (lean - 0.1) * awake + 0.135 * bail + 0.1 * doze,
+        level: -0.65 * tilt * awake + 0.055 * steering,
+        wristL: -roll - 0.27 * gripL * awake,
+        wristR: -roll - 0.27 * gripR * awake,
         handL,
         handR,
         elbowL,
@@ -904,12 +956,12 @@ export function createCrew(outfit, character) {
       });
       if (bail > 0.02) {
         // the tin rides in the hand that holds it, and tips outward at the top of the lift
-        const held = (s >= 0 ? paddler.L : paddler.R).H;
+        const held = (pour >= 0 ? paddler.L : paddler.R).H;
         const tipped = smooth(0.74, 0.9, more.bailPhase ?? 0) * (1 - smooth(0.94, 1, more.bailPhase ?? 0));
         const mesh = bailingTin();
         mesh.visible = true;
         mesh.position.set(held.x, held.y - 0.04, held.z);
-        mesh.rotation.set(0, 0, -s * 1.9 * tipped * bail);
+        mesh.rotation.set(0, 0, -pour * 1.9 * tipped * bail);
       } else if (tin) {
         tin.visible = false;
       }
@@ -935,7 +987,7 @@ export function createCrew(outfit, character) {
     // is in the right hand, carried a little forward and up. jump: { trail, tuck, arms, crouch }, each 0..1 (see
     // look/jump-pose.ts): the legs trailing from the push, the knees drawn up, the arms thrown up, and the knees
     // giving over planted feet on landing. Left out, or all 0: the figure stands and walks exactly as it did.
-    stand(t, stride = 0, moving = 0, lying = 0, holding = false, jump = null) {
+    stand(t, stride = 0, moving = 0, lying = 0, holding = false, jump = null, sole = null, shore = null, run = 0, bank = 0, sitting = 0) {
       if (tin) tin.visible = false;
       if (paddler.paddle.parent === paddler.root) paddler.paddle.visible = false;
       const up = 1 - lying;
@@ -943,34 +995,99 @@ export function createCrew(outfit, character) {
       const tuck = jump ? jump.tuck * up : 0;
       const arms = jump ? jump.arms * up : 0;
       const crouch = jump ? jump.crouch * up : 0;
-      // Off the ground the stride is held where it was, a little closed: a running jump keeps one leg ahead.
-      const swing = Math.sin(stride) * 0.2 * moving * (1 - 0.4 * tuck);
-      const liftL = Math.max(0, Math.cos(stride)) * 0.07 * moving;
-      const liftR = Math.max(0, -Math.cos(stride)) * 0.07 * moving;
-      const carry = holding ? up : 0;
-      // The arms swing against the legs; a hand with a tool in it swings less, and is thrown up less in a jump.
-      // Up means to the chest and out ahead, the elbows bent: a swing for balance, not hands in the air.
+      // Keep each figure's resting stance. At speed the shoulders and
+      // pelvis counter-rotate, and weight settles over the supporting boot.
+      // Suppress the stride through the tuck and the compression on landing.
+      const stance = paddler.stance;
+      const rest = up * (1 - moving) * (1 - Math.max(trail, tuck, arms, crouch));
+      const planted = up * (1 - moving) * (1 - Math.max(trail, tuck));
+      const step = stance.step * planted;
+      const gait = moving * up * (1 - 0.7 * trail - 0.76 * tuck) * (1 - 0.8 * crouch);
+      const ground = gait * (1 - (shore?.kneel ?? 0));
+      const turn = bank * ground;
+      const spread = stance.spread * planted - (0.014 + 0.021 * run) * gait;
+      const support = Math.cos(stride);
+      const swing = Math.sin(stride);
+      const weight = support * ground;
+      const push = Math.cos(2 * stride);
+      const dip = ((0.023 - 0.008 * run) * push - 0.032 - run * (0.018 + 0.053 * push)) * ground;
+      const shift = weight * (0.023 - 0.011 * run);
+      const lean = (0.03 + (0.044 + 0.115 * run) * gait) * up + 0.16 * trail - 0.04 * tuck + 0.26 * crouch + stance.lean * rest;
+      const wind = -(0.1 + run * 0.067) * Math.sin(stride + 0.13) * ground;
+      const tilt = -0.028 * weight + 0.107 * turn;
+
+      // Each hand follows its opposite foot with a little delay. A runner
+      // pumps bent elbows and drives the free hand towards the chest. The
+      // other hand shortens its arc under the weight of a carried tool.
+      const pump = Math.sin(stride - 0.12);
+      const arc = (0.184 + 0.092 * run) * gait * pump;
+      const high = 0.061 + 0.068 * run;
+      const handsY = 0.74 + dip + (0.044 + 0.113 * run) * gait - 0.17 * crouch;
+      const ahead = 0.06 * up - 0.08 * lying + (0.017 + 0.069 * run) * gait + 0.16 * crouch;
+      const width = 0.27 + (0.032 + stance.spread * 0.62) * gait;
+      const carry = Number(holding) * up;
       const armR = arms * (1 - 0.6 * carry);
-      handR.set(-0.27 + 0.01 * carry - 0.03 * armR, 0.74 + 0.08 * carry + 0.4 * armR - 0.17 * crouch, 0.06 * up + 0.12 * carry - 0.08 * lying + swing * (0.6 - 0.3 * carry) + 0.3 * armR + 0.16 * crouch);
-      handL.set(0.27 + 0.03 * arms, 0.74 + 0.4 * arms - 0.17 * crouch, 0.06 * up - 0.08 * lying - swing * 0.6 + 0.3 * arms + 0.16 * crouch);
-      // The legs: trailing behind from the push, drawn up under the body, or bent over planted feet.
+      const short = 1 - 0.72 * carry;
+      handL.set(shift + width + 0.03 * arms, handsY + high * gait * pump + 0.4 * arms, ahead + arc + 0.3 * arms);
+      handR.set(shift - width + 0.01 * carry - 0.03 * armR, handsY + 0.08 * carry - high * gait * pump * short + 0.4 * armR,
+        ahead + 0.12 * carry - arc * short + 0.3 * armR);
+      handL.addScaledVector(_h.fromArray(stance.left), rest);
+      handR.addScaledVector(_h.fromArray(stance.right), rest * (1 - carry));
+      const elbowOut = 0.5 - 0.3 * gait;
+      elbowL.set(elbowOut, -1, -0.45 - 0.65 * gait);
+      elbowR.set(-elbowOut, -1, -0.45 - 0.65 * gait);
+
+      // The legs trail behind from the push, draw up under the body and
+      // reach out for the ground. Keep a lead leg through a running leap.
       const kneeY = 0.03 * trail + 0.16 * tuck - 0.06 * crouch;
       const kneeZ = -0.07 * trail + 0.22 * tuck + 0.2 * crouch;
-      const footY = 0.12 * trail + 0.22 * tuck;
-      const footZ = -0.24 * trail + 0.05 * tuck;
-      paddler.pose({
-        hipY: 0.8 - 0.012 * moving * Math.abs(Math.cos(stride)) - 0.17 * crouch,
-        lean: (0.03 + 0.05 * moving) * up + 0.16 * trail - 0.04 * tuck + 0.26 * crouch,
-        twist: 0.06 * (1 - moving) * up,
-        tilt: 0,
-        handL,
-        handR,
-        kneeL: sKneeL.set(0.1, 0.43 + liftL * 0.5 + kneeY, 0.03 * up - 0.07 * lying + swing * 0.55 + 0.05 * moving + kneeZ),
-        kneeR: sKneeR.set(-0.1, 0.43 + liftR * 0.5 + kneeY, 0.05 * up - 0.07 * lying - swing * 0.55 + 0.05 * moving + kneeZ),
-        footL: sFootL.set(0.11, 0.06 + liftL + footY, swing - 0.1 * lying + footZ),
-        footR: sFootR.set(-0.12, 0.06 + liftR + footY, 0.06 * (1 - moving) * up - 0.1 * lying - swing + footZ),
-        footYaw: 0,
-      });
+      const footY = 0.06 + 0.12 * trail + 0.22 * tuck;
+      const footZ = -0.1 * lying - 0.24 * trail + 0.05 * tuck;
+      sFootL.set(0.11 + spread, footY, footZ);
+      sFootR.set(-0.12 - spread, footY, footZ + 0.06 * (1 - moving) * up + step);
+      const pitchL = stepFoot(sFootL, stride, run, gait);
+      const pitchR = stepFoot(sFootR, stride + Math.PI, run, gait);
+      const pose = {
+        hipY: 0.8 + dip - 0.17 * crouch,
+        shift,
+        hipSwing: -(0.018 + run * 0.011) * swing * ground,
+        lean,
+        twist: 0.06 * (1 - moving) * up + stance.turn * rest + wind - 0.105 * turn,
+        tilt: stance.tilt * rest + tilt,
+        // Look down the trail while the shoulders twist underneath. Lead
+        // a change in direction, chin up at takeoff and down on landing.
+        look: -0.81 * wind - 0.22 * turn,
+        nod: -(0.032 + 0.092 * run) * ground - 0.18 * trail + 0.095 * tuck - 0.14 * crouch,
+        level: -0.68 * tilt,
+        handL, handR, elbowL, elbowR,
+        wristL: -0.5 * arc - 0.32 * gait * run,
+        wristR: (0.5 * arc - 0.32 * gait * run) * short,
+        kneeL: sKneeL.set(0.1 + spread * 0.59, 0.43 + kneeY, 0.03 * up - 0.07 * lying + kneeZ),
+        kneeR: sKneeR.set(-0.1 - spread * 0.59, 0.43 + kneeY, 0.05 * up - 0.07 * lying + kneeZ + step * 0.52),
+        footL: sFootL, footR: sFootR,
+        pitchL: pitchL + 0.52 * trail + 0.28 * tuck,
+        pitchR: pitchR + 0.52 * trail + 0.28 * tuck,
+        bend: ground,
+        sole,
+      };
+      if (sitting) {
+        // Settle on the ground with one knee higher and warm both palms.
+        // The walking leg solver keeps both boots planted as the hips sink.
+        pose.hipY += (.115 - pose.hipY) * sitting;
+        pose.lean += (.18 - pose.lean) * sitting;
+        pose.nod += .12 * sitting;
+        handL.lerp(_h.set(.145, .465, .48), sitting);
+        handR.lerp(_h.set(-.145, .47, .47), sitting);
+        sFootL.lerp(_h.set(.18, .06, .49), sitting);
+        sFootR.lerp(_h.set(-.2, .06, .61), sitting);
+        sKneeL.x += (.18 - sKneeL.x) * sitting;
+        sKneeR.x += (-.2 - sKneeR.x) * sitting;
+        pose.bend = Math.max(ground, Math.min(1, 5 * sitting));
+      }
+      if (shore?.kneel) kneelAtHull(pose, shore);
+      paddler.pose(pose);
+      // The right heel rises behind the planted knee. pose() sets its sole afresh every frame.
+      if (shore?.kneel) paddler.R.boot.rotateX(1.22 * shore.kneel);
     },
   };
 }

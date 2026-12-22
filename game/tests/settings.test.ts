@@ -9,7 +9,7 @@ describe('settings schema', () => {
     const settings = createDefaultSettings();
     expect(Object.keys(settings.audio).sort()).toEqual(['ambience', 'effects', 'master', 'music']);
     expect(Object.keys(settings.graphics).sort()).toEqual(
-      ['fieldOfView', 'fpsCap', 'qualityPreset', 'renderScale', 'shadows', 'showFps', 'waterDetail'],
+      ['dynamicResolution', 'fieldOfView', 'fpsCap', 'qualityPreset', 'renderScale', 'shadows', 'showFps', 'waterDetail'],
     );
     expect(Object.keys(settings.controls).sort()).toEqual(['cameraAutoCentre', 'invertY', 'keyBindings', 'mouseSensitivity']);
     expect(Object.keys(settings.gameplay).sort()).toEqual(['autosaveIntervalSeconds', 'difficulty', 'hints']);
@@ -122,7 +122,7 @@ describe('settings stored by the build before F became the main key', () => {
 
   it('moves untouched old defaults to the new keys: F acts, L is the lantern', () => {
     const settings = loadOld('default');
-    expect(settings).toEqual(createDefaultSettings());
+    expect(settings).toEqual({ ...createDefaultSettings(), audio: { master: 0.8, music: 0.6, effects: 0.8, ambience: 0.7 } });
     expect(settings.controls.keyBindings.interact).toEqual(['KeyF']);
     expect(settings.controls.keyBindings.lantern).toEqual(['KeyL']);
     expect(actionForKey(settings.controls.keyBindings, 'KeyF', 'canoe')).toBe('interact');

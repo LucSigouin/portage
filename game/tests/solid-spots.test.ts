@@ -7,7 +7,7 @@
  * and what it gives is still in reach from where they are stopped.
  */
 import { describe, expect, it } from 'vitest';
-import { ISLANDS, ISLANDS_BY_ID, NODES, NODES_BY_ID, NPCS, NPC_IDS, TUNING, spotPosition } from '../src/data/index.ts';
+import { ISLANDS, ISLANDS_BY_ID, NODES, NODES_BY_ID, NODE_IDS, NPCS, NPC_IDS, TUNING, spotPosition } from '../src/data/index.ts';
 import { NODE_SOLIDS } from '../src/data/footprints.ts';
 import type { IslandId, NodeTypeId } from '../src/data/index.ts';
 import {
@@ -16,7 +16,7 @@ import {
 } from '../src/sim/index.ts';
 import type { GameState, SolidCircle, StepInput } from '../src/sim/index.ts';
 import { canWalk } from '../src/sim/foot.ts';
-import { filedAt } from '../src/sim/solids.ts';
+import { filedAt, nodeYaw } from '../src/sim/solids.ts';
 import { newGame, standOn } from './support.ts';
 import { createRig } from './net/rig.ts';
 
@@ -49,7 +49,7 @@ interface Approach { start: { x: number; z: number }; yaw: number; run: number }
 /**
  * A straight walk at a thing's middle from open ground: the first way in, of 32 round it, that is clear ground a
  * walker may cross for `run` metres up to the thing's own edge. Three metres where there is room, one where the
- * thing stands inside something else (an attic's cupola under its roof).
+ * thing stands inside something else.
  */
 function approachOf(circles: readonly SolidCircle[]): Approach | null {
   const middle = { x: circles.reduce((sum, circle) => sum + circle.x, 0) / circles.length, z: circles.reduce((sum, circle) => sum + circle.z, 0) / circles.length };
@@ -167,7 +167,9 @@ describe('every kind of scavenge spot that is hard and stands above the shin', (
     const { circles } = solidIndex();
     for (const node of NODES) {
       const own = nodeSolids(node);
-      expect(own.length, node.id).toBe(node.reach === 'foot' ? NODE_SOLIDS[node.typeId].length : 0);
+      // The radio cache fills a one-room office, two rows of three circles.
+      const count = node.id === NODE_IDS.signalHut ? 6 : NODE_SOLIDS[node.typeId].length;
+      expect(own.length, node.id).toBe(node.reach === 'foot' ? count : 0);
       for (const circle of own) {
         expect(circles.some((filed) => filed.x === circle.x && filed.z === circle.z && filed.radius === circle.radius && filed.kind === `spot:${node.typeId}`), node.id).toBe(true);
         expect(bodyBlocked(circle.x, circle.z), `${node.id}: a body at its circle's middle is in it`).toBe(true);
@@ -186,8 +188,29 @@ describe('every kind of scavenge spot that is hard and stands above the shin', (
   });
 });
 
+describe('raised supply lofts', () => {
+  it.each(['cabin_roofs.attic.1', 'cabin_roofs.attic.2', 'steeple_rock.attic.1'])('%s stops a walker at the ladder and can be searched on all sides', (id) => {
+    const node = NODES_BY_ID[id];
+    const yaw = nodeYaw(id), c = Math.cos(yaw), s = Math.sin(yaw);
+    const circles = nodeSolids(node);
+    // Approach the middle of the ladder head-on. It sits 9 cm left of the deck's centre.
+    for (const [u, v, bearing] of [[-0.09, 3.25, 0], [0, -3.25, Math.PI], [-3.25, 0, Math.PI / 2], [3.25, 0, -Math.PI / 2]]) {
+      const game = walker(node.islandId, node.position.x + c * u + s * v, node.position.z - s * u + c * v);
+      const heading = bearing - yaw;
+      game.players[0].heading = heading;
+      const trail = walk(game, { moveY: 1, cameraYaw: heading }, 1);
+      expect(Math.max(...trail.map(({ x, z }) => into(circles, x, z)))).toBeLessThanOrEqual(1e-9);
+      // The ladder reaches a metre forward. The rear wall and the side edges are closer in.
+      const edge = v > 0 ? 1 : v < 0 ? 0.65 : 0.75;
+      const nearest = Math.min(...trail.map(({ x, z }) => Math.hypot(x - node.position.x, z - node.position.z)));
+      expect(Math.abs(nearest - BODY - edge)).toBeLessThan(0.1);
+      expect(selectInteractable(game)).toMatchObject({ kind: 'node', nodeId: id, available: true });
+    }
+  });
+});
+
 describe('the survivors', () => {
-  it.each(NPC_IDS)('%s: walked straight at, they stop the walker, and can be talked to from there', (npcId) => {
+  it.each(NPC_IDS.filter(id => id !== 'dad'))('%s: walked straight at, they stop the walker, and can be talked to from there', (npcId) => {
     const island = ISLANDS_BY_ID[NPCS[npcId].islandId];
     const spot = spotPosition(island, NPCS[npcId].spot);
     const circles = survivorSolids(island).filter((circle) => circle.x === spot.x && circle.z === spot.z);
@@ -207,7 +230,8 @@ describe('the survivors', () => {
 
   it('are all solid: one body each, where the look stands them', () => {
     const all = ISLANDS.flatMap((island) => survivorSolids(island));
-    expect(all).toHaveLength(NPC_IDS.length);
+    expect(all).toHaveLength(NPC_IDS.length - 1);
+    expect(survivorSolids(ISLANDS_BY_ID.the_beacon)).toEqual([]);
     for (const circle of all) expect(circle.radius).toBe(BODY);
   });
 });

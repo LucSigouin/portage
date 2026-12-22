@@ -14,7 +14,7 @@
 import * as THREE from 'three';
 import { ISLANDS, TUNING, spotPosition } from '../data/index.ts';
 import { COUNTRY } from '../data/country.ts';
-import type { IslandDefinition, LandmarkKind } from '../data/index.ts';
+import type { IslandDefinition, IslandId, LandmarkKind } from '../data/index.ts';
 import { terrainHeight } from '../sim/index.ts';
 import { placeAt, placeLanding, shoreGap } from '../sim/country.ts';
 import { lakeNoise } from '../sim/lakes.ts';
@@ -216,6 +216,61 @@ const MARSH_LINE = 0.34;
 const LEVEL_STEP = 6;
 
 const LANDINGS = ISLANDS.map((island) => ({ shore: placeLanding(island.id).shore, radius: PRESETS[presetIdFor(island)].beachRadius }));
+
+/** Local washes over the lake country's green. In order: dry leaves,
+ * exposed gravel, damp peat, charcoal. They blend continuously into the
+ * surrounding forest. The fine and coarse tiles share the same map. */
+const SOIL: Record<IslandId, readonly [number, number, number, number]> = {
+  home_knoll:       [.43, .07, .14, 0],
+  cabin_roofs:      [.57, .27, .27, 0],
+  birch_islet:      [1, .06, .10, 0],
+  orchard_hill:     [.83, 0, .08, 0],
+  the_boathouse:    [.22, .48, .48, 0],
+  supper_rock:      [.40, .70, .13, 0],
+  heron_marsh:      [.26, 0, 1, 0],
+  silo_twins:       [.72, .21, .36, 0],
+  blue_burn:        [.23, .28, .19, 1],
+  steeple_rock:     [.57, .47, .05, 0],
+  pylon_line:       [.26, .68, .13, .31],
+  scrapyard_bar:    [.28, .89, .13, .46],
+  truss_bridge:     [.18, .91, .40, .15],
+  boom_bay:         [.60, .31, .55, .08],
+  dam_crest:        [.18, 1, .11, 0],
+  otter_rock:       [.18, .36, .73, 0],
+  quarry_face:      [.18, 1, .12, .07],
+  fire_tower_ridge: [.24, .63, .43, 0],
+  plane_bay:        [.36, .30, .52, .23],
+  fogbound:         [.12, .35, .86, 0],
+  wolf_sand:        [.61, .36, .19, 0],
+  leaning_pine:     [.29, .60, .57, 0],
+  dads_lean_to:     [.32, .28, .55, 0],
+  the_beacon:       [.11, 1, .15, .08],
+  whistle_rock:     [.34, .91, .17, 0],
+};
+
+const soils = ISLANDS.map(({ id, center, radiusX, radiusZ }) => ({
+  ...center, pigment: SOIL[id], radius: Math.max(radiusX, radiusZ) + 40,
+}));
+
+/** One normalised byte per pigment. Work only on islands touching this
+ * tile. Away from shore the shader takes the material's zero default. */
+export function soilWashes(positions: Float32Array): Uint8Array | null {
+  const last = positions.length - 3;
+  let weights: Uint8Array | null = null;
+  for (const { x, z, radius, pigment } of soils) {
+    if (x + radius < positions[0] || x - radius > positions[last]
+      || z + radius < positions[2] || z - radius > positions[last + 2]) continue;
+    weights ??= new Uint8Array(positions.length / 3 * 4);
+    for (let i = 0, j = 0; i <= last; i += 3, j += 4) {
+      const dx = positions[i] - x, dz = positions[i + 2] - z;
+      const d2 = dx * dx + dz * dz;
+      if (d2 >= radius * radius) continue;
+      const strength = 255 * smoothstep(radius, radius - 34, Math.sqrt(d2));
+      for (let k = 0; k < 4; k++) weights[j + k] = Math.max(weights[j + k], Math.round(strength * pigment[k]));
+    }
+  }
+  return weights;
+}
 
 /** Metres from the shore where the ground is all canopy: it darkens from the shore forest's inland edge to here. */
 export const CANOPY_FULL_METRES = 110;

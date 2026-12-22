@@ -339,3 +339,73 @@ describe('the pen on a far hero', () => {
     expect(heroPen(HERO_PEN.start + 0.05)).toBeGreaterThan(0.9995);
   });
 });
+
+it('the leading end settles on landing and reduced motion keeps the hull still', () => {
+  const state = createGame(5);
+  const view = new CanoeView();
+  const boat = state.canoe;
+  for (const speed of [3, -3]) {
+    for (const reduce of [false, true]) {
+      boat.beached = false;
+      boat.speed = speed;
+      view.sync(state, crewOf(state), FRAME, 0, true, true, undefined, reduce);
+      boat.beached = true;
+      boat.speed = 0;
+      view.sync(state, crewOf(state), FRAME, FRAME, true, false, undefined, reduce);
+      const shift = view.group.rotation.x - boat.pitch;
+      expect(Math.sign(shift)).toBe(reduce ? 0 : Math.sign(speed));
+      expect(view.group.position.y - boat.position.y).toBeLessThan(.04);
+      run(view, state, 1);
+      expect(view.group.rotation.x).toBe(boat.pitch);
+    }
+  }
+});
+
+it('the wake pulses during the pull and rests during recovery, ahead and astern', () => {
+  const state = createGame(6);
+  state.canoe.beached = false;
+  state.players[0].mode = 'canoe';
+  state.players[0].paddling = true;
+  for (const speed of [2, -2]) {
+    state.canoe.speed = speed;
+    const view = new CanoeView();
+    let resting = 0, pulling = 0;
+    for (let i = 0; i < 180; i++) {
+      const dips = view.sync(state, crewOf(state), FRAME, i * FRAME, true, i === 0);
+      if (view.wakePull === 0) resting++;
+      if (dips.some(d => d.size === .6)) {
+        expect(view.wakePull).toBeGreaterThan(.85);
+        pulling++;
+      }
+    }
+    expect(resting).toBeGreaterThan(30);
+    expect(pulling).toBeGreaterThan(1);
+    view.sync(state, crewOf(state), FRAME, 3, true, false, undefined, true);
+    expect(view.wakePull).toBe(0);
+  }
+});
+
+it('paints the Hourglass fish across the stern, across finishes, only while earned', () => {
+  const state = createGame(4);
+  const view = new CanoeView();
+  const hull = () => (view as unknown as { tiers: Map<number, { hull: THREE.Mesh }> }).tiers.get(state.canoe.hullTier)!.hull.geometry;
+  for (const [tier, finish] of (['pines', 'bell', 'loon', 'pilot'] as const).entries()) {
+    state.canoe.hullTier = tier;
+    state.canoe.finish = finish;
+    delete state.flags.hourglass_fish;
+    run(view, state, FRAME);
+    const plain = hull().getAttribute('position').count;
+    state.flags.hourglass_fish = true;
+    run(view, state, FRAME);
+    const marked = hull();
+    const vertices = marked.getAttribute('position');
+    const sides = new Set<number>();
+    for (let i = plain; i < vertices.count; i++) sides.add(Math.sign(vertices.getX(i)));
+    expect(sides).toEqual(new Set([1, -1]));
+    run(view, state, FRAME);
+    expect(hull()).toBe(marked);
+    delete state.flags.hourglass_fish;
+    run(view, state, FRAME);
+    expect(hull().getAttribute('position').count).toBe(plain);
+  }
+});

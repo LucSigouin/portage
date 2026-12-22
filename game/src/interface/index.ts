@@ -9,7 +9,8 @@
  */
 import type { GameInterface } from '../client/contracts.ts';
 import { InkInterface } from './interface.ts';
+import type { DrawFinishes } from './paint.ts';
 
-export function createGameInterface(): GameInterface {
-  return new InkInterface();
+export function createGameInterface(drawFinishes?: DrawFinishes): GameInterface {
+  return new InkInterface(drawFinishes);
 }

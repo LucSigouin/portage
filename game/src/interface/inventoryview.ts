@@ -11,7 +11,7 @@
  *   Hold or Put away, Stow or Take, Give, Drop. Nothing opens inside the grid. A line the rules would refuse is
  *   there, off, with the reason under it.
  * - At the top left, Stow all and Scoop water as drawn buttons, each with a label that stands under it while the
- *   pointer or the keyboard is on it. At the top right of the grid, the tool belt: numbered slots that answer the tool keys.
+ *   pointer or the keyboard is on it. At the top right of the grid, the tool belt: five positions and a place for spare tools.
  * - Shift+click sends a tile's stack to the other side, and the drop key (Q) with the pointer on a tile drops it.
  *
  * Pure, like `views.ts`: nothing here reads the DOM, keeps state or knows a game rule. Every count, label and
@@ -23,8 +23,8 @@ import type { BeltSlotModel, ButtonModel, InterfaceIntent, ItemSlotModel, PanelM
 import type { ItemId } from '../data/index.ts';
 import { control, h } from './dom.ts';
 import type { ViewNode } from './dom.ts';
-import { itemIcon, toqueIcon } from './icons.ts';
-import { keyedText } from './keycaps.ts';
+import { ICON, itemIcon, toqueIcon } from './icons.ts';
+import { keyFace, keyedText } from './keycaps.ts';
 import { BUCKET_ICON, STOW_ICON } from './inventoryicons.ts';
 
 type InventoryModel = Extract<PanelModel, { id: 'inventory' }>;
@@ -56,6 +56,8 @@ interface Tile {
   key: string;
   group: TileGroup;
   itemId: ItemId;
+  /** Set a supply shortcut with the same click as its key. */
+  assignments?: InterfaceIntent[];
   /** Shift+click. */
   shift: InterfaceIntent | null;
   /** The drop key. */
@@ -93,7 +95,7 @@ function stackSlots(slots: ItemSlotModel[], group: 'backpack' | 'cargo'): Slot[]
     const occurrence = seen.get(slot.itemId) ?? 0;
     seen.set(slot.itemId, occurrence + 1);
     return {
-      key: itemDetailKey(group, slot.itemId, occurrence), group, itemId: slot.itemId, shift: slot.shift, drop: slot.drop,
+      key: itemDetailKey(group, slot.itemId, occurrence), group, itemId: slot.itemId, shift: slot.shift, drop: slot.drop, assignments: slot.assignments,
       label: `${slot.name}, ${slot.count}`, corner: '', under: `x${slot.count}`, held: false,
       name: slot.name, countText: `x${slot.count}`, description: slot.description, buttons: slot.buttons,
     };
@@ -137,6 +139,17 @@ export const itemDetailKeys = (panel: InventoryModel): string[] => tilesOf(panel
 export function quickIntent(panel: PanelModel | null, key: string, press: 'shift' | 'drop'): InterfaceIntent | null {
   if (panel?.id !== 'inventory') return null;
   return tilesOf(panel).find((tile) => tile.key === key)?.[press] ?? null;
+}
+
+function supplyTile(panel: InventoryModel, key: string | null): Tile | undefined {
+  if (key === null) return undefined;
+  return tilesOf(panel).find((tile) => tile.key === key && tile.assignments);
+}
+
+/** Keys and clicks agree. An unrelated menu must never accidentally consume a serving. */
+export function supplyIntent(panel: InventoryModel, key: string | null, index: number): InterfaceIntent | null {
+  if (key === null) return panel.quick[index]?.intent ?? null;
+  return supplyTile(panel, key)?.assignments?.[index] ?? null;
 }
 
 // --- Drawing ---------------------------------------------------------------------------
@@ -238,13 +251,49 @@ export function tileMenuView(panel: InventoryModel, key: string | null): ViewNod
   });
   return h('div.iw-tile-menu', { key: `menu:${tile.key}`, role: 'menu', 'aria-label': `${tile.name}: what to do`, 'data-for': tile.key },
     h('div.iw-menu-head', null, h('b', null, tile.name), tile.countText ? h('span.iw-count', null, tile.countText) : null),
-    lines);
+    lines, tile.assignments ? h('span.iw-assign-tip', null, 'Pick a quick slot or press its key.') : null);
 }
 
 /** The quick presses, said in the sheet's footer, and the way back from a drop (`takeback.ts`). It stands still. */
-export const QUICK_PRESS_HINT = 'Shift+click a tile: to the other side. Q with the pointer on a tile: drop it. Z takes a drop back while its note stands.';
+export const QUICK_PRESS_HINT = 'Drag to move or click for options. Shift+click transfers. Q with the pointer on a tile drops it. Z takes a drop back.';
 
 export const inventoryHintView = (): ViewNode => h('small.iw-inv-hint', { key: 'hint' }, keyedText(QUICK_PRESS_HINT));
+
+export function supplyView(panel: InventoryModel, menu: string | null): ViewNode {
+  const selected = supplyTile(panel, menu);
+  return h('div.iw-supplies', { key: 'supplies', class: selected ? 'iw-assigning' : '' },
+    h('section.iw-supply-guide', null, h('h3', null, 'Quick slots'),
+      h('p', { role: 'status' }, selected ? `Pick a slot for ${selected.name.toLowerCase()}.` : 'Drag a stack here or click food or water to move it.')),
+    h('div.iw-supply-tray', { role: 'group', 'aria-label': 'Quick slots' },
+      panel.quick.map((slot, i) => {
+        const action = slot.itemId ? 'Swap' : 'Move';
+        const key = slot.keyLabel === 'unbound' ? '–' : slot.keyLabel;
+        const title = selected ? `${action} · ${selected.name} · Slot ${slot.number}` :
+          slot.itemId ? `${slot.name} · ${slot.count ? 'Use one' : 'None in reach'}` : 'Choose food or water first';
+        const intent = menu === null ? slot.intent : selected?.assignments?.[i] ?? null;
+        return h('div.iw-supply-place', { key: i },
+          control(h('button.iw-slot', {
+            type: 'button', class: slot.itemId ? '' : 'iw-empty', 'data-slot': i, title, disabled: !intent,
+            'aria-label': `${slot.keyLabel}: ${title}`,
+          },
+          h('span.iw-n', null, keyFace(key)),
+          slot.itemId ? itemIconView(slot.itemId) : h('span.iw-supply-add', null, '+'),
+          slot.itemId ? h('span.iw-supply-count', null, `×${slot.count}`) : null), intent),
+          slot.clear ? control(h('button.iw-clear-one', {
+            type: 'button', title: 'Clear slot', 'aria-label': `Put away slot ${slot.number}, ${slot.name}`,
+          }, '×'), slot.clear) : null);
+      }),
+      control(h('button.iw-clear-slots', { type: 'button', disabled: !panel.clearQuick.enabled },
+        panel.clearQuick.label), panel.clearQuick.intent)),
+    h('div.iw-supply-meters', null, panel.meters.map((meter) =>
+      h('div.iw-supply-meter', { key: meter.id, class: meter.low ? 'iw-low' : '', title: meter.note },
+        h('i.iw-i', { html: ICON[meter.id], 'aria-hidden': 'true' }),
+        h('span', null, meter.label),
+        h('span.iw-bar', { class: `iw-bar-${meter.id}${panel.patternedMeters ? ' iw-' + meter.pattern : ''}` },
+          h('i', { style: `--v:${meter.value / 100}` }),
+          meter.cap < 100 ? h('u', { style: `--v:${meter.cap / 100}` }) : null),
+        h('span.iw-supply-value', null, `${meter.value} / 100`)))));
+}
 
 /** The body of the inventory panel. `shown`: the tile whose menu is open, and the tile the info panel is about. */
 export function inventoryBodyView(panel: InventoryModel, shown: InventoryShown = NOTHING_SHOWN): ViewNode {

@@ -52,12 +52,12 @@ const landmarkOf = (islandId: IslandId, kind: LandmarkKind): { x: number; z: num
 describe('a camp\'s reach', () => {
   it('holds every landmark of every camp: standing at any of them is standing in that camp', () => {
     const landmarks = landmarksByTheFire();
-    // The walk is not empty: seven camps (Supper Rock's since the side lakes, wave 7), and the two the review stood at
-    // are among what it finds.
-    expect(campIslands).toHaveLength(7);
-    expect(landmarks.length).toBeGreaterThanOrEqual(13);
+    // Birch Point became the eighth camp when Tom’s lean-to and fire ring were added.
+    expect(campIslands).toHaveLength(8);
+    expect(landmarks.length).toBeGreaterThanOrEqual(15);
     expect(landmarks.map((landmark) => `${landmark.islandId} ${landmark.kind}`)).toEqual(expect.arrayContaining([
       'home_knoll lean_to', 'home_knoll stump_bench', 'home_knoll campfire', 'dads_lean_to lean_to',
+      'birch_islet lean_to', 'birch_islet campfire',
     ]));
     // Some of them stand past the fire's own reach, or this proves nothing. Two do (re-pinned 2026-11-15 from three):
     // the plans of the tall places are smaller than their islands were, and a camp's things are shares of the plan,

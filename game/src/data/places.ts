@@ -9,6 +9,7 @@
  * The rules decide when a place is reached (`sim/places.ts`). The card is the client's (`client/viewmodels/arrival.ts`).
  */
 import type { IslandDefinition, IslandId, LandmarkKind } from './types.ts';
+import { NODES_BY_ID, NODE_IDS } from './nodes.ts';
 import { ISLANDS, ISLANDS_BY_ID, REGIONS_BY_ID, spotPosition } from './world.ts';
 
 /** `island:<island id>`, or `landmark:<island id>:<landmark kind>`. */
@@ -86,3 +87,30 @@ export function placeShoreDistance(definition: IslandDefinition, x: number, z: n
  * so this one goes when its last caller has moved to `sim/country.ts`.
  */
 export const shoreDistance = placeShoreDistance;
+
+// Metres inland and to the side on the shore-to-hearth bearing. Keep the
+// first coordinate increasing so both sides of a switchback have a stable
+// sign on the ground lattice. The others have a clear line straight in.
+const BENDS: Partial<Record<IslandId, [number, number][]>> = {
+  cabin_roofs: [[28, 2], [36, 2.8], [47, 1.8]],
+  boom_bay: [[14, 5.8], [34.5, 17], [37.5, 17.7], [39.5, 16.6], [57, 2]],
+  // Keep the lower switchbacks, then round the east end of the pit. The direct
+  // line from the ridge to the drum drops over three one-way ledges.
+  quarry_face: [[44.378, 4.321], [48.296, 2.801], [64.262, -28.327], [84.728, 6.469]],
+  fire_tower_ridge: [[25, 20], [27.6, 20.6], [29, 19], [31, 12.5], [36.75, 0],
+    [39.4, -4.5], [39.9, -6.5], [41.45, -9.6], [42.45, -10], [43.5, -9.1], [47.25, -2.25]],
+  dads_lean_to: [[24.75, 11.25], [27, 13.5], [30, 18], [36.75, 22.5],
+    [49.5, 24.75], [60.75, 18], [70.5, 3]],
+};
+
+export function walkingLine(place: IslandDefinition, from: { x: number; z: number }) {
+  const end = place.id === 'quarry_face' ? NODES_BY_ID[NODE_IDS.quarryHoist].position
+    : place.camp ? spotPosition(place, place.camp.spot) : place.center;
+  const length = Math.hypot(end.x - from.x, end.z - from.z) || 1;
+  const dx = (end.x - from.x) / length;
+  const dz = (end.z - from.z) / length;
+  const points = (BENDS[place.id] ?? []).map(([along, side]) => ({
+    x: from.x + dx * along + dz * side, z: from.z + dz * along - dx * side, along,
+  }));
+  return { end, length, dx, dz, points };
+}

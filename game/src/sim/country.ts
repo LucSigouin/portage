@@ -27,9 +27,11 @@
  *
  * The old names (`islandAt`, `nearestIsland`, `islandLanding` in `sim/world.ts`) are thin wrappers over this file.
  */
+import { ROAD, onRoad } from '../data/road.ts';
 import { BUSH_PLUGS, COUNTRY, RISES, SEATS } from '../data/country.ts';
 import { LAKE_BOX } from '../data/lakes.ts';
-import { placeShoreDistance } from '../data/places.ts';
+import { NODES } from '../data/nodes.ts';
+import { placeShoreDistance, walkingLine } from '../data/places.ts';
 import { TUNING } from '../data/tuning.ts';
 import type { IslandDefinition, IslandId, LandmarkKind, RegionId } from '../data/types.ts';
 import { ISLANDS, ISLANDS_BY_ID, QUARRY_BENCHES, REGIONS, spotPosition } from '../data/world.ts';
@@ -151,20 +153,23 @@ function riseAt(x: number, z: number, shore: number): number {
  *   `PAD_SHORE_SLOPE` a metre: no waterline moves, and no bank comes down to a beach as a cliff.
  *
  * Not padded (`PAD_NONE`): what is fitted to a slope or to the water by its own drawing (the dock down its bank, the
- * quarry's cut, the reed beds, and a beaver dam, 18 m of sticks and mud lying along the ground as it is), and the
+ * quarry's cut and the reed beds), and the
  * leaning pine, rooted in the tarn's bank where it falls to the water (its pad, nearer than 6 m to the shore's
  * untouched band, could not be levelled).
  */
-export const PAD_NONE: readonly LandmarkKind[] = ['dock', 'quarry_cut', 'reed_bed', 'beaver_dam', 'leaning_pine'];
+export const PAD_NONE: readonly LandmarkKind[] = ['dock', 'quarry_cut', 'reed_bed', 'leaning_pine'];
 /**
  * Metres from a landmark's middle to the farthest corner of its outline in `data/footprints.ts`, to a tenth (held to
  * the footprints by `tests/look/solids.test.ts`). A kind not listed (a bedroll, a camp's own spot) has 2.
  */
 export const PAD_REACH: Partial<Record<LandmarkKind, number>> = {
-  beaver_lodge: 4.5, birch_grove: 4.9, blaze: 0.7, boathouse: 7, boom_logs: 15.5, burn_snags: 10.4, bush_plane: 5.5,
-  cabin_roof: 6.4, campfire: 2.2, crane_arm: 10, drying_rack: 3, farmhouse: 6.1, fire_tower: 4.2, forge_hearth: 2.8,
-  lean_to: 2.5, leaning_pine: 1.8, orchard_rows: 5.7, radio_tower: 5.4, ranger_hut: 3.4, red_canoe: 3.4, scrap_stack: 10.7,
-  steeple: 7.8, struck_pine: 9.8, stump_bench: 2.7,
+  // Let the dam's shallow pond and the lodge share a level waterline.
+  beaver_dam: 10.2,
+  beaver_lodge: 4.7, birch_grove: 4.9, blaze: 0.7, boathouse: 7.2, boom_logs: 15.5, burn_snags: 10.4, bush_plane: 5.7,
+  cabin_roof: 6.4, campfire: 2.2, crane_arm: 10.3, drying_rack: 3, farmhouse: 6.3, fire_tower: 5.7, forge_hearth: 2.8,
+  lean_to: 2.8, leaning_pine: 1.8, orchard_rows: 5.7, radio_tower: 5.4, ranger_hut: 4, red_canoe: 3.4, scrap_stack: 10.7,
+  steeple: 12.5, struck_pine: 9.8, stump_bench: 2.7,
+  ...(import.meta.env?.MODE === 'beta' ? { blaze: 3.2, burn_snags: 12, orchard_rows: 7.8, struck_pine: 10.1 } : {}),
 };
 const PAD_REACH_MOST = 8;
 const PAD_MARGIN = 6;
@@ -797,6 +802,7 @@ function bushAt(x: number, z: number, shore: number): number {
  * inland. For the walk out of the bush ask `bushDepth`.
  */
 export function bushEdge(x: number, z: number): number {
+  if (z >= ROAD.barrier - 1 && onRoad(x, z, .64)) return -1;
   return blended(BUSH, x, z);
 }
 
@@ -915,7 +921,7 @@ export function bushDepth(x: number, z: number): number {
 
 /** True where a walker may stand as far as the bush goes: a shore's band, a place's ground, a trail. The water is not bush either. */
 export function walkable(x: number, z: number): boolean {
-  return blended(BUSH, x, z) <= 0;
+  return bushEdge(x, z) <= 0;
 }
 
 /** Water roughness at a point without weather: its lake's, ramping in along a narrows from a calmer lake. */
@@ -1095,6 +1101,23 @@ export function placeShoreGap(placeId: IslandId, x: number, z: number): number {
 /** A point this close to a place's rim is still at the place, metres: its beach lies between its ground and the water. */
 export const PLACE_SKIRT_METRES = 18;
 
+// A few fishing banks, wrecks and outside bends reach past both the hill
+// and its straight approach. Keep their shoulders part of the same place
+// so a prompt can't vanish as the walker steps around the object.
+const SHOULDER = TUNING.foot.nodeRange + 3;
+function outerShoulders() {
+  const edge: { id: IslandId; x: number; z: number }[] = [];
+  function add(id: IslandId, { x, z }: { x: number; z: number }) {
+    if (placeShoreGap(id, x, z) < SHOULDER - PLACE_SKIRT_METRES) edge.push({ id, x, z });
+  }
+  for (const node of NODES) if (node.reach === 'foot') add(node.islandId, node.position);
+  for (const island of ISLANDS) {
+    for (const bend of walkingLine(island, placeLanding(island.id).shore).points) add(island.id, bend);
+  }
+  return edge;
+}
+let shoulders: ReturnType<typeof outerShoulders> | undefined;
+
 /** The place whose ground a point is on or right beside, or null: out on the water, or ashore between places. */
 export function placeAt(x: number, z: number): IslandId | null {
   let best: IslandId | null = null;
@@ -1127,6 +1150,12 @@ export function placeAt(x: number, z: number): IslandId | null {
     if (way < bestWay) {
       bestWay = way;
       best = definition.id;
+    }
+  }
+  if (best === null) {
+    shoulders ??= outerShoulders();
+    for (const p of shoulders) {
+      if ((x - p.x) ** 2 + (z - p.z) ** 2 <= SHOULDER ** 2) return p.id;
     }
   }
   return best;

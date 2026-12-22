@@ -1,23 +1,13 @@
 /**
- * The built view: the payoff for building a piece. When the player builds from the canoe builder, the panel steps
- * aside and the screen holds one still, framed view of the canoe with the new piece on it, for six seconds. Then
- * the screen is given back as it was: the panel, the HUD, the camera.
- *
- * It is a cut both ways. The camera does not travel, shake or fade: one pose is worked out when the view begins
- * and held until it ends. Any key or a click ends it at once. Alone, the builder panel keeps the game frozen
- * behind it, so nothing in the picture moves.
- *
- * Alone, the player who built gets it from the panel, at once. In a crew a build asks the crew first (`sim/vote.ts`),
- * and the view comes to every player, the asker too, when the piece is really built: when the build's event reaches
- * their screen (`crewBuilt`, `ownBuilt`), however long the vote took and whatever they are doing by then. Their keys
- * are let go as it begins, their panel is put away and given back. A vote that fails builds nothing, so it shows
- * nobody anything. The bot's builds and a staged game's take nobody's screen.
- *
- * No Three.js and no DOM in here. The session keeps the state (`Session.builtView`), the app asks for the pose.
+ * After a successful build, ease in on the piece while play continues. The panel
+ * stays in the stack so the player gets the same page and scroll position back.
+ * A crew sees the finished build when the vote succeeds.
  */
+import { CAMP_NAMES } from '../data/camp.ts';
+import type { CampStation } from '../data/camp.ts';
 import { ATTACHMENTS, HULL_TIERS } from '../data/index.ts';
 import type { AttachmentId } from '../data/index.ts';
-import { attachmentTransformForHull, playerOf } from '../sim/index.ts';
+import { attachmentTransformForHull, bearingDifference, playerOf } from '../sim/index.ts';
 import type { Command, GameEvent, GameState, PlayerId, Vector3 } from '../sim/index.ts';
 import { crewName } from './viewmodels/hud.ts';
 import { SURFACE_CLEARANCE, orbitPosition } from './camera.ts';
@@ -26,8 +16,10 @@ import type { CameraPose, CameraSurface } from './camera.ts';
 /** What was built: the hull rebuilt to a tier, or one attachment. */
 export type BuiltPiece = { kind: 'hull'; tier: number } | { kind: 'attachment'; attachmentId: AttachmentId };
 
+type CampChange = { kind: 'camp'; action: 'build' | 'pack' | 'unpack'; stations: CampStation[] };
+
 export interface BuiltView {
-  piece: BuiltPiece;
+  piece: BuiltPiece | CampChange;
   /** Real seconds until the screen is given back. */
   secondsLeft: number;
   /** A crewmate built it: their name, as the crew reads it. Absent on the builder's own screen. */
@@ -36,8 +28,29 @@ export interface BuiltView {
   asked?: true;
 }
 
-/** How long the view is held, in real seconds. */
-export const BUILT_VIEW_SECONDS = 6;
+/** Real time, including both transitions. */
+export const BUILT_VIEW_SECONDS = 2.4;
+export const CAMP_BUILD_SECONDS = 1.45;
+
+/** The lens closes gently over the whole shot, then opens back out.
+ * Interpolate the aim and eye together. Both views face the same way or
+ * nearly so, keeping the camera on the player's side of the subject. */
+export function buildZoom(base: CameraPose, close: CameraPose, view: BuiltView, surface: CameraSurface): CameraPose {
+  const camp = view.piece.kind === 'camp';
+  const duration = view.piece.kind === 'camp' && view.piece.action === 'build' ? CAMP_BUILD_SECONDS : BUILT_VIEW_SECONDS;
+  const t = Math.max(0, Math.min(1, 1 - view.secondsLeft / duration));
+  const smooth = (x: number) => x * x * (3 - 2 * x);
+  const ease = smooth(Math.min(1, t / .35, (1 - t) / .32));
+  if (!ease) return base;
+  const mix = (a: number, b: number) => a + (b - a) * ease;
+  const point = (a: Vector3, b: Vector3) => ({ x: mix(a.x, b.x), y: mix(a.y, b.y), z: mix(a.z, b.z) });
+  const position = point(base.position, close.position);
+  position.y = Math.max(position.y, Math.max(surface.ground(position.x, position.z), surface.water(position.x, position.z)) + SURFACE_CLEARANCE);
+  const lens = camp ? close.fieldOfView - 5 : close.fieldOfView;
+  // A little residual movement as the slip comes in, even on calm water.
+  const drift = 2 * (1 - smooth(Math.min(1, t / .78)));
+  return { position, target: point(base.target, close.target), fieldOfView: mix(base.fieldOfView, lens + drift) };
+}
 /** One frame takes at most this much off the clock: a long frame as the view begins must not eat it. */
 export const BUILT_VIEW_FRAME_CAP = 0.1;
 
@@ -85,9 +98,23 @@ export function builtPieceOf(command: Command, state: GameState): BuiltPiece | n
  * The words for the slip under the canoe: what it was, its name, and the builder's own line about it.
  * `by`: the crewmate who built it, on every screen but their own.
  */
-export function builtWords(piece: BuiltPiece, by?: string): { kicker: string; title: string; text: string } {
+export function builtWords(piece: BuiltPiece | CampChange, by?: string): { kicker: string; title: string; text: string; shore?: boolean } {
+  if (piece.kind === 'camp') {
+    const names = piece.stations.map((station) => CAMP_NAMES[station]);
+    const title = piece.action === 'build' ? names[0] + ' built' : piece.action === 'pack' ? 'Camp packed' : 'Camp set up';
+    const text = piece.action === 'build' ? {
+      fire: 'Cook, boil water and render pitch.',
+      bench: 'Make tools and cut planks.',
+      forge: 'Work scrap into metal parts.',
+      smoker: 'Preserve food for the journey.',
+      bed: 'Sleep until dawn. Pack the bed to take it along.',
+    }[piece.stations[0]] : names.join(' · ');
+    return { kicker: 'Shore camp', title, text, shore: true };
+  }
   const who = by ? ` by ${by}` : '';
-  if (piece.kind === 'hull') return { kicker: `Hull rebuilt${who}`, title: HULL_TIERS[piece.tier].name, text: HULL_TIERS[piece.tier].description };
+  if (piece.kind === 'hull') return { kicker: `Hull rebuilt${who}`, title: HULL_TIERS[piece.tier].name, text: piece.tier === 1
+    ? 'Both seams are dry. For the first time since you left shore, the drip under your seat has stopped.'
+    : HULL_TIERS[piece.tier].description };
   return { kicker: `Built${who}`, title: ATTACHMENTS[piece.attachmentId].name, text: ATTACHMENTS[piece.attachmentId].description };
 }
 
@@ -191,16 +218,18 @@ export function framedPoints(state: GameState, box: CanoeBounds): Vector3[] {
 }
 
 /**
- * The one pose the built view holds: off a stern quarter, looking down a little, through its own lens, placed so
+ * The focus for the zoom: ideally off a stern quarter, looking down a little, through its own lens, placed so
  * the whole canoe and all it carries (`bounds`, or the bare hull), with whoever is by it, sits in the middle of
  * the frame and fills it to `BUILT_VIEW_FILL`. The canoe is beached bow first, so astern is open water: nothing
  * stands between the eye and the hull.
  */
-export function builtViewPose(state: GameState, piece: BuiltPiece, bounds: CanoeBounds | null, surface: CameraSurface, playerId: PlayerId = 0): CameraPose {
+export function builtViewPose(state: GameState, piece: BuiltPiece, bounds: CanoeBounds | null, surface: CameraSurface, playerId: PlayerId = 0, fromYaw?: number): CameraPose {
   const fieldOfView = BUILT_VIEW_FIELD;
   const box = bounds ?? hullBounds(state);
   const { heading, position } = state.canoe;
-  const yaw = heading + builtViewSide(state, piece, playerId, box.lit ?? null) * BUILT_VIEW_QUARTER;
+  const quarter = heading + builtViewSide(state, piece, playerId, box.lit ?? null) * BUILT_VIEW_QUARTER;
+  // Never swing the player around to the other side of the canoe.
+  const yaw = fromYaw === undefined ? quarter : fromYaw + Math.max(-.24, Math.min(.24, bearingDifference(quarter, fromYaw)));
   const pitch = BUILT_VIEW_PITCH;
   // The camera's own axes, in the world: where it looks, its right, its up.
   const forward = { x: Math.sin(yaw) * Math.cos(pitch), y: -Math.sin(pitch), z: -Math.cos(yaw) * Math.cos(pitch) };

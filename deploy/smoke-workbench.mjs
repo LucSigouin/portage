@@ -18,7 +18,7 @@ const words = JSON.parse(readFileSync(process.env.SMOKE_WORDS ?? fileURLToPath(n
 const wantSteps = words.steps.length;
 const wantPictures = words.steps.reduce((sum, step) => sum + step.pictures.length, 0);
 
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless: true, args: ['--mute-audio'] });
 const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3 });
 const problems = [];
 const offOrigin = [];
@@ -34,7 +34,7 @@ if (mode === 'local') {
     if (url.origin !== 'https://portage.test' || !url.pathname.startsWith(BASE)) return route.abort();
     const relative = url.pathname.slice(BASE.length) || 'index.html';
     // Cloudflare Pages serves workbench.html at /workbench.
-    const file = join(target, extname(relative) ? relative : `${relative}.html`);
+    const file = join(target, relative.endsWith('/') ? join(relative, 'index.html') : extname(relative) ? relative : `${relative}.html`);
     if (!existsSync(file)) return route.fulfill({ status: 404, body: 'not found' });
     return route.fulfill({ status: 200, body: readFileSync(file), headers: { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'content-security-policy': policy, 'x-content-type-options': 'nosniff' } });
   });

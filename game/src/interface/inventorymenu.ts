@@ -17,8 +17,9 @@
  * written where it belongs before the browser paints it, and stays there.
  */
 import type { InterfaceIntent, PanelModel } from '../client/contracts.ts';
+import { InventoryDrag } from './inventorydrag.ts';
 import { intentOf } from './dom.ts';
-import { itemDetailKeys, quickIntent } from './inventoryview.ts';
+import { DROP_KEY_CODE, itemDetailKeys, quickIntent, supplyIntent } from './inventoryview.ts';
 import type { InventoryShown } from './inventoryview.ts';
 
 // --- Where the menu stands ------------------------------------------------------------------
@@ -147,12 +148,18 @@ export interface TileMenuHost {
 export class TileMenu {
   private readonly host: TileMenuHost;
   private readonly selection = new TileSelection();
+  private readonly drag: InventoryDrag;
   private seek = 0;
   /** The tile or the menu line that had the keyboard before a draw. */
   private held: HTMLElement | null = null;
 
   constructor(host: TileMenuHost) {
     this.host = host;
+    this.drag = new InventoryDrag(host, () => this.dismiss());
+  }
+
+  listen(root: HTMLElement, signal: AbortSignal): void {
+    this.drag.listen(root, signal);
   }
 
   get shown(): InventoryShown {
@@ -172,6 +179,7 @@ export class TileMenu {
   /** Before the panel is drawn: forget what is gone. */
   follow(panel: PanelModel | null): void {
     const read = this.selection.read;
+    this.drag.follow(panel);
     this.selection.follow(panel);
     if (panel?.id !== 'inventory') {
       this.seek = 0;
@@ -215,10 +223,18 @@ export class TileMenu {
     // The info panel keeps what the menu's lines would do in view: the menu stays off it where it can.
     const info = paper.querySelector('.iw-inv-info')?.getBoundingClientRect();
     const edge = MENU_EDGE_REM * rem;
-    const bounds = { left: edge, top: edge, right: (info && info.width > 0 ? info.left : window.innerWidth) - edge, bottom: window.innerHeight - edge };
-    const at = placeMenu(tile.getBoundingClientRect(), size, bounds, MENU_GAP_REM * rem);
-    const left = `${Math.round(at.left - origin.left - paper.clientLeft)}px`;
-    const top = `${Math.round(at.top - origin.top - paper.clientTop)}px`;
+    const anchor = tile.getBoundingClientRect();
+    const scrolling = paper.scrollHeight > paper.clientHeight && getComputedStyle(paper).overflowY === 'auto';
+    const right = info && info.width && info.left >= anchor.right ? info.left : window.innerWidth;
+    const bounds = {
+      left: (scrolling ? Math.max(0, origin.left) : 0) + edge,
+      top: (scrolling ? Math.max(0, origin.top) : 0) + edge,
+      right: (scrolling ? Math.min(right, origin.right) : right) - edge,
+      bottom: (scrolling ? Math.min(window.innerHeight, origin.bottom) : window.innerHeight) - edge,
+    };
+    const at = placeMenu(anchor, size, bounds, MENU_GAP_REM * rem);
+    const left = `${Math.round(at.left - origin.left - paper.clientLeft + paper.scrollLeft)}px`;
+    const top = `${Math.round(at.top - origin.top - paper.clientTop + paper.scrollTop)}px`;
     if (menu.style.left !== left) menu.style.left = left;
     if (menu.style.top !== top) menu.style.top = top;
   }
@@ -249,6 +265,13 @@ export class TileMenu {
       else if (this.selection.open !== null) this.host.sheet()?.querySelector<HTMLElement>(`${MENU} button:not([disabled])`)?.focus({ preventScroll: true });
       return true;
     }
+    if (pressed?.dataset.slot !== undefined && this.selection.open !== null) {
+      const intent = supplyIntent(panel, this.selection.open, Number(pressed.dataset.slot));
+      if (intent) this.host.emit(intent);
+      this.dismiss();
+      if (!byKey) pressed.blur();
+      return true;
+    }
     if (target?.closest(MENU)) {
       // A line of the menu: it is sent, and the menu closes. A line that is off does nothing, and the menu stays.
       const intent = pressed ? intentOf(pressed) : null;
@@ -263,9 +286,27 @@ export class TileMenu {
     return false;
   }
 
+  /** Bind the open supply, or use one serving while viewing the meters. */
+  quickKey(event: KeyboardEvent): boolean {
+    const panel = this.host.panel();
+    if (panel?.id !== 'inventory' || event.ctrlKey || event.metaKey || event.altKey) return false;
+    // A rebound slot never steals navigation or the drop gesture from a tile.
+    if (event.code === 'Tab' || event.code === 'Enter' || event.code === 'Space' || event.code.startsWith('Arrow')) return false;
+    if (event.code === DROP_KEY_CODE && this.host.sheet()?.querySelector(`${TILE}:hover`)) return false;
+    const index = panel.quick.findIndex((slot) => slot.keyCodes.includes(event.code));
+    if (index < 0) return false;
+    if (event.repeat) return true;
+    const intent = supplyIntent(panel, this.selection.open, index);
+    if (intent) {
+      this.host.emit(intent);
+      this.escape();
+    }
+    return true;
+  }
+
   /** The pointer came onto something, or the keyboard did: if it is a tile, the info panel is about it. */
   point(target: EventTarget | null): void {
-    if (this.host.panel()?.id !== 'inventory' || !(target instanceof Element)) return;
+    if (this.drag.active || this.host.panel()?.id !== 'inventory' || !(target instanceof Element)) return;
     const key = target.closest<HTMLElement>(TILE)?.dataset.detail;
     if (key !== undefined && this.selection.point(key)) this.host.redraw();
   }

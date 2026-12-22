@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Portage · Lore readings</title>
+<style>
+@font-face{font-family:Fell;src:url(../../game/src/interface/fonts/im-fell-english-latin-400-normal.woff2)}
+@font-face{font-family:Fell;font-style:italic;src:url(../../game/src/interface/fonts/im-fell-english-latin-400-italic.woff2)}
+@font-face{font-family:Kalam;src:url(../../game/src/interface/fonts/kalam-latin-400-normal.woff2)}
+*{box-sizing:border-box}
+:root{--ink:#213933;--red:#9a3921;--line:#38584c47;--book:Fell,Georgia,serif;--hand:Kalam,Georgia,serif}
+body{margin:0;color:var(--ink);background:#ebe3d2 url(../../game/public/trip/paper.png) repeat;background-size:330px;font-family:var(--book)}
+main{max-width:1140px;margin:auto;padding:clamp(16px,3.3vw,48px)}
+header,.row,nav,.controls{display:flex;align-items:center;gap:14px}
+header{justify-content:space-between;border-bottom:2px solid var(--ink);padding-bottom:12px}
+h1,h2,p{margin:0;font-weight:400}
+h1{font:italic clamp(38px,5vw,62px)/1 var(--book);letter-spacing:-.03em}
+header small,.caption,#count{font:600 11px/1.5 system-ui;letter-spacing:.14em;text-transform:uppercase}
+header small{padding-left:14px}
+#count{text-align:right;letter-spacing:.08em}
+section{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(310px,1fr);gap:clamp(22px,4.5vw,64px);padding-top:28px}
+article,aside{min-width:0}
+figure{margin:0 0 22px;position:relative;transform:rotate(-.7deg);padding:7px;background:#fff9e8;box-shadow:1px 3px 6px #49341f46}
+figure img{display:block;width:100%;height:clamp(150px,27vh,272px);object-fit:cover;object-position:center 66%}
+figure:before{content:"";position:absolute;width:24%;height:24px;top:-8px;left:36%;background:#dcc295b8;transform:rotate(-2deg)}
+.caption{color:var(--red)}
+h2{font:italic clamp(29px,3.1vw,43px)/1.14 var(--book);margin:6px 0 13px;text-wrap:balance}
+button,input,select{color:inherit;font:inherit}
+button,select{cursor:pointer;background:transparent;border:0}
+button:disabled{opacity:.36;cursor:default}
+button:enabled:hover,button:focus-visible{color:var(--red)}
+:focus-visible{outline:2px solid var(--red);outline-offset:3px}
+.controls{gap:8px;justify-content:space-between}
+audio{width:100%;height:46px;mix-blend-mode:multiply;accent-color:var(--ink)}
+.controls button{font:28px Georgia;padding:0;width:38px;height:44px;flex:none}
+label{display:flex;gap:7px;align-items:center;cursor:pointer}
+input{accent-color:var(--red)}
+.row{justify-content:space-between;margin:9px 0 20px;font:14px system-ui;color:#39504b}
+#copy{white-space:pre-line;padding:2px 10px 10px 17px;font:clamp(17px,1.55vw,21px)/1.55 var(--hand);border-left:2px solid #a142274f}
+aside{display:flex;flex-direction:column;max-height:calc(100dvh - 165px);min-height:415px;position:sticky;top:24px}
+nav{gap:9px;align-items:stretch;padding:0 0 12px;border-bottom:1px solid var(--ink)}
+select,#search{min-width:0;border:1px solid var(--line);border-radius:3px;background:#fff9ee4a;font:16px var(--book);padding:10px 8px}
+select{width:44%}
+#search{flex:1}
+#list{overflow:auto;scrollbar-color:#869287 transparent;scrollbar-width:thin}
+#list button{display:grid;grid-template-columns:28px minmax(0,1fr) 42px;align-items:center;gap:10px;border-bottom:1px solid var(--line);width:100%;padding:12px 9px;text-align:left}
+#list span,#list time{font:12px system-ui;font-variant-numeric:tabular-nums}
+time{text-align:right}
+#list b{font:20px/1.13 var(--book);overflow-wrap:anywhere}
+#list small{display:block;font:15px/1.26 var(--hand);margin-top:3px;opacity:.86}
+#list [aria-current=true]{background:#95371b13;color:var(--red);box-shadow:inset 3px 0 var(--red)}
+#list p{padding:16px}
+@media(max-width:740px){section{grid-template-columns:1fr;padding-top:21px}header small{display:block;padding:4px 0 0}aside{max-height:60vh;min-height:280px;position:static}figure img{height:160px}.row{font-size:12px}#count{font-size:10px;max-width:148px}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Portage<small>Lore readings</small></h1><div id="count"></div></header>
+<section>
+<article>
+<figure><img src="../../game/public/trip/red-canoe.jpg" alt="Tom’s red canoe on the shore of Kettle Lake"></figure>
+<div id="detail" class="caption"></div>
+<h2 id="title" aria-live="polite"></h2>
+<div class="controls"><button id="prev" aria-label="Previous reading">←</button><audio controls preload="metadata" id="player"></audio><button id="next" aria-label="Next reading">→</button></div>
+<div class="row"><span id="cast"></span><label><input type="checkbox" id="continuous"> Play next automatically</label></div>
+<p id="copy"></p>
+</article>
+<aside aria-label="Recordings">
+<nav><select aria-label="Section" id="group"><option value="">All readings</option></select><input type="search" id="search" placeholder="Search the stories" aria-label="Search the stories"></nav>
+<div id="list"></div>
+</aside>
+</section>
+</main>
+<script src="recordings.js"></script>
+<script>
+const el = id => document.getElementById(id)
+const all = window.portageLore.recordings
+const player = el('player'), group = el('group'), search = el('search'), list = el('list')
+const clock = seconds => Math.floor(Math.round(seconds)/60)+':'+String(Math.round(seconds)%60).padStart(2,'0')
+let current = all[0], tracks = all
+for (const name of new Set(all.map(track=>track.group))) group.add(new Option(name,name))
+el('count').textContent=all.length+' recordings · '+clock(all.reduce((n,t)=>n+t.seconds,0))
+function update(){
+  for (const b of list.querySelectorAll('button')) b.setAttribute('aria-current', String(b.dataset.id===current.id))
+  const position=tracks.indexOf(current)
+  el('prev').disabled=position<=0
+  el('next').disabled=!tracks.length || position===tracks.length-1
+}
+function choose(track, play){
+  if (!track) return
+  current=track
+  player.src='../../game/public/lore/'+track.file
+  el('title').textContent=track.title
+  el('detail').textContent=track.group+'  /  '+track.detail
+  const performers = [track.thought, track, track.reply, track.quote].filter(Boolean)
+  el('cast').textContent=performers.map(t=>t.voice || window.portageLore.voice).join(' & ')+' · '+
+    [...new Set(performers.map(t=>t.provider || window.portageLore.provider))].join(' & ')
+  el('copy').textContent=track.text
+  update()
+  if (play && !player.muted) player.play().catch(error=>{if(error.name!=='AbortError') el('detail').textContent='Press play to resume'})
+}
+function move(step,play){
+  choose(tracks[tracks.indexOf(current)+step],play)
+  const b=list.querySelector('[aria-current=true]')
+  if (b) list.scrollTop=b.offsetTop-list.offsetTop-list.clientHeight/2+b.offsetHeight/2
+}
+function show(){
+  const query=search.value.toLowerCase().trim().replaceAll('’',"'")
+  tracks=all.filter(t=>(!group.value||t.group===group.value)&&[t.title,t.text,t.detail].join(' ').toLowerCase().replaceAll('’',"'").includes(query))
+  list.replaceChildren()
+  for (const [i,t] of tracks.entries()){
+    const b=document.createElement('button')
+    b.dataset.id=t.id
+    b.innerHTML='<span></span><div><b></b><small></small></div><time></time>'
+    b.querySelector('span').textContent=String(i+1).padStart(2,'0')
+    b.querySelector('b').textContent=t.title
+    b.querySelector('small').textContent=t.detail
+    b.querySelector('time').textContent=clock(t.seconds)
+    b.onclick=()=>choose(t,!player.muted)
+    list.append(b)
+  }
+  if (!tracks.length) {
+    const empty=document.createElement('p')
+    empty.textContent='No matching readings.'
+    list.append(empty)
+  }
+  list.scrollTop=0
+  update()
+}
+group.onchange=show
+search.oninput=show
+el('prev').onclick=()=>move(-1,!player.paused)
+el('next').onclick=()=>move(1,!player.paused)
+player.onended=()=>{if(!player.muted && el('continuous').checked && !el('next').disabled)move(1,true)}
+show()
+choose(current,false)
+</script>
+</body>
+</html>

@@ -1,0 +1,150 @@
+.iw-notes.iw-field {
+  --tilt: .48deg;
+  top: 1.5rem;
+  left: 1.6rem;
+  width: 15.6rem;
+  padding: 0 0 .26rem;
+  color: #302f30;
+  font: .9rem/1.23 var(--iw-hand);
+}
+.iw-field.iw-paper::before { background-color: #f7efdb; }
+.iw-field.iw-notes .iw-tape { left: 1.3rem; top: -.42rem; height: .92rem; }
+.iw-field-sky { position: relative; padding: .85rem .84rem .44rem; isolation: isolate; }
+.iw-field-scene {
+  position: absolute;
+  right: .08rem;
+  top: .15rem;
+  width: 8.55rem;
+  z-index: -1;
+  mix-blend-mode: multiply;
+  mask-image: linear-gradient(90deg, transparent, black 40%);
+}
+.iw-field-scene svg, .iw-quest-brush svg { display: block; width: 100%; }
+.iw-field-sky:not(.iw-night) .iw-moonlight, .iw-field-sky.iw-night .iw-daylight { display: none; }
+.iw-field-sky.iw-night .iw-field-scene { background: linear-gradient(90deg, transparent 20%, #7794ae88); }
+.iw-field-sky > span { font: .78rem/1 var(--iw-serif); color: #634330; letter-spacing: .11em; text-transform: uppercase; }
+.iw-field-sky em { display: block; width: 9.5rem; margin-top: .1rem; font: italic 1.43rem/1.08 var(--iw-serif); }
+.iw-field-sky .iw-weather { font-size: .84rem; margin-top: .13rem; line-height: 1.23; }
+.iw-field-sky .iw-weather:not(.iw-tone-danger) { color: #383e3c; }
+.iw-quest-band {
+  position: relative;
+  margin: 0 .24rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 1.79rem;
+  color: #fff3d7;
+  padding: .08rem .55rem 0 .7rem;
+}
+.iw-quest-brush { position: absolute; inset: 0; z-index: -1; }
+.iw-quest-band > span { font: .8rem/1 var(--iw-serif); letter-spacing: .13em; text-transform: uppercase; }
+.iw-quest-band kbd {
+  display: grid;
+  place-items: center;
+  min-width: 1.08rem;
+  height: 1.03rem;
+  padding: .1rem .15rem 0;
+  border: 1px solid #f4e6c9;
+  border-radius: .19rem .12rem .23rem .17rem;
+  font: 700 .76rem/1 var(--iw-hand);
+  transform: rotate(2deg);
+}
+.iw-field-entries { margin: 0 .76rem; }
+.iw-tracker.iw-mission {
+  display: flex;
+  align-items: center;
+  gap: .52rem;
+  margin: 0;
+  padding: .61rem 0 .51rem;
+  border: 0;
+}
+.iw-mission + .iw-mission { border-top: 1px dashed #927d636e; }
+.iw-mission-art .iw-ico { width: 2.04rem; height: 2.04rem; }
+.iw-lead .iw-mission-art { align-self: flex-start; margin-top: .14rem; }
+.iw-mission-lines { flex: 1; min-width: 0; }
+.iw-mission .iw-mission-lines h3 {
+  margin: 0;
+  justify-content: space-between;
+  gap: .24rem;
+  font: italic 1.18rem/1.12 var(--iw-serif);
+}
+.iw-mission h3 b, .iw-turn-in { font: 700 .96rem/1 var(--iw-hand); color: #32534d; }
+.iw-lead h3 em, .iw-lead h3 b { color: #963f28; }
+.iw-mission-step { margin-top: .15rem; font-size: .87rem; }
+.iw-mission-step b { white-space: nowrap; }
+.iw-mission-step.iw-done { display: flex; align-items: center; gap: .26rem; color: #53664f; }
+.iw-checked svg { display: block; width: .85rem; height: .85rem; }
+.iw-mission .iw-step-tip { font-size: .84rem; line-height: 1.18; }
+
+/* Leave space below the card for the crew and the hull. The log keeps the full list. */
+.iw-compact .iw-mission { padding: .25rem 0; }
+.iw-compact .iw-mission .iw-done, .iw-compact .iw-mission:not(.iw-lead) .iw-mission-step { display: none; }
+.iw-compact .iw-mission-art .iw-ico { width: 1.55rem; height: 1.55rem; }
+.iw-compact .iw-mission .iw-mission-lines h3 { font-size: 1.04rem; }
+
+/* The outgoing and incoming entries share the space as one closes and the other opens. */
+.iw-quest-fold { display: grid; }
+.iw-quest-layer { min-height: 0; overflow: hidden; display: grid; grid-template-rows: minmax(0, 1fr); }
+.iw-quest-layer > * { grid-area: 1 / 1; }
+.iw-quest-fold + .iw-mission, .iw-mission + .iw-quest-fold .iw-quest-layer {
+  border-top: 1px dashed #927d636e;
+}
+.iw-previous { opacity: var(--previous); }
+.iw-quest-finished {
+  display: flex;
+  align-self: center;
+  align-items: center;
+  gap: .5rem;
+  padding: .54rem 0;
+  color: #285448;
+  opacity: calc(var(--press) * (1 - var(--lift)));
+  transform: translateY(calc(-.45rem * var(--lift)));
+}
+.iw-quest-seal {
+  flex: 0 0 3.35rem;
+  transform: rotate(calc(-16deg + 10deg * var(--press))) scale(calc(1.55 - .55 * var(--press)));
+}
+.iw-quest-seal svg { display: block; width: 100%; }
+.iw-seal-tick { stroke-dasharray: 1; stroke-dashoffset: calc(1 - var(--tick)); }
+.iw-seal-rays { opacity: var(--rays); transform-origin: center; transform: scale(calc(.8 + .2 * var(--tick))); }
+.iw-quest-finished small {
+  display: block;
+  margin-bottom: .2rem;
+  font: .76rem/1 var(--iw-serif);
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+.iw-quest-finished em { position: relative; font: italic 1.3rem/1.08 var(--iw-serif); }
+.iw-quest-finished em::after {
+  content: '';
+  position: absolute;
+  inset: 48% -.28rem auto;
+  height: .18rem;
+  background: #a34829;
+  clip-path: polygon(0 37%, 4% 10%, 76% 0, 100% 36%, 92% 68%, 99% 84%, 12% 90%, 2% 100%);
+  transform-origin: left;
+  transform: rotate(-3deg) scaleX(var(--strike));
+}
+
+.iw-quest-brush.iw-fresh path:first-child { fill: #944226; }
+.iw-quest-brush.iw-fresh path:last-child { stroke: #ca8858; }
+.iw-quest-new .iw-mission-art {
+  opacity: var(--flag);
+  transform-origin: bottom left;
+  transform: rotate(calc(-18deg * (1 - var(--flag)))) scale(calc(.64 + .36 * var(--flag)));
+}
+.iw-quest-new h3 { opacity: var(--name); transform: translateX(calc((var(--name) - 1) * .6rem)); }
+.iw-quest-new em { position: relative; isolation: isolate; }
+.iw-quest-new em::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 18% -.25rem 1%;
+  background: #f1bb4f73;
+  clip-path: polygon(0 13%, 4% 6%, 93% 0, 100% 9%, 97% 37%, 100% 51%, 96% 67%, 99% 85%, 2% 100%, 4% 76%, 0 65%);
+  opacity: var(--dry);
+  transform-origin: left;
+  transform: scaleX(var(--wash));
+}
+.iw-quest-new .iw-mission-step { opacity: var(--step); transform: translateY(calc((1 - var(--step)) * .35rem)); }
+.iw-quest-new .iw-step-tip { opacity: var(--tip); transform: translateY(calc((1 - var(--tip)) * .35rem)); }

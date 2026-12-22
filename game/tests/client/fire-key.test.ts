@@ -14,9 +14,9 @@ import type { GameInterface, InterfaceModel, WorldView } from '../../src/client/
 import { CAMP_LAYOUTS, RECIPES, RECIPE_IDS } from '../../src/data/index.ts';
 import type { IslandId } from '../../src/data/index.ts';
 import { createLoopbackPair } from '../../src/net/index.ts';
-import { FIXED_STEP, approachTo, drainEvents, terrainHeight } from '../../src/sim/index.ts';
+import { FIXED_STEP, approachTo, drainEvents, selectInteractable, terrainHeight } from '../../src/sim/index.ts';
 import type { GameState, PlayerState } from '../../src/sim/index.ts';
-import { FakeStorage, newGame, standOn } from '../support.ts';
+import { FakeStorage, newGame, standOn, teleport, teleportToNode } from '../support.ts';
 
 interface Client { app: App; models: InterfaceModel[] }
 
@@ -63,6 +63,71 @@ function shown(models: InterfaceModel[]): string {
 }
 
 describe('F at the fire (Luc, Round 4)', () => {
+  it('at Chopping Block, facing the fire past the nearer bench changes both the prompt and the tab F opens', () => {
+    const solo = client();
+    const game = ashoreGame('cabin_roofs');
+    const islandId = 'cabin_roofs';
+    teleport(game, islandId, -65, 805);
+    const walker = game.players[0];
+    game.camp = [
+      { station: 'bench', owner: 0, islandId, heading: -1.749, position: { x: -66.099, z: 805.734 } },
+      { station: 'fire', owner: 0, islandId, heading: -2.152, position: { x: -65.203, z: 803.037 } },
+    ];
+    for (const pieces of [game.camp, game.camp.slice().reverse()]) {
+      game.camp = pieces;
+      walker.heading = -2.16;
+      expect(selectInteractable(game)).toMatchObject({ station: 'bench' });
+      walker.heading = -.089;
+      const fire = selectInteractable(game);
+      expect(fire).toMatchObject({ station: 'fire' });
+      expect(fire!.distance).toBeCloseTo(1.973, 2);
+    }
+    solo.app.session.adoptGame(game);
+    frames(solo.app, .1);
+    expect(solo.models.at(-1)!.hud!.prompt).toMatchObject({ text: 'Cook at the fire', keyLabel: 'F' });
+    solo.app.session.keyDown('KeyF');
+    solo.app.session.keyUp('KeyF');
+    expect(solo.app.session.panels.craftTab).toBe('fire');
+  });
+
+  it('lets the walker turn between a fixed bench and a portable fire only at close range', () => {
+    const game = ashoreGame('home_knoll');
+    const bench = CAMP_LAYOUTS.home_knoll!.landmarks.find(landmark => landmark.kind === 'stump_bench')!;
+    teleport(game, 'home_knoll', bench.x, bench.z - 1.85);
+    const fire = { x: bench.x, z: bench.z - 4.25 };
+    game.camp = [{ islandId: 'home_knoll', owner: 0, station: 'fire', heading: 0, position: fire }];
+    game.players[0].heading = Math.PI;
+    expect(selectInteractable(game)).toMatchObject({ station: 'bench' });
+    game.players[0].heading = 0;
+    expect(selectInteractable(game)).toMatchObject({ station: 'fire' });
+    fire.z -= .2; // Now 2.6 m away, outside direct interaction range.
+    expect(selectInteractable(game)).toMatchObject({ station: 'bench' });
+  });
+
+  it('keeps boarding and loose loot ahead of a slightly farther fire even when facing it', () => {
+    const game = newGame();
+    const walker = game.players[0];
+    const faceFire = () => {
+      const { x, z } = walker.position;
+      walker.heading = 0;
+      game.camp = [
+        { station: 'fire', owner: 0, islandId: walker.islandId, heading: 0, position: { x, z: z - 1.8 } },
+        { station: 'bench', owner: 0, islandId: walker.islandId, heading: 0, position: { x: x - 2, z } },
+      ];
+    };
+    teleport(game, 'cabin_roofs', -65, 805);
+    game.canoe.heading = 0;
+    game.canoe.position = { x: walker.position.x + 1.6, y: 0, z: walker.position.z };
+    faceFire();
+    expect(selectInteractable(game)).toMatchObject({ kind: 'board' });
+    const nodeId = 'home_knoll.driftwood_pile.1';
+    teleportToNode(game, nodeId);
+    walker.position.x += 1.1;
+    game.nodes[nodeId] = { readyAt: [null], leftover: [{ itemId: 'stone', count: 1 }] };
+    faceFire();
+    expect(selectInteractable(game)).toMatchObject({ kind: 'node', nodeId, actionIndex: -1 });
+  });
+
   it('says "Cook at the fire" and opens the menu that cooks: every fire recipe is on it', () => {
     const solo = client();
     const game = ashoreGame('home_knoll');

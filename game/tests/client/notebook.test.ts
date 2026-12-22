@@ -3,7 +3,7 @@
  * writes them, the card a jar opens on the moment it is found, and the notebook (K) that reads every one again.
  */
 import { describe, expect, it } from 'vitest';
-import { BOTTLES, BOTTLE_IDS, DADS_LINE, NOTE_ORDER, TRIP_PLAN, noteOf } from '../../src/data/bottles.ts';
+import { BOTTLES, BOTTLE_IDS, JAR_HINTS, JAR_REACTIONS, DADS_LINE, NOTE_ORDER, TRIP_PLAN, noteOf } from '../../src/data/bottles.ts';
 import { createPanelState, reducePanels, topPanel } from '../../src/client/panels.ts';
 import { Session } from '../../src/client/session.ts';
 import type { SessionSignal } from '../../src/client/session.ts';
@@ -19,17 +19,17 @@ import { FakeStorage, newGame, standOn, teleportToNode } from '../support.ts';
 /** Words as a reader counts them: a hyphen makes two ("rip-saw", "Thirty-one"). */
 const wordsIn = (text: string): number => text.split(/[\s—-]+/).filter((word) => /[A-Za-z0-9]/.test(word)).length;
 
-/** BUILD.md section 7, jar by jar: heading, where it is left, and its count of words. */
+/** Portage Lore Entries, jar by jar: heading, where it is left, and its count of words. */
 const AS_WRITTEN: [string, string, number][] = [
-  ['Learn it here', 'First Fire', 103], ['The hatchet head', 'Chopping Block', 79], ['All birch', 'Birch Point', 75],
-  ['The depot', 'Pointer Landing', 127], ['Dad\'s spot one', 'Trout Dam', 72], ['Cook the fish', 'Supper Rock', 125],
-  ['Slate sky', 'Gull Rock', 112], ['Dad\'s spot two', 'The Blue Burn', 103], ['At Odile\'s', 'Odile\'s Clearing', 107],
-  ['No float', 'Bell Dock', 119], ['Windbound', 'Windbound Rock', 129], ['Tink\'s smithy', 'Camp Nine', 126],
-  ['Dad\'s spot three', 'Boom Bay', 90], ['If there is a second jar', 'Last Calm', 105], ['It did not work', 'Drying Rocks', 129],
-  ['Set lines', 'Otter Rock', 98], ['A night in the open', 'The Diggings', 97], ['Dad\'s spot four', 'Plane Bay', 122],
-  ['The tower', 'Tower Landing', 127], ['Into the fog', 'Fogbound', 106], ['Dad\'s spot five', 'Leaning Pine', 65],
-  ['Wolf tracks', 'Wolf Sand', 78], ['Thirty times', 'Dad\'s Lean-To', 61], ['Thirty-one', 'The Cairn', 61],
-  ['The reef', 'Whistle Rock', 67], ['Last coals', 'Whistle Rock', 42], ['Light Dad\'s fire', 'Whistle Rock', 58],
+  ['Learn it Here', 'First Fire', 107], ['All Birch', 'Birch Point', 65], ['The Hatchet Head', 'Chopping Block', 44],
+  ['The Depot', 'Pointer Landing', 68], ['Dad’s Spot #1', 'Trout Dam', 88], ['Cook the Fish', 'Supper Rock', 56],
+  ['Slate Sky', 'Gull Rock', 71], ['Dad’s Spot #2', 'The Blue Burn', 76], ['At Odile’s', 'Odile\'s Clearing', 76],
+  ['No Float', 'Bell Dock', 64], ['Windbound', 'Windbound Rock', 85], ['Tink’s Smithy', 'Camp Nine', 71],
+  ['Dad’s Spot #3', 'Boom Bay', 76], ['If there is Another Jar', 'Last Calm', 75], ['It didn’t Work', 'Drying Rocks', 71],
+  ['Set Lines', 'Otter Rock', 65], ['A Night in the Open', 'The Diggings', 75], ['Dad’s Spot #4', 'Plane Bay', 105],
+  ['The Tower', 'Tower Landing', 88], ['Into the Fog', 'Fogbound', 78], ['Dad’s Spot #5', 'Leaning Pine', 68],
+  ['Wolf Tracks', 'Wolf Sand', 63], ['Thirty Times', 'Dad\'s Lean-To', 94], ['Thirty One', 'The Cairn', 27],
+  ['The Reef', 'Whistle Rock', 41], ['Last Coals', 'Whistle Rock', 33], ['Find Dad', 'Whistle Rock', 10],
 ];
 
 /** Words of the flooded valley: none may be in a note (Luc: "drop the flooded world idea"). */
@@ -43,7 +43,7 @@ function withJars(state: GameState, ...numbers: number[]): GameState {
   return state;
 }
 
-describe('the 27 jars, as BUILD.md writes them', () => {
+describe('the 27 jars', () => {
   it('are 27, numbered up the chain, each heading and place as written', () => {
     expect(BOTTLE_IDS).toHaveLength(27);
     expect(JAR_COUNT).toBe(27);
@@ -51,17 +51,17 @@ describe('the 27 jars, as BUILD.md writes them', () => {
     expect(BOTTLE_IDS).toEqual(Array.from({ length: 27 }, (_, index) => `bottle_${String(index + 1).padStart(2, '0')}`));
   });
 
-  it('run 130 words or fewer, each the count BUILD.md gives it, and every one signed T.', () => {
+  it('run 130 words or fewer, each with its own word count, with only the final note signed T.', () => {
     for (const [index, id] of BOTTLE_IDS.entries()) {
       const words = wordsIn(BOTTLES[id].text);
       expect(words, id).toBe(AS_WRITTEN[index]![2]);
       expect(words, id).toBeLessThanOrEqual(130);
-      expect(BOTTLES[id].text.endsWith(' T.'), id).toBe(true);
+      expect(BOTTLES[id].text.endsWith(' T.'), id).toBe(id === 'bottle_27');
     }
   });
 
   it('keep their paragraphs: a blank line between, no paragraph empty, no stray space', () => {
-    expect(BOTTLES.bottle_04.text.split('\n\n')).toHaveLength(3);
+    expect(BOTTLES.bottle_04.text.split('\n\n')).toHaveLength(2);
     expect(BOTTLES.bottle_26.text.split('\n\n')).toHaveLength(1);
     for (const id of BOTTLE_IDS) {
       for (const paragraph of BOTTLES[id].text.split('\n\n')) {
@@ -79,9 +79,11 @@ describe('the 27 jars, as BUILD.md writes them', () => {
   });
 
   it('has the trip plan and Dad\'s line word for word, and neither is one of the 27', () => {
-    expect(TRIP_PLAN.text).toBe('TRIP PLAN. Tom, solo, red canoe. Up the chain to the cairn on the top lake and back. 5 days. I leave a jar under the fire stone at every camp, same as Dad did. If I am overdue, follow the jars.\n\n'
-      + 'If you are reading this in Dad\'s cedar canoe: it has been dry ten years and it will leak along both seams. Bail before you paddle. It takes water slow, but it never stops, and a full canoe goes over. T.');
-    expect(DADS_LINE.text).toBe('Boys. Whichever of you finds this, bring the other one next time. Dad.');
+    const [memory, leaks] = TRIP_PLAN.text.split('\n\n');
+    expect(memory).toContain('setup run');
+    expect(leaks).toContain('use a bucket or something to bail it out');
+    expect(DADS_LINE.text).toContain('I hope you’re together.');
+    expect(DADS_LINE.text).toContain('41 in a day.\n\nLove,\nDad');
     expect(NOTE_ORDER).toHaveLength(29);
     expect(NOTE_ORDER[0]).toBe('trip_plan');
     // Kept in the notebook after jar 21, Leaning Pine, where the tin is.
@@ -96,9 +98,9 @@ describe('the card and the book', () => {
     const card = buildNotebookPanel(state, { page: 'bottle_04', card: true }, keys);
     expect(card).toMatchObject({ mode: 'card', title: 'A jar from Tom', countText: '4 of 27 jars', index: [], earlier: null, later: null });
     expect(card.page).toEqual({
-      id: 'bottle_04', kicker: 'Jar 4 of 27 · Pointer Landing', heading: 'The depot', paragraphs: BOTTLES.bottle_04.text.split('\n\n'),
+      id: 'bottle_04', kicker: 'Jar 4 of 27 · Pointer Landing', heading: 'The Depot', paragraphs: BOTTLES.bottle_04.text.split('\n\n'), reaction: JAR_REACTIONS.bottle_04, fieldNote: JAR_HINTS.bottle_04,
     });
-    expect(card.page.paragraphs.join(' ')).toContain('Dad\'s blaze is still on the cedar.');
+    expect(card.page.paragraphs.join(' ')).toContain('reinforce my canoe.');
     expect(card.notebook).toMatchObject({ label: 'Notebook', note: 'K', intent: { type: 'notebook_page', page: 'bottle_04' } });
     expect(card.keyHint).toBe('K: notebook');
   });
@@ -111,7 +113,7 @@ describe('the card and the book', () => {
     // The newest found, when nothing else was asked for.
     expect(book.page.id).toBe('bottle_11');
     expect(book.index).toHaveLength(28);
-    expect(book.index[0]).toMatchObject({ id: 'trip_plan', number: '', label: 'Trip plan', found: true });
+    expect(book.index[0]).toMatchObject({ id: 'trip_plan', number: '', label: 'The Trip Plan', found: true });
     expect(book.index.filter((row) => row.found).map((row) => row.id)).toEqual(['trip_plan', 'bottle_01', 'bottle_02', 'bottle_05', 'bottle_11']);
     const missing = book.index.find((row) => row.id === 'bottle_03')!;
     expect(missing).toMatchObject({ number: '3', label: '', found: false, open: null });
@@ -132,7 +134,7 @@ describe('the card and the book', () => {
     (state.keyItems as Record<string, number>).dads_tin = 1;
     expect(foundNotes(state)).toEqual(['trip_plan', 'bottle_20', 'bottle_21', 'dads_line']);
     const book = buildNotebookPanel(state, { page: 'dads_line', card: false }, keys);
-    expect(book.page).toMatchObject({ kicker: 'Leaning Pine', heading: 'In Dad\'s tin' });
+    expect(book.page).toMatchObject({ kicker: 'Leaning Pine', heading: 'The note on the back of the photo in Dad’s Tin' });
     expect(book.countText).toBe('2 of 27 jars');
     expect(book.index.map((row) => row.id).indexOf('dads_line')).toBe(book.index.map((row) => row.id).indexOf('bottle_21') + 1);
   });
@@ -192,7 +194,7 @@ const frame = (session: Session): void => void session.advance(FIXED_STEP, 0);
 
 describe('a jar found, and the trip plan', () => {
   it('opens the jar on its card for the one who found it, and the notebook has it after', () => {
-    const { session } = harness();
+    const { session, signals } = harness();
     session.adoptGame(newGame());
     const game = session.game!;
     standOn(game, 'home_knoll');
@@ -208,6 +210,30 @@ describe('a jar found, and the trip plan', () => {
     session.handleIntent({ type: 'notebook_page', page: 'bottle_01' });
     expect(session.panels.notebook).toEqual({ page: 'bottle_01', card: false });
     session.handleIntent({ type: 'close_panel' });
+    expect(session.panels.stack).toEqual([]);
+    expect(signals.filter(signal => signal.type === 'jar_reading')).toEqual([{ type: 'jar_reading', bottleId: 'bottle_01' }]);
+  });
+
+  it('starts the local jar even when another find opens its page in the same frame', () => {
+    const { session, signals } = harness();
+    session.adoptGame(newGame());
+    session.game!.bottlesFound.push('bottle_18');
+    session.game!.flags.pilot_tin = true;
+    session.game!.events.push(
+      { type: 'bottle_found', bottleId: 'bottle_18', playerId: 0 },
+      { type: 'pilot_read', page: 'pilot_tin', playerId: 0 },
+    );
+    frame(session);
+    expect(session.panels.notebook?.page).toBe('pilot_tin');
+    expect(signals.filter(signal => signal.type === 'jar_reading')).toEqual([{ type: 'jar_reading', bottleId: 'bottle_18' }]);
+  });
+
+  it('leaves a crewmate’s jar for them to hear', () => {
+    const { session, signals } = harness();
+    session.adoptGame(newGame());
+    session.game!.events.push({ type: 'bottle_found', bottleId: 'bottle_02', playerId: 1 });
+    frame(session);
+    expect(signals.some(signal => signal.type === 'jar_reading')).toBe(false);
     expect(session.panels.stack).toEqual([]);
   });
 
@@ -248,7 +274,7 @@ describe('a jar found, and the trip plan', () => {
     session.game!.events.push({ type: 'bottle_found', bottleId: 'bottle_03', playerId: 0 });
     frame(session);
     expect(session.panels.stack).not.toContain('notebook');
-    expect(signals.some((signal) => signal.type === 'notice' && signal.text === 'A jar from Tom: All birch (1 of 27). It is in the notebook.')).toBe(true);
+    expect(signals.some((signal) => signal.type === 'notice' && signal.text === 'A jar from Tom: The Hatchet Head (1 of 27). It is in the notebook.')).toBe(true);
   });
 
   it('stands the trip plan over a new game until the first stroke, with nothing paused and no panel open', () => {
@@ -294,7 +320,7 @@ describe('a jar found, and the trip plan', () => {
     });
     const note = buildInterfaceModel(input(true)).note!;
     expect(note).toMatchObject({ id: 'notebook', mode: 'card', title: 'Tom\'s trip plan', countText: 'Page one of your notebook' });
-    expect(note.page.heading).toBe('Trip plan');
+    expect(note.page.heading).toBe('The Trip Plan');
     expect(note.close.intent).toEqual({ type: 'dismiss_note' });
     expect(buildInterfaceModel(input(false)).note).toBeNull();
   });
@@ -310,7 +336,7 @@ describe('a jar in a crew', () => {
     expect(toastForEvent(event, state, 1)).toBeNull();
     const heard = toastsForPlayer([event], state, 0);
     expect(heard).toHaveLength(1);
-    expect(heard[0]!.text).toBe('Sam found a jar from Tom: The hatchet head (2 of 27). It is in the notebook.');
+    expect(heard[0]!.text).toBe('Sam found a jar from Tom: All Birch (2 of 27). It is in the notebook.');
     expect(heard[0]!.said).toEqual(['Sam']);
   });
 

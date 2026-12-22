@@ -1,7 +1,7 @@
 /**
  * The Ink & Wash interface: the game's menus and HUD in the hand Luc approved
  * (art study B2). Paper cards held by tape, handwriting, a field-notes card,
- * a compass strip and a hotbar of inked tool cards.
+ * a compass strip and a row of supply shortcuts.
  *
  * It draws the interface model and nothing else. Each part of the screen is
  * described by a pure view (`views.ts`) and reconciled into the page only
@@ -14,10 +14,15 @@
  */
 import './fonts.css';
 import './theme.css';
+import './toasts.css';
 import type { CompassModel, GameInterface, InterfaceIntent, InterfaceModel, PanelModel, SettingId } from '../client/contracts.ts';
+import { wireInstrument, workView } from './fieldwork.ts';
+import { workKey } from '../client/fieldwork.ts';
+import type { Job } from '../client/fieldwork.ts';
 import { arrivalView } from './arrival.ts';
 import { notebookView } from './notebook.ts';
 import { intentOf, reconcile } from './dom.ts';
+import { crossingView, shortcutsView } from './shortcuts/view.ts';
 import { DROP_KEY_CODE, quickIntent } from './inventoryview.ts';
 import { TileMenu } from './inventorymenu.ts';
 import { toastKeyIntent } from './takeback.ts';
@@ -27,6 +32,9 @@ import './edgecards.css';
 import { edgeCardsFor, setEdgeCardsHidden } from './edgecards.ts';
 import type { EdgeCards } from './edgecards.ts';
 import { MapChart, preparePaperSheet } from './chart.ts';
+import { MapMotion } from './heldmap.ts';
+import { PaintPictures } from './paint.ts';
+import type { DrawFinishes } from './paint.ts';
 
 /**
  * The map's zoom keys, by the key's code (or, for a keyboard laid out otherwise, the sign it types): none of them
@@ -38,13 +46,14 @@ const MAP_ZOOM_KEYS: Readonly<Record<string, 'in' | 'out' | 'whole'>> = {
 import { feedbackInputIntent, focusFeedbackNote } from './feedback.ts';
 import { castKeyDown, focusMarkedCard } from './cast.ts';
 import { FILTER_DEFINITIONS, ICON, toqueIcon } from './icons.ts';
+import { KettleLake } from './kettle.ts';
 import { paperTexture, tornPageOutline } from './paper.ts';
 import {
-  builtView, confirmView, debugView, hintView, hotbarView, lineNoteView, lobbyView, notesView, panelView, promptView, toastsView,
+  builtView, confirmView, debugView, hintView, hotbarView, lineNoteView, lobbyView, notesView, panelView, pickupsView, promptView, toastsView,
   vitalsView,
 } from './views.ts';
 
-type PartName = 'lobby' | 'vitals' | 'notes' | 'hint' | 'prompt' | 'hotbar' | 'toasts' | 'vote' | 'arrival' | 'note' | 'panel' | 'confirm' | 'built' | 'debug';
+type PartName = 'lobby' | 'vitals' | 'notes' | 'hint' | 'prompt' | 'hotbar' | 'pickups' | 'toasts' | 'vote' | 'arrival' | 'note' | 'panel' | 'confirm' | 'built' | 'work' | 'debug';
 
 interface Part {
   element: HTMLElement;
@@ -173,7 +182,15 @@ class CompassStrip {
 }
 
 export class InkInterface implements GameInterface {
+  private readonly paint: PaintPictures;
+
+  constructor(drawFinishes?: DrawFinishes) {
+    this.paint = new PaintPictures(drawFinishes);
+  }
+
   private root: HTMLElement | null = null;
+  private readonly lake = new KettleLake();
+  lakeMoving(): boolean { return this.lake.moving; }
   private emit: (intent: InterfaceIntent) => void = () => {};
   private readonly parts = new Map<PartName, Part>();
   private readonly abort = new AbortController();
@@ -181,6 +198,7 @@ export class InkInterface implements GameInterface {
   private compass: CompassStrip | null = null;
   /** The map panel's chart. It paints only when its picture would change. */
   private readonly mapChart = new MapChart();
+  private readonly mapMotion = new MapMotion();
   private hovered: Element | null = null;
   private faceTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -214,6 +232,7 @@ export class InkInterface implements GameInterface {
   // The keyboard.
   /** The top thing with controls on it: `confirm`, `panel:<id>`, `lobby`, or nothing. */
   private surface = '';
+  private job: Job | null = null;
   /** Screen and open panels, to tell whether the game acted on a key. */
   private stack = '';
   /** True while a key-binding slot waits for its key: every key is the game's then. */
@@ -247,6 +266,7 @@ export class InkInterface implements GameInterface {
     part('hint', 'iw-part', this.hud);
     part('prompt', 'iw-part', this.hud);
     part('hotbar', 'iw-part', this.hud);
+    part('pickups', 'iw-pickups', this.hud);
     part('toasts', 'iw-toasts', root);
     part('vote', 'iw-vote', root);
     part('arrival', 'iw-arrival', root);
@@ -254,6 +274,10 @@ export class InkInterface implements GameInterface {
     part('panel', 'iw-veil', root);
     part('confirm', 'iw-confirm', root);
     part('built', 'iw-shown', root);
+    part('work', 'iw-work-layer', root);
+    const layer = this.parts.get('work')!.element;
+    layer.hidden = true;
+    wireInstrument(layer, emit, this.abort.signal);
     part('debug', 'iw-debug', root);
     for (const name of ['lobby', 'panel', 'confirm', 'built', 'debug'] as const) this.parts.get(name)!.element.hidden = true;
     this.hud.hidden = true;
@@ -266,6 +290,7 @@ export class InkInterface implements GameInterface {
     // The keyboard on an inventory tile shows it in the info panel, as the pointer does.
     root.addEventListener('focusin', (event) => this.tileMenu.point(event.target), options);
     root.addEventListener('pointerdown', () => this.setKeyboardNavigation(false), options);
+    this.tileMenu.listen(root, this.abort.signal);
     // The built view covers the screen, and a press anywhere on it gives the screen back.
     this.parts.get('built')!.element.addEventListener('pointerdown', () => {
       if (this.builtDismiss) this.emit(this.builtDismiss);
@@ -273,12 +298,17 @@ export class InkInterface implements GameInterface {
     // A panel's body was scrolled (scroll does not bubble: it is caught on the way down), or the window changed size:
     // the cut mark under it may be due, or done.
     root.addEventListener('scroll', () => this.markCut(), { capture: true, passive: true, signal: this.abort.signal });
+    root.addEventListener('toggle', () => this.markCut(), { capture: true, signal: this.abort.signal });
     window.addEventListener('resize', () => this.markCut(), options);
     // A scrolled sheet or a resized window closes the inventory's tile menu: its tile is no longer where it was.
     root.addEventListener('scroll', () => this.tileMenu.dismiss(), { capture: true, passive: true, signal: this.abort.signal });
     window.addEventListener('resize', () => this.tileMenu.dismiss(), options);
     // Before the game's own key handler, to decide which keys work the menus.
     window.addEventListener('keydown', (event) => this.onKeyDown(event), { capture: true, signal: this.abort.signal });
+    // An invitation may have drawn its name field while the loading card still held the keys.
+    if (root.inert) document.getElementById('loading')?.addEventListener('portage-boot', () => {
+      if (!root.inert && this.surface === 'panel:crew_join') this.focusEmptyField();
+    }, { signal: this.abort.signal });
 
     // Fetch the two faces now, not when the first panel that needs the italic opens.
     // Until they are in, the lobby's words are not written at all. A stand-in face is cut wider, so
@@ -298,6 +328,15 @@ export class InkInterface implements GameInterface {
   // --- Pointer and form controls ---------------------------------------------------
 
   private onClick(event: MouseEvent): void {
+    const plan = event.target instanceof Element ? event.target.closest<HTMLElement>('.iw-camp-plan') : null;
+    if (plan && event.detail > 0) {
+      const box = plan.getBoundingClientRect();
+      const x = 2 * (event.clientX - box.left) / box.width - 1;
+      const y = 2 * (event.clientY - box.top) / box.height - 1;
+      this.emit({ type: 'aim_camp', x, y });
+      plan.focus({ preventScroll: true });
+      return;
+    }
     // A field that only shows something (the invite link) is selected whole, ready to copy by hand.
     if (event.target instanceof HTMLInputElement && event.target.readOnly) event.target.select();
     const button = event.target instanceof Element ? event.target.closest('button') : null;
@@ -305,6 +344,32 @@ export class InkInterface implements GameInterface {
     // Any other click closes an open menu and goes on (`inventorymenu.ts`).
     if (this.tileMenu.click(event, button)) return;
     if (!button || button.disabled) return;
+    if (button.hasAttribute('data-name-boat')) {
+      const field = button.closest('.iw-inscription')?.querySelector<HTMLInputElement>('[data-canoe-name]');
+      if (field?.value.trim()) this.emit({ type: 'name_canoe', name: field.value });
+      else field?.focus();
+      return;
+    }
+    const tool = button.dataset.chartTool;
+    if (tool === 'in' || tool === 'out' || tool === 'whole') {
+      this.mapChart.zoomKey(tool);
+      return;
+    }
+    if (tool === 'locate') {
+      const player = button.closest('.iw-panel-map')?.querySelector<HTMLElement>('.iw-map-point[data-kind="player"]');
+      if (player) this.mapChart.zoomToSpot(player, true);
+      return;
+    }
+    if (tool === 'book') {
+      const panel = button.closest('.iw-panel-map')!;
+      const folded = panel.toggleAttribute('data-book-away');
+      panel.querySelector<HTMLElement>(folded ? '.iw-book-open' : '.iw-book-hide')?.focus({ preventScroll: true });
+      return;
+    }
+    if (button.hasAttribute('data-camp-zoom') || button.hasAttribute('data-map-zoom')) {
+      this.mapChart.zoomToSpot(button);
+      return;
+    }
     const intent = intentOf(button);
     if (!intent) return;
     const copy = button.dataset.copy;
@@ -395,16 +460,18 @@ export class InkInterface implements GameInterface {
 
   /** The element holding the controls the keyboard may reach right now. */
   private topSurface(): HTMLElement | null {
-    const name: PartName | null = this.surface === 'confirm' ? 'confirm' : this.surface.startsWith('panel') ? 'panel'
+    const name: PartName | null = this.surface === 'work' ? 'work' : this.surface === 'confirm' ? 'confirm' : this.surface.startsWith('panel') ? 'panel'
       : this.surface === 'lobby' ? 'lobby' : null;
-    return name ? this.parts.get(name)!.element : null;
+    if (!name) return null;
+    const surface = this.parts.get(name)!.element;
+    return name === 'lobby' ? surface.querySelector<HTMLElement>('dialog.iw-keepsake[open]') ?? surface : surface;
   }
 
   private focusableControls(): HTMLElement[] {
     // While the inventory's tile menu is open the keyboard walks its lines alone.
     const surface = this.tileMenu.scope(this.topSurface());
     if (!surface) return [];
-    return Array.from(surface.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])'))
+    return Array.from(surface.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), details > summary'))
       .filter((control) => control.tabIndex >= 0 && control.getClientRects().length > 0);
   }
 
@@ -441,6 +508,15 @@ export class InkInterface implements GameInterface {
     const target = event.target instanceof Element ? event.target : null;
     // A note that offers a key (a dropped stack's way back) has it for as long as it stands, in a panel and in play.
     // Not while a line is being typed on, and the game never sees the key.
+    if (target instanceof HTMLInputElement && target.hasAttribute('data-canoe-name')
+      && event.code !== 'Escape' && event.code !== 'Tab') {
+      event.stopImmediatePropagation();
+      if (!event.isComposing && event.key === 'Enter') {
+        event.preventDefault();
+        target.closest('.iw-inscription')?.querySelector<HTMLButtonElement>('[data-name-boat]')?.click();
+      }
+      return;
+    }
     const typing = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
     // The vote card's Yes and No keys are the card's while it stands (vote.ts), in a panel and in play.
     const offered = typing ? null : toastKeyIntent(this.toasts, event.code) ?? voteKeyIntent(this.vote, event.code);
@@ -450,6 +526,39 @@ export class InkInterface implements GameInterface {
       if (!event.repeat) this.emit(offered);
       return;
     }
+    if (this.job) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (event.code === 'Tab') {
+        this.setKeyboardNavigation(true);
+        this.moveFocus(event.shiftKey);
+      } else if (this.keyboardNavigation && target instanceof HTMLButtonElement && target.closest('.iw-work')
+        && (event.code === 'Enter' || event.code === 'Space')) {
+        if (!event.repeat) target.click();
+      } else {
+        const action = workKey(this.job, event.code, event.repeat);
+        if (action) this.emit(action);
+      }
+      return;
+    }
+    const camp = this.topSurface()?.querySelector<HTMLElement>('.iw-camp-plan');
+    const onPlan = target?.closest('.iw-camp-plan');
+    const aiming = camp?.dataset.aim === 'yes';
+    if (camp && !typing && ((aiming && event.code === 'Escape')
+      || ((aiming || onPlan) && ['KeyQ', 'KeyE'].includes(event.code))
+      || (onPlan && event.code.startsWith('Arrow')))) {
+      const key = event.code;
+      const move = (event.shiftKey ? .5 : .125) / 12;
+      if (key === 'Escape' && camp.dataset.aim === 'yes') this.emit({ type: 'aim_camp', clear: true });
+      else if (key === 'KeyQ' || key === 'KeyE') this.emit({ type: 'aim_camp', turn: (key === 'KeyQ' ? -1 : 1) * (event.shiftKey ? 1 : 15) });
+      else if (key.startsWith('Arrow') && target?.closest('.iw-camp-plan')) this.emit({ type: 'aim_camp',
+        dx: key === 'ArrowLeft' ? -move : key === 'ArrowRight' ? move : 0,
+        dy: key === 'ArrowDown' ? move : key === 'ArrowUp' ? -move : 0 });
+      else return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      return;
+    }
     if (event.code === 'Escape' && this.tileMenu.escape()) {
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -457,6 +566,12 @@ export class InkInterface implements GameInterface {
     }
     const surface = this.topSurface();
     if (!surface) return;
+    if (surface instanceof HTMLDialogElement && event.code === 'Escape') {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      surface.close();
+      return;
+    }
     // The pick screen (cast.ts): Left and Right move its mark, Enter presses its one button.
     if (this.surface === 'panel:character_select' && this.lastPanel?.id === 'character_select'
       && castKeyDown(surface, this.lastPanel, event, (intent) => this.emit(intent))) {
@@ -465,7 +580,12 @@ export class InkInterface implements GameInterface {
     }
     // A box of several lines (the Feedback card's) keeps its arrows, its Enter and its Space, as a line does.
     const inField = target instanceof HTMLInputElement || target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement;
-    const onControl = target !== null && surface.contains(target) && (inField || target instanceof HTMLButtonElement);
+    const onControl = target !== null && surface.contains(target) && (inField || target instanceof HTMLButtonElement || target instanceof HTMLElement && target.matches('details > summary'));
+    if (!inField && this.surface === 'panel:inventory' && this.tileMenu.quickKey(event)) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      return;
+    }
     // The map's zoom (chart.ts): + and - zoom on the middle, 0 shows the whole sheet. The game never sees them here.
     const zoomKey = this.surface === 'panel:map' && !inField ? MAP_ZOOM_KEYS[event.code] ?? MAP_ZOOM_KEYS[`key:${event.key}`] : undefined;
     if (zoomKey && this.mapChart.zoomKey(zoomKey)) {
@@ -499,7 +619,7 @@ export class InkInterface implements GameInterface {
       case 'ArrowRight':
       case 'ArrowUp':
       case 'ArrowLeft':
-        if (inField) return; // a slider and a picker use the arrows themselves
+        if (inField && !(target instanceof HTMLInputElement && target.dataset.kettleSwitch)) return; // sliders and pickers use their own arrows
         event.preventDefault();
         this.setKeyboardNavigation(true);
         this.moveFocus(event.code === 'ArrowUp' || event.code === 'ArrowLeft');
@@ -515,6 +635,13 @@ export class InkInterface implements GameInterface {
       case 'Enter':
       case 'NumpadEnter':
       case 'Space':
+        if (this.surface === 'lobby' && !onControl && !(surface instanceof HTMLDialogElement)) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          this.setKeyboardNavigation(true);
+          if (!event.repeat) surface.querySelector<HTMLButtonElement>('[data-kettle-start]')?.click();
+          return;
+        }
         // Enter on a line that is typed on presses the card's main button.
         if (event.code !== 'Space' && target instanceof HTMLInputElement && target.dataset.field) {
           event.preventDefault();
@@ -547,6 +674,15 @@ export class InkInterface implements GameInterface {
     // A pixel or two of rounding is not a cut.
     const more = body !== null && !veil.hidden && body.scrollHeight - body.clientHeight - body.scrollTop > 2;
     if (mark.hidden === more) mark.hidden = !more;
+    // At large text sizes the dial can fit while its key is below the fold.
+    // Read the key's existing box even while a station has focus.
+    if (body?.classList.contains('iw-campsite')) {
+      const key = body.querySelector<HTMLElement>('.iw-map-key');
+      if (key) {
+        const clipped = more && key.getBoundingClientRect().bottom > body.getBoundingClientRect().bottom - 2;
+        key.parentElement?.toggleAttribute('data-read-above', clipped);
+      }
+    }
   }
 
   // --- Drawing ----------------------------------------------------------------------
@@ -575,6 +711,7 @@ export class InkInterface implements GameInterface {
     if (!this.draw('panel', signature, () => panelView(panel!, this.tileMenu.shown))) return false;
     const veil = this.parts.get('panel')!.element;
     veil.hidden = !panel;
+    this.paint.sync(veil, panel?.id === 'canoe_builder' ? panel.paint : null);
     for (const slider of veil.querySelectorAll<HTMLInputElement>('input[type="range"]')) this.fillSlider(slider);
     this.capturing = panel?.id === 'settings' && panel.bindings.some((binding) => binding.slots.some((slot) => slot.capturing));
     // What the panel holds changed, so how far it runs may have.
@@ -582,6 +719,36 @@ export class InkInterface implements GameInterface {
     // The inventory's tile menu is put beside its tile, before the browser paints it.
     this.tileMenu.drawn();
     return true;
+  }
+
+  private drawToasts(model: InterfaceModel): void {
+    const { panel, lobby } = model;
+    let toastSignature = '';
+    let pickupSignature = '';
+    for (const toast of model.toasts) {
+      if (toast.pickup?.latest) pickupSignature += `${toast.id}:${toast.pickup.count}|`;
+      toastSignature += `${toast.id}|${toast.tone}|${toast.life === 0}|${toast.text}|${toast.action ? `${toast.action.label}|${toast.action.keyLabel}` : ''}\n`;
+    }
+    const still = model.chart?.reduceMotion ?? lobby?.reduceMotion ?? false;
+    const stack = this.parts.get('toasts')!.element;
+    stack.classList.toggle('iw-toasts-still', still || panel?.id === 'inventory');
+    this.draw('pickups', panel || model.note || model.work || model.built || model.arrival ? '' : pickupSignature,
+      () => pickupsView(model.toasts));
+    this.parts.get('pickups')!.element.classList.toggle('iw-pickups-still', still);
+    // Measure only on a change of order, never on the timer ticks. The button
+    // on a dropped stack must stay immediately clickable.
+    const shifted = this.toasts.length && model.toasts.length && !panel && !still
+      && (this.toasts.length !== model.toasts.length || this.toasts.some((t, i) => t.id !== model.toasts[i]?.id))
+      && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const positions = shifted ? Array.from(stack.children, row => [row, row.getBoundingClientRect().top] as const) : null;
+    this.toasts = model.toasts;
+    this.draw('toasts', toastSignature, () => toastsView(model.toasts));
+    if (!positions) return;
+    for (const [row, top] of positions) {
+      if (!row.isConnected || row.classList.contains('iw-toast-offer')) continue;
+      const dy = top - row.getBoundingClientRect().top;
+      if (Math.abs(dy) > 1) row.animate([{ translate: `0 ${dy}px` }, { translate: 'none' }], { duration: 210, easing: 'ease-out' });
+    }
   }
 
   update(model: InterfaceModel): void {
@@ -600,7 +767,8 @@ export class InkInterface implements GameInterface {
     const { lobby, hud, panel, confirm, debug } = model;
     const part = (name: PartName): HTMLElement => this.parts.get(name)!.element;
 
-    if (this.draw('lobby', lobby ? JSON.stringify(lobby) : '', () => lobbyView(lobby!))) part('lobby').hidden = !lobby;
+    const lobbyChanged = this.draw('lobby', lobby ? JSON.stringify(lobby) : '', () => lobbyView(lobby!));
+    if (lobbyChanged) part('lobby').hidden = !lobby;
 
     if ((hud !== null) !== this.hudShown) {
       this.hudShown = hud !== null;
@@ -612,19 +780,26 @@ export class InkInterface implements GameInterface {
     const vitalsSmall = edges === 'small';
     this.draw('vitals', hud ? JSON.stringify([hud.meters, hud.water, hud.canoeLines, model.patternedMeters, hud.crew, vitalsSmall]) : '',
       () => vitalsView(hud!, model.patternedMeters, vitalsSmall));
-    this.draw('notes', hud ? JSON.stringify([hud.clockText, hud.night, hud.weatherText, hud.stormWarning, hud.placeText, hud.trackers, hud.pins]) : '',
+    this.draw('notes', hud ? JSON.stringify([hud.clockText, hud.night, hud.weatherText, hud.stormWarning, hud.placeText, hud.trackers, hud.questChange, hud.pins, hud.crew.length]) : '',
       () => notesView(hud!));
     // One standing slip under the prompt: the line's trouble when there is any, the tip otherwise.
     const lineNote = hud?.lineNote ?? null;
-    this.draw('hint', lineNote !== null ? `line|${lineNote}` : hud?.hint ?? '', () => (lineNote !== null ? lineNoteView(lineNote) : hintView(hud!.hint!)));
+    const tip = hud?.crossingHint;
+    if (tip) this.draw('hint', JSON.stringify(tip), () => crossingView(tip));
+    else this.draw('hint', lineNote !== null ? `line|${lineNote}` : hud?.hint ? `${hud.hintWarning}|${hud.hint}` : '',
+      () => (lineNote !== null ? lineNoteView(lineNote) : hintView(hud!.hint!, hud!.hintWarning)));
     this.draw('prompt', hud?.prompt ? JSON.stringify(hud.prompt) : '', () => promptView(hud!.prompt!));
-    this.draw('hotbar', hud ? JSON.stringify(hud.hotbar) : '', () => hotbarView(hud!.hotbar));
-    if (hud) this.compass.update(hud.compass);
+    const shortcuts = hud && !panel && !confirm && !model.note && !model.work && !model.built && !hud.prompt?.shore
+      ? hud.shortcutKeys : null;
+    this.draw('hotbar', hud ? JSON.stringify([hud.hotbar, shortcuts, tip?.panel]) : '', () => [
+      ...hotbarView(hud!.hotbar), ...shortcutsView(shortcuts, tip?.panel),
+    ]);
+    if (hud) {
+      this.hud.classList.toggle('iw-night', hud.night);
+      this.compass.update(hud.compass);
+    }
 
-    let toastSignature = '';
-    for (const toast of model.toasts) toastSignature += `${toast.id}|${toast.tone}|${toast.text}|${toast.action ? `${toast.action.label}|${toast.action.keyLabel}` : ''}\n`;
-    this.toasts = model.toasts;
-    this.draw('toasts', toastSignature, () => toastsView(model.toasts));
+    this.drawToasts(model);
     // The crew's vote on a canoe build (vote.ts): drawn again only when a word or a number on it changes.
     this.vote = model.vote ?? null;
     this.draw('vote', this.vote ? JSON.stringify(this.vote) : '', () => voteView(this.vote!));
@@ -633,8 +808,11 @@ export class InkInterface implements GameInterface {
     // Tom's trip plan over the start of a new game (notebook.ts): a card, not a panel. The keys stay the game's.
     this.draw('note', model.note ? JSON.stringify(model.note) : '', () => notebookView(model.note!));
 
-    if (!this.drawPanel(panel) && rescaled) this.markCut();
-    this.mapChart.follow(panel?.id === 'map' ? part('panel') : null, model.chart);
+    const panelChanged = this.drawPanel(panel);
+    if (!panelChanged && rescaled) this.markCut();
+    this.mapChart.follow(panel?.id === 'map' ? part('panel') : null, model.chart, panelChanged || rescaled);
+    if (panelChanged) this.mapMotion.follow(root, part('panel').querySelector('.iw-panel-map'),
+      !!model.chart?.reduceMotion || !!lobby || (!!panel && panel.id !== 'map'));
     if ((panel?.id === 'dialogue') !== this.dialogue) {
       this.dialogue = panel?.id === 'dialogue';
       part('panel').classList.toggle('iw-veil-clear', this.dialogue);
@@ -648,6 +826,12 @@ export class InkInterface implements GameInterface {
     }
     if (this.draw('confirm', confirm ? JSON.stringify(confirm) : '', () => confirmView(confirm!))) part('confirm').hidden = !confirm;
     this.followBuilt(model, root);
+    const work = model.work ?? null;
+    this.job = work?.kind ?? null;
+    if (this.draw('work', work ? JSON.stringify([work,model.chart?.reduceMotion]) : '', () => workView(work!, !!model.chart?.reduceMotion))) {
+      part('work').hidden = !work;
+      root.classList.toggle('iw-working', !!work);
+    }
     if (this.draw('debug', debug ? JSON.stringify(debug) : '', () => debugView(debug!))) {
       part('debug').hidden = this.parts.get('debug')!.nodes.length === 0;
     }
@@ -665,25 +849,26 @@ export class InkInterface implements GameInterface {
     }
 
     // What lies under a panel or a dialog can be seen but not used.
-    const covered = panel !== null || confirm !== null;
+    const covered = panel !== null || confirm !== null || !!work;
+    if (lobbyChanged || (lobby && covered !== this.covered)) this.lake.follow(part('lobby'), lobby, covered, this.emit);
     if (covered !== this.covered) {
       this.covered = covered;
       part('lobby').inert = covered;
       part('lobby').classList.toggle('iw-dim', covered);
       this.hud.inert = covered;
     }
-    if ((confirm !== null) !== this.confirming) {
-      this.confirming = confirm !== null;
+    if ((confirm !== null || !!work) !== this.confirming) {
+      this.confirming = confirm !== null || !!work;
       part('panel').inert = this.confirming;
     }
 
-    const surface = confirm ? 'confirm' : panel ? `panel:${panel.id}` : lobby ? 'lobby' : '';
+    const surface = work ? 'work' : confirm ? 'confirm' : panel ? `panel:${panel.id}` : lobby ? 'lobby' : '';
     const stack = `${model.screen}|${model.openPanels.join(',')}|${confirm ? 1 : 0}`;
     if (surface !== this.surface) {
       this.surface = surface;
       // A player steering by key lands on the first control of whatever just opened.
       // Back in play with nothing open, the keyboard is the game's again.
-      if (!surface) this.setKeyboardNavigation(false);
+      if (!surface || work) this.setKeyboardNavigation(false);
       // A card with a line to type on opens with the caret on the first empty one.
       else if (surface.startsWith('panel:crew_')) this.focusEmptyField();
       else if (surface === 'panel:feedback') focusFeedbackNote(this.topSurface());
@@ -726,6 +911,8 @@ export class InkInterface implements GameInterface {
 
   dispose(): void {
     this.abort.abort();
+    this.lake.dispose();
+    this.paint.dispose();
     if (this.faceTimer !== null) clearTimeout(this.faceTimer);
     this.faceTimer = null;
     document.documentElement.classList.remove('iw-document');
@@ -735,6 +922,7 @@ export class InkInterface implements GameInterface {
       this.root.textContent = '';
     }
     this.parts.clear();
+    this.mapMotion.dispose();
     this.mapChart.dispose();
     this.hud = null;
     this.compass = null;

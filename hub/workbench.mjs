@@ -11,14 +11,13 @@
 //
 // KEEPING IT CURRENT
 //   Edit hub/workbench.json only: the words and the numbers. Its "_how" lines explain the shape. Then rebuild.
-//   The page is src/workbench.html with src/workbench.css inlined. No word on the page is written here,
-//   except the labels in LABELS below.
+//   The template, page styles and scripts are under src/. The viewer supplies the shared navigation styles.
 //
 // WHAT IT WRITES (all inside the folder it is given)
 //   workbench.html          the page: static HTML and CSS, reads with scripts off, asks nothing of another site
 //   workbench/fonts/        the game's two faces, copied from game/src/interface/fonts/
 //   workbench/pics/         each picture as JPEG, about 800 px wide for a phone and about 1600 px, made with sips
-//   workbench/workbench.js  the page's one small script (src/workbench.js), as a file so a strict security policy runs it
+//   workbench/workbench.js  the shared entries script plus src/workbench.js, as a file so a strict security policy runs it
 //
 // PICTURES
 //   A "src" that starts with shots/ is already in the site and is used as it is. In any other folder it is
@@ -51,10 +50,10 @@ const LABELS = {
   report: 'Read the report',
   calls: 'Your calls',
   wrong: 'What went wrong',
-  numbers: 'The numbers',
-  left: 'What is left',
+  numbers: 'Earlier development figures',
+  left: 'Earlier follow-ups',
   hours: 'hours',
-  yours: 'Yours to judge',
+  yours: 'Earlier playtest questions',
   links: 'Links',
 };
 const PHONE_WIDTH = 800;
@@ -90,77 +89,14 @@ function checkWords(words) {
   list(words.links, '"links"').forEach((row, at) => { text(row.title, `links[${at}].title`); text(row.href, `links[${at}].href`); });
 }
 
-// ---------------------------------------------------------------- pen and paper, drawn once
-
-/** A small repeatable random number maker, so every build draws the same lines. */
-function seeded(seed) {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
-    mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
-    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-/** An SVG as a CSS url(). Single quotes inside, so it can sit in a double-quoted string. */
-const cssPicture = (svg) => `url("data:image/svg+xml,${svg.replace(/[#%<>]/g, (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`)}")`;
-
-const TILE = 240;
-const CORNER = 30;
-const INSET = 6;
-
-/**
- * A sheet of paper with a pen border that wavers, as a border-image tile. The middle of each side starts
- * and ends level, so the tile repeats along a long edge without a seam. A shadow sits low and to the right.
- * Drawn here, once, rather than with a live filter: a phone has nothing to work out while it scrolls.
- */
-function penTile({ seed, paper, dash = '', ink = '#2a2b33' }) {
-  const random = seeded(seed);
-  const waver = () => {
-    const waves = [1, 2, 3].map((count) => ({ count, size: (1.5 / count) * (0.6 + random() * 0.8), shift: random() * Math.PI * 2 }));
-    return (along) => Math.sin(Math.PI * along) ** 2 * waves.reduce((sum, wave) => sum + wave.size * Math.sin(Math.PI * 2 * wave.count * along + wave.shift), 0);
-  };
-  const far = TILE - INSET;
-  const point = (x, y) => `${x.toFixed(1).replace(/\.0$/, '')} ${y.toFixed(1).replace(/\.0$/, '')}`;
-  const side = (toPoint) => {
-    const wave = waver();
-    const points = [];
-    for (let step = 1; step <= 20; step++) points.push(`L${toPoint(step / 20, wave(step / 20))}`);
-    return points.join('');
-  };
-  const span = TILE - CORNER * 2;
-  const round = () => 5 + random() * 6;
-  const corners = [round(), round(), round(), round()];
-  const path = `M${point(CORNER, INSET)}`
-    + side((along, off) => point(CORNER + span * along, INSET + off))
-    + `L${point(far - corners[0], INSET)}Q${point(far, INSET)} ${point(far, INSET + corners[0])}L${point(far, CORNER)}`
-    + side((along, off) => point(far + off, CORNER + span * along))
-    + `L${point(far, far - corners[1])}Q${point(far, far)} ${point(far - corners[1], far)}L${point(TILE - CORNER, far)}`
-    + side((along, off) => point(TILE - CORNER - span * along, far + off))
-    + `L${point(INSET + corners[2], far)}Q${point(INSET, far)} ${point(INSET, far - corners[2])}L${point(INSET, TILE - CORNER)}`
-    + side((along, off) => point(INSET + off, TILE - CORNER - span * along))
-    + `L${point(INSET, INSET + corners[3])}Q${point(INSET, INSET)} ${point(INSET + corners[3], INSET)}Z`;
-  return cssPicture(`<svg xmlns='http://www.w3.org/2000/svg' width='${TILE}' height='${TILE}' viewBox='0 0 ${TILE} ${TILE}'>`
-    + `<path d='${path}' transform='translate(1.6 3)' fill='#2a2b33' fill-opacity='.2'/>`
-    + `<path d='${path}' fill='${paper}' stroke='${ink}' stroke-width='1.7' stroke-linejoin='round' stroke-linecap='round'${dash ? ` stroke-dasharray='${dash}'` : ''}/></svg>`);
-}
-
-/** Paper tooth: a fixed tile of faint ink specks. */
-const PAPER_TOOTH = cssPicture("<svg xmlns='http://www.w3.org/2000/svg' width='256' height='256'>"
-  + "<filter id='tooth' x='0' y='0' width='100%' height='100%'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' seed='4' stitchTiles='stitch'/>"
-  + "<feColorMatrix values='0 0 0 0 .16  0 0 0 0 .17  0 0 0 0 .2  0 0 0 .62 -.27'/></filter><rect width='256' height='256' filter='url(#tooth)'/></svg>");
-
-export function drawnCss() {
-  const bright = '#fbf5e6';
-  return ':root {\n'
-    + `  --pen-a: ${penTile({ seed: 7, paper: bright })};\n`
-    + `  --pen-b: ${penTile({ seed: 23, paper: bright })};\n`
-    + `  --pen-c: ${penTile({ seed: 41, paper: bright })};\n`
-    + `  --pen-running: ${penTile({ seed: 59, paper: bright, dash: '9 6' })};\n`
-    + `  --pen-next: ${penTile({ seed: 71, paper: '#e8dec8', dash: '3 6', ink: '#5b5f6b' })};\n`
-    + `  --tooth: ${PAPER_TOOTH};\n`
-    + '}';
+// The beta pages use the same masthead as the model viewer.
+export const siteCss = () => read(join(ROOT, 'game/src/viewer/site.css'));
+export function siteHeader(current) {
+  const logo = read(join(ROOT, 'game/public/favicon.svg')).trim();
+  const links = [['viewer/', 'Asset Viewer'], ['workbench', 'Workbench'], ['feedback', 'Feedback']];
+  const menu = links.map(([url, name]) => `<a href="${url}"${current === name ? ' aria-current="page"' : ''}>${name}</a>`).join('');
+  return `<header class="site-head" id="top"><div><a class="brand" href="./">${logo}Portage</a>
+    <nav aria-label="Beta pages">${menu}</nav><a class="play" href="./">Play beta</a></div></header>`;
 }
 
 // ---------------------------------------------------------------- pictures
@@ -226,16 +162,13 @@ function pictureHtml(picture) {
   const two = picture.phone !== picture.full;
   // A phone is handed the small one outright. Wider screens choose by their own sharpness.
   const source = two ? `<source media="(max-width: 720px)" srcset="${escapeHtml(picture.phone)}">` : '';
-  const choose = two ? ` srcset="${escapeHtml(picture.phone)} ${picture.phoneWidth}w, ${escapeHtml(picture.full)} ${picture.width}w" sizes="(min-width: 1100px) 26rem, 92vw"` : '';
+  const choose = two ? ` srcset="${escapeHtml(picture.phone)} ${picture.phoneWidth}w, ${escapeHtml(picture.full)} ${picture.width}w" sizes="(min-width: 1100px) 34rem, 92vw"` : '';
   return `<figure class="pic"><a class="frame" href="${escapeHtml(picture.full)}"><picture>${source}`
     + `<img src="${escapeHtml(picture.full)}"${choose} width="${picture.width}" height="${picture.height}" loading="lazy" decoding="async" alt="${escapeHtml(picture.alt)}">`
     + `</picture></a><figcaption aria-hidden="true">${escapeHtml(picture.alt)}</figcaption></figure>`;
 }
 
 // ---------------------------------------------------------------- the page
-
-const TICK = '<svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12.8c2 1.5 3.6 3.3 4.9 5.4C12 12 15.5 7.5 20.5 3.8"/></svg>';
-const stateMark = (state) => (state === 'done' ? TICK : `<i class="dab" aria-hidden="true"></i>`);
 
 const lines = (items, kind) => `<ul class="${kind}">${items.map((line) => `<li>${escapeHtml(line)}</li>`).join('')}</ul>`;
 
@@ -244,23 +177,7 @@ function nowHtml(rows) {
     row.href ? `<a class="go" href="${escapeHtml(row.href)}">${escapeHtml(row.value)}</a>` : escapeHtml(row.value)}</dd></div>`).join('\n');
 }
 
-/** The whole run on one screen: every step by number and name, grouped by day, each a jump to its card. */
-function runHtml(steps) {
-  const days = [];
-  steps.forEach((step, at) => {
-    if (days.at(-1)?.when !== step.when) days.push({ when: step.when, first: at + 1, rows: [] });
-    days.at(-1).rows.push(`<li><a class="is-${step.state}" href="#step-${at + 1}"><span class="pip">${at + 1}</span>`
-      + `<span class="name">${escapeHtml(step.title)}</span><span class="state">${stateMark(step.state)}<span>${step.state}</span></span></a></li>`);
-  });
-  return days.map((day) => `      <h3 class="day">${escapeHtml(day.when)}</h3>\n      <ol start="${day.first}">${day.rows.join('')}</ol>`).join('\n');
-}
-
-const tallyHtml = (steps) => STATES
-  .map((state) => ({ state, count: steps.filter((step) => step.state === state).length }))
-  .filter(({ count }) => count > 0)
-  .map(({ state, count }) => `<span class="state is-${state}">${stateMark(state)}<span>${count} ${state}</span></span>`).join('');
-
-function stepHtml(step, at, pictures) {
+function stepHtml(step, at, pictures, latest) {
   const part = (label, body) => `<div class="part"><h4 class="over">${label}</h4>${body}</div>`;
   const parts = [
     step.asked ? part(LABELS.asked, `<blockquote>${escapeHtml(step.asked)}</blockquote>`) : '',
@@ -268,15 +185,16 @@ function stepHtml(step, at, pictures) {
     step.proof.length ? part(LABELS.proof, lines(step.proof, 'dabs good')) : '',
     step.snags.length ? part(LABELS.snags, lines(step.snags, 'dabs bad')) : '',
   ].join('');
-  return `    <li class="step paper is-${step.state}${pictures.length ? ' has-pics' : ''}" id="step-${at + 1}">`
-    + `<div class="top"><span class="pip">${at + 1}</span><span class="when">${escapeHtml(step.when)}</span>`
-    + `<span class="state is-${step.state}">${stateMark(step.state)}<span>${step.state}</span></span></div>`
-    + `<h3>${escapeHtml(step.title)}</h3>`
-    + `<div class="body"><div class="parts">${parts}</div>`
-    + (pictures.length ? `<div class="pics">${pictures.map(pictureHtml).join('')}</div>` : '')
+  const [, version, title] = /^(\d+\.\d+\.\d+) · (.+)$/.exec(step.title) ?? [];
+  const heading = title ? `<span class="version">v${escapeHtml(version)}</span>${escapeHtml(title)}` : escapeHtml(step.title);
+  return `<li class="step is-${step.state}" id="step-${at + 1}"><details${latest ? ' open' : ''}>`
+    + `<summary><span class="when">${escapeHtml(step.when)}</span><span class="entry-title">${heading}</span>`
+    + `<span class="entry-state">${step.state === 'done' ? '#' + (at + 1) : step.state}</span></summary>`
+    + `<div class="body"><div class="parts">${parts}`
+    + (step.report ? `<a class="btn" href="${escapeHtml(step.report)}">${LABELS.report}</a>` : '')
     + '</div>'
-    + (step.report ? `<a class="btn" href="${escapeHtml(step.report)}" aria-label="${LABELS.report}: ${escapeHtml(step.title)}">${LABELS.report}</a>` : '')
-    + '</li>';
+    + (pictures.length ? `<div class="pics" aria-label="Screenshots">${pictures.map(pictureHtml).join('')}</div>` : '')
+    + '</div></details></li>';
 }
 
 const ledgerHtml = (rows, name, value) => rows.map((row) => `<div><dt>${escapeHtml(row[name])}</dt><dd>${escapeHtml(row[value])}</dd></div>`).join('');
@@ -304,7 +222,7 @@ export function buildWorkbench(out, { words = JSON.parse(read(join(HUB, 'workben
   mkdirSync(join(folder, 'workbench/pics'), { recursive: true });
   const fonts = readdirSync(FONTS).filter((name) => name.endsWith('.woff2'));
   for (const name of fonts) copyFileSync(join(FONTS, name), join(folder, 'workbench/fonts', name));
-  copyFileSync(join(HUB, 'src/workbench.js'), join(folder, 'workbench/workbench.js'));
+  writeFileSync(join(folder, 'workbench/workbench.js'), read(join(HUB, 'src/entries.js')) + read(join(HUB, 'src/workbench.js')));
 
   let shown = 0;
   let asked = 0;
@@ -312,24 +230,24 @@ export function buildWorkbench(out, { words = JSON.parse(read(join(HUB, 'workben
     const pictures = step.pictures.map((picture) => preparePicture(picture, folder, warn)).filter(Boolean);
     shown += pictures.length;
     asked += step.pictures.length;
-    return stepHtml(step, at, pictures);
+    return stepHtml(step, at, pictures, at === words.steps.length - 1);
   });
 
   // A report or link that goes nowhere in this folder is worth a line, never a failure: the hub builds those pages.
   const local = [...words.steps.map((step) => step.report), ...words.links.map((link) => link.href)]
-    .filter((href) => href && !/^[a-z]+:/i.test(href) && !existsSync(join(folder, href.replace(/[?#].*$/, ''))));
+    .filter((href) => href && !href.startsWith('#') && !/^[a-z]+:/i.test(href) && !existsSync(join(folder, href.replace(/[?#].*$/, ''))));
   if (local.length) warn(`${local.length} links point at pages that are not in ${folder} (${local.slice(0, 3).join(', ')}${local.length > 3 ? ', ...' : ''}). The hub build makes them.`);
 
   const html = fill(read(join(HUB, 'src/workbench.html')), {
-    css: `${drawnCss()}\n${read(join(HUB, 'src/workbench.css')).trim()}`,
+    css: `${siteCss()}\n${read(join(HUB, 'src/workbench.css')).trim()}`,
     title: escapeHtml(words.title),
     subtitle: escapeHtml(words.subtitle),
     updated: escapeHtml(words.updated),
     ask: escapeHtml(words.ask),
     now: nowHtml(words.now),
-    tally: tallyHtml(words.steps),
-    run: runHtml(words.steps),
-    steps: steps.join('\n'),
+    header: siteHeader('Workbench'),
+    count: String(steps.length),
+    steps: steps.reverse().join('\n'),
     calls: lines(words.calls, 'ticks'),
     wrong: lines(words.snags, 'dabs bad'),
     numbers: ledgerHtml(words.numbers, 'label', 'value'),

@@ -12,11 +12,16 @@ import { createApp } from './client/app.ts';
 import { createSilentAudio } from './client/contracts.ts';
 import type { AudioEngine } from './client/contracts.ts';
 import { parseDebugParameters } from './client/debug/parameters.ts';
+import { downloadPostcard } from './interface/postcard.ts';
 import { createGameInterface } from './interface/index.ts';
+import { showFilm } from './interface/first-light/index.ts';
+import type { Film } from './interface/first-light/index.ts';
+import { installTripReading } from './interface/tripReading.ts';
 import { withCastPictures } from './interface/cast-host.ts';
 import { withGraphicsCardWarning } from './interface/graphics-card.ts';
 import { rendererNameOfCanvas } from './look/graphics-card.ts';
 import { drawCastSketches } from './look/cast-sketch.ts';
+import { drawFinishes } from './look/finish-sketch.ts';
 import { createWorldView } from './look/index.ts';
 import { setLocalPlayerId } from './look/crew.ts';
 import { CrewLobby } from './client/crewlobby.ts';
@@ -32,9 +37,17 @@ import { resolveFeedbackAddress } from './net/feedback.ts';
 import { resolveRelayAddress } from './net/relay.ts';
 import type { SocketLike } from './net/relay.ts';
 import { STORAGE_KEYS } from './storagekeys.ts';
+import { loadingStep } from './loading.ts';
 
 /** Where the relay is, from the build (`vite.config.ts`). Empty: this build has no relay, and nothing below runs. */
 declare const __PORTAGE_RELAY__: string;
+
+// Start the handshake alongside the engine. The standalone site never loads the SDK.
+const onOpenGame = import.meta.env.MODE === 'opengame';
+const platform = onOpenGame ? import('@opengamehq/sdk').then(async ({ og }) => {
+  await og.init();
+  return og;
+}).catch(() => null) : null;
 
 /** Storage that forgets. The debug switches play in it, so real saves are never touched. */
 function createMemoryStorage(): SessionStorage {
@@ -52,7 +65,7 @@ function browserStorage(): SessionStorage {
     window.localStorage.getItem(STORAGE_KEYS.probe);
     return window.localStorage;
   } catch {
-    return createMemoryStorage();
+    return { ...createMemoryStorage(), temporarySaves: true };
   }
 }
 
@@ -77,9 +90,9 @@ function crewKey(room: string, name: string): string {
 }
 
 /** The real sound engine, or silence if it cannot be built. The game never fails for want of sound. */
-function createAudio(): AudioEngine {
+function createAudio(narration: HTMLAudioElement): AudioEngine {
   try {
-    return createAudioEngine();
+    return createAudioEngine({ narration });
   } catch (error) {
     console.error('Portage: sound is off, the audio engine could not start.', error);
     return createSilentAudio();
@@ -87,11 +100,15 @@ function createAudio(): AudioEngine {
 }
 
 function boot(): void {
+  loadingStep('code');
   const worldElement = document.querySelector<HTMLElement>('#world');
   const interfaceElement = document.querySelector<HTMLElement>('#interface');
   if (!worldElement || !interfaceElement) throw new Error('index.html is missing #world or #interface');
 
-  const parameters = parseDebugParameters(window.location.search);
+  const search = new URLSearchParams(window.location.search);
+  // OpenGame's ?join= is a relay invite. The standalone debug switch uses a local tab channel.
+  if (onOpenGame) search.delete('join');
+  const parameters = parseDebugParameters(search.toString());
   // `?perf=1`: the performance readout. It plays in a storage that forgets, so saves and settings are never touched.
   const perf = new URLSearchParams(window.location.search).get('perf') === '1';
   // `?bench=1`: the bench (`bench/`), on the dev server or a build made with VITE_PORTAGE_BENCH=1. A normal build
@@ -100,18 +117,25 @@ function boot(): void {
   const worldView = createWorldView();
   // The pick screen shows the four of the cast (`interface/cast-host.ts`): the interface, with that added.
   // And the note on the menu and the join card when the browser draws without the graphics card (`interface/graphics-card.ts`).
-  const gameInterface = withGraphicsCardWarning(withCastPictures(createGameInterface(), { draw: drawCastSketches }), () => ({
+  const gameInterface = withGraphicsCardWarning(withCastPictures(createGameInterface(drawFinishes), { draw: drawCastSketches }), () => ({
     rendererName: rendererNameOfCanvas(worldElement.querySelector('canvas')), userAgent: navigator.userAgent,
     forced: parameters.card, staged: parameters.shot !== null, driven: navigator.webdriver === true,
   }));
-  const audio = createAudio();
+  // Silent, temporary roadmap sessions never change a player's saved games or sound settings.
+  const fieldTest = search.get('fieldtest') === '1';
+  const narration = new Audio();
+  narration.muted = fieldTest;
+  narration.preload = 'none';
+  const audio = fieldTest ? createSilentAudio() : createAudio(narration);
+  let platformPaused = false;
+  let platformMuted = fieldTest;
   let loop: FrameLoop | null = null;
 
   const app = createApp({
     worldView,
     gameInterface,
     audio,
-    storage: parameters.sandbox || perf ? createMemoryStorage() : browserStorage(),
+    storage: parameters.sandbox || perf || fieldTest ? createMemoryStorage() : browserStorage(),
     // The bench plays in a storage that forgets too: no save or setting of this browser is touched.
     ...(bench ? { storage: createMemoryStorage() } : {}),
     stats: () => loop?.stats ?? { framesPerSecond: 0, frameMilliseconds: 0, workMilliseconds: 0 },
@@ -140,17 +164,33 @@ function boot(): void {
   const relayAddress = __PORTAGE_RELAY__ && parameters.host === null && parameters.join === null
     ? resolveRelayAddress(__PORTAGE_RELAY__, window.location.origin) : null;
   if (relayAddress) {
-    session.crew = new CrewLobby({
+    let link: ((code: string) => string | null) | undefined;
+    const crew = new CrewLobby({
       session, address: relayAddress, pageAddress: window.location.origin + window.location.pathname,
+      inviteLink: onOpenGame ? code => link?.(code) ?? null : undefined,
       open: (address, protocols) => new WebSocket(address, protocols) as unknown as SocketLike, storage: browserStorage(), invite: parameters.invite,
+    });
+    session.crew = crew;
+    void platform?.then(og => {
+      if (!og || parameters.sandbox) return;
+      link = code => og.invite.link(code);
+      const name = og.player.handle || crew.playerName || `Guest ${randomHex(2)}`;
+      if (og.invite.code) crew.joinInvite(og.invite.code, name);
+      else if (!crew.playerName && !crew.hosting && !session.guest) crew.setField('name', name);
     });
     // An invite link lands on the join card, with its code filled in.
     if (parameters.invite !== null && !parameters.sandbox) session.handleIntent({ type: 'open_panel', panel: 'crew_join' });
   }
 
+  // A direct link to release notes still opens in the lobby. Crew links and staged games take precedence.
+  if (window.location.hash === '#changelog' && !parameters.sandbox && !bench && !perf &&
+      parameters.invite === null && parameters.join === null && parameters.host === null) {
+    session.handleIntent({ type: 'open_panel', panel: 'changelog' });
+  }
+
   // Feedback: a note for Luc, sent to the relay's store. In every build: with no relay the panel says it is off.
   session.feedback = new FeedbackDesk({
-    address: resolveFeedbackAddress(__PORTAGE_RELAY__, window.location.origin), version: GAME_VERSION,
+    address: onOpenGame ? null : resolveFeedbackAddress(__PORTAGE_RELAY__, window.location.origin), version: GAME_VERSION,
     fetch: (address, request) => window.fetch(address, request), storage: browserStorage(),
     context: () => buildFeedbackContext(session.game, session.settings, session.localPlayerId),
   });
@@ -161,28 +201,116 @@ function boot(): void {
   document.addEventListener('fullscreenchange', () => session.blur());
 
   worldView.mount(worldElement);
-  gameInterface.mount(interfaceElement, (intent) => session.handleIntent(intent));
+  loadingStep('world');
+  // A screening owns the keyboard before the menu or game can act on it.
+  let film: Film | null = null;
+  let paintBehindFilm = false;
+  let lastLanding: number | undefined;
+  const screenFilm = (which: 'opening' | 'ending', replay: boolean, character = session.keptCharacter()): void => {
+    if (film) return;
+    session.blur();
+    narration.pause();
+    audio.suspend();
+    paintBehindFilm = which === 'opening' && !replay;
+    if (paintBehindFilm) session.crew?.setOpeningFilm(true);
+    lastLanding = undefined;
+    film = showFilm({
+      film: which, character, volume: fieldTest ? 0 : session.settings.audio.master, replay, platformMuted,
+      platformFullscreen: session.fullscreen === null,
+      toggleFullscreen: () => session.fullscreen?.toggle(),
+      finished: () => {
+        film = null;
+        if (which === 'opening' && !replay) session.crew?.setOpeningFilm(false);
+        interfaceElement.style.removeProperty('opacity');
+        session.blur();
+        if (!document.hidden && !platformPaused && !platformMuted) audio.resume();
+      },
+    });
+  };
+  // Leave the real card underneath. It owns dismissal and saving, even if playback fails.
+  session.subscribe((signal) => {
+    if (signal.type === 'ending_reached' && !bench && !parameters.bot && session.isOpen('credits')) {
+      screenFilm('ending', false);
+    }
+  });
+  window.addEventListener('keydown', (event) => film?.keyDown(event), { capture: true });
+  let savingPostcard = false;
+  gameInterface.mount(interfaceElement, (intent) => {
+    if (film || platformPaused) return;
+    if (intent.type === 'save_postcard') {
+      if (session.game && !savingPostcard) app.postcard = true;
+      return;
+    }
+    if (intent.type === 'export_save') {
+      const text = session.exportSave();
+      if (!text) return;
+      const download = document.createElement('a');
+      download.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+      download.download = `Portage-${Date.now()}.json`;
+      download.click();
+      setTimeout(() => URL.revokeObjectURL(download.href), 30_000);
+      return;
+    }
+    if (intent.type === 'import_save') {
+      const picker = document.createElement('input');
+      picker.type = 'file';
+      picker.accept = '.json,application/json';
+      picker.onchange = async () => {
+        const file = picker.files?.[0];
+        if (!file) return;
+        const text = file.size <= 4 * 1024 * 1024 ? await file.text().catch(() => '') : '';
+        session.importSave(intent.slot, text);
+      };
+      picker.click();
+      return;
+    }
+    if (intent.type === 'replay_intro' || intent.type === 'replay_outro') {
+      if (session.isOpen('credits')) screenFilm(intent.type === 'replay_intro' ? 'opening' : 'ending', true);
+      return;
+    }
+    const pick = intent.type === 'cast_confirm' && session.cast?.door.kind === 'new_game' ? session.cast.marked : null;
+    session.handleIntent(intent);
+    if (pick && session.game && !parameters.shot && !bench) screenFilm('opening', false, pick);
+  });
+  const reader = installTripReading(interfaceElement, () => fieldTest ? { ...session.settings.audio, master: 0 } : session.settings.audio, narration);
+  session.subscribe(signal => {
+    if (signal.type === 'screen_changed') reader.stop();
+    if (film || bench || perf || parameters.bot) return;
+    if (signal.type === 'quest_reading') reader.readQuest(signal.description);
+    if (signal.type === 'jar_reading') reader.readJar(signal.bottleId);
+  });
 
-  const resize = (): void => worldView.resize(worldElement.clientWidth, worldElement.clientHeight, window.devicePixelRatio || 1);
+  const resize = (): void => {
+    worldView.resize(worldElement.clientWidth, worldElement.clientHeight, window.devicePixelRatio || 1);
+    lastLanding = undefined;
+  };
   new ResizeObserver(resize).observe(worldElement);
   resize();
+  loadingStep('interface');
 
   // --- Sound -------------------------------------------------------------------
   // Starting the sound engine costs one long frame. It starts on the first click or key anywhere, which
   // is in the lobby (a button there is not part of the world), so the long frame never lands in play.
-  window.addEventListener('pointerdown', () => void audio.unlock(), { capture: true });
+  window.addEventListener('pointerdown', () => { if (!film) void audio.unlock(); }, { capture: true });
 
   // --- Keys -------------------------------------------------------------------
   const typingInControl = (event: KeyboardEvent): boolean =>
     event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement || event.target instanceof HTMLTextAreaElement;
 
   window.addEventListener('keydown', (event) => {
+    if (platformPaused) return;
     void audio.unlock();
     // Leave browser shortcuts alone.
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const capturing = session.input.capture !== null;
     // A focused slider or picker keeps its own keys, except Esc.
     if (typingInControl(event) && !capturing && event.code !== 'Escape') return;
+    if (event.code === 'KeyP' && !session.input.handlesKey(event.code) && !event.repeat && !film && !savingPostcard
+        && session.game && !session.panels.stack.length && !session.tripPlan) {
+      event.preventDefault();
+      app.postcard = true;
+      return;
+    }
     if (session.input.handlesKey(event.code)) event.preventDefault();
     session.keyDown(event.code, event.repeat);
   });
@@ -196,7 +324,7 @@ function boot(): void {
     const now = performance.now();
     const seconds = Math.min(Math.max(now - lastTick, 0) / 1000, 0.25);
     lastTick = now;
-    if (document.hidden && session.host && session.crewed) app.frameUnseen(seconds);
+    if ((document.hidden || platformPaused) && session.host && session.crewed) app.frameUnseen(seconds);
   };
   const stopTicker = (): void => {
     ticker?.terminate();
@@ -221,20 +349,54 @@ function boot(): void {
     }
   };
   const followVisibility = (): void => {
-    app.setHidden(document.hidden);
-    if (document.hidden && session.host) startTicker();
+    const hidden = document.hidden || platformPaused;
+    app.setHidden(hidden);
+    if (film || platformMuted) audio.suspend();
+    if (hidden && session.host) startTicker();
     else stopTicker();
   };
+  void platform?.then(og => {
+    if (!og?.env.connected) return;
+    // The surrounding page owns fullscreen in an embedded game.
+    session.fullscreen = null;
+    og.onPause(paused => {
+      platformPaused = paused;
+      if (paused) film?.pause();
+      followVisibility();
+    });
+    og.audio.onHostMute(muted => {
+      platformMuted = fieldTest || muted;
+      film?.setPlatformMuted(platformMuted);
+      if (platformMuted) audio.suspend();
+      else if (!film && !platformPaused && !document.hidden) audio.resume();
+    });
+  });
   document.addEventListener('visibilitychange', followVisibility);
   window.addEventListener('pagehide', () => session.pageClosing());
 
   // --- Mouse: drag on the world to orbit, wheel to zoom ---------------------------
+  let shoreTap: PointerEvent | null = null;
   worldElement.addEventListener('pointerdown', (event) => {
+    shoreTap = event.isPrimary && event.button === 0 && session.shore ? event : null;
     worldElement.setPointerCapture(event.pointerId);
     session.input.pointerDown();
   });
-  worldElement.addEventListener('pointermove', (event) => session.input.pointerMove(event.movementX, event.movementY));
-  const release = (): void => session.input.pointerUp();
+  worldElement.addEventListener('pointermove', (event) => {
+    if (shoreTap) {
+      const x = event.clientX - shoreTap.clientX, y = event.clientY - shoreTap.clientY;
+      if (Math.hypot(x, y) < 5) return;
+      shoreTap = null;
+      session.input.pointerMove(x, y);
+    } else session.input.pointerMove(event.movementX, event.movementY);
+  });
+  const release = (event: PointerEvent): void => {
+    session.input.pointerUp();
+    if (event.type === 'pointerup' && event.pointerId === shoreTap?.pointerId && !film) {
+      const rect = worldElement.getBoundingClientRect();
+      app.tapShore((event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height, rect.width / rect.height);
+    }
+    shoreTap = null;
+  };
   worldElement.addEventListener('pointerup', release);
   worldElement.addEventListener('pointercancel', release);
   worldElement.addEventListener('wheel', (event) => {
@@ -244,13 +406,51 @@ function boot(): void {
   worldElement.addEventListener('contextmenu', (event) => event.preventDefault());
 
   // --- Loop -------------------------------------------------------------------
+  let firstFrame = true;
   loop = createFrameLoop({
     clock: {
       requestFrame: (callback) => window.requestAnimationFrame(callback),
       cancelFrame: (handle) => window.cancelAnimationFrame(handle),
       now: () => performance.now(),
     },
-    frame: (frameSeconds, dueSeconds) => app.frame(frameSeconds, dueSeconds),
+    frame: (frameSeconds, dueSeconds) => {
+      if (platformPaused && !firstFrame) return;
+      if (film && !session.crewed) {
+        // Warm one frame, then draw only the visible end of the move. Never
+        // advance the simulation or keep redrawing a paused film.
+        const landing = film.landing();
+        if (paintBehindFilm || lastLanding !== landing) {
+          paintBehindFilm = false;
+          lastLanding = landing;
+          app.frame(0, dueSeconds, landing);
+          if (landing !== undefined) {
+            const t = Math.min(1, Math.max(0, (landing - 7.23) / .69));
+            interfaceElement.style.opacity = String(t * t * (3 - 2 * t));
+          }
+        }
+        return;
+      }
+      app.frame(frameSeconds, dueSeconds);
+      if (app.postcard) {
+        app.postcard = false;
+        if (session.game) {
+          savingPostcard = true;
+          void downloadPostcard(worldElement.querySelector('canvas'), session.game, session.localPlayerId)
+            .then(() => app.toasts.add({ text: 'Postcard ready.', tone: 'good' }))
+            .catch(() => app.toasts.add({ text: 'Could not save the postcard. Try again.', tone: 'warning' }))
+            .finally(() => { savingPostcard = false; });
+        }
+      }
+      if (firstFrame) {
+        // The loop first samples the display rate. Wait for an actual draw, then a chance to paint it.
+        firstFrame = false;
+        loadingStep('frame');
+        window.requestAnimationFrame(() => {
+          loadingStep('ready');
+          void platform?.then(og => og?.ready());
+        });
+      }
+    },
     frameRateCap: () => session.settings.graphics.fpsCap,
   });
 
@@ -258,8 +458,6 @@ function boot(): void {
     // A handle for the console and for browser tests.
     (window as unknown as { portage: unknown }).portage = { app, session, worldView, loop, followVisibility, cast: gameInterface.cast };
     loop?.start();
-    // The loading card of `index.html` goes once the game has drawn: two frames on, so the lobby is under it.
-    window.requestAnimationFrame(() => window.requestAnimationFrame(() => document.querySelector('#loading')?.remove()));
     if (perf) void import('./client/debug/index.ts').then((debug) => debug.runPerfReadout(app, worldView, loop));
     if (bench) void import('./bench/index.ts').then((benchPage) => benchPage.installBench({ app, worldView, worldElement, interfaceElement }));
     // `?join=ROOM&name=...`: ask the host tab for a seat. The lobby shows until it answers.
@@ -279,4 +477,6 @@ function boot(): void {
   }
 }
 
-boot();
+// The entry loads asynchronously so the loading screen can animate while WebKit fetches it.
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true });
+else boot();

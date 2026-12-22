@@ -78,15 +78,15 @@ describe('an animated card', () => {
   queue.add(STEEPLE);
   const frames = shown(play(queue));
 
-  it('arrives in 1.3 s (the limit is 1.5), holds 2 s, leaves in 0.5 s: 3.8 s in all, once', () => {
+  it('arrives in 1.3 s (the limit is 1.5), holds 3.5 s, leaves in 0.5 s: 5.3 s in all, once', () => {
     expect(ARRIVAL.arrive).toBeLessThanOrEqual(1.5);
-    expect([ARRIVAL.arrive, ARRIVAL.hold, ARRIVAL.leave]).toEqual([1.3, 2, 0.5]);
-    expect(ARRIVAL_TOTAL).toBeCloseTo(3.8, 9);
+    expect([ARRIVAL.arrive, ARRIVAL.hold, ARRIVAL.leave]).toEqual([1.3, 3.5, 0.5]);
+    expect(ARRIVAL_TOTAL).toBeCloseTo(5.3, 9);
     const seconds = (phase: ArrivalModel['phase']): number => frames.filter((frame) => frame.phase === phase).length / 60;
     expect(seconds('arriving')).toBeCloseTo(1.3, 1);
-    expect(seconds('holding')).toBeCloseTo(2, 1);
+    expect(seconds('holding')).toBeCloseTo(3.5, 1);
     expect(seconds('leaving')).toBeCloseTo(0.5, 1);
-    expect(frames.length / 60).toBeCloseTo(3.8, 1);
+    expect(frames.length / 60).toBeCloseTo(5.3, 1);
     // It came once: the phases run arriving, holding, leaving and never turn back.
     const order = frames.map((frame) => frame.phase).filter((phase, index, all) => phase !== all[index - 1]);
     expect(order).toEqual(['arriving', 'holding', 'leaving']);
@@ -132,6 +132,7 @@ describe('a still card', () => {
   it('changes nothing between the frame it appears and the frame it leaves', () => {
     const queue = new ArrivalQueue();
     queue.add(STEEPLE);
+    expect(ARRIVAL.still).toBe(4.8);
     const frames = shown(play(queue, 'still'));
     expect(frames.length / 60).toBeCloseTo(ARRIVAL.still, 1);
     for (const frame of frames) expect(frame).toEqual({ ...STEEPLE, motion: 'still', phase: 'holding', ink: 1, lift: 0, seal: 1 });
@@ -269,7 +270,23 @@ function offCabinRoofs(crew = 1): GameState {
 }
 
 describe('on the screen', () => {
-  it('first arrival: the card comes up once, in the model, and is gone 3.8 s later', () => {
+  it('sounds once as each banner appears, including a queued still card, and never on a restart or when off', () => {
+    const queue = new ArrivalQueue();
+    queue.add(KNOLL);
+    expect(queue.update(FRAME, true, 'animated')).toBe(false);
+    const free = () => Array.from({ length: 70 }, () => queue.update(FRAME, false, 'animated')).filter(Boolean);
+    expect(free()).toHaveLength(1);
+    queue.update(FRAME, true, 'animated');
+    expect(free()).toHaveLength(0);
+    queue.clear();
+    queue.add(STEEPLE);
+    expect(queue.update(FRAME, false, 'still')).toBe(true);
+    queue.add(KNOLL);
+    expect(queue.update(FRAME, false, 'off')).toBe(false);
+    expect(free()).toHaveLength(0);
+  });
+
+  it('first arrival: the card comes up once, in the model, and is gone 5.3 s later', () => {
     const { app, models } = client();
     app.session.adoptGame(offCabinRoofs());
     run(app, 6);

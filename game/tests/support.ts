@@ -49,6 +49,12 @@ export function floatCanoeAt(state: GameState, x: number, z: number, heading = 0
 }
 
 /** Beach the canoe at an island's landing and stand the player beside it. */
+export function standByWorkshop(state: GameState, station: 'fire' | 'bench' | 'forge' | 'smoker'): void {
+  standOn(state, 'cabin_roofs');
+  const { x, z } = state.players[0].position;
+  state.camp.push({ station, owner: 0, heading: 0, position: { x: x + 1, z }, islandId: 'cabin_roofs' });
+}
+
 export function standOn(state: GameState, islandId: IslandId): void {
   const berth = landingBerth(islandId, state.canoe.hullTier);
   state.canoe.position = { x: berth.x, y: 0, z: berth.z };

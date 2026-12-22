@@ -7,8 +7,8 @@
  *   leads and steers: they walk as a walker does, at the carry's speed and turn (`TUNING.portage`), and the canoe goes
  *   with them. The hull's middle comes onto them at the lift (alone they carry it by its middle).
  * - Anyone else on foot by the hull may take hold (the same command). They go where the canoe puts them, in a line
- *   under it, and the carry goes faster: 1.4 m/s alone, 1.9 with two, 2.2 with three or four, less a tenth for each
- *   hull tier above the first. With two or more the leader is at the bow, so the hull goes back to make room.
+ *   under it. The speed bonus for carrying alone ends when another player takes hold.
+ *   With two or more the leader is at the bow, so the hull goes back to make room.
  * - The leader sets it down anywhere they stand (`portage_set_down`): where the hull touches ground it rests as
  *   beached, at a shore with water under all of it it floats. Anyone else holding it lets go with the same command,
  *   and the carry goes on without them. Nobody is locked in.
@@ -18,17 +18,21 @@
  * carrier, `CanoeState.portagedBy` lists them with `[0]` leading, and while carried `canoe.position` is the hull's
  * centre on the ground under the carriers, `canoe.heading` the way it points and `canoe.beached` false.
  */
+import { BRIDGE, bridgeFloor, onBridge } from '../data/road.ts';
 import { TUNING } from '../data/tuning.ts';
+import { FISH_BLAZE, TRAIL_FISH } from '../data/hourglass.ts';
+import { HULL_TIERS } from '../data/canoe.ts';
 import { beachCanoe, settleCanoe } from './canoe.ts';
 import type { CrewMember } from './canoe.ts';
 import { failure, success } from './crafting.ts';
 import { stepOnFoot } from './foot.ts';
 import type { FootLimits } from './foot.ts';
 import { clearSpot, distanceToHull } from './interact.ts';
-import { emit } from './inventory.ts';
+import { emit, grantItems } from './inventory.ts';
 import { isWellFed } from './survival.ts';
 import type { CommandResult, FailureReason, GameState, PlayerId, PlayerState } from './types.ts';
 import { groundHeight, hullGrounding, islandAt, regionAt, terrainHeight } from './world.ts';
+import { onGangway, tieAlongside } from './dock.ts';
 import { walkable } from './country.ts';
 import { bodyBlocked } from './solids.ts';
 
@@ -59,8 +63,9 @@ export function walksOnFoot(state: GameState, player: PlayerState): boolean {
 /** The carry's walking speed, metres per second, for this many carriers and this hull tier (0 is the first). */
 export function portageSpeed(carriers: number, hullTier: number): number {
   const tuning = TUNING.portage;
-  const bySize = tuning.speedByCarriers[Math.max(0, Math.min(tuning.speedByCarriers.length - 1, carriers - 1))]!;
-  return Math.max(tuning.slowestSpeed, bySize - tuning.speedLostPerHullTier * Math.max(0, hullTier));
+  const index = Math.max(0, Math.min(tuning.speedByCarriers.length - 1, carriers - 1));
+  const speed = tuning.speedByCarriers[index]! - tuning.speedLostPerHullTier * Math.max(0, hullTier);
+  return Math.max(tuning.slowestSpeed, index === 0 ? speed * tuning.soloSpeedMultiplier : speed);
 }
 
 /** How the leader walks under the canoe right now: the carry's speed and its turn. */
@@ -135,6 +140,7 @@ function takeHold(player: PlayerState): void {
   player.mode = 'portage';
   player.seat = null;
   player.running = false;
+  player.bailing = false;
   player.exerting = false;
   delete player.leap;
   delete player.gait;
@@ -176,7 +182,7 @@ function stepOut(state: GameState, carrier: PlayerState, leaderSpot: { x: number
   const { x, z } = carrier.position;
   const heading = state.canoe.heading;
   const standable = (spot: { x: number; z: number }): boolean => walkable(spot.x, spot.z)
-    && terrainHeight(spot.x, spot.z) >= -TUNING.foot.wadeDepth && !bodyBlocked(spot.x, spot.z);
+    && (onGangway(spot.x, spot.z) || onBridge(spot.x, spot.z) || terrainHeight(spot.x, spot.z) >= -TUNING.foot.wadeDepth) && !bodyBlocked(spot.x, spot.z);
   const candidates = [
     { x: x + Math.cos(heading) * STEP_ASIDE, z: z + Math.sin(heading) * STEP_ASIDE },
     { x: x - Math.cos(heading) * STEP_ASIDE, z: z - Math.sin(heading) * STEP_ASIDE },
@@ -207,11 +213,32 @@ export function putDown(state: GameState): boolean {
   for (const carrier of crew) stepOut(state, carrier, leaderSpot);
   canoe.speed = 0;
   canoe.beached = false;
+  // A carry can be interrupted on the bridge. Rest it lengthwise between
+  // the rails, at the level of the boards, leaving room to lift it again.
+  const onDeck = onBridge(leaderSpot.x, leaderSpot.z);
+  if (onDeck) {
+    canoe.position.x = BRIDGE.x;
+    canoe.position.z = leaderSpot.z;
+    canoe.heading = Math.cos(canoe.heading) < 0 ? Math.PI : 0;
+  }
+  const moored = tieAlongside(leaderSpot.x, leaderSpot.z, HULL_TIERS[canoe.hullTier].dimensions.length);
+  if (moored) {
+    canoe.position.x = moored.x;
+    canoe.position.z = moored.z;
+    canoe.heading = moored.heading;
+  }
   canoe.position.y = terrainHeight(canoe.position.x, canoe.position.z);
-  const afloat = hullGrounding(canoe.position.x, canoe.position.z, canoe.heading, canoe.hullTier) <= 0;
-  if (!afloat) beachCanoe(state);
+  const afloat = !onDeck && !moored && hullGrounding(canoe.position.x, canoe.position.z, canoe.heading, canoe.hullTier) <= 0;
+  if (!afloat) {
+    beachCanoe(state);
+    canoe.lastLanding = { ...canoe.lastBeached };
+  }
   // Onto the water or the ground at once: nobody is aboard to settle it later.
-  settleCanoe(state, 1);
+  if (onDeck) {
+    canoe.position.y = groundHeight(BRIDGE.x, leaderSpot.z) + HULL_TIERS[canoe.hullTier].dimensions.draft;
+    const slope = bridgeFloor(leaderSpot.z + .5) - bridgeFloor(leaderSpot.z - .5);
+    canoe.pitch = -Math.atan(slope) * Math.cos(canoe.heading);
+  } else settleCanoe(state, 1);
   emit(state, { type: 'portage_set_down', afloat }, leader ?? undefined);
   emit(state, { type: 'autosave_requested', reason: 'landing' });
   return true;
@@ -257,6 +284,7 @@ export function standBesideCarry(state: GameState, player: PlayerState): void {
 /** The commands a carrier may not send: the hands are on the canoe. */
 const HANDS_ON_THE_CANOE: readonly string[] = [
   'scavenge', 'sleep', 'board', 'disembark', 'talk', 'craft', 'fill_water', 'give', 'upgrade_hull', 'build_attachment',
+  'build_camp', 'pack_camp', 'unpack_camp', 'place_camp', 'paint_canoe', 'read_pilot', 'ring_bell',
 ];
 
 /** Why this command is refused for this player because of the carry, or null. A carrier's hands are full; a carried canoe takes nobody aboard. */
@@ -290,7 +318,18 @@ export function stepPortage(state: GameState, crew: readonly CrewMember[], delta
     carrier!.running = false;
     carrier!.exerting = false;
   }
-  return leader.position.x !== x || leader.position.z !== z;
+  const moved = leader.position.x !== x || leader.position.z !== z;
+  // One cache per crew. The full walkable width counts, including the inside of the bend.
+  if (moved && !state.flags.hourglass_fish && Math.hypot(leader.position.x - FISH_BLAZE.x, leader.position.z - FISH_BLAZE.z) <= 5) {
+    state.flags.hourglass_fish = true;
+    const left = grantItems(state, leader, [{ itemId: 'smoked_fish', count: TRAIL_FISH }]);
+    if (left.length) {
+      state.pendingRewards.push(...left);
+      emit(state, { type: 'rewards_pending' });
+    }
+    emit(state, { type: 'autosave_requested', reason: 'carry' });
+  }
+  return moved;
 }
 
 /**

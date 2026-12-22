@@ -1,0 +1,72 @@
+/* Each release folds down to a single illustrated entry on the same sheet. */
+.iw-changelog {
+  font-size: max(15px, 1.08rem);
+  padding: .25em .6em .25em .25em;
+}
+.iw-changelog details {
+  border-top: 1px solid var(--iw-ink-faint);
+}
+.iw-changelog summary {
+  cursor: pointer;
+  display: grid;
+  grid-template-columns: 2.9em minmax(0, 1fr) auto 1.2em;
+  grid-template-areas: 'art title version arrow' 'art date version arrow';
+  align-items: center;
+  column-gap: .8em;
+  padding: .7em 0;
+  line-height: 1.18;
+  list-style: none;
+}
+.iw-changelog summary::-webkit-details-marker { display: none; }
+.iw-changelog .iw-item-ico { grid-area: art; }
+.iw-changelog .iw-ico { width: 2.8em; height: 2.8em; }
+.iw-release-title {
+  grid-area: title;
+  font-size: 1.38em;
+  font-style: italic;
+}
+.iw-release-date {
+  grid-area: date;
+  font: max(13px, .85em)/1.25 var(--iw-hand);
+  color: var(--iw-ink-soft);
+}
+.iw-release-version {
+  grid-area: version;
+  color: var(--iw-ink-soft);
+  font: max(13px, .95em)/1.25 var(--iw-hand);
+}
+.iw-changelog details:first-child .iw-release-version {
+  color: var(--iw-rust-deep);
+  border: .1em solid;
+  padding: .15em .5em 0;
+  transform: rotate(-2deg);
+}
+.iw-changelog .iw-release-arrow { grid-area: arrow; }
+.iw-changelog .iw-caret {
+  width: 1.12em;
+  height: 1.12em;
+  stroke: currentColor;
+}
+.iw-changelog details[open] .iw-caret { transform: rotate(180deg); }
+.iw-changelog details[open] summary,
+.iw-changelog summary:is(:hover, :focus-visible) { color: var(--iw-rust-deep); }
+.iw-changelog ul {
+  padding: 0 1.8em 1em 3.7em;
+  line-height: 1.4;
+  list-style: disc;
+}
+.iw-changelog li::marker { color: var(--iw-rust); }
+.iw-changelog li + li { margin-top: .45em; }
+@media (max-width: 660px), (max-height: 480px) {
+  .iw-panel-changelog { padding: 1.25rem; }
+  .iw-panel-changelog h2 { font-size: max(24px, 2.3rem); }
+  .iw-panel-changelog .iw-btn { font-size: max(16px, 1.12rem); }
+  .iw-changelog summary {
+    grid-template-columns: 2.2em auto 1fr 1.2em;
+    grid-template-areas: 'art title title arrow' 'art version date arrow';
+    gap: .25em .6em;
+  }
+  .iw-release-title { font-size: 1.2em; }
+  .iw-changelog .iw-ico { width: 2.2em; height: 2.2em; }
+  .iw-changelog ul { padding: .25em .3em 1em 1.3em; }
+}

@@ -7,7 +7,6 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { NPC_IDS } from '../../src/data/index.ts';
 import type { NpcId } from '../../src/data/index.ts';
 import { buildCharacter, registerCharacter } from '../../src/look/characters.ts';
-import type { CharacterBuilder } from '../../src/look/characters.ts';
 
 interface Drawn { box: THREE.Box3; ids: Set<number>; colours: THREE.Color[]; vertices: number; eyes: THREE.Vector3[] }
 
@@ -36,21 +35,18 @@ function drawn(npcId: NpcId): Drawn {
 
 /** What each one carries that nobody else does, by the colours only that thing has. */
 const CARRIES: Record<NpcId, string[]> = {
-  odile: ['#dcc98f', '#c64732', '#cfcbc0'], // straw hat, apples, grey hair
-  wren: ['#6b8396', '#dccfa6', '#c9a14a'], // slate coat, bell rope, brass bell
-  tink: ['#8a5f41', '#8d9496', '#b9744f'], // leather apron, steel wrench, copper wire
+  odile: ['#e2a944', '#d9371e', '#e9e1c9'], // straw hat, apples, grey hair
+  wren: ['#416883', '#e2c283', '#d69736'], // slate coat, bell rope, brass bell
+  tink: ['#80412c', '#a5b2ab', '#df8454'], // leather apron, steel wrench, copper wire
+  dad: ['#355b50', '#b44b30', '#b7b5a3'],
   tom: ['#a33d2c', '#8e8a7c', '#e0873a'], // buffalo-check shirt, wool blanket, the radio's orange light
 };
 
-const originals = new Map<NpcId, CharacterBuilder>();
-afterEach(() => {
-  for (const [npcId, build] of originals) registerCharacter(npcId, build);
-  originals.clear();
-});
+afterEach(() => registerCharacter('wren'));
 
 describe('the survivors', () => {
   it('each have their own drawing, feet on the ground, facing -z', () => {
-    expect([...NPC_IDS].sort()).toEqual(['odile', 'tink', 'tom', 'wren']);
+    expect([...NPC_IDS].sort()).toEqual(['dad', 'odile', 'tink', 'tom', 'wren']);
     for (const npcId of NPC_IDS) {
       const figure = drawn(npcId);
       // The old stand-in was one shape in three colourways: 11 inked pieces, 3300 vertices.
@@ -99,19 +95,17 @@ describe('the survivors', () => {
     // Tink stands the broadest, Wren the narrowest: across the boots, where nobody is holding anything out.
     expect(widthAt('tink', 0.05, 0.06)).toBeGreaterThan(widthAt('wren', 0.05, 0.06) + 0.05);
     // Odile's hat brim is wider than her shoulders, and her skirt reaches the ground in one piece.
-    expect(widthAt('odile', 1.56)).toBeGreaterThan(0.55);
-    expect(widthAt('odile', 0.09)).toBeGreaterThan(0.45);
+    expect(widthAt('odile', 1.46)).toBeGreaterThan(0.55);
+    expect(widthAt('odile', 0.14)).toBeGreaterThan(0.45);
     expect(size(wren).y).toBeGreaterThan(size(odile).y + 0.15);
     expect(size(tink).z).toBeGreaterThan(size(wren).z);
   });
 
   it('can be swapped out with registerCharacter', () => {
     const before = drawn('wren').vertices;
-    originals.set('wren', (builder) => builder.box(0.5, 1.7, 0.3, '#6b8396', { pos: [0, 0.85, 0] }));
-    registerCharacter('wren', originals.get('wren')!);
+    registerCharacter('wren', (builder) => builder.box(0.5, 1.7, 0.3, '#6b8396', { pos: [0, 0.85, 0] }));
     expect(drawn('wren').vertices).toBeLessThan(100);
-    // put the real one back for the tests after this
-    originals.clear();
-    expect(before).toBeGreaterThan(6000);
+    registerCharacter('wren');
+    expect(drawn('wren').vertices).toBe(before);
   });
 });

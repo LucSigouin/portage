@@ -1,11 +1,15 @@
-import type { IslandDefinition, ItemAmount, ItemId, QuestId, ToolId } from '../data/types.ts';
+import { bonus } from './perks.ts';
+import type { IslandDefinition, ItemAmount, ItemId, ObjectiveDefinition, QuestId, ToolId } from '../data/types.ts';
+import { bridgeBetween } from '../data/road.ts';
+import { CAMP_USE_RANGE } from '../data/camp.ts';
 import { ATTACHMENTS, HULL_TIERS } from '../data/canoe.ts';
 import { ITEMS, STOCK_FOOD_IDS, TOOL_IDS, isStackable } from '../data/items.ts';
-import { QUEST_LIST } from '../data/quests.ts';
+import { QUEST_LIST, QUESTS } from '../data/quests.ts';
+import { RECIPES } from '../data/recipes.ts';
 import { TUNING } from '../data/tuning.ts';
 import { CAMP_LAYOUTS, ISLANDS_BY_ID, spotPosition } from '../data/world.ts';
 import { MAXIMUM_PLAYERS } from './types.ts';
-import type { Container, FailureReason, GameEvent, GameState, ItemStack, Missing, PlayerId, PlayerState } from './types.ts';
+import type { CampPiece, Container, FailureReason, GameEvent, GameState, ItemStack, Missing, PlayerId, PlayerState } from './types.ts';
 
 /**
  * Queue an event for the client. Pass the player who caused or suffered it,
@@ -104,9 +108,18 @@ export function hasTool(state: GameState, toolId: ToolId): boolean {
   return state.tools.includes(toolId);
 }
 
-/** Cargo slots of the current hull plus attachment bonuses. */
+/** Portable stations work by distance, including their warmth. A walker
+ * can step outside a named clearing while still beside the same fire. */
+export function portableInReach(player: PlayerState, piece: CampPiece): boolean {
+  const { position } = piece;
+  return player.mode === 'foot' && !!position
+    && Math.hypot(position.x - player.position.x, position.z - player.position.z) <= CAMP_USE_RANGE;
+}
+
+/** Cargo slots of the current hull, its attachments and the crew’s lashings. */
 export function cargoSlots(state: GameState): number {
-  let slots = HULL_TIERS[state.canoe.hullTier].cargoSlots;
+  let slots = HULL_TIERS[state.canoe.hullTier].cargoSlots
+    + bonus(state, 'odile_windfall') + bonus(state, 'tink_heavy_lifting') + bonus(state, 'dads_spot_3');
   for (const attachmentId of state.canoe.attachments) slots += ATTACHMENTS[attachmentId].cargoSlotsBonus;
   return slots;
 }
@@ -120,7 +133,10 @@ export function stacksOf(state: GameState, player: PlayerState, container: Conta
 }
 
 export function distanceToCanoe(state: GameState, player: PlayerState): number {
-  return Math.hypot(player.position.x - state.canoe.position.x, player.position.z - state.canoe.position.z);
+  const { x, y, z } = player.position;
+  const boat = state.canoe.position;
+  if (bridgeBetween(x, z, y, boat)) return Infinity;
+  return Math.hypot(x - boat.x, z - boat.z);
 }
 
 /**
@@ -258,6 +274,23 @@ export function spendItems(state: GameState, player: PlayerState, items: ItemAmo
   }
 }
 
+/** Check the output after spending the ingredients, with the same stack order
+ * as spendItems. A batch can clear a slot even when a single craft cannot. */
+export function outputFits(state: GameState, player: PlayerState, inputs: readonly ItemAmount[], output: ItemAmount, times: number): boolean {
+  if (!isStackable(output.itemId)) return true;
+  const cargo = cargoAccessible(state, player);
+  const space = (bag: ItemStack[], hold: ItemStack[]) => roomFor(bag, slotsOf(state, 'backpack'), output.itemId)
+    + (cargo ? roomFor(hold, slotsOf(state, 'cargo'), output.itemId) : 0);
+  if (space(player.backpack, state.canoe.cargo) >= output.count * times) return true;
+  const bag = player.backpack.map((stack) => ({ ...stack }));
+  const hold = cargo ? state.canoe.cargo.map((stack) => ({ ...stack })) : [];
+  for (const { itemId, count } of inputs) {
+    const left = count * times - removeFromStacks(bag, itemId, count * times);
+    if (left > 0) removeFromStacks(hold, itemId, left);
+  }
+  return space(bag, hold) >= output.count * times;
+}
+
 /** Items short of a cost, counting only what the player can reach right now. */
 export function itemsShort(state: GameState, player: PlayerState, cost: ItemAmount[], times = 1): ItemAmount[] {
   const short: ItemAmount[] = [];
@@ -300,7 +333,7 @@ export function roomFor(stacks: readonly ItemStack[], slots: number, itemId: Ite
 /** Slots on a belt: one a tool, so every tool the game has always has a place. */
 export const BELT_SLOTS = TOOL_IDS.length;
 
-/** The slots at the front of the belt that the tool keys answer (`tool1` to `tool5`). The rest are spare. */
+/** The five positions at the front of the inventory’s tool belt. The rest are spare. */
 export const NUMBERED_BELT_SLOTS = 5;
 
 /**
@@ -346,6 +379,24 @@ export function moveTool(state: GameState, player: PlayerState, toolId: ToolId, 
 
 // --- What may not be dropped -----------------------------------------------------------
 
+/** Count only ingredients we can prove were spent. A tool on the belt,
+ * an installed part or this quest's record of cooking survives a reload,
+ * even after the crew has used the pitch to patch the hull. */
+export function ingredientsUsed(state: GameState, id: QuestId, objective: Extract<ObjectiveDefinition, { type: 'have_item' }>): number {
+  const { madeInto, usedIn } = objective;
+  if (madeInto) {
+    const made = 'toolId' in madeInto ? hasTool(state, madeInto.toolId) : hasAttachment(state, madeInto.attachmentId);
+    if (made) return objective.count;
+  }
+  if (!usedIn) return 0;
+  const { inputs, output } = RECIPES[usedIn];
+  const input = inputs.find((entry) => entry.itemId === objective.itemId);
+  if (!input) return 0;
+  if (state.tools.some((tool) => tool === output.itemId)) return input.count;
+  const step = QUESTS[id].objectives.findIndex((part) => part.type === 'craft' && part.itemIds.length === 1 && part.itemIds[0] === output.itemId);
+  return step < 0 ? 0 : Math.floor(state.quests[id].progress[step] / output.count) * input.count;
+}
+
 /**
  * The open quest that losing `count` of an item would set back, or null. Open is given and not handed in. A quest
  * asks for an item by a "have", a "hand over" or a "stock the canoe" step: when the crew would be left holding
@@ -360,13 +411,8 @@ export function questHolding(state: GameState, itemId: ItemId, count: number): Q
     for (const objective of definition.objectives) {
       if (objective.type === 'have_item' || objective.type === 'deliver') {
         if (objective.itemId !== itemId) continue;
-        // Made into the thing it was for: the step is done for good and the rest is spare.
-        if (objective.type === 'have_item' && objective.madeInto) {
-          const made = 'toolId' in objective.madeInto
-            ? hasTool(state, objective.madeInto.toolId) : state.canoe.attachments.includes(objective.madeInto.attachmentId);
-          if (made) continue;
-        }
-        if (left < objective.count) return definition.id;
+        const used = objective.type === 'have_item' ? ingredientsUsed(state, definition.id, objective) : 0;
+        if (left + used < objective.count) return definition.id;
       } else if (objective.type === 'stock') {
         if (itemId === 'clean_water') {
           if (objective.cleanWater > 0 && left < objective.cleanWater) return definition.id;

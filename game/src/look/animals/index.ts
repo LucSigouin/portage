@@ -1,6 +1,6 @@
 /**
- * The animals of the lake country, drawn: LORE.md, section 6. Eight kinds (loon, heron, beaver, otter, moose, gulls,
- * whisky jack, raven), each a drawn model at its true size in the game's line and wash (`birds.ts`, `beasts.ts`),
+ * The animals of the lake country. The first eight (LORE.md, section 6)
+ * and the small mammals that feed on the verges, each drawn in the game's line and wash,
  * living by its habits (`habits.ts`): from the world clock, the place and a seed, the same on every screen.
  *
  * One mesh, one draw call a pass, whatever the count: the animals near the eye are packed into it (`pack`), each
@@ -19,11 +19,14 @@ import * as THREE from 'three';
 import { TUNING } from '../../data/index.ts';
 import type { GameState } from '../../sim/index.ts';
 import { ANIMAL_BUDGET } from '../budget.ts';
+import { GU } from '../b2/palette.js';
 import { beaverModel, otterModel, poseBeaver, poseOtter } from './beasts.ts';
 import { mooseModel, poseMoose } from './moose.ts';
+import { squirrelModel, hareModel, poseForager } from './foragers.ts';
 import { gullModel, gullYoungModel, heronModel, jayModel, loonChickModel, loonModel, poseGull, poseHeron, poseJay, poseLoon, poseRaven, ravenModel } from './birds.ts';
-import { disturb, populate } from './habits.ts';
-import { SIGN_MODELS } from './sign.ts';
+import { illustratedModel } from './illustrated.ts';
+import { populate } from './habits.ts';
+import { SIGN_MODELS, fitOtterSlide } from './sign.ts';
 import type { AnimalKind, Habit, ModelName, Person, World } from './habits.ts';
 import { BONE_ROWS, animalMaterial, boneTexture, stillAnimalMaterial } from './material.ts';
 import { Pose, writePose } from './rig.ts';
@@ -49,6 +52,8 @@ export const MODELS: Record<ModelName, { build: () => Model; pose: (pose: Pose, 
   gullYoung: { build: gullYoungModel, pose: poseGull },
   jay: { build: jayModel, pose: poseJay },
   raven: { build: ravenModel, pose: poseRaven },
+  squirrel: { build: squirrelModel, pose: poseForager },
+  hare: { build: hareModel, pose: poseForager },
   loonNest: { build: SIGN_MODELS.loonNest, pose: still },
   beaverStumps: { build: SIGN_MODELS.beaverStumps, pose: still },
   otterSlide: { build: SIGN_MODELS.otterSlide, pose: still },
@@ -66,6 +71,8 @@ export interface AnimalsHost {
   state(): GameState | null;
   camera: THREE.Camera;
   rung(): number;
+  onStartle?: World['onStartle'];
+  onDraw?: (list: AnimalsReport['list']) => void;
 }
 
 /** What the animals drew last frame: for the tests and the notes. */
@@ -80,7 +87,7 @@ export interface AnimalsReport {
   /** Milliseconds the script spent on them last frame: habits, pick, pack and poses. */
   milliseconds: number;
   /** Each drawn one: its id, kind, place and metres from the eye. */
-  list: { id: string; kind: AnimalKind; x: number; y: number; z: number; distance: number }[];
+  list: { id: string; kind: AnimalKind; x: number; y: number; z: number; distance: number; detailed: boolean }[];
 }
 
 const MAX_VERTICES = ANIMAL_TRIANGLES * 3;
@@ -99,7 +106,10 @@ export class Animals {
   readonly mesh: THREE.Mesh;
   readonly animals: Habit[];
   private readonly models = new Map<ModelName, Model>();
+  private readonly slides = new Map<number, Model>();
   private readonly poses = new Map<ModelName, Pose>();
+  private readonly illustrations = new Map<ModelName, Pose | null>();
+  private detailed = new Set<number>();
   private readonly bones = boneTexture();
   private readonly geometry = new THREE.BufferGeometry();
   private readonly attributes: Record<string, THREE.BufferAttribute>;
@@ -153,10 +163,24 @@ export class Animals {
     return this.models.get(name)!;
   }
 
+  private closePose(name: ModelName): Pose | null {
+    if (!this.illustrations.has(name)) {
+      const model = illustratedModel(name);
+      this.illustrations.set(name, model ? new Pose(model) : null);
+    }
+    return this.illustrations.get(name)!;
+  }
+
+  private packedPose(index: number): Pose {
+    const name = this.animals[index].model;
+    return this.detailed.has(index) ? this.illustrations.get(name)! : this.poses.get(name)!;
+  }
+
   /** The frame, from the host: once a frame, however many passes look at the mesh. */
   private frame(): void {
     const host = this.host;
     this.mesh.visible = this.enabled;
+    if (!this.enabled) GU.uPaws.value.w = 0;
     if (!host || !this.enabled) return;
     const state = host.state();
     if (!state) return;
@@ -166,13 +190,23 @@ export class Animals {
     this.lastKey = key;
     const from = performance.now();
     this.update(state, host.camera, host.rung());
+    host.onDraw?.(this.report.list);
+    // One crossing per island. The sun's depth pass cannot pose bones
+    // from a texture, so place the small contact wash at the actual paws.
+    const paws = this.report.list.find((a) => a.distance < 33 && (a.kind === 'hare' || a.kind === 'squirrel'
+      || (a.kind === 'beaver' && a.y > .15)));
+    if (paws) GU.uPaws.value.set(paws.x, paws.y - (paws.kind === 'beaver' ? .15 : 0), paws.z,
+      paws.kind === 'beaver' ? .26 : paws.kind === 'hare' ? .14 : .086);
+    else GU.uPaws.value.w = 0;
     this.report.milliseconds = performance.now() - from;
   }
 
   /** Work out every animal, pick the ones to draw, pack them if the pick changed, and write their parts' matrices. */
   update(state: GameState, camera: THREE.Camera, rung = 0): AnimalsReport {
-    const world: World = { time: state.time, hour: this.hourOverride ?? hourAt(state.time), state, people: this.calm ? [] : peopleOf(state) };
-    disturb(world);
+    const world: World = {
+      time: state.time, hour: this.hourOverride ?? hourAt(state.time), state, people: this.calm ? [] : peopleOf(state),
+      onStartle: this.host?.onStartle,
+    };
     camera.updateMatrixWorld();
     this.eye.setFromMatrixPosition(camera.matrixWorld);
     this.viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
@@ -218,15 +252,36 @@ export class Animals {
     }
     this.shown.clear();
     for (const index of chosen) this.shown.add(index);
+    // Reserve a place for the whole visible flock first. Spend the spare
+    // triangles on the closest plumage, without hiding another swimmer or
+    // changing the number of draws. A little overlap prevents flicker.
+    const detailed = new Set<number>();
+    for (const { index, distance } of candidates) {
+      if (distance > 54 * share) break;
+      if (!this.shown.has(index) || (distance > 46 * share && !this.detailed.has(index))) continue;
+      const name = this.animals[index].model;
+      const close = this.closePose(name)?.model;
+      if (!close) continue;
+      const far = this.models.get(name)!;
+      const extra = close.triangles - far.triangles;
+      const joints = close.parents.length - far.parents.length;
+      if (triangles + extra > ANIMAL_TRIANGLES || rows + joints > BONE_ROWS) continue;
+      detailed.add(index);
+      triangles += extra;
+      rows += joints;
+    }
     // Pack in a fixed order (by index), so a change of who is nearest does not repack the mesh.
     chosen.sort((first, second) => first - second);
-    if (chosen.length !== this.packed.length || chosen.some((index, at) => index !== this.packed[at])) this.pack(chosen);
+    const changed = chosen.length !== this.packed.length
+      || chosen.some((index, at) => index !== this.packed[at] || detailed.has(index) !== this.detailed.has(index));
+    this.detailed = detailed;
+    if (changed) this.pack(chosen);
     // Each drawn one's pose, into its rows.
     const data = this.bones.image.data as Float32Array;
     let row = 0;
     for (const index of this.packed) {
       const animal = this.animals[index];
-      const pose = this.poses.get(animal.model)!;
+      const pose = this.packedPose(index);
       MODELS[animal.model].pose(pose, animal.act);
       writePose(pose, animal.at, data, row, this.scratch);
       row += pose.model.parents.length;
@@ -240,7 +295,7 @@ export class Animals {
       milliseconds: 0,
       list: this.packed.map((index) => {
         const animal = this.animals[index];
-        return { id: animal.id, kind: animal.kind, x: animal.at.x, y: animal.at.y, z: animal.at.z, distance: Math.hypot(animal.at.x - this.eye.x, animal.at.y - this.eye.y, animal.at.z - this.eye.z) };
+        return { id: animal.id, kind: animal.kind, detailed: detailed.has(index), x: animal.at.x, y: animal.at.y, z: animal.at.z, distance: Math.hypot(animal.at.x - this.eye.x, animal.at.y - this.eye.y, animal.at.z - this.eye.z) };
       }),
     };
     return this.report;
@@ -256,8 +311,13 @@ export class Animals {
     let vertex = 0;
     let row = 0;
     for (const index of chosen) {
-      const animal = this.animals[index];
-      const model = this.models.get(animal.model)!;
+      let model = this.packedPose(index).model;
+      // Both drawings follow the real bank. Only the close tracks need fitting.
+      if (model.name === 'otterSlide' || (model.name === 'mooseTracks' && this.detailed.has(index))) {
+        const slide = this.slides.get(index) ?? fitOtterSlide(model, this.animals[index].at);
+        this.slides.set(index, slide);
+        model = slide;
+      }
       arrays.position.set(model.position, vertex * 3);
       arrays.normal.set(model.normal, vertex * 3);
       arrays.aColor.set(model.color, vertex * 3);
@@ -303,6 +363,7 @@ export class Animals {
  * The handle is left on `globalThis.portageAnimals` for the browser tests and the pictures.
  */
 export function createAnimals(host: AnimalsHost): THREE.Object3D {
+  GU.uPaws.value.w = 0;
   const switches = typeof window === 'undefined' ? new URLSearchParams() : new URLSearchParams(window.location.search);
   if (switches.get('animals') === '0') return new THREE.Group();
   const animals = new Animals(host);
@@ -337,7 +398,7 @@ export function posesOf(name: ModelName): string[] {
  */
 export function animalMesh(name: ModelName, poseName: string): { mesh: THREE.Mesh; dispose: () => void } {
   const entry = MODELS[name];
-  const model = entry.build();
+  const model = illustratedModel(name) ?? entry.build();
   const pose = new Pose(model);
   entry.pose(pose, { ...ACT_DEFAULTS, ...(ANIMAL_POSES[poseName] ?? ANIMAL_POSES.rest).act });
   const rows = new Float32Array(model.parents.length * 16);

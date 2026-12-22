@@ -17,9 +17,12 @@
  */
 import * as THREE from 'three';
 import { COUNTRY } from '../data/country.ts';
+import { HOURGLASS, FISH_BLAZE } from '../data/hourglass.ts';
 import type { LakePortage } from '../data/lakes.ts';
 import { KIND } from './b2/detail.js';
-import { Builder, THIN, nextId, rng } from './b2/geo.js';
+import { THIN, nextId, rng } from './b2/geo.js';
+import { Brush } from './art/brush.ts';
+import { cairn, wayside } from './art/places/trail.js';
 import type { Triple } from './b2/geo.js';
 import { PAL } from './b2/palette.js';
 
@@ -35,10 +38,8 @@ const EDGE_LIFT = 0.035;
 /** The ribbon stops where the ground goes under the water. */
 const DRY = 0.04;
 /** The ribbon's columns across, as shares of the half width: trampled edge, earth, the worn middle, earth, trampled edge. */
-const ACROSS = [-1.5, -1, -0.38, 0.38, 1, 1.5] as const;
-const WORN = '#94795c';
-const EARTH = '#ad9370';
-const TRAMPLED = '#a3a27a';
+const ACROSS = [-1.69, -1.379, -0.983, -0.642, -0.277, 0.339, 0.713, 1.015, 1.324, 1.604] as const;
+const SOIL = ['#798340', '#909039', '#b2904f', '#c59654', '#ac763f', '#c99551', '#ae8845', '#96903a', '#69783f'];
 /** A root worn smooth and grey-brown by boots. */
 const ROOT = '#76604f';
 
@@ -146,41 +147,6 @@ export interface Trail {
   rows: TrailRow[];
 }
 
-/** A small cairn: a few flat stones, each smaller, on the ground at a point. */
-function cairn(builder: Builder, x: number, z: number, ground: number, random: () => number): void {
-  let y = ground - 0.04;
-  const sizes = [0.32, 0.25, 0.19, 0.13];
-  sizes.forEach((size, index) => {
-    const thick = size * (0.42 + random() * 0.1);
-    const colour = index % 2 ? PAL.granite : PAL.graniteDark;
-    builder.sphere(size, colour, { pos: [x + (random() - 0.5) * 0.06, y + thick * 0.85, z + (random() - 0.5) * 0.06], scale: [1, thick / size, 0.85 + random() * 0.2], rot: [0, random() * Math.PI, (random() - 0.5) * 0.12], kind: KIND.STONE }, 9);
-    y += thick * 1.55;
-  });
-}
-
-/** A canoe rest beside the path: a pole on two forked posts, at shoulder height, along the way. */
-function canoeRest(builder: Builder, row: TrailRow, height: Height, random: () => number): void {
-  const side = random() < 0.5 ? -1 : 1;
-  const out = row.half * 1.5 + 0.9;
-  const forwardX = -row.acrossZ;
-  const forwardZ = row.acrossX;
-  const tops: Triple[] = [];
-  for (const end of [-1.05, 1.05]) {
-    const x = row.x + row.acrossX * side * out + forwardX * end;
-    const z = row.z + row.acrossZ * side * out + forwardZ * end;
-    const foot = height(x, z);
-    const top: Triple = [x, foot + 1.5, z];
-    builder.beam([x, foot - 0.15, z], top, 0.055, PAL.woodDark, { r2: 0.045, kind: KIND.BARK }, 7);
-    // The fork the pole sits in: two short arms up and out along the way.
-    for (const arm of [-1, 1]) builder.beam(top, [top[0] + forwardX * arm * 0.12, top[1] + 0.16, top[2] + forwardZ * arm * 0.12], 0.028, PAL.woodDark, { r2: 0.018, kind: KIND.BARK }, 5);
-    tops.push(top);
-  }
-  // The pole, a peeled spruce worn pale by bows resting on it, a little past the posts each way.
-  const [a, b] = tops;
-  const past = (from: Triple, to: Triple): Triple => [to[0] + (to[0] - from[0]) * 0.18, to[1] + 0.07, to[2] + (to[2] - from[2]) * 0.18];
-  builder.beam(past(b, a), past(a, b), 0.05, PAL.driftwood, { kind: KIND.DRIFT }, 8);
-}
-
 /** Every portage trail's mesh. `height` is the ground as the near tiles draw it. */
 export function buildPortageTrails(height: Height): Trail[] {
   const trails: Trail[] = [];
@@ -190,7 +156,7 @@ export function buildPortageTrails(height: Height): Trail[] {
     const rows = dryRows(trailRows(link, seed), height);
     if (rows.length < 3) return;
     const random = rng(seed + 1);
-    const builder = new Builder(seed);
+    const builder = new Brush(seed);
     // The ribbon: one row of points a row of the trail, a column a share across.
     const points = rows.map((row, rowIndex) => ACROSS.map((share, column) => {
       const ragged = column === 0 || column === ACROSS.length - 1 ? 1 + (random() - 0.5) * 0.3 : 1 + (random() - 0.5) * 0.12;
@@ -202,10 +168,8 @@ export function buildPortageTrails(height: Height): Trail[] {
       return new THREE.Vector3(x, height(x, z) + lift * (0.4 + 0.6 * ease), z);
     }));
     const colourOf = (rowIndex: number, cell: number): string => {
-      if (cell === 0 || cell === ACROSS.length - 2) return TRAMPLED;
-      // The worn middle runs the whole way, but for the last few rows at each end, where the path opens onto the beach.
-      if (cell === 2) return Math.min(rowIndex, rows.length - 2 - rowIndex) < 4 ? EARTH : WORN;
-      return EARTH;
+      if (cell === 4 && Math.min(rowIndex, rows.length - 2 - rowIndex) < 4) return SOIL[3];
+      return SOIL[cell];
     };
     builder.grid(points, colourOf, () => THIN, { kind: KIND.SOIL, seed });
     // Roots across the path, now and then, the way the ground's trees send them.
@@ -246,10 +210,36 @@ export function buildPortageTrails(height: Height): Trail[] {
       const side = end < rows.length / 2 ? 1 : -1;
       const x = row.x + row.acrossX * side * (row.half * 1.5 + 0.7);
       const z = row.z + row.acrossZ * side * (row.half * 1.5 + 0.7);
-      cairn(builder, x, z, height(x, z), random);
+      builder.root = new THREE.Matrix4().makeTranslation(x, height(x, z), z);
+      cairn(builder);
     }
-    // Halfway, a canoe rest.
-    canoeRest(builder, rows[Math.floor(rows.length / 2)], height, random);
+    // Set the rest along the local tangent, with its posts on the verge.
+    // The path itself stays on the same ribbon as the rest of the trail.
+    const mid = rows[Math.floor(rows.length / 2)];
+    const { x, z, acrossX, acrossZ } = mid;
+    const ground = (u: number, v: number) => height(x + u * acrossZ + v * acrossX, z - u * acrossX + v * acrossZ);
+    const foot = ground(0, -2.025);
+    builder.root = new THREE.Matrix4().makeRotationY(Math.atan2(acrossX, acrossZ)).setPosition(x, foot, z);
+    wayside(builder, (u, v) => ground(u, v) - foot);
+    // A red cedar blaze with two white fish, facing the approaching carrier.
+    // Part of the trail mesh, so it uses the existing materials and draw call.
+    if (link === HOURGLASS) {
+      const row = rows.reduce((best, r) => Math.hypot(r.x - FISH_BLAZE.x, r.z - FISH_BLAZE.z)
+        < Math.hypot(best.x - FISH_BLAZE.x, best.z - FISH_BLAZE.z) ? r : best);
+      const px = row.x + row.acrossX * 1.9, pz = row.z + row.acrossZ * 1.9;
+      builder.root = new THREE.Matrix4().makeRotationY(Math.atan2(-row.acrossZ, row.acrossX)).setPosition(px, height(px, pz), pz);
+      builder.beam([0, -.2, 0], [0, 1.29, 0], .092, '#72472e', { kind: KIND.BARK }, 8);
+      builder.box(.72, .84, .09, '#dfb77a', { pos: [0, 1.68, 0] });
+      for (const face of [-1, 1]) {
+        builder.box(.64, .76, .02, '#b43319', { pos: [0, 1.68, face * .055] });
+        for (const y of [1.55, 1.81]) {
+          builder.sphere(.095, '#fff2bd', { pos: [.04, y, face * .066], scale: [1.96, .82, .15] }, 10);
+          builder.box(.11, .11, .018, '#fff2bd', { pos: [-.18, y, face * .066], rot: [0, 0, .78] });
+          builder.sphere(.018, '#582d20', { pos: [.145, y + .012, face * .08] }, 6);
+        }
+      }
+    }
+    builder.root = null;
     const mesh = builder.mesh();
     mesh.name = `trail:${link.id}`;
     mesh.matrixAutoUpdate = false;

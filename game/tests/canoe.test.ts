@@ -127,7 +127,7 @@ describe('sail', () => {
     expect(sailFactor(degrees(112.5), wind, false)).toBe(0);
   });
 
-  it('beats paddling downwind and never passes 5 m/s', () => {
+  it('sails 50% faster in a fair wind and tops out at 7.5 m/s', () => {
     const state = calmWater();
     state.canoe.hullTier = 2;
     build(state, 'mast_sail');
@@ -136,13 +136,13 @@ describe('sail', () => {
     state.weather.windTarget = 5;
     expect(dispatch(state, { type: 'set_sail', raised: true }).ok).toBe(true);
     run(state, {}, 12);
-    expect(state.canoe.speed).toBeGreaterThan(3.5);
+    expect(state.canoe.speed).toBeCloseTo(5.625, 2);
     expect(state.canoe.speed).toBeGreaterThan(TUNING.canoe.paddleSpeed * HULL_TIERS[2].speedMultiplier);
     state.weather.windSpeed = 12;
     state.weather.windTarget = 12;
     run(state, { paddle: 1, powerStroke: true }, 12);
     expect(state.canoe.speed).toBeLessThanOrEqual(TUNING.canoe.sailMaximumSpeed + 1e-9);
-    expect(state.canoe.speed).toBeGreaterThan(4.9);
+    expect(state.canoe.speed).toBeCloseTo(7.5, 2);
   });
 
   it('needs the mast, and drags when pointed into the wind', () => {
@@ -204,12 +204,14 @@ describe('water in the hull', () => {
     expect(state.canoe.bailing).toBe(true);
   });
 
-  it('starts a new game half swamped and leaking, so the first job is to bail', () => {
+  it('starts a new game at 30 percent water and still gives two minutes to act after the warning', () => {
     const state = newGame();
-    expect(state.canoe.waterLevel).toBe(60);
+    expect(state.canoe.waterLevel).toBe(30);
     expect(state.canoe.hullTier).toBe(0);
-    // The warning comes inside the first minute, with two more minutes to act on it.
-    const events = run(state, {}, 45);
+    // The first warning still sounds at the same water level and leak rate.
+    const before = run(state, {}, 159);
+    expect(before.some((event) => event.type === 'swamping_warning')).toBe(false);
+    const events = run(state, {}, 2);
     expect(state.canoe.waterLevel).toBeGreaterThan(70);
     expect(events.some((event) => event.type === 'swamping_warning')).toBe(true);
     run(state, {}, 110);

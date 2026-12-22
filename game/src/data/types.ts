@@ -26,7 +26,7 @@ export type ItemId =
   // tools
   | ToolId
   // quest items
-  | 'beacon_bearing' | 'bellows' | 'signal_flag' | 'carved_figurehead'
+  | 'beacon_bearing' | 'signal_flag' | 'carved_figurehead'
   // Dad's five spots, one keepsake at each (BUILD.md section 6)
   | 'dads_spoon' | 'berry_pail' | 'chain_link' | 'pilot_compass' | 'dads_tin';
 
@@ -74,11 +74,18 @@ export interface StationDefinition {
 }
 
 export type FlagId =
+  | 'hourglass_fish'
+  | 'loon_seen'
+  | 'wren_heard'
+  | 'pilot_tin'
+  | 'pilot_log'
   | 'wren_taught_sailcloth'
   | 'wren_gave_cloth'
   | 'tink_gave_wrench'
+  | 'tink_signal'
   | 'odile_gave_welcome'
   | 'beacon_lit'
+  | 'dad_found'
   /** Tom has told you what happened (his first words on Whistle Rock). */
   | 'tom_found'
   /** The bush plane has crossed over Dad's lit fire, once (`sim/lastact.ts`). */
@@ -88,9 +95,9 @@ export type RecipeId =
   | 'stone_knife' | 'rope' | 'hatchet' | 'fishing_rod'
   | 'pitch' | 'charcoal' | 'charcoal_from_driftwood' | 'clean_water' | 'cooked_fish'
   | 'roast_roots' | 'stew' | 'jam'
-  | 'saw' | 'hammer' | 'plank' | 'sailcloth'
+  | 'saw' | 'hammer' | 'pry_bar' | 'plank' | 'sailcloth'
   | 'smoked_fish' | 'dried_apple'
-  | 'metal_sheet' | 'hardware';
+  | 'metal_sheet' | 'hardware' | 'wrench';
 
 export interface RecipeDefinition {
   id: RecipeId;
@@ -146,15 +153,15 @@ export interface HullTierDefinition {
 
 export type MountId =
   | 'mid_aft_hull' | 'stern_quarter_frame' | 'mid_forward_slab' | 'starboard_gunwale'
-  | 'port_float' | 'starboard_float' | 'port_deck_forward' | 'port_deck_aft'
-  | 'starboard_deck_forward' | 'starboard_deck_aft' | 'mast_step' | 'stern_post'
+  | 'port_float' | 'starboard_float'
+  | 'starboard_deck_forward' | 'mast_step' | 'stern_post'
   | 'bow_pole' | 'cockpit_hoops' | 'cockpit_table' | 'bow_crane' | 'stern_shack'
   | 'stern_rail' | 'bow_stem'
   | 'port_deck_mid' | 'starboard_deck_mid' | 'midship_thwart';
 
 export type AttachmentId =
   | 'cargo_rack' | 'rain_catcher' | 'firebox' | 'fishing_rig' | 'outrigger_port'
-  | 'outrigger_starboard' | 'workbench' | 'smoker' | 'planter' | 'forge' | 'mast_sail'
+  | 'outrigger_starboard' | 'planter' | 'mast_sail'
   | 'rudder' | 'lantern_mast' | 'canopy' | 'map_table' | 'winch' | 'radio' | 'flag'
   | 'figurehead'
   | 'plank_chest' | 'tin_trunk' | 'sea_chest';
@@ -364,7 +371,7 @@ export interface BottleDefinition extends NoteDefinition {
   iconId: string;
 }
 
-export type NpcId = 'odile' | 'wren' | 'tink' | 'tom';
+export type NpcId = 'odile' | 'wren' | 'tink' | 'tom' | 'dad';
 
 export type QuestId =
   // main line, in order
@@ -396,7 +403,8 @@ export type MadeInto = { toolId: ToolId } | { attachmentId: AttachmentId };
 export type ObjectiveDefinition = { text: string } & (
   | { type: 'bail'; waterAtMost: number }
   | { type: 'land'; islandId: IslandId }
-  | { type: 'have_item'; itemId: ItemId; count: number; madeInto?: MadeInto }
+  /** A recipe can spend part of the goal before the next batch is gathered. */
+  | { type: 'have_item'; itemId: ItemId; count: number; madeInto?: MadeInto; usedIn?: RecipeId }
   | { type: 'have_tool'; toolId: ToolId }
   /** Craft `count` of any of these items while the quest is active. */
   | { type: 'craft'; itemIds: ItemId[]; count: number }

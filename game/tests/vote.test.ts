@@ -226,7 +226,7 @@ describe('a build on the canoe, in a crew', () => {
     const events = drainEvents(game);
     expect(events).toMatchObject([{ type: 'vote_ended', outcome: 'failed', who: 0, reason: 'missing_requirements' }]);
     const told = toastForEvent(events[0]!, game, 1)!;
-    expect(told.text).toMatch(/^The crew said yes, but Luc could not build the Port outrigger\. Needs 4 more plank\.$/);
+    expect(told.text).toMatch(/^The crew said yes, but Luc could not build the Port outrigger\. Needs 4 more planks\.$/);
     expect(toastForEvent(events[0]!, game, 0)!.text).toMatch(/^The crew said yes, but you could not build/);
   });
 

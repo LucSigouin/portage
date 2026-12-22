@@ -96,7 +96,7 @@ describe('where the tracked quest points', () => {
     state.quests.the_beacon.progress = [12, 1, 1, 0];
     state.canoe.attachments = [];
     state.discoveredIslands.push(lamp.islandId);
-    expect(selectTrackedQuestTarget(state)).toMatchObject({ questId: 'the_beacon', islandId: lamp.islandId, position: { x: lamp.position.x, z: lamp.position.z } });
+    expect(selectTrackedQuestTarget(state)).toMatchObject({ questId: 'the_beacon', islandId: lamp.islandId, position: spotPosition(ISLANDS_BY_ID.the_beacon, NPCS.dad.spot) });
     state.quests.the_beacon.status = 'completed';
     expect(selectTrackedQuestTarget(state)).toBeNull(); // nothing active
   });
@@ -152,7 +152,11 @@ describe('the frame the world view is given', () => {
     app.session.handleIntent({ type: 'close_panel' });
     app.session.newGame(0);
     expect(frameOf(app, frames)).toMatchObject({ panelOpen: false, paused: false });
-    for (const key of ['Tab', 'KeyC', 'KeyJ', 'KeyM', 'Escape']) {
+    app.session.keyDown('KeyM');
+    expect(app.session.isOpen('map')).toBe(true);
+    expect(frameOf(app, frames)).toMatchObject({ panelOpen: false, paused: false, simulatedSeconds: FIXED_STEP });
+    app.session.keyDown('KeyM');
+    for (const key of ['Tab', 'KeyC', 'KeyJ', 'Escape']) {
       app.session.keyDown(key);
       expect(frameOf(app, frames).panelOpen, key).toBe(true);
       app.session.keyDown(key === 'Escape' ? 'Escape' : key);
@@ -205,20 +209,27 @@ describe('an item id on every row that names an item', () => {
 
   it('names the output and every input and tool on recipe rows, and nothing on an untaught recipe', () => {
     // Every menu open at the camp: the hands, the campfire, the stump bench (Round 4: one menu each).
-    const recipes = craftRows(stocked());
+    const state = stocked();
+    const recipes = craftRows(state);
     expect(recipes.length).toBeGreaterThan(10);
     const known = recipes.filter((recipe) => recipe.known);
     const untaught = recipes.filter((recipe) => !recipe.known);
     expect(untaught.length).toBeGreaterThan(0);
     for (const recipe of known) {
       expect(isItem(recipe.itemId), recipe.recipeId).toBe(true);
-      expect(recipe.inputs.length, recipe.recipeId).toBeGreaterThan(0);
+      if (recipe.recipeId === 'stone_knife') {
+        // Already on the crew belt, so there is no cost to pay again.
+        expect(recipe.inputs).toEqual([]);
+        expect(recipe.craft).toMatchObject({ label: 'On crew belt', enabled: false });
+      } else expect(recipe.inputs.length, recipe.recipeId).toBeGreaterThan(0);
       for (const input of recipe.inputs) expect(isItem(input.itemId), `${recipe.recipeId} ${input.name}`).toBe(true);
     }
     for (const recipe of untaught) expect(recipe.itemId, recipe.recipeId).toBeNull();
     const knife = known.find((recipe) => recipe.recipeId === 'stone_knife')!;
     expect(knife.itemId).toBe('stone_knife');
-    expect(knife.inputs.map((input) => input.itemId)).toEqual(['stone', 'driftwood', 'fiber']);
+    state.tools = ['bailing_can'];
+    const before = craftRows(state).find((recipe) => recipe.recipeId === 'stone_knife')!;
+    expect(before.inputs.map((input) => input.itemId)).toEqual(['stone', 'driftwood', 'fiber']);
     const hatchet = known.find((recipe) => recipe.recipeId === 'hatchet')!;
     expect(hatchet.inputs.at(-1)).toMatchObject({ itemId: 'stone_knife', name: 'Stone knife (tool)' });
   });
@@ -232,10 +243,14 @@ describe('an item id on every row that names an item', () => {
     expect(panel.hull!.costs.map((cost) => cost.itemId)).toEqual(['pitch', 'birch_bark']);
   });
 
-  it('names the tool on each filled hotbar slot', () => {
-    const hotbar = buildHudModel(stocked(), settings, 0).hotbar;
-    expect(hotbar.map((slot) => slot.itemId)).toEqual(['bailing_can', 'stone_knife', null, null, null]);
-    for (const slot of hotbar) expect(slot.itemId).toBe(slot.toolId);
+  it('names the supply on each filled hotbar slot', () => {
+    const state = stocked();
+    state.players[0].backpack = [{ itemId: 'berries', count: 3 }];
+    state.canoe.cargo = [{ itemId: 'berries', count: 3 }];
+    state.players[0].quickSlots = [{ itemId: 'berries', count: 2 }, null, null, null, null];
+    const hotbar = buildHudModel(state, settings, 0).hotbar;
+    expect(hotbar.map((slot) => slot.itemId)).toEqual(['berries', null, null, null, null]);
+    expect(hotbar[0]).toMatchObject({ name: 'Berries', count: 2 });
   });
 
   it('names the item on loot toasts, and leaves the other toasts without one', () => {
@@ -251,14 +266,15 @@ describe('an item id on every row that names an item', () => {
       { type: 'quest_ready', questId: 'first_haul' },
       { type: 'meter_low', meter: 'hunger' },
     ], state);
-    expect(toasts.map((entry) => entry.itemId ?? null)).toEqual(['driftwood', 'hatchet', 'lens', 'berries', 'driftwood', 'stone_knife', null, null]);
-    expect(toasts[0].text).toBe('+3 Driftwood');
+    expect(toasts.map((entry) => entry.itemId ?? null)).toEqual(['driftwood', 'hatchet', 'lens', 'berries', 'driftwood', 'stone_knife', null]);
+    expect(toasts.at(-1)?.text).toBe('Hungry.');
+    expect(toasts[0].text).toBe('+3 Driftwood · 1 in canoe');
     // The queue carries it through to the model the interface draws.
     const queue = new ToastQueue();
     queue.addAll(toasts.slice(0, 3));
     queue.add({ text: 'Game saved', tone: 'info' });
     const models = queue.models();
-    expect(models[0]).toMatchObject({ text: '+3 Driftwood', itemId: 'driftwood' });
+    expect(models[0]).toMatchObject({ text: '+3 Driftwood · 1 in canoe', itemId: 'driftwood' });
     expect(models.at(-1)).toMatchObject({ text: 'Game saved', itemId: null });
     for (const model of models) expect(model.itemId === null || isItem(model.itemId)).toBe(true);
   });

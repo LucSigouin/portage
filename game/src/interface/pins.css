@@ -27,6 +27,13 @@
 .iw-pin .iw-objectives li.iw-done .iw-objective-text {
   text-decoration: none;
 }
+.iw-pin-source {
+  margin-left: .5em;
+  color: var(--iw-rust-deep);
+  font-size: .87em;
+  font-weight: 700;
+  white-space: nowrap;
+}
 .iw-pin-count {
   font-family: var(--iw-hand);
   font-size: 0.9rem;

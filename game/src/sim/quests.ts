@@ -1,10 +1,11 @@
-import type { IslandId, ItemId, MadeInto, NodeId, NpcId, ObjectiveDefinition, QuestId } from '../data/types.ts';
+import type { IslandId, ItemId, NodeId, NpcId, ObjectiveDefinition, QuestId } from '../data/types.ts';
 import { STOCK_FOOD_IDS } from '../data/items.ts';
+import { NODE_IDS } from '../data/nodes.ts';
 import { MAIN_QUESTS, QUESTS, QUEST_LIST, QUEST_WORDS, WATER_PLACES, fillPlaceWords } from '../data/quests.ts';
 import type { WaterName } from '../data/quests.ts';
 import { islandCharted } from './charted.ts';
 import { fitBeaconProgress, markBeaconLit } from './lastact.ts';
-import { connectedPlayers, countHeld, countInStacks, emit, grantItems, removeFromStacks } from './inventory.ts';
+import { connectedPlayers, countHeld, countInStacks, emit, grantItems, ingredientsUsed, removeFromStacks } from './inventory.ts';
 import { afterQuestAccepted, afterQuestCompleted } from './tracking.ts';
 import type { GameState, PlayerState, QuestState } from './types.ts';
 
@@ -47,26 +48,19 @@ export function nodeUsed(state: GameState, nodeId: NodeId): boolean {
   return nodeState !== undefined && nodeState.readyAt[0] === null;
 }
 
-/** True once the tool is on the belt or the attachment is on the canoe. Neither is ever lost. */
-function madeIntoExists(state: GameState, madeInto: MadeInto): boolean {
-  return 'toolId' in madeInto ? state.tools.includes(madeInto.toolId) : state.canoe.attachments.includes(madeInto.attachmentId);
-}
-
 /**
  * Progress of an objective read straight from the state, or null for
  * objectives that only advance through events (craft, sleep, talk). Quests
  * are the crew's: any player standing there, holding it or wearing it counts.
  */
-function measuredProgress(state: GameState, objective: ObjectiveDefinition): number | null {
+function measuredProgress(state: GameState, id: QuestId, objective: ObjectiveDefinition): number | null {
   switch (objective.type) {
     case 'bail':
       return state.canoe.waterLevel <= objective.waterAtMost ? 1 : 0;
     case 'land':
       return state.players.some((player) => player.mode === 'foot' && player.islandId === objective.islandId) ? 1 : 0;
     case 'have_item':
-      // An ingredient that has been made into the thing counts as found, even though it is gone.
-      if (objective.madeInto && madeIntoExists(state, objective.madeInto)) return objective.count;
-      return Math.min(objective.count, countHeld(state, objective.itemId));
+      return Math.min(objective.count, countHeld(state, objective.itemId) + ingredientsUsed(state, id, objective));
     case 'deliver':
       return Math.min(objective.count, countHeld(state, objective.itemId));
     case 'have_tool':
@@ -149,9 +143,16 @@ function setProgress(state: GameState, questId: QuestId, index: number, value: n
   questState.progress[index] = value;
   // A quest the crew has not been given yet remembers in silence. It tells them when it is given.
   if (advanced && isOpen(questState)) {
+    const objective = QUESTS[questId].objectives[index];
+    // Only a newly salvaged part, never the list of steps read out when a quest opens.
+    const signal = questId === 'voices' && objective.type === 'have_item' && objective.madeInto
+      && 'attachmentId' in objective.madeInto && objective.madeInto.attachmentId === 'radio'
+      && state.flags.tink_gave_wrench && !state.flags.tink_signal && !state.flags.tom_found && !state.flags.beacon_lit
+      && !state.canoe.attachments.includes('radio');
+    if (signal) state.flags.tink_signal = true;
     emit(state, {
       type: 'quest_advanced', questId, objectiveIndex: index, progress: value,
-      required: objectiveRequired(QUESTS[questId].objectives[index]),
+      required: objectiveRequired(objective), ...(signal && { tinkSignal: true as const }),
     });
   }
 }
@@ -206,7 +207,9 @@ function completeQuest(state: GameState, questId: QuestId, actor: PlayerState): 
       emit(state, { type: 'quest_started', questId: next.id });
       announceCarriedProgress(state, next.id);
     } else {
+      state.nodes[NODE_IDS.beaconLamp] = { readyAt: [null], leftover: [] };
       emit(state, { type: 'game_completed' });
+      emit(state, { type: 'autosave_requested', reason: 'landing' });
       markBeaconLit(state);
     }
   }
@@ -231,12 +234,18 @@ export function updateQuests(state: GameState, actor: PlayerState = defaultActor
         questState.status = 'available';
         changed = true;
       }
+      // Meeting a giver reveals only what they can offer now. This also handles a
+      // follow-up unlocked by a hand-in while the conversation is still open.
+      if (questState.status === 'available' && !questState.offered && definition.giver
+        && state.players.some(p => p.connected && p.dialogue?.npcId === definition.giver)) {
+        questState.offered = true;
+      }
       // The one rule: every quest that is not finished keeps its own record from the first moment of the game,
       // whether or not it has been given yet. A step done early is already ticked when the quest arrives.
       // The exceptions are in `countsBeforeGiven`.
       definition.objectives.forEach((objective, index) => {
         if (!isOpen(questState) && !countsBeforeGiven(objective)) return;
-        const measured = measuredProgress(state, objective);
+        const measured = measuredProgress(state, definition.id, objective);
         if (measured === null) return;
         // Deliveries are checked live. Everything else latches.
         const value = objective.type === 'deliver' ? measured : Math.max(questState.progress[index], measured);
@@ -284,8 +293,10 @@ export function notifyTalked(state: GameState, npcId: NpcId): void {
 
 /** Accept an offered side quest. Returns false when it is not on offer. */
 export function acceptQuest(state: GameState, questId: QuestId, actor: PlayerState): boolean {
-  if (state.quests[questId].status !== 'available') return false;
-  state.quests[questId].status = 'active';
+  const quest = state.quests[questId];
+  if (quest.status !== 'available' || !quest.offered) return false;
+  delete quest.offered;
+  quest.status = 'active';
   afterQuestAccepted(actor, questId);
   emit(state, { type: 'quest_started', questId });
   announceCarriedProgress(state, questId);

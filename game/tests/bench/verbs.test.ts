@@ -226,13 +226,14 @@ describe('every id list() gives goes through its verb', () => {
     }
   });
 
-  it('build: every station is on the canoe through its piece (the hands need none)', async () => {
+  it('build: the firebox is aboard and other stations are ashore (the hands need none)', async () => {
     const { bench } = fakeBench();
     await bench.quest('the_beacon', 4);
     for (const station of verbIds().build as StationId[]) {
       const result = await bench.build(station) as { ok: boolean; piece?: string };
       expect(result.ok, station).toBe(true);
-      if (station !== 'hands') expect((bench.state() as unknown as { canoe: { parts: string[] } }).canoe.parts, station).toContain(ATTACHMENTS[result.piece as keyof typeof ATTACHMENTS].name);
+      if (station !== 'hands' && station !== 'fire') expect(bench.host.app.session.game!.camp.some(p => p.station === station && p.position)).toBe(true);
+      if (station === 'fire') expect((bench.state() as unknown as { canoe: { parts: string[] } }).canoe.parts, station).toContain(ATTACHMENTS[result.piece as keyof typeof ATTACHMENTS].name);
     }
   });
 

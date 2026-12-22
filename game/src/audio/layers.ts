@@ -10,10 +10,12 @@
  */
 import type { RegionId, WeatherKind } from '../data/index.ts';
 import {
-  FIXED_STEP, airborne, playerOf, selectInventory, selectMeters, selectTimeOfDay, selectWeather, waterRoughnessAt,
+  FIXED_STEP, LODGE_DOOR, airborne, lodgeRun, playerOf, selectInventory, selectMeters, selectTimeOfDay, selectWeather, waterRoughnessAt,
 } from '../sim/index.ts';
 import type { GameState, PlayerId } from '../sim/index.ts';
 import { placeGround, placeNear } from '../sim/country.ts';
+import { inTroutPond } from '../sim/marsh.ts';
+import { nearRadio } from '../sim/signals.ts';
 import { QUIET_COUNTRY, closeness, countryAt, createCountrySounds, duskAt, radioHearsTom } from './country.ts';
 import type { CountryInputs } from './country.ts';
 import { SCAVENGE_INTERVAL, scavengeRequest } from './cues.ts';
@@ -64,6 +66,8 @@ export interface LayerInputs {
   scavenge: { nodeId: string; actionIndex: number } | null;
   /** What the listener is near, for the sounds of the country (`country.ts`). */
   country: CountryInputs;
+  /** At Trout Dam the visible tail, including a guest's stroke, cues the sound. */
+  lodge?: { slap?: number; distance?: number };
 }
 
 /** A calm morning in the Shallows, for the lobby's live scene. */
@@ -228,7 +232,14 @@ export function deriveLayerInputs(state: GameState, memory: DeriveMemory, frameS
   }
 
   const powerStroke = aboard && player.exerting && !player.bailing;
+  let lodge: LayerInputs['lodge'];
+  if (Math.hypot(player.position.x - LODGE_DOOR.x, player.position.z - LODGE_DOOR.z) < 220) {
+    const slap = state.lodgeAlarms?.at(-1);
+    const animal = slap === undefined || state.time - slap < .65 || state.time - slap > 1.2 ? null : lodgeRun(slap);
+    lodge = animal ? { slap, distance: Math.hypot(player.position.x - animal.x, player.position.z - animal.z) } : {};
+  }
   return {
+    lodge,
     roughness: waterRoughnessAt(player.position.x, player.position.z, weather.stormLevel),
     windSpeed: weather.windSpeed,
     rain: weather.raining ? (weather.kind === 'storm' ? 0.6 + 0.4 * weather.stormLevel : 0.65) : 0,
@@ -241,14 +252,14 @@ export function deriveLayerInputs(state: GameState, memory: DeriveMemory, frameS
     aboard,
     canoeSpeed: canoe.speed,
     paddling: powerStroke ? 'power' : memory.paddleConfidence > 0.5 ? 'paddle' : 'none',
-    bailing: aboard && canoe.bailing,
+    bailing: (aboard || player.bailing) && canoe.bailing,
     hullWater: selectMeters(state, playerId).waterLevel / 100,
-    nearCanoe: aboard || Math.hypot(player.position.x - canoe.position.x, player.position.z - canoe.position.z) < 8,
+    nearCanoe: nearRadio(player, canoe),
     nearFire: memory.nearFire,
     onFoot: !aboard,
     // In the air of a jump no foot lands: no footsteps until the feet are down again.
     footSpeed: airborne(player.leap) ? 0 : memory.footSpeed,
-    wading: !aboard && player.position.y < 0.02,
+    wading: !aboard && (player.position.y < 0.02 || inTroutPond(player.position.x, player.position.z)),
     heightAboveWater: Math.max(0, player.position.y),
     // Scavenging takes one press: the `harvest_started` event plays its hit, and nothing is held.
     scavenge: null,
@@ -397,6 +408,26 @@ function paddleStroke(voice: VoiceBuilder, power: boolean): void {
       at: 0.62 + index * 0.09 + voice.random() * 0.04, frequency, glideTo: frequency * 1.5, glideSeconds: 0.025,
       gain: 0.035 * level, attack: 0.002, decay: 0.06,
     });
+  }
+}
+
+/** A low double bound for the hare. A red squirrel makes a quicker,
+ * drier scatter with a short upward chirr. Treble falls away first. */
+export function brushRustle(voice: VoiceBuilder, animal: 'squirrel' | 'hare', near: number): void {
+  const hare = animal === 'hare';
+  const scale = .91 + voice.random() * .18;
+  const pitch = (hare ? 1020 : 1920) * scale;
+  for (let i = 0; i < (hare ? 2 : 3); i++) {
+    const at = i * (hare ? .154 : .066) / scale;
+    voice.noise({
+      at, gain: (hare ? .19 : .15) * .72 ** i, attack: .012, hold: .018, decay: hare ? .24 : .14,
+      filter: { type: 'bandpass', frequency: pitch * (.9 + voice.random() * .4), quality: .68 },
+      secondFilter: { type: 'lowpass', frequency: 1050 + 3900 * near },
+    });
+    if (hare) hullThump(voice, { at, frequency: 128 * scale, gain: i ? .043 : .078, decay: .085 });
+  }
+  if (!hare) {
+    voice.tone({ at: .025, frequency: pitch * .82, glideTo: pitch * 1.14, attack: .009, hold: .019, decay: .09, gain: .021 * near });
   }
 }
 

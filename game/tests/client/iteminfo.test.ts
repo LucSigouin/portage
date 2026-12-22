@@ -21,7 +21,7 @@ describe('what an item is', () => {
     expect(itemInfo('driftwood').kind).toBe('Raw material');
     expect(itemInfo('plank').kind).toBe('Made by the crew');
     expect(itemInfo('lens').kind).toBe('Key item');
-    expect(itemInfo('bellows').kind).toBe('Quest item');
+    expect(itemInfo('carved_figurehead').kind).toBe('Quest item');
     // Food that keeps says so. Anything else that can be eaten or drunk is food or drink, whatever its table
     // calls it: boiled water is made by the crew, and is a drink first.
     expect(itemInfo('jam').kind).toBe('Stock food');
@@ -149,7 +149,7 @@ describe('what the crew\'s quests ask of it', () => {
     expect(questLines(state, 'driftwood')).toEqual([{ lead: 'Quest', text: 'An edge first. Gather driftwood' }]);
     expect(questLines(state, 'fiber')).toEqual([{ lead: 'Quest', text: 'An edge first. Pull cattail fiber' }]);
     // A tool a step asks for, and nothing for an item no step names.
-    expect(questLines(state, 'stone_knife')).toEqual([{ lead: 'Quest', text: 'An edge first. Make a stone knife' }]);
+    expect(questLines(state, 'stone_knife')).toEqual([{ lead: 'Quest', text: 'An edge first. Make a stone knife (2 stones)' }]);
     expect(questLines(state, 'clay')).toEqual([]);
     state.quests.first_haul.status = 'completed';
     expect(questLines(state, 'driftwood')).toEqual([]);

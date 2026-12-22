@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lake Opeongo · Portage</title>
+  <link rel="icon" href="/favicon.svg">
+  <link rel="stylesheet" href="./src/viewer/review/opeongo/lake.css">
+</head>
+<body>
+<main>
+  <header>
+    <a href="./roadmap.html#v2-0"><img src="/favicon.svg" width="32" height="32" alt="">Portage</a>
+    <span>A field trial &nbsp; / &nbsp; No. 01</span>
+    <button id="reset">↺ &nbsp;Start over</button>
+  </header>
+  <section>
+    <aside>
+      <div class="seasons" aria-label="Choose a season" role="group">
+        <button id="autumn" aria-pressed="true">Autumn</button>
+        <button id="winter" aria-pressed="false">Early winter</button>
+      </div>
+      <h1>Lake <em>Opeongo</em></h1>
+      <article aria-live="polite">
+        <h2 id="title"></h2>
+        <p id="story"></p>
+        <button id="goal"></button>
+      </article>
+    </aside>
+    <div class="chart">
+      <canvas width="2000" height="1100" tabindex="0" aria-label="Lake crossing. Tap water to paddle, or steer with the arrow keys. Use the destination button to aim for the next landing."></canvas>
+      <div class="conditions"><span id="wind"></span><span id="light"></span></div>
+    </div>
+  </section>
+  <footer>
+    <p>Tap the water to paddle. <span>Or use <kbd>↑</kbd> <kbd>↓</kbd> to paddle and brake, <kbd>←</kbd> <kbd>→</kbd> to steer.</span></p>
+    <a href="./roadmap.html#playtest/field">Record a playtest ↗</a>
+  </footer>
+  <small>A fictional crossing inspired by <a href="https://algonquinpark.on.ca/visit/camping/lake-opeongo-access-point.php">Access Point 11</a>. This sketch is for play only. It leaves your saved trips untouched.</small>
+</main>
+<script type="module" src="./src/viewer/review/opeongo/main.ts"></script>
+</body>
+</html>

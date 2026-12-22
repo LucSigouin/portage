@@ -44,10 +44,12 @@
  * the waterline, bow toward -z, starboard +x.
  */
 import type { AudioEngine } from '../audio/index.ts';
+import type { NodeId } from '../data/index.ts';
 import type { Settings } from '../settings/index.ts';
-import type { GameEvent, GameState, Vector3 } from '../sim/index.ts';
+import type { CampFootprint } from '../sim/camp.ts';
+import type { GameEvent, GameState, ShoreView, Vector3 } from '../sim/index.ts';
 import type { CanoeBounds } from './builtview.ts';
-import type { CameraPose } from './camera.ts';
+import type { CameraPose, CameraSurface } from './camera.ts';
 import type { InterfaceIntent } from './intents.ts';
 import type { InterfaceModel } from './viewmodels/types.ts';
 
@@ -59,6 +61,20 @@ export type * from './viewmodels/types.ts';
 
 /** Timing for one frame. */
 export interface FrameInfo {
+  /** The saved canoe at Kettle Lake. Absent behind the first-visit journal and during play. */
+  lake?: 'moving' | 'still';
+  postcard?: boolean;
+  /** Close animals visible in the play camera, for the local expedition journal. */
+  onSight?: (animal: import('./expedition.ts').Species) => void;
+  /** Local wildlife lives in the view, outside the shared game clock and saves. */
+  onStartle?: (animal: 'squirrel' | 'hare', x: number, z: number) => void;
+  /** Local interaction at the first canoe, in simulation time. */
+  shore?: ShoreView;
+  /** Bearing toward the fire when sitting on shore. */
+  fireFacing?: number;
+  fireSeats?: number;
+  /** Film clock for the visible part of the arrival, before the simulation starts. */
+  landingSeconds?: number;
   /** Real seconds since the last frame, clamped. Use it for effects that run while paused. */
   frameSeconds: number;
   /**
@@ -77,11 +93,24 @@ export interface FrameInfo {
    */
   paused: boolean;
   /**
-   * True while a panel or a menu covers the play view: inventory, map, pause,
-   * settings and the rest. A conversation does not count, the world shows
-   * through it. The look may spend less on a view nobody can see.
+   * The renderer can do less work when a menu covers the play view.
+   * Keep rendering the world behind the held map and conversations.
    */
   panelOpen: boolean;
+  /** Short zoom on a newly built piece, before the camera returns. */
+  inspectingBuild?: boolean;
+  /** Optional guidance follows the local player's settings. */
+  hints?: boolean;
+  /** Nearby sources of missing materials the player or crew pinned. */
+  pinnedNodes?: ReadonlySet<NodeId>;
+  stillHints?: boolean;
+  /** Keep shoreline movement quiet, independent of the arrival card style. */
+  reduceMotion?: boolean;
+  shoreCampOpen?: boolean;
+  /** Show the temporary unpack preview outside Shore camp while the landing tip is active. */
+  offerUnpack?: boolean;
+  /** Chalk footprints for the open plan, shared by the view and the camera. */
+  campFootprints?: CampFootprint[];
   /**
    * Where the tracked quest sends the crew next, in world space, for a mark
    * in the view. Null in the lobby, when its next step has no place, or when
@@ -132,6 +161,8 @@ export interface WorldView {
   ladderNote?(): string;
   /** The frame's shape right now, width over height. The lobby's camera asks every frame, so a window pulled to a new shape is followed at once. Optional. */
   viewAspect?(): number;
+  /** The close terrain triangles, which can cut across a steep slope. */
+  readonly cameraGround?: CameraSurface['drawn'];
   dispose(): void;
 }
 
@@ -144,6 +175,8 @@ export interface WorldView {
  * panel is open, what Esc does and what pauses the game live in the session.
  */
 export interface GameInterface {
+  /** Whether the scenery switch permits the lake to run behind the menu. */
+  lakeMoving?(): boolean;
   /** Build the UI inside `root`. `emit` takes every intent the player produces. Called once. */
   mount(root: HTMLElement, emit: (intent: InterfaceIntent) => void): void;
   /** Once per frame: show this model. Expect a new object every time; diff as needed. */
@@ -159,7 +192,7 @@ export interface GameInterface {
  * change; `playInterface` for UI sounds; `suspend` and `resume` with the
  * tab's visibility. `unlock()` is called from the first key press or click.
  */
-export type { AudioEngine } from '../audio/index.ts';
+export type { AudioEngine, SoundEvent } from '../audio/index.ts';
 
 /** An `AudioEngine` that makes no sound. For tests, and for a browser with no WebAudio. */
 export function createSilentAudio(): AudioEngine {
@@ -168,6 +201,7 @@ export function createSilentAudio(): AudioEngine {
     setVolumes: () => {},
     handleEvents: () => {},
     update: () => {},
+    playDiscovery: () => {},
     playInterface: () => {},
     setScene: () => {},
     suspend: () => {},

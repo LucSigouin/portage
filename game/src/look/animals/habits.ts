@@ -4,7 +4,7 @@
  * Every habit is worked out from the world clock (`state.time`), the place and a seed, so it is the same on every
  * crew member's screen. What an animal does when someone comes near (a loon dives, a heron flies off, the gulls go
  * up) reads the crew's positions in the state, which every screen shares, and keeps a little memory in the look
- * (when it took fright): nothing is saved, nothing is sent, nothing in `sim/` changes.
+ * (when it took fright). The exception is Trout Dam, where the crew also remembers a missed delivery.
  *
  * The one rule of the section is kept: a heron stands at every fishing spot that is ready, and is gone while the
  * spot is resting (jar 5: "the heron stands where they are").
@@ -15,16 +15,22 @@
 import { ISLANDS_BY_ID, NODES, TUNING, spotPosition } from '../../data/index.ts';
 import type { IslandDefinition, IslandId, NodeDefinition } from '../../data/index.ts';
 import { COUNTRY } from '../../data/country.ts';
-import { terrainHeight } from '../../sim/index.ts';
+import { walkable } from '../../sim/country.ts';
+import { bodyBlocked } from '../../sim/solids.ts';
+import { nearGroundAt } from '../ground.ts';
+import { CLEARINGS, onWay } from '../world/clearings.ts';
+import type { Clearing } from '../world/clearings.ts';
+import { lodgeRun, returningLoon, terrainHeight, waterRoughnessAt, waveHeight } from '../../sim/index.ts';
 import type { GameState } from '../../sim/index.ts';
+import { Swimmer } from './swimming.ts';
 import { act, hash01, placement, seedOf, smooth } from './rig.ts';
 import type { Act, Placement } from './rig.ts';
 
-export const ANIMAL_KINDS = ['loon', 'heron', 'beaver', 'otter', 'moose', 'gull', 'jay', 'raven'] as const;
+export const ANIMAL_KINDS = ['loon', 'heron', 'beaver', 'otter', 'moose', 'gull', 'jay', 'raven', 'squirrel', 'hare'] as const;
 export type AnimalKind = typeof ANIMAL_KINDS[number];
 
 /** The drawn models: one or two a kind (a loon chick, a young gull). */
-export const MODEL_NAMES = ['loon', 'loonChick', 'heron', 'beaver', 'otter', 'moose', 'gull', 'gullYoung', 'jay', 'raven', 'loonNest', 'beaverStumps', 'otterSlide', 'mooseTracks', 'whiteRock'] as const;
+export const MODEL_NAMES = ['loon', 'loonChick', 'heron', 'beaver', 'otter', 'moose', 'gull', 'gullYoung', 'jay', 'raven', 'squirrel', 'hare', 'loonNest', 'beaverStumps', 'otterSlide', 'mooseTracks', 'whiteRock'] as const;
 export type ModelName = typeof MODEL_NAMES[number];
 
 /** Someone the animals mind: a crew member ashore, or the canoe and those aboard. */
@@ -42,6 +48,8 @@ export interface World {
   hour: number;
   state: GameState;
   people: Person[];
+  /** Foot of the first bound, before the animal crosses the brush. */
+  onStartle?: (kind: 'squirrel' | 'hare', x: number, z: number) => void;
 }
 
 const TAU = Math.PI * 2;
@@ -204,13 +212,182 @@ export abstract class Habit {
   }
 }
 
+type Run = { x: number; z: number; dx: number; dz: number; length: number; bow: number };
+
+/** A shallow S through the grass. The middle stays on the track and
+ * both ends stay fixed when the animal comes out from cover. */
+function alongRun(at: { x: number; z: number }, run: Run, distance: number): void {
+  const across = run.bow * Math.sin(Math.PI * distance / run.length);
+  at.x = run.x + run.dx * distance - run.dz * across;
+  at.z = run.z + run.dz * distance + run.dx * across;
+}
+
+/** Pick a real crossing, both verges included. Check the bank along the
+ * whole run so the animal can get to cover without going through a rock. */
+function crossing(path: Clearing, seed: number): Run | undefined {
+  for (let i = 0; i < 12; i++) {
+    const at = onWay(path, path.trackLength * (.36 + .41 * hash01(i, seed)));
+    const angle = Math.atan2(-at.dx, at.dz) + (hash01(i + 30, seed) - .5) * .94;
+    const run = { x: at.x, z: at.z, bow: (hash01(i + 103, seed) - .5) * 2.34,
+      dx: Math.cos(angle), dz: Math.sin(angle), length: 5.4 + hash01(i + 60, seed) * 3 };
+    let room = true;
+    const steps = Math.ceil(2 * run.length / .44);
+    for (let k = 0; k <= steps; k++) {
+      const t = run.length * (2 * k / steps - 1);
+      alongRun(at, run, t);
+      const { x, z } = at;
+      if (!walkable(x, z) || nearGroundAt(x, z) < .18 || bodyBlocked(x, z, .32)) {
+        room = false;
+        break;
+      }
+    }
+    if (room) return run;
+  }
+  return undefined;
+}
+
+/** A new tent or station can occupy the middle of a crossing. Keep both
+ * stops and the flight to cover on one continuous, unoccupied stretch. */
+function freeRun(run: Run, world: World): [number, number] {
+  const spans: [number, number][] = [[-run.length, run.length]];
+  // Project each occupied disc onto the straight chord. Allow for the
+  // widest swing in the grass even when the camp sits outside the chord.
+  const clearance = 1.55 + Math.abs(run.bow);
+  for (const { position: p } of world.state.camp) {
+    if (!p) continue;
+    const x = p.x - run.x, z = p.z - run.z;
+    const side = x * run.dz - z * run.dx;
+    if (Math.abs(side) >= clearance) continue;
+    const half = Math.sqrt(clearance ** 2 - side * side), centre = x * run.dx + z * run.dz;
+    for (let i = spans.length - 1; i >= 0; i--) {
+      const [lo, hi] = spans[i];
+      if (centre - half >= hi || centre + half <= lo) continue;
+      spans.splice(i, 1);
+      if (centre - half > lo) spans.push([lo, centre - half]);
+      if (centre + half < hi) spans.push([centre + half, hi]);
+    }
+  }
+  return spans.reduce((a,b) => a[1] - a[0] >= b[1] - b[0] ? a : b, [0,0]);
+}
+
+/** One outing has a short stop near shelter and a longer excursion.
+ * Sometimes the animal works back along its own bank. When it crosses,
+ * it needn't stop in the middle of the trail. */
+function forageStop(step: number, seed: number, lo: number, hi: number): number {
+  const outing = Math.floor(step / 3);
+  // When a camp cuts the route in half, only the outer end still has
+  // cover. Feed near the camp, then return to the trees on this side.
+  const shelter = (i: number) => lo >= 0 ? 1 : hi <= 0 ? -1 : hash01(i, seed + 37) > .5 ? 1 : -1;
+  const side = shelter(outing), target = shelter(outing + 1);
+  const beat = step - 3 * outing;
+  const share = beat === 0 ? side : beat === 1 ? side * (.46 + .32 * hash01(step, seed))
+    : target * (.03 + (side === target ? .34 : .57) * hash01(step, seed));
+  return (lo + hi) / 2 + (hi - lo) * .5 * share;
+}
+
+/** A short foraging circuit between two patches of cover. A footstep
+ * interrupts the circuit. Bound away from the nearest person, wait in
+ * cover, then venture out again. Only the fright lives between frames. */
+class Forager extends Habit {
+  private readonly run: Run;
+  private start = -Infinity;
+  private leave = -Infinity;
+  private from = 0;
+  private cover = 0;
+  private readonly alarm = { x: 0, z: 0 };
+
+  constructor(id: string, kind: 'squirrel' | 'hare', run: Run, seed: number) {
+    super(id, kind, kind, { x: run.x, z: run.z }, run.length + 1, 50, seed);
+    this.run = run;
+  }
+
+  update(world: World): boolean {
+    const hare = this.kind === 'hare';
+    const { time, hour } = world;
+    if (!withinHours(hour, hare ? 5 : 6, hare ? 21.5 : 19.5) || world.state.weather.kind === 'storm') return false;
+    const r = this.run, t = this.own(world), a = this.act;
+    const duration = (hare ? 5 : 3.7) + hash01(81, this.seed) * 3;
+    const step = Math.floor(t / duration);
+    const clock = t - step * duration;
+    const [lo, hi] = freeRun(r, world);
+    if (hi - lo < 1.4) return false;
+    const stop = (k: number) => forageStop(k, this.seed, lo, hi);
+    let from = stop(step - 1), to = stop(step);
+    const pace = (hare ? 3.37 : 2.9) + hash01(step + 421, this.seed) * 1.23;
+    const travel = Math.min(.76 * duration, Math.max(.39, Math.abs(to - from) / pace));
+    let progress = clock / travel;
+    let at = from + (to - from) * smooth(0, 1, progress);
+    if (time < this.start || this.cover < lo || this.cover > hi || this.from < lo || this.from > hi) {
+      this.start = this.leave = -Infinity;
+    }
+    if (time >= this.leave + 1.9) {
+      alongRun(this.at, r, at);
+      const visitor = nearest(world, this.at.x, this.at.z, true);
+      if (visitor.person && visitor.distance < (hare ? 6 : 4.8)) {
+        const side = (visitor.person.x - this.at.x) * r.dx + (visitor.person.z - this.at.z) * r.dz;
+        this.start = time;
+        this.leave = time + 4;
+        this.from = at;
+        this.alarm.x = this.at.x;
+        this.alarm.z = this.at.z;
+        // At arm's length, or if the visitor is already on the verge,
+        // do not bolt a few centimetres and freeze beside their boots.
+        const towardStart = Math.abs(side) < .5 ? at > (lo + hi) * .5 : side > 0;
+        this.cover = towardStart ? lo : hi;
+        if (Math.abs(this.cover - at) > .6) world.onStartle?.(hare ? 'hare' : 'squirrel', this.at.x, this.at.z);
+      }
+    }
+    if (time < this.leave + 1.9) {
+      if (time <= this.leave) {
+        // A paddler lingering at the far verge is outside the middle of
+        // the run. Do not keep returning to their feet and alarming again.
+        if (nearest(world, this.alarm.x, this.alarm.z, true).distance < 7
+          || nearest(world, r.x, r.z, true).distance < 7) this.leave = Math.max(this.leave, time + 2.5);
+        from = this.from;
+        to = this.cover;
+        progress = (time - this.start) / Math.max(.22, Math.abs(to - from) / (hare ? 5.2 : 4.4));
+      } else {
+        from = this.cover;
+        to = at;
+        progress = (time - this.leave) / 1.9;
+      }
+      at = from + (to - from) * smooth(0, 1, progress);
+    }
+    alongRun(this.at, r, at);
+    const walking = progress < 1 && Math.abs(to - from) > .2;
+    const bounds = Math.max(1, Math.round(Math.abs(to - from) / (hare ? 1.53 : .87)));
+    const foot = bounds * smooth(0, 1, progress);
+    const hop = walking ? Math.sin(foot * Math.PI) ** 2 : 0;
+    this.at.y = nearGroundAt(this.at.x, this.at.z) + hop * (hare ? .22 : .145);
+    const tangent = r.bow * Math.PI / r.length * Math.cos(Math.PI * at / r.length);
+    const direction = (to < from ? -1 : 1);
+    const look = Math.sin(t * .95 + .59 * Math.sin(t * 1.43));
+    this.at.heading = bearing(0, 0, (r.dx - r.dz * tangent) * direction, (r.dz + r.dx * tangent) * direction);
+    if (!walking) {
+      const turn = time >= this.leave + 1.9 && (stop(step + 1) - to) * direction < 0;
+      if (turn) this.at.heading += Math.PI * smooth(duration - .52, duration - .045, clock);
+      this.at.heading += .18 * look;
+    }
+    a.gait = walking ? .38 + .62 * hop : 0;
+    a.t = walking ? foot : t;
+    // Hares listen for longer. A squirrel will sit up briefly between
+    // mouthfuls. Ease both motions so the head never snaps into place.
+    a.lift = walking ? 0 : time < this.leave ? .89 : smooth(.26, .83, Math.cos(t * (hare ? 1.59 : 2.13) + look));
+    a.feed = walking || time < this.leave ? 0 : (1 - a.lift) * smooth(-.47, .46, Math.sin(t * 2.51 + .84 * look));
+    a.look = walking ? 0 : Math.sin(t * (hare ? 2.38 : 3.2)) * (.21 + .23 * a.lift);
+    return true;
+  }
+}
+
 // --- The loon --------------------------------------------------------------------------------------------------------
 
 /** A loon of a pair (or the chick): out on open water all day and all night, round a slow loop of its lake. */
 class LoonHabit extends Habit {
+  private readonly swim = new Swimmer();
   /** Fright: when it last went down for someone, and how far round its loop it came up. */
   private frightAt = -Infinity;
   private fled = 0;
+  private pendingFlight = false;
 
   private readonly loop: { x: number; z: number; rx: number; rz: number; turn: number };
   private readonly slot: number;
@@ -258,6 +435,12 @@ class LoonHabit extends Habit {
     const threat = nearest(world, this.at.x, this.at.z);
     if (threat.distance < 28 && time - this.frightAt > 30) {
       this.frightAt = time;
+      this.pendingFlight = true;
+    }
+    // Keep the visible dive at the point of alarm. Change the surfacing
+    // location only once the last tail feathers are below the waves.
+    if (this.pendingFlight && time - this.frightAt >= 1) {
+      this.pendingFlight = false;
       this.fled += 70 / (TAU * Math.max(this.loop.rx, this.loop.rz));
     }
     // Its own dives: one in every 50 to 80 seconds, under for 12 to 25.
@@ -281,8 +464,11 @@ class LoonHabit extends Habit {
     this.at.x = point.x;
     this.at.z = point.z;
     this.at.heading = bearing(point.x, point.z, ahead.x, ahead.z) + Math.sin(t * 0.09) * 0.25;
-    this.at.y = Math.sin(t * 1.3) * 0.015 - sink * 0.42;
-    this.at.pitch = sink * 0.7;
+    this.swim.advance(world.state, time, this.at, .22, 9);
+    this.at.x = this.swim.x;
+    this.at.z = this.swim.z;
+    this.at.heading = this.swim.heading;
+    this.at.y = this.swim.surface + Math.sin(t * 1.3) * 0.015 - sink * 0.42;
     this.at.roll = 0;
     this.act.gait = 0.6;
     this.act.feed = sink;
@@ -291,7 +477,7 @@ class LoonHabit extends Habit {
     const stretchPeriod = 200 + hash01(5, this.seed) * 80;
     const stretch = (t % stretchPeriod) / 3;
     this.act.lift = !diving && stretch < 1 ? Math.sin(stretch * Math.PI) : 0;
-    this.at.pitch -= this.act.lift * 0.5;
+    this.at.pitch = loonPitch(this.act.lift, sink, into < 1);
     this.at.y += this.act.lift * 0.08;
     return true;
   }
@@ -351,9 +537,12 @@ export class HeronHabit extends Habit {
     const times = spotTimes(state, this.node);
     // Fright: someone within 10 m, and it is standing. It comes back once nobody has been within 25 m for 20 s.
     const threat = nearest(world, this.stand.x, this.stand.z);
+    // Finish a previous return before testing a new approach. A visitor
+    // waiting at the rings must not keep re-launching an absent heron.
+    const returnAt = Math.max(this.clearSince, this.frightAt + HERON_FLIGHT_SECONDS) + 20;
+    if (time >= returnAt + HERON_FLIGHT_SECONDS) this.frightAt = -Infinity;
     if (threat.distance < 25) this.clearSince = time;
-    const standing = time - this.frightAt > HERON_FLIGHT_SECONDS * 2 + 20 && time - this.clearSince >= 0;
-    if (threat.distance < HERON_FRIGHT_METRES && standing && !resting && time - this.frightAt > 40) this.frightAt = time;
+    if (threat.distance < HERON_FRIGHT_METRES && !resting && this.frightAt === -Infinity) this.frightAt = time;
     const sinceFright = time - this.frightAt;
     let flight = -1;
     let leaving = false;
@@ -412,8 +601,72 @@ export class HeronHabit extends Habit {
 
 // --- The beaver ------------------------------------------------------------------------------------------------------
 
+/** A visiting loon stretches and turns, then sinks out of sight. */
+class TroutLoon extends Habit {
+  constructor() {
+    super('loon.trout', 'loon', 'loon', { x: -527, z: 590 }, 10, 150, 0);
+  }
+
+  update({ time, state }: World): boolean {
+    const bird = returningLoon(time, state.lodgeAlarms);
+    if (!bird) return false;
+    const { x, z, age } = bird;
+    const surface = smooth(0, 1.3, age) - smooth(28.4, 30, age);
+    this.act.t = time;
+    this.act.feed = 1 - surface;
+    this.act.look = Math.sin(age * .66) * .55;
+    this.act.gait = .53 * surface;
+    this.act.lift = smooth(2,3,age) - smooth(5.7,7,age);
+    this.at.x = x;
+    this.at.z = z;
+    this.at.heading = bird.heading;
+    this.at.y = waveHeight(x,z,time,waterRoughnessAt(x,z,state.weather.stormLevel)) + .08 * this.act.lift - .52 * this.act.feed;
+    this.at.pitch = loonPitch(this.act.lift, this.act.feed, age > 28);
+    return true;
+  }
+}
+
+/** A bird faces local -Z. Positive pitch lifts the breast out of the
+ * water, negative pitch puts the bill in first at the start of a dive. */
+function loonPitch(lift: number, sink: number, diving: boolean): number {
+  return .48 * lift + (diving ? -.76 : .24) * sink;
+}
+
+/** The lodge is well up the bank. The animal comes out of the shallows
+ * on its feet, leaving the wake on the lake. Both rigs share the stride. */
+class LodgeBeaver extends Habit {
+  constructor() {
+    super('beaver.heron_marsh', 'beaver', 'beaver', { x: -535, z: 612 }, 33, 170, 0);
+  }
+
+  update({ time, hour, state }: World): boolean {
+    const clock = Math.floor(time / TUNING.time.daySeconds) * TUNING.time.daySeconds + hour * HOUR;
+    const run = lodgeRun(Math.abs(clock - time) < .0001 ? time : clock, state.lodgeAlarms);
+    if (!run) return false;
+    const { x, z, heading, returning, slap } = run;
+    const y = nearGroundAt(x, z);
+    const v = smooth(-.22, .02, y);
+    const step = Math.sin(time * 14);
+    const water = waveHeight(x, z, time, waterRoughnessAt(x, z, state.weather.stormLevel));
+    this.at.x = x;
+    this.at.z = z;
+    this.at.y = Math.max(water + .008 * step, y + .164 + .019 * step * step) - slap ** 3 * .46;
+    this.at.heading = heading;
+    this.at.pitch = slap * .43 + v * (.038 * Math.cos(time * 28) + Math.atan(
+      (nearGroundAt(x, z + .33) - nearGroundAt(x, z - .33)) / .66) * (returning ? 1 : -1));
+    this.at.roll = .064 * v * step;
+    this.act.t = time;
+    this.act.lift = v;
+    this.act.gait = slap > 0 ? .3 : 1;
+    this.act.feed = slap;
+    this.act.extra = returning && slap < .6 ? 1 : 0;
+    return true;
+  }
+}
+
 /** A beaver on its line across the water: out at dusk and dawn, towing a branch home, slapping its tail at 20 m. */
 class BeaverHabit extends Habit {
+  private readonly swim = new Swimmer();
   private frightAt = -Infinity;
 
   private readonly from: { x: number; z: number };
@@ -452,8 +705,12 @@ class BeaverHabit extends Habit {
     const slap = since < 1.2 ? since / 1.2 : 0;
     this.at.x = x;
     this.at.z = z;
-    this.at.y = Math.sin(t * 2.2) * 0.01 - slap * slap * 0.3;
     this.at.heading = home ? bearing(this.to.x, this.to.z, this.from.x, this.from.z) : bearing(this.from.x, this.from.z, this.to.x, this.to.z);
+    this.swim.advance(world.state, time, this.at, .55, 1.5);
+    this.at.x = this.swim.x;
+    this.at.z = this.swim.z;
+    this.at.heading = this.swim.heading;
+    this.at.y = this.swim.surface + Math.sin(t * 2.2) * 0.01 - slap * slap * 0.3;
     this.at.pitch = slap * 0.5;
     this.at.roll = 0;
     this.act.gait = slap > 0 ? 0.3 : 1;
@@ -468,6 +725,7 @@ class BeaverHabit extends Habit {
 
 /** One of a family of otters by its rock: playing in the water in the morning, two dozing on the rock after. */
 class OtterHabit extends Habit {
+  private readonly swim = new Swimmer();
   private frightAt = -Infinity;
 
   private readonly water: { x: number; z: number };
@@ -487,19 +745,21 @@ class OtterHabit extends Habit {
     this.act.fly = 0;
     this.act.flap = 0;
     // After the morning two of them doze on the rock, flat out, till late in the afternoon.
-    if (!withinHours(hour, 5, 11.5)) {
-      if (!this.rock || this.index > 1 || !withinHours(hour, 11.5, 17)) return false;
+    if (!withinHours(hour, 5, 19)) return false;
+    if (this.rock && this.index < 2 && withinHours(hour, 11.5, 17)) {
       this.at.x = this.rock.x + (this.index ? 0.7 : -0.5);
       this.at.z = this.rock.z + (this.index ? 0.3 : -0.4);
-      this.at.y = this.rock.y - 0.06;
-      this.at.heading = this.seed % 6 + this.index * 2.4;
-      this.at.pitch = 0;
-      this.at.roll = this.index ? 0.6 : -0.4;
+      const alert = smooth(14, 4, nearest(world, this.at.x, this.at.z).distance);
+      const stretch = smooth(.48, .94, Math.sin(t * .79));
+      this.at.y = nearGroundAt(this.at.x, this.at.z) - .054 + .012 * Math.sin(t * 2.7);
+      this.at.heading = this.seed % 6 + this.index * 2.4 + .16 * Math.sin(t * .93);
+      this.at.pitch = -.14 * stretch;
+      this.at.roll = (this.index ? .52 : -.44) * (1 - .7 * stretch) + .1 * Math.sin(t * 1.13);
       this.act.gait = 0;
       this.act.feed = 0;
-      this.act.lift = 0;
+      this.act.lift = .46 * alert + .44 * stretch;
       this.act.extra = 1;
-      this.act.look = Math.sin(t * 0.1) * 0.4;
+      this.act.look = Math.sin(t * 1.18) * (.42 + .21 * alert);
       return true;
     }
     // In the water: round and round in loops of their own, under every few seconds, up to stare at whoever comes.
@@ -510,7 +770,9 @@ class OtterHabit extends Habit {
     const threat = nearest(world, x, z);
     if (threat.distance < 12 && time - this.frightAt > 40) this.frightAt = time;
     if (time - this.frightAt < 12) return false;
-    const stare = threat.person ? smooth(45, 25, threat.distance) : 0;
+    // Pause to look, then keep paddling. A constant full stare used to
+    // stop both their motion and all the joints of the swimming pose.
+    const stare = threat.person ? smooth(45, 25, threat.distance) * (.32 + .42 * smooth(.1, .91, Math.sin(t * 1.25))) : 0;
     // Porpoising: a short arc under every 7 to 11 s, unless it is up staring.
     const period = 7 + hash01(this.index, this.seed) * 4;
     const phase = (t % period) / 2.2;
@@ -519,7 +781,11 @@ class OtterHabit extends Habit {
     this.at.x = x;
     this.at.z = z;
     this.at.heading = Math.atan2(-Math.sin(turn) * (this.index % 2 ? -1 : 1), -Math.cos(turn) * (this.index % 2 ? -1 : 1));
-    this.at.y = -0.16 + stare * 0.12 - arcing * 0.25;
+    this.swim.advance(world.state, time, this.at, radius * (.42 - this.index * .05) * (1 - stare), 4);
+    this.at.x = this.swim.x;
+    this.at.z = this.swim.z;
+    this.at.heading = this.swim.heading;
+    this.at.y = this.swim.surface - 0.16 + stare * 0.12 - arcing * 0.25;
     this.at.pitch = arcing * 0.8 - stare * 0.5;
     this.at.roll = 0;
     if (stare > 0.05 && threat.person) this.at.heading = turnToward(this.at.heading, bearing(x, z, threat.person.x, threat.person.z), stare * Math.PI);
@@ -604,13 +870,34 @@ class MooseHabit extends Habit {
 
 // --- The gulls -------------------------------------------------------------------------------------------------------
 
+/** A startled bird joins its usual flight path, then glides back once
+ * the landing is clear. A second approach can interrupt the descent. */
+class Flush {
+  private launch = Infinity;
+  private until = -Infinity;
+
+  flight(time: number, near: boolean, rise: number, hold: number, settle: number): number {
+    if (time < this.launch) this.until = -Infinity;
+    if (near) {
+      if (time > this.until) {
+        const remaining = Math.max(0, 1 - (time - this.until) / settle);
+        this.launch = time - rise * remaining;
+      }
+      this.until = time + hold;
+    }
+    return Math.max(0, Math.min(1, (time - this.launch) / rise, 1 - (time - this.until) / settle));
+  }
+}
+
+type Colony = { x: number; z: number; radius: number; flush: Flush };
+
 /** One gull of a colony on its rock: standing or wheeling over it, all of them up and screaming when you land. */
 class GullHabit extends Habit {
-  private readonly colony: { x: number; z: number; disturbed: { at: number; clear: number } };
+  private readonly colony: Colony;
   private readonly perch: { x: number; y: number; z: number };
   private readonly wheeler: boolean;
   private readonly index: number;
-  constructor(id: string, model: ModelName, colony: { x: number; z: number; disturbed: { at: number; clear: number } }, perch: { x: number; y: number; z: number }, wheeler: boolean, index: number, seed: number) {
+  constructor(id: string, model: ModelName, colony: Colony, perch: { x: number; y: number; z: number }, wheeler: boolean, index: number, seed: number) {
     super(id, 'gull', model, colony, 30, 280, seed);
     this.colony = colony;
     this.perch = perch;
@@ -624,18 +911,18 @@ class GullHabit extends Habit {
     this.act.t = t;
     const day = withinHours(hour, 5, 21);
     // The colony is up while anyone is within 25 m of it (ashore) or 16 m (afloat), and for 25 s after.
-    const disturbed = time - this.colony.disturbed.clear < 25;
-    const up = this.wheeler ? (day ? 1 : 0) : disturbed && day ? Math.min(1, (time - this.colony.disturbed.at) / 1.5) : 0;
-    const settling = !this.wheeler && !disturbed && time - this.colony.disturbed.clear < 28 && day;
     if (this.wheeler && !day) return false;
+    const colony = this.colony;
+    const disturbed = world.people.some(p => Math.hypot(p.x - colony.x, p.z - colony.z) < colony.radius + (p.afloat ? 16 : 25));
+    // Even at night the birds roosting on the rock give way.
+    const share = this.wheeler ? 1 : colony.flush.flight(time, disturbed, 1.5, 25, 3);
     const radius = 12 + (this.index % 4) * 4;
     const height = 7 + (this.index % 3) * 3 + Math.sin(t * 0.3) * 1.5;
     const turn = t * (0.35 + (this.index % 3) * 0.05) * (this.index % 2 ? -1 : 1) + this.index;
     const wheelX = this.colony.x + Math.cos(turn) * radius;
     const wheelZ = this.colony.z + Math.sin(turn) * radius;
     this.at.roll = 0;
-    if (up > 0 || settling) {
-      const share = settling ? 1 - (time - this.colony.disturbed.clear - 25) / 3 : up;
+    if (share > 0) {
       this.at.x = this.perch.x + (wheelX - this.perch.x) * share;
       this.at.z = this.perch.z + (wheelZ - this.perch.z) * share;
       this.at.y = this.perch.y + height * share;
@@ -669,6 +956,7 @@ class GullHabit extends Habit {
 
 /** A whisky jack at a camp: hopping round the fire, flitting from perch to perch, in close to anyone sitting there. */
 class JayHabit extends Habit {
+  private readonly flush = new Flush();
   private readonly camp: { x: number; z: number };
   private readonly perches: { x: number; y: number; z: number }[];
   constructor(id: string, camp: { x: number; z: number }, perches: { x: number; y: number; z: number }[], seed: number) {
@@ -686,35 +974,57 @@ class JayHabit extends Habit {
     const leg = stay + flit;
     const step = Math.floor(t / leg);
     const into = t - step * leg;
-    // Bold: anyone at the camp has it in close, on the ground a step from their feet, after their food.
-    const visitor = nearest(world, this.camp.x, this.camp.z, true);
-    const pick = (index: number): { x: number; y: number; z: number } => {
-      if (visitor.person && visitor.distance < 9 && index % 3 === 0) {
-        const angle = hash01(index, this.seed) * TAU;
-        const x = visitor.person.x + Math.cos(angle) * 1.3;
-        const z = visitor.person.z + Math.sin(angle) * 1.3;
-        return { x, y: ground(x, z), z };
-      }
-      return this.perches[Math.floor(hash01(index, this.seed) * this.perches.length) % this.perches.length];
-    };
+    // Both ends of a flit belong to the ground, even if a visitor moves.
+    const pick = (index: number) => this.perches[Math.floor(hash01(index, this.seed) * this.perches.length) % this.perches.length];
     const here = pick(step);
+    const next = pick(step + 1);
     this.at.roll = 0;
     this.at.pitch = 0;
+    const hop = Math.max(0, Math.sin(into * 4.5)) * (into < 2 ? 1 : 0);
     if (into > stay) {
-      const next = pick(step + 1);
       arc(this.at, here, next, (into - stay) / flit, 1.2);
+    } else {
+      // Two hops, a peck, a look round. Settle back on the perch before flitting.
+      const shift = .15 * Math.sin(Math.PI * into / stay);
+      this.at.x = here.x + Math.sin(into * .9) * shift;
+      this.at.z = here.z + Math.cos(into * .7) * shift;
+      this.at.y = nearGroundAt(this.at.x, this.at.z) + hop * .06;
+      this.at.heading = hash01(step, this.seed + 1) * TAU + Math.floor(into / 1.6) * .8;
+    }
+    // Check the destination before committing to a landing. Climb first,
+    // then bank around camp, keeping clear of a runner crossing underneath.
+    // A clear perch can be on the far side of someone's head. Check
+    // the whole low flight path in time to gain height before crossing it.
+    const close = nearest(world, this.at.x, this.at.z).distance < 2.7
+      || (into > stay - .55 && world.people.some(person => {
+        const dx = next.x - here.x, dz = next.z - here.z;
+        const u = (person.x - here.x) * dx + (person.z - here.z) * dz;
+        const along = Math.max(0, Math.min(1, u / Math.max(.001, dx * dx + dz * dz)));
+        return Math.hypot(person.x - here.x - along * dx, person.z - here.z - along * dz) < 2.7;
+      }));
+    const flight = this.flush.flight(world.time, close, 1.45, 2.1, 1.65);
+    if (flight > 0) {
+      const direction = this.seed % 2 ? 1 : -1;
+      const angle = direction * t * 1.04;
+      const x = this.camp.x + Math.cos(angle) * 4;
+      const z = this.camp.z + Math.sin(angle) * 4;
+      const turn = bearing(0, 0, -Math.sin(angle) * direction, Math.cos(angle) * direction);
+      const across = smooth(.15, 1, flight);
+      const climb = 1 - (1 - flight) ** 3;
+      this.at.heading = turnToward(bearing(this.at.x, this.at.z, x, z), turn, across * Math.PI);
+      this.at.x += (x - this.at.x) * across;
+      this.at.z += (z - this.at.z) * across;
+      this.at.y += (this.perches[0].y + 3.65 + .35 * Math.sin(t * 2) - this.at.y) * climb;
+      this.at.roll = -.35 * direction * across;
+    }
+    if (into > stay || flight > 0) {
       this.act.fly = 1;
       this.act.flap = 1;
       this.act.gait = 0;
       this.act.feed = 0;
+      this.act.look = 0;
       return true;
     }
-    // On the ground: two hops, a peck, a look round.
-    const hop = Math.max(0, Math.sin(into * 4.5)) * (into < 2 ? 1 : 0);
-    this.at.x = here.x + Math.sin(into * 0.9) * 0.15;
-    this.at.z = here.z + Math.cos(into * 0.7) * 0.15;
-    this.at.y = here.y + hop * 0.06;
-    this.at.heading = hash01(step, this.seed + 1) * TAU + Math.floor(into / 1.6) * 0.8;
     this.act.fly = 0;
     this.act.flap = 0;
     this.act.gait = hop;
@@ -729,7 +1039,7 @@ class JayHabit extends Habit {
 
 /** A raven: on the ground by a camp, walking and talking, or riding the air in wide circles over a lake. */
 class RavenHabit extends Habit {
-  private frightAt = -Infinity;
+  private readonly flush = new Flush();
 
   private readonly centre: { x: number; z: number };
   private readonly ground: { x: number; y: number; z: number } | null;
@@ -749,40 +1059,44 @@ class RavenHabit extends Habit {
     // Aloft: a slow circle, the wings held flat, a few beats now and then.
     const aloftPeriod = 90 + hash01(13, this.seed) * 60;
     const groundTime = this.ground ? 50 + hash01(14, this.seed) * 30 : 0;
-    const threat = this.ground ? nearest(world, this.ground.x, this.ground.z) : { distance: Infinity, person: null };
-    if (threat.distance < 7 && time - this.frightAt > 30) this.frightAt = time;
     const into = t % aloftPeriod;
-    const onGround = this.ground !== null && into < groundTime && time - this.frightAt > 30;
     const direction = this.seed % 2 ? 1 : -1;
     const turn = (t * 0.12 + (this.seed % 100) / 15) * direction;
     const height = this.circle.height + Math.sin(t * 0.05) * 5;
     const circleX = this.centre.x + Math.cos(turn) * this.circle.radius;
     const circleZ = this.centre.z + Math.sin(turn) * this.circle.radius;
     const circleY = (this.ground ? this.ground.y : 0) + height;
+    // Lift from the actual step of the strut. Continue the walk up to
+    // departure and back from the same footfall at the turn of the cycle.
+    const stride = into > aloftPeriod - 6 ? 0 : Math.min(into, groundTime);
+    const x = this.ground ? this.ground.x + Math.sin(stride * .13) * 2 : circleX;
+    const z = this.ground ? this.ground.z + Math.cos(stride * .11) * 2 : circleZ;
+    const threat = this.ground && nearest(world, x, z).distance < 7;
+    const flight = this.flush.flight(time, !!threat, 4, 30, 6);
+    const scheduled = Math.max(smooth(groundTime + 6, groundTime, into), smooth(aloftPeriod - 6, aloftPeriod, into));
+    const landing = this.ground ? scheduled * (1 - flight) : 0;
+    const y = landing > 0 ? nearGroundAt(x, z) : circleY;
     this.at.roll = 0;
     this.at.pitch = 0;
-    if (!onGround) {
-      // Coming down to land, or going up off the ground: a glide in the last and first 6 s.
-      const landing = this.ground ? Math.max(smooth(groundTime + 6, groundTime, into), smooth(aloftPeriod - 6, aloftPeriod, into)) : 0;
-      const g = this.ground ?? { x: circleX, y: circleY, z: circleZ };
-      this.at.x = circleX + (g.x - circleX) * landing;
-      this.at.z = circleZ + (g.z - circleZ) * landing;
-      this.at.y = circleY + (g.y - circleY) * landing;
+    if (landing < 1) {
+      this.at.x = circleX + (x - circleX) * landing;
+      this.at.z = circleZ + (z - circleZ) * landing;
+      this.at.y = circleY + (y - circleY) * landing;
       this.at.heading = bearing(0, 0, -Math.sin(turn) * direction, Math.cos(turn) * direction);
       this.at.roll = direction * -0.3 * (1 - landing);
       this.act.fly = 1;
       this.act.flap = landing > 0 ? 0.8 : Math.max(0, Math.sin(t * 0.23)) > 0.85 ? 1 : 0;
       this.act.gait = 0;
+      this.act.look = 0;
       this.act.extra = Math.max(0, Math.sin(t * 0.17) * 6 - 5);
       this.act.feed = 0;
       return true;
     }
     // On the ground: a strut, a pick at something, a croak with a bow.
-    const g = this.ground!;
     const walk = Math.sin(into * 0.25);
-    this.at.x = g.x + Math.sin(into * 0.13) * 2;
-    this.at.z = g.z + Math.cos(into * 0.11) * 2;
-    this.at.y = ground(this.at.x, this.at.z);
+    this.at.x = x;
+    this.at.z = z;
+    this.at.y = y;
     this.at.heading = into * 0.13 + this.seed;
     this.act.fly = 0;
     this.act.flap = 0;
@@ -894,11 +1208,11 @@ export function populate(): Habit[] {
       if (bank) animals.push(new SignHabit(`sign.stumps.${id}`, 'beaver', 'beaverStumps', bank.x, bank.z, downToWater(bank.x, bank.z)));
     }
   };
-  const marsh = place('heron_marsh');
-  const lodge = marsh?.landmarks.find((landmark) => landmark.kind === 'beaver_lodge');
-  if (marsh && lodge) {
-    const at = spotPosition(marsh, lodge.spot);
-    beaver('beaver.heron_marsh', at.x, at.z, 45);
+  if (place('heron_marsh')) {
+    animals.push(new LodgeBeaver(), new TroutLoon());
+    const cut = lodgeRun(4 * HOUR)!;
+    const bank = findGround(cut.x, cut.z, .24, 1, 2, 18, 1);
+    if (bank) animals.push(new SignHabit('sign.stumps.beaver.heron_marsh', 'beaver', 'beaverStumps', bank.x, bank.z, downToWater(bank.x, bank.z)));
   }
   const kettle = lakeOf('c-foot');
   if (kettle) {
@@ -946,7 +1260,7 @@ export function populate(): Habit[] {
   const colony = (placeId: string): void => {
     const home = place(placeId);
     if (!home) return;
-    const shared = { x: home.center.x, z: home.center.z, disturbed: { at: -Infinity, clear: -Infinity } };
+    const shared = { x: home.center.x, z: home.center.z, radius: Math.max(home.radiusX, home.radiusZ), flush: new Flush() };
     const perches: { x: number; y: number; z: number }[] = [];
     for (let index = 0; perches.length < 9 && index < 400; index += 1) {
       const angle = hash01(index, seedOf(placeId)) * TAU;
@@ -965,12 +1279,9 @@ export function populate(): Habit[] {
       animals.push(new GullHabit(`gull.${placeId}.air${index}`, 'gull', shared, { x: shared.x, y: 0, z: shared.z }, true, 10 + index, seedOf(`gull.${placeId}`) + 500 + index));
     }
     for (const perch of perches.slice(0, 3)) animals.push(new SignHabit(`sign.white.${placeId}.${perches.indexOf(perch)}`, 'gull', 'whiteRock', perch.x, perch.z, hash01(perches.indexOf(perch), 17) * TAU));
-    colonies.push({ placeId, shared, radius: Math.max(home.radiusX, home.radiusZ) });
   };
-  const colonies: { placeId: string; shared: { x: number; z: number; disturbed: { at: number; clear: number } }; radius: number }[] = [];
   colony('silo_twins');
   colony('whistle_rock');
-  disturbers = colonies;
   // Whisky jacks and ravens: every camp. Two jacks a camp; a raven on the ground at every other one.
   let camps = 0;
   for (const definition of Object.values(ISLANDS_BY_ID) as IslandDefinition[]) {
@@ -982,7 +1293,7 @@ export function populate(): Habit[] {
       const radius = 1.8 + hash01(index + 50, seedOf(definition.id)) * 4;
       const x = fire.x + Math.cos(angle) * radius;
       const z = fire.z + Math.sin(angle) * radius;
-      const height = ground(x, z);
+      const height = nearGroundAt(x, z);
       if (height > 0.2) perches.push({ x, y: height, z });
     }
     if (perches.length >= 2) {
@@ -1002,21 +1313,19 @@ export function populate(): Habit[] {
       animals.push(new RavenHabit(`raven.${water}.${index}`, { x: middle.x, z: middle.z }, null, { radius: 45 + index * 9, height: 38 + index * 6 }, seedOf(`raven.${water}`) + index));
     }
   }
-  return animals;
-}
-
-/** The gull colonies, for `disturb`: filled by `populate`. */
-let disturbers: { placeId: string; shared: { x: number; z: number; disturbed: { at: number; clear: number } }; radius: number }[] = [];
-
-/** Before the animals' frame: put up every colony someone is near (ashore within 25 m of its rock's edge, afloat 16 m). */
-export function disturb(world: World): void {
-  for (const colony of disturbers) {
-    const near = world.people.some((person) => Math.hypot(person.x - colony.shared.x, person.z - colony.shared.z) - colony.radius < (person.afloat ? 16 : 25));
-    if (near) {
-      if (world.time - colony.shared.disturbed.clear >= 25) colony.shared.disturbed.at = world.time;
-      colony.shared.disturbed.clear = world.time;
-    }
+  // Keep the gull islets and deep marsh to their water birds. Woody
+  // yards invite squirrels, hares prefer the burn and the old gardens.
+  for (const path of CLEARINGS) {
+    if (path.preset === 'marsh' || path.length < 30) continue;
+    const woods = path.habitat === 'knoll' || path.habitat === 'birch';
+    const forage = path.habitat === 'burn' || path.habitat === 'orchard';
+    const kind = !forage && (path.id === 'home_knoll' || hash01(54, seedOf(path.id)) < (woods ? .68 : .32)) ? 'squirrel' : 'hare';
+    const id = kind + '.' + path.id;
+    const seed = seedOf(id);
+    const run = crossing(path, seed);
+    if (run) animals.push(new Forager(id, kind, run, seed));
   }
+  return animals;
 }
 
 /** Kinds by place, for the notes and the sounds part: who is where. */

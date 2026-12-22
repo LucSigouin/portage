@@ -11,16 +11,26 @@
  * own, at the window's full size with every stroke; marks on top. See LOOK.md.
  */
 import * as THREE from 'three';
-import { ISLANDS, ISLANDS_BY_ID, NODES_BY_ID, NODES_BY_ISLAND, NODE_IDS, NPCS, NPC_IDS, spotPosition } from '../data/index.ts';
+import { dadAtCairn } from '../sim/lastact.ts';
+import { HULL_TIERS, ISLANDS, ISLANDS_BY_ID, NODES_BY_ID, NODES_BY_ISLAND, NODE_IDS, NPCS, NPC_IDS, START, spotPosition } from '../data/index.ts';
 import type { IslandDefinition, NodeDefinition, NodeTypeId } from '../data/index.ts';
+import { PUT_IN } from '../data/putin.ts';
+import { TUNING } from '../data/tuning.ts';
 import type { Settings } from '../settings/index.ts';
-import { bearingBetween, islandCharted, regionAt, selectTimeOfDay, terrainHeight, waterRoughnessAt, waveHeight } from '../sim/index.ts';
+import { bearingBetween, islandCharted, nodeYaw, regionAt, selectTimeOfDay, terrainHeight, waterRoughnessAt, waveHeight } from '../sim/index.ts';
 import type { GameEvent, GameState } from '../sim/index.ts';
+import { chooseNodeAction } from '../sim/interact.ts';
+import { isWildNodeId } from '../sim/gathering.ts';
+import { BELL_PIER } from '../sim/index.ts';
+import { troutRings } from './animals/trout.ts';
 import type { CameraPose, CanoeBounds, FrameInfo, StageName, WorldView } from '../client/contracts.ts';
 import { parseDebugParameters } from '../client/debug/parameters.ts';
 import { crewOf } from './crew.ts';
 import { createAnimals } from './animals/index.ts';
-import { GU, inkMaterial } from './b2/palette.js';
+import { cabinMaterial, cutawayMaterial, depotMaterial, GU, inkMaterial, mistMaterial } from './b2/palette.js';
+import { DEPOT_FRAME } from './art/places/depot.js';
+import { Depot } from './world/depot.ts';
+import { bellAt, bellRings } from './bell.ts';
 import { createPost, heroPen } from './b2/post.js';
 import type { Post } from './b2/post.js';
 import { DEFAULT_PEN, PENS } from './b2/pens.js';
@@ -30,7 +40,12 @@ import { createWater } from './b2/water.js';
 import type { Water } from './b2/water.js';
 import { WAVES, setShoreMap } from './b2/waves.js';
 import { CanoeView } from './canoe.ts';
+import { CampView } from './camp.ts';
+import { CampSites } from './camp-sites.ts';
 import type { FigureReport } from './canoe.ts';
+import { nodeDetail, disposeCloseArt, CloseArt } from './close-art.ts';
+import { questProp } from './art/quest-props.ts';
+import type { QuestProp } from './art/quest-props.ts';
 import { buildCharacter } from './characters.ts';
 import { BushPlane } from './bush-plane.ts';
 import { SignalFire } from './signal-fire.ts';
@@ -41,21 +56,26 @@ import { heroMargin, heroWindow, heroWindows } from './hero-windows.ts';
 import type { HeroWindow } from './hero-windows.ts';
 import { disposeLandmarks, landmarkGeometry } from './landmarks.ts';
 import { LAMP_SLOTS, LampGlows, lampsOf, poolLamps } from './lamps.ts';
+import type { Lamp } from './lamps.ts';
+import { LakeScene } from './kettle-lake.ts';
 import { canoePieceTime } from './lobby.ts';
 import { atTheShore } from '../client/viewmodels/shore.ts';
 import { Marks } from './marks.ts';
-import type { Anchor } from './marks.ts';
+import type { Anchor, FieldGuide } from './marks.ts';
 import { NODE_MARK_HEIGHT, disposeNodes, nodeGeometry } from './nodes.ts';
+import { nodeMaterial } from './world/spent.ts';
 import { PingBeams } from './pings.ts';
 import { floraFor } from './presets.ts';
+import { dressPutIn, PUT_IN_REACH } from './put-in.ts';
 import { buildIslandProps, buildShoreForest, disposePropLibrary, instancedMesh } from './props.ts';
 import { FOREST_NEAR, buildForest } from './forest.ts';
 import type { Forest } from './forest.ts';
 import type { IslandProps } from './props.ts';
 import { RAIN_SHED_SHARE, Rain } from './rain.ts';
+import { LocalShadows, shadowSize } from './shadows.ts';
 import {
   CHIP_TEST_MILLISECONDS, FIRST_WARM_UP_FRAMES, FrameLadder, HATCH_BY_SHADOWS, WARM_UP_FRAMES, WATER_CELL_BY_DETAIL, climbTo, drawingPixelRatio, fitMilliseconds,
-  fittingRung, forestForm, frameMilliseconds, qualityAt, qualityCeiling, shedNote, topFitMilliseconds, windowPixelRatio,
+  fittingRung, forestForm, frameMilliseconds, openingQuality, fixedPixelRatio, qualityCeiling, shedNote, topFitMilliseconds, windowPixelRatio,
 } from './quality.ts';
 import type { ForestForm, LadderChange, Quality } from './quality.ts';
 import { readRendererName } from './graphics-card.ts';
@@ -63,10 +83,11 @@ import type { RendererNameSource } from './graphics-card.ts';
 import { hashText, scatterIsland } from './scatter.ts';
 import { waveUniforms } from './surface.ts';
 import { bakeShoreMap, shoreMapTexture } from './shoremap.ts';
-import { buildGround } from './ground.ts';
+import { buildGround, cameraGround } from './ground.ts';
 import type { Ground } from './ground.ts';
+import { Understory } from './world/understory.ts';
 import { buildIslandDressing, disposeTerrainMaterials } from './terrain.ts';
-import { THINNEST_MIST, easeWeather, lampShareAt, rainVelocity, starsAt, weatherGoals, wetFor } from './weather.ts';
+import { MIST_STRENGTH, THINNEST_MIST, easeWeather, lampShareAt, lowMistAt, rainVelocity, starsAt, stormBearing, weatherGoals, wetFor } from './weather.ts';
 import type { WeatherLook } from './weather.ts';
 
 /** Draw distances, metres from an island's shoreline. Each pair is (switch on, switch off): the gap stops flicker at the edge. */
@@ -84,10 +105,8 @@ const LOBBY_BARE_PAPER = 0.4;
 const LOOT_SIGHT = 70;
 
 interface NodeGroup {
-  mesh: THREE.InstancedMesh;
+  detail: CloseArt;
   definitions: NodeDefinition[];
-  /** Per instance: ink id shift, washed-out share, noise offset, unused. */
-  perInstance: THREE.InstancedBufferAttribute;
   floats: boolean;
 }
 
@@ -218,15 +237,35 @@ export function carriesOn(previous: GameState | null, state: GameState): boolean
   return steps >= 0 && steps <= CARRY_ON_STEPS;
 }
 
+const MORNING_SUN = new THREE.Vector3(0.82, 0.169, 0.67).normalize();
+const MORNING_LIGHT = new THREE.Vector3(0.9, 0.56, 0.45).normalize();
+
 export class InkWashWorldView implements WorldView {
+  readonly cameraGround = cameraGround;
   protected renderer: THREE.WebGLRenderer | null = null;
   protected post: Post | null = null;
   protected water: Water | null = null;
   protected sky: ReturnType<typeof createSky> | null = null;
   protected marks: Marks | null = null;
   protected readonly scene = new THREE.Scene();
+  private readonly shadows = new LocalShadows();
   protected readonly camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.3, 1700);
   protected readonly canoe = new CanoeView();
+  private readonly camp = new CampView();
+  private readonly sites = new CampSites();
+  private readonly fieldGuide: FieldGuide = { note: null, gleam: 0, bench: null };
+  private planningCamp = false;
+  private inspectingBuild = false;
+  private firstShore: number | null = null;
+  private understory?: Understory;
+  private depot?: Depot;
+  private putIn?: ReturnType<typeof dressPutIn>;
+  private lobbyWarmed = false;
+  private lake?: LakeScene;
+  private showingLake = false;
+  private holdLake = false;
+  private warmLobby = true;
+  private measureLobby = false;
   /** The crew and the canoe: left out of the world's passes and drawn apart, at the window's size. */
   protected readonly heroes = new THREE.Group();
   /** `?hero=0` leaves them in the world, as it was: only to prove the sharpness tests can fail. */
@@ -237,6 +276,10 @@ export class InkWashWorldView implements WorldView {
   protected canvasHeight = 1;
   protected readonly effects = new Effects();
   protected readonly glows = new LampGlows();
+  private readonly porch: Lamp = { position: [0, 0, 0], reach: 9, glow: 2.1, tint: [1, .74, .43], strength: 0 };
+  private readonly pier: Lamp = { position: [BELL_PIER.x, 2.07, BELL_PIER.z], reach: 7, glow: 1.65, tint: [1, .78, .5], strength: 0 };
+  private bellSince = -1;
+  private bellPulledAt = -Infinity;
   /** A column of light on every spot the crew has pinged (`pings.ts`). */
   protected readonly beams = new PingBeams();
   protected readonly rain = new Rain();
@@ -251,9 +294,9 @@ export class InkWashWorldView implements WorldView {
   /** Dad's fire at the cairn, and the plane that answers it (the last act: `signal-fire.ts`, `bush-plane.ts`). */
   protected readonly signalFire = new SignalFire();
   protected readonly plane = new BushPlane();
-  protected readonly matrix = new THREE.Matrix4();
   protected readonly mirrorHidden: THREE.Object3D[] = [];
   /** What the pen's buffer leaves out this frame: wholly past the mist's last line (`hideInFog`). Shown again before the next pass. */
+  private readonly shadowExclusions: THREE.Object3D[] = [];
   protected readonly inkHidden: THREE.Object3D[] = [];
   protected inkFog = true;
   /** Stands of trees along the lakes' shores, each with the point they are culled from. */
@@ -298,6 +341,11 @@ export class InkWashWorldView implements WorldView {
   /** Seconds of drawn motion: follows the simulation's clock, never faster than real time, still while paused. */
   protected paintTime = 0;
   protected paintSeconds = 0;
+  private onStartle: FrameInfo['onStartle'];
+  private onSight: FrameInfo['onSight'];
+  private postcard = false;
+  private readonly sight = new THREE.Vector3();
+  private lastSight = -Infinity;
   protected lastStateTime = 0;
   /** The weather as drawn: the rules' weather, eased. */
   protected weather: WeatherLook | null = null;
@@ -322,8 +370,13 @@ export class InkWashWorldView implements WorldView {
 
     // Look-only switches, for checking the look in a browser nobody can type into.
     const switches = new URLSearchParams(window.location.search);
-    this.ladder = new FrameLadder({ hold: switches.has('hold'), startRung: Number(switches.get('rung')) || 0, ask: true });
-    this.chipTestDue = switches.get('chiptest') !== '0' && !switches.has('hold') && !switches.has('rung');
+    this.measureLobby = ['bench', 'perf', 'shot', 'stall', 'rung', 'hold', 'fps'].some((key) => switches.has(key));
+    this.rendererName = readRendererName(renderer.getContext() as unknown as RendererNameSource);
+    const start = openingQuality(this.rendererName, switches);
+    this.ladder = new FrameLadder({ hold: start.hold, startRung: start.startRung, ask: true });
+    this.ladder.setDynamicResolution(this.graphics?.dynamicResolution ?? false);
+    this.chipTestDue = start.chipTest;
+    this.warmLobby = start.warmLobby;
     this.boil = switches.has('boil');
     this.benchDraws = Math.max(1, Math.min(64, Number(switches.get('bench')) || 1));
     this.heroPass = switches.get('hero') !== '0';
@@ -346,7 +399,7 @@ export class InkWashWorldView implements WorldView {
     post.mirrorReach.cull = switches.get('mirrorcull') !== '0';
     // The pen fades only with mist beyond the clearest day's, so a clear day's lines are as they were.
     // ?penfog=0 keeps every line however thick the mist, as it was: so the fog test can be seen to fail.
-    post.clearFog.value = switches.get('penfog') === '0' ? 1 : mistDensity(THINNEST_MIST);
+    post.clearFog.value = switches.get('penfog') === '0' ? 1 : MIST_STRENGTH * mistDensity(THINNEST_MIST);
     // ?inkfog=0 draws everything into the pen's buffer, however deep in the fog: as it was, for a before and after.
     this.inkFog = switches.get('inkfog') !== '0';
     const sky = createSky();
@@ -360,14 +413,39 @@ export class InkWashWorldView implements WorldView {
 
     this.heroes.add(this.canoe.group, this.canoe.ashore);
     this.ground = buildGround();
+    if (switches.get('undergrowth') !== '0') {
+      this.understory = new Understory(switches.get('animals') !== '0');
+      this.ground.group.add(this.understory.mesh);
+    }
+    this.ground.group.add(this.sites.mesh);
     this.scene.add(sky.mesh, water.mesh, this.ground.group, this.heroes, this.effects.group, this.beacon, this.glows.mesh);
-    this.scene.add(this.beams.mesh, this.plane.group);
-    this.scene.add(createAnimals({ state: () => this.state, camera: this.camera, rung: () => this.ladder.rung }));
+    this.scene.add(this.beams.mesh, this.plane.group, this.camp.group);
+    this.scene.add(createAnimals({
+      state: () => this.state, camera: this.camera, rung: () => this.ladder.rung,
+      onStartle: (kind, x, z) => this.onStartle?.(kind, x, z),
+      onDraw: list => {
+        if (!this.onSight || !this.state || Math.abs(this.state.playedSeconds - this.lastSight) < .3) return;
+        this.lastSight = this.state.playedSeconds;
+        const eye = this.camera.position;
+        for (const { id, kind, x, y, z, distance } of list) {
+          if (distance > 46 || id.startsWith('sign.')) continue;
+          const p = this.sight.set(x, y, z).project(this.camera);
+          if (Math.abs(p.x) > .93 || Math.abs(p.y) > .93 || Math.abs(p.z) > 1) continue;
+          let clear = true;
+          for (let t = .15; t < 1; t += .15) {
+            if (terrainHeight(eye.x + (x - eye.x) * t, eye.z + (z - eye.z) * t) > eye.y + (y - eye.y) * t + .15) {
+              clear = false;
+              break;
+            }
+          }
+          if (clear) this.onSight(kind);
+        }
+      },
+    }));
     // The forest over all the dry land, two draw calls a pass (forest.ts), or the shore's 49 stands as before stage 4
     // and nothing inland: in a browser drawing in software, on the ladder's floor, and with ?forest=stands (forestForm).
-    this.rendererName = readRendererName(renderer.getContext() as unknown as RendererNameSource);
     this.forestForced = switches.get('forest');
-    this.showForest(forestForm(this.rendererName, qualityAt(this.ceiling, this.ladder.rung).forest, this.forestForced));
+    this.showForest(forestForm(this.rendererName, this.ladder.quality(this.ceiling).forest, this.forestForced));
     for (const definition of ISLANDS) this.islands.push(this.buildIsland(definition));
     this.buildBeacon();
     this.marks = this.buildMarks();
@@ -395,11 +473,20 @@ export class InkWashWorldView implements WorldView {
 
     // Landmarks: one shared mesh per kind, placed by the island table.
     for (const landmark of definition.landmarks) {
-      const mesh = new THREE.Mesh(landmarkGeometry(landmark.kind), inkMaterial);
+      // Both the quarry ledges and the Pointer shed can wrap around the walker.
+      const material = landmark.kind === 'quarry_cut' || landmark.kind === 'cabin_roof' ? cutawayMaterial
+        : landmark.kind === 'boathouse' ? depotMaterial
+        : landmark.kind === 'steeple' ? cabinMaterial : inkMaterial;
+      const mesh = new THREE.Mesh(landmarkGeometry(landmark.kind), material);
       const spot = spotPosition(definition, landmark.spot);
       mesh.position.set(spot.x, Math.max(0, terrainHeight(spot.x, spot.z)) - 0.1, spot.z);
+      if (landmark.kind === 'campfire') this.camp.addHearth(mesh.position, definition.id === START.islandId);
       mesh.rotation.y = -(landmark.bearing + definition.rotation);
       mesh.updateMatrix();
+      if (landmark.kind === 'boathouse') this.depot = new Depot(mesh.matrix.clone().multiply(DEPOT_FRAME));
+      if (landmark.kind === 'steeple') {
+        this.porch.position = new THREE.Vector3(.62, 1.77, 8.32).applyMatrix4(mesh.matrix).toArray();
+      }
       mesh.matrixAutoUpdate = false;
       group.add(mesh);
     }
@@ -408,20 +495,27 @@ export class InkWashWorldView implements WorldView {
     const nodes = new THREE.Group();
     nodes.matrixAutoUpdate = false;
     const nodeGroups: NodeGroup[] = [];
-    const byType = new Map<NodeTypeId, NodeDefinition[]>();
-    for (const node of NODES_BY_ISLAND[definition.id] ?? []) byType.set(node.typeId, [...(byType.get(node.typeId) ?? []), node]);
+    const byType = new Map<NodeTypeId | QuestProp, NodeDefinition[]>();
+    for (const node of NODES_BY_ISLAND[definition.id] ?? []) {
+      // Both are already drawn by the landmark at the interaction point.
+      if (node.id === NODE_IDS.toolRack || node.id === NODE_IDS.quarryHoist) continue;
+      const drawing = questProp(node) ?? node.typeId;
+      byType.set(drawing, [...(byType.get(drawing) ?? []), node]);
+    }
     for (const [typeId, definitions] of byType) {
       const floats = definitions[0].reach === 'canoe';
       const mesh = instancedMesh(nodeGeometry(typeId), definitions.map((node) => ({
         x: node.position.x,
         y: floats ? 0 : Math.max(0, terrainHeight(node.position.x, node.position.z)),
         z: node.position.z,
-        yaw: (hashText(node.id) % 628) / 100,
+        yaw: nodeYaw(node.id),
         scale: 1,
       })), hashText(`${definition.id}.${typeId}`));
+      if (typeId === 'office') mesh.material = nodeMaterial(cutawayMaterial);
       if (floats) mesh.frustumCulled = false;
       nodes.add(mesh);
-      nodeGroups.push({ mesh, definitions, perInstance: mesh.geometry.getAttribute('aInst') as THREE.InstancedBufferAttribute, floats });
+      const detail = typeId === 'hatchet' || typeId === 'office' ? new CloseArt(mesh, 0) : nodeDetail(mesh, typeId);
+      nodeGroups.push({ detail, definitions, floats });
     }
     group.add(nodes);
 
@@ -429,7 +523,7 @@ export class InkWashWorldView implements WorldView {
     const survivors = new THREE.Group();
     const landing = spotPosition(definition, definition.landing);
     for (const npcId of NPC_IDS) {
-      if (NPCS[npcId].islandId !== definition.id) continue;
+      if (npcId === 'dad' || NPCS[npcId].islandId !== definition.id) continue;
       const spot = spotPosition(definition, NPCS[npcId].spot);
       const figure = buildCharacter(npcId);
       figure.position.set(spot.x, terrainHeight(spot.x, spot.z), spot.z);
@@ -453,7 +547,7 @@ export class InkWashWorldView implements WorldView {
     const names = ISLANDS.map((island) => ({ id: island.id, text: island.name, x: island.center.x, y: island.peakHeight + 8, z: island.center.z }));
     const survivors = NPC_IDS.map((npcId) => {
       const spot = spotPosition(ISLANDS_BY_ID[NPCS[npcId].islandId], NPCS[npcId].spot);
-      return { text: NPCS[npcId].name, x: spot.x, y: terrainHeight(spot.x, spot.z) + 2.05, z: spot.z };
+      return { text: npcId === 'dad' ? 'Dad’s Fire' : NPCS[npcId].name, reunion: npcId === 'dad', x: spot.x, y: terrainHeight(spot.x, spot.z) + 2.05, z: spot.z };
     });
     return new Marks(names, survivors);
   }
@@ -477,6 +571,7 @@ export class InkWashWorldView implements WorldView {
     // New settings are a new ceiling: the ladder starts over, and every rung gets a fresh try.
     if (this.graphics && JSON.stringify(this.graphics) !== JSON.stringify(graphics)) this.ladder.reset();
     this.graphics = graphics;
+    this.ladder.setDynamicResolution(graphics.dynamicResolution);
     this.ceiling = qualityCeiling(graphics);
     GU.uHatch.value = HATCH_BY_SHADOWS[graphics.shadows];
     this.water?.setDetail(WATER_CELL_BY_DETAIL[graphics.waterDetail]);
@@ -487,12 +582,14 @@ export class InkWashWorldView implements WorldView {
   protected applyQuality(rung = this.ladder.rung): void {
     const { renderer, post, water } = this;
     if (!renderer || !post || !water) return;
-    this.quality = qualityAt(this.ceiling, rung);
+    this.quality = this.ladder.quality(this.ceiling, rung);
     this.showForest(forestForm(this.rendererName, this.quality.forest, this.forestForced));
-    // The canvas is the window's own pixels, always: the heroes are drawn at that size. The world is drawn at
-    // whatever the pixel budget, the render scale and the ladder leave it, and stretched to the canvas.
+    // Only dynamic resolution lets the ladder reduce the world below the selected scale.
     const windowRatio = windowPixelRatio(this.width, this.height, this.pixelRatio);
-    const worldRatio = drawingPixelRatio(this.width, this.height, this.pixelRatio, this.graphics?.renderScale ?? 1, this.quality.resolution);
+    const scale = this.graphics?.renderScale ?? 1;
+    const worldRatio = this.graphics?.dynamicResolution
+      ? drawingPixelRatio(this.width, this.height, this.pixelRatio, scale, this.quality.resolution)
+      : fixedPixelRatio(this.width, this.height, this.pixelRatio, scale);
     renderer.setPixelRatio(windowRatio);
     renderer.setSize(this.width, this.height, true);
     const canvas = renderer.getDrawingBufferSize(new THREE.Vector2());
@@ -503,6 +600,7 @@ export class InkWashWorldView implements WorldView {
     post.setSize(worldWidth, worldHeight, Math.max(0.25, this.quality.reflection), this.quality.ink, canvas.x, canvas.y, this.quality.fine);
     water.uniforms.uReflect.value = this.quality.reflection > 0 ? 1 : 0;
     this.rain.resize(canvas.x, canvas.y);
+    this.lake?.invalidate();
     this.camera.aspect = this.width / this.height;
     this.camera.updateProjectionMatrix();
   }
@@ -530,6 +628,7 @@ export class InkWashWorldView implements WorldView {
 
   /** The lobby and the credits get B2's wider margin of bare paper round the painting. */
   showStage(stage: StageName): void {
+    if (stage !== 'lobby') this.lobbyWarmed = false;
     // A game begins: the work is not the lobby's, so the ladder finds its level again.
     if (stage === 'game' && this.stage !== 'game') this.ladder.find();
     this.stage = stage;
@@ -542,36 +641,128 @@ export class InkWashWorldView implements WorldView {
   // --- Per frame --------------------------------------------------------------
 
   sync(state: GameState, frame: FrameInfo): void {
+    const lake = this.stage === 'lobby' && frame.lake !== undefined;
+    if (this.showingLake !== lake) {
+      this.showingLake = lake;
+      this.lobbyWarmed = false;
+      this.cullDue = this.settleDue = true;
+      this.state = null;
+      if (lake && !this.lake) {
+        this.lake = new LakeScene();
+        this.scene.add(this.lake.border);
+      }
+      if (this.lake) {
+        this.lake.border.visible = lake;
+        this.lake.invalidate();
+      }
+      if (this.post && lake) {
+        this.post.uniforms.uFrame.value = -.085;
+        this.post.uniforms.uPaperLeft.value = 0;
+      } else this.showStage(this.stage);
+    }
+    this.holdLake = false;
+    if (lake && this.lake) {
+      this.holdLake = !this.lake.advance(state, this.width / this.height, frame.frameSeconds, frame.lake === 'moving');
+      if (this.holdLake) return;
+      state = this.lake.state;
+    } else if (this.lobbyWarmed && !this.measureLobby && this.stage === 'lobby') return;
     // Paint time follows the simulation's clock, capped at real time: a paused game is perfectly still,
     // a fast replay or a night's sleep does not make the water race.
     const jumped = !carriesOn(this.state, state);
     this.paintSeconds = jumped || frame.paused ? 0 : Math.max(0, Math.min(frame.frameSeconds, state.time - this.lastStateTime));
-    this.paintTime += this.paintSeconds;
+    this.paintTime = frame.landingSeconds ?? (this.paintTime + this.paintSeconds);
+    this.onSight = frame.onSight;
+    this.postcard = frame.postcard === true;
+    this.onStartle = this.paintSeconds > 0 ? frame.onStartle : undefined;
     this.lastStateTime = state.time;
     this.state = state;
     if (jumped) this.cullDue = true;
     this.frameCount += 1;
     GU.uTime.value = this.paintTime;
+    GU.uBreeze.value = frame.reduceMotion ? 0 : 1;
     if (this.post && this.boil) this.post.pen.uBoilTime.value = frame.elapsedSeconds;
     this.dueSeconds = frame.dueSeconds;
-    if (this.ladder.note(frame.frameSeconds, frame.dueSeconds)) {
+    // Re-evaluate distance detail on the camera cut itself. A held
+    // inspection must not shed plants, change reflections or be timed
+    // as normal play while the player is looking at the new piece.
+    const inspecting = !!frame.inspectingBuild;
+    if (inspecting !== this.inspectingBuild) {
+      this.cullDue = true;
+      this.inspectingBuild = inspecting;
+    }
+    if (!lake && !inspecting && this.ladder.note(frame.frameSeconds, frame.dueSeconds)) {
       this.applyQuality();
       console.info(`Portage look: frames ran long, rung ${this.ladder.rung}, ${shedNote(this.ceiling, this.quality)}`);
     }
 
     this.syncLight(state, jumped || this.frameCount <= 1 || this.settleDue);
+    this.syncPutIn(state, !!frame.shore);
     this.settleDue = false;
     this.syncWaves(state);
+    if (lake) this.lake?.light();
     // In the lobby the canoe's own pieces hold still: a raised sail does not breathe and a flag does not wave behind the menu.
-    const dips = this.canoe.sync(state, crewOf(state), this.paintSeconds, canoePieceTime(this.stage, this.paintTime), this.stage !== 'lobby', jumped);
+    const dips = this.canoe.sync(state, crewOf(state), this.paintSeconds, canoePieceTime(this.stage, this.paintTime), lake || this.stage !== 'lobby', jumped, frame.shore, frame.reduceMotion, frame.fireFacing, frame.fireSeats);
+    this.camp.sync(state, this.canoe, this.paintTime * GU.uBreeze.value);
+    this.syncFieldGuide(state, frame, jumped);
     this.syncLamps(state);
     this.beams.sync(state);
     this.syncWake(state, dips);
-    this.syncNodes(state);
+    this.syncNodes(state, frame.pinnedNodes);
     this.effects.update(this.paintSeconds);
     this.signalFire.sync(state);
     this.beacon.visible = this.signalFire.burning;
     this.plane.sync(state, crewOf(state).local.position);
+  }
+
+  private syncPutIn(state: GameState, opening: boolean): void {
+    const { x, z } = crewOf(state).local.position;
+    const distance = Math.hypot(x - PUT_IN.edge.x, z - PUT_IN.edge.z);
+    const nearby = this.stage === 'game' && distance < PUT_IN_REACH;
+    if (nearby && !this.putIn) {
+      this.putIn = dressPutIn(distance, (x, z) => {
+        if (GU.uBreeze.value) this.water?.ring(x, z, .8, 1.25);
+      });
+      this.scene.add(this.putIn.group);
+    }
+    if (this.putIn) this.putIn.group.visible = nearby;
+    if (this.stage !== 'game') return;
+    if (this.post) this.post.uniforms.uFrame.value = opening ? -0.018 : 0.013;
+    // At first light the sun lines up with the reflection in the final shot. Ease back
+    // into the time-of-day palette as the sun rises or the crew crosses the bay.
+    // Subtract in simulation seconds so the exact spawn time counts as dawn.
+    // Dividing first can place the very first frame just before sunrise.
+    const hours = (state.time - PUT_IN.hour * TUNING.time.hourSeconds) / TUNING.time.hourSeconds;
+    if (distance >= 82 || hours < 0 || hours >= 1.55) return;
+    const strength = (1 - THREE.MathUtils.smoothstep(distance, 12, 82))
+      * (1 - THREE.MathUtils.smoothstep(hours, 0.17, 1.55));
+    GU.uSunDir.value.lerp(MORNING_SUN, strength).normalize();
+    GU.uLightDir.value.lerp(MORNING_LIGHT, strength).normalize();
+    GU.uSunGlow.value += (1.26 - GU.uSunGlow.value) * strength * (1 - GU.uOvercast.value);
+  }
+
+  private syncFieldGuide(state: GameState, frame: FrameInfo, jumped: boolean): void {
+    const local = crewOf(state).local;
+    const guide = this.fieldGuide;
+    if (jumped && !state.discoveredIslands.includes('home_knoll')) this.firstShore = null;
+    this.planningCamp = !!frame.shoreCampOpen;
+    this.sites.sync(state, local, frame);
+    const spot = this.sites.marker;
+    guide.bench = spot ? { ...spot, y: terrainHeight(spot.x, spot.z) + .43 } : null;
+    guide.note = null;
+    guide.reading = false;
+    guide.gleam = 0;
+    if (frame.hints === false || local.mode !== 'foot' || local.islandId !== 'home_knoll'
+      || state.bottlesFound.includes('bottle_01')) return;
+    const { x, z } = NODES_BY_ID['home_knoll.bottle'].position;
+    const distance = Math.hypot(x - local.position.x, z - local.position.z);
+    if (distance > 59) return;
+    guide.note = { x, y: terrainHeight(x, z) + .66, z };
+    guide.reading = distance <= TUNING.foot.nodeRange || frame.panelOpen;
+    if (guide.reading) return;
+    if (this.firstShore !== null && !frame.stillHints) {
+      const t = (this.paintTime - this.firstShore) / 1.8;
+      if (t >= 0 && t < 1) guide.gleam = Math.sin(Math.PI * t) ** 2;
+    }
   }
 
   /** The time-of-day palette and the weather's mist. */
@@ -583,7 +774,10 @@ export class InkWashWorldView implements WorldView {
     easeWeather(look, goal, this.paintSeconds, snap);
 
     const hour = selectTimeOfDay(state).hour;
-    const palette = paletteAt(hour, look.overcast, look.storm);
+    // The light flattens before the first wave breaks. The storm
+    // itself (including the water) still follows the simulation.
+    const gathering = look.aheadStorm * look.ahead;
+    const palette = paletteAt(hour, Math.max(look.overcast, gathering * .61), Math.max(look.storm, gathering * .24));
     setColour(GU.uLight.value, palette.light);
     setColour(GU.uShadowTint.value, palette.shadowTint);
     setColour(GU.uPaper.value, palette.paper);
@@ -603,12 +797,17 @@ export class InkWashWorldView implements WorldView {
     GU.uOvercast.value = look.overcast;
     GU.uLightDir.value.set(...palette.lightDirection);
     GU.uSunDir.value.set(...palette.sunDirection);
-    GU.uFogDensity.value = mistDensity(look.visibility);
+    GU.uFogDensity.value = MIST_STRENGTH * mistDensity(look.visibility);
     GU.uStars.value = starsAt(hour, look);
     GU.uDark.value = lampShareAt(hour, look);
+    const bell = bellAt(state.time, !GU.uBreeze.value, this.paintTime - this.bellPulledAt);
+    this.bellSince = bell.since;
+    this.porch.strength = Math.max(bell.porch, look.storm * .92, look.veil * .8);
+    GU.uBell.value.set(bell.shutters, bell.panes, bell.swing, this.porch.strength);
     GU.uWet.value = wetFor(look);
     GU.uRain.value = look.rain;
-    GU.uVeil.value = look.veil;
+    GU.uVeil.value = MIST_STRENGTH * look.veil;
+    GU.uLowMist.value.set(MIST_STRENGTH * lowMistAt(hour, look), this.paintTime * GU.uBreeze.value);
     GU.uWeatherDetail.value = this.quality.weather;
 
     // The wind: its speed, and the way it blows. A dead calm keeps the last heading.
@@ -618,6 +817,11 @@ export class InkWashWorldView implements WorldView {
     // What is coming stands upwind, in its own colour, as high as it is near.
     const coming = look.aheadStorm + look.aheadRain + look.aheadFog + look.aheadClear;
     GU.uAhead.value.set(-GU.uWind.value.x, -GU.uWind.value.y, look.ahead, coming > 0 ? look.aheadFog / coming : 0);
+    const squall = GU.uSquall.value;
+    const heading = stormBearing(state.weather, Math.atan2(squall.x, -squall.y));
+    // The advancing shadow follows the existing warning in the upwind sky.
+    squall.set(Math.sin(heading), -Math.cos(heading), gathering, state.time);
+    GU.uAheadRain.value = look.aheadStorm + .47 * look.aheadRain;
     setColour(GU.uAheadColor.value, bankColourAt(hour, look.aheadStorm, look.aheadRain, look.aheadFog, look.aheadClear));
 
     const pen = rainInkAt(hour, look.overcast, look.storm);
@@ -628,7 +832,19 @@ export class InkWashWorldView implements WorldView {
   protected syncLamps(state: GameState): void {
     const lamps = lampsOf(state, this.stage === 'lobby' ? { lantern: null, firebox: null } : this.canoe.lights());
     const subject = crewOf(state).local.position;
+    this.pier.strength = Math.max(this.porch.strength, GU.uDark.value);
+    if (this.pier.strength > 0) lamps.push(this.pier);
     const pools = poolLamps(lamps, subject.x, subject.z);
+    // The two outposts cannot be in view together. Lend the distant
+    // signal fire's pool to Wren and leave the local camp's pool lit.
+    if (this.porch.strength > 0 && Math.hypot(this.porch.position[0] - subject.x, this.porch.position[2] - subject.z) < 280) {
+      pools[2] = this.porch;
+      lamps.push(this.porch);
+    }
+    if (GU.uBreeze.value && GU.uDark.value > 0 && pools[3] && pools[3] !== this.pier) {
+      const time = this.paintTime;
+      pools[3].strength *= 1 + .046 * Math.sin(6 * time) + .031 * Math.cos(8.94 * time);
+    }
     for (let slot = 0; slot < LAMP_SLOTS; slot += 1) {
       const lamp = pools[slot];
       GU.uLamp.value[slot].set(lamp?.position[0] ?? 0, lamp?.position[1] ?? 0, lamp?.position[2] ?? 0, lamp && lamp.strength > 0 ? lamp.reach : 0);
@@ -647,49 +863,76 @@ export class InkWashWorldView implements WorldView {
     const water = this.water;
     if (!water) return;
     for (const dip of dips) water.ring(dip.x, dip.z, dip.strength, dip.size);
+    const rings = water.uniforms.uShoreRings.value;
+    for (const ring of rings) ring.w = 0;
+    if (GU.uBreeze.value) {
+      const { x, z } = crewOf(state).local.position;
+      if (Math.abs(x + 530) < 170 && Math.abs(z - 590) < 170) troutRings(state.time, state.lodgeAlarms, rings);
+      else bellRings(this.bellSince, rings);
+    }
     if (this.paintSeconds <= 0) return;
     const canoe = state.canoe;
     const forwardX = Math.sin(canoe.heading);
     const forwardZ = -Math.cos(canoe.heading);
-    const reach = this.canoe.halfBeam(state) * 5;
+    // The leading end changes when backing water. Keep left and right
+    // in hull coordinates so the two ribbons never cross.
+    const reach = HULL_TIERS[canoe.hullTier].dimensions.length * (canoe.speed < 0 ? -.5 : .5);
     const afloat = !canoe.beached && canoe.portagedBy.length === 0 && this.stage !== 'lobby';   // a carried canoe is over land: no wake
     water.update(
       this.paintSeconds, canoe.position.x + forwardX * reach, canoe.position.z + forwardZ * reach, forwardX, forwardZ,
-      afloat ? Math.abs(canoe.speed) : 0, 0, 0, this.canoe.halfBeam(state) * 0.45,
+      afloat ? Math.abs(canoe.speed) : 0, 0, 0, this.canoe.halfBeam(state) * 0.45, this.canoe.wakePull,
     );
   }
 
+  /** A spruce with a hatchet selected offers logs. Show gum only when F would actually yield it. */
+  private markSupply(state: GameState, node: NodeDefinition, pinned: boolean): void {
+    const { x, z } = node.position;
+    const ground = node.reach === 'canoe' ? 0 : Math.max(0, terrainHeight(x, z));
+    // A pinned tree is read on the trunk. The higher canopy mark sits
+    // behind the compass when looking from First Fire toward the spruce.
+    const trunk = pinned && (node.typeId === 'spruce' || node.typeId === 'birch');
+    const height = trunk ? 2 : node.id === NODE_IDS.signalHut ? 3.55 : NODE_MARK_HEIGHT[node.typeId];
+    const gum = node.typeId === 'spruce' && (state.nodes[node.id]?.leftover.length
+      ? state.nodes[node.id].leftover.some(item => item.itemId === 'spruce_gum')
+      : node.actions[chooseNodeAction(state, crewOf(state).local, node)?.actionIndex ?? -1]?.lootTableId === 'spruce_gum');
+    this.ready.push({ x, y: ground + height, z, typeId: node.typeId, pinned, gum });
+  }
+
   /** Used-up nodes wash out; floating ones ride the waves; the loot in sight is listed for the marks. */
-  protected syncNodes(state: GameState): void {
+  protected syncNodes(state: GameState, pinned?: ReadonlySet<string>): void {
     const refresh = this.frameCount % 12 === 1;
-    const player = crewOf(state).local.position;
-    if (refresh) this.ready.length = 0;
+    const local = crewOf(state).local;
+    const player = local.position;
+    if (refresh) {
+      this.ready.length = 0;
+      const rack = NODES_BY_ID[NODE_IDS.toolRack];
+      GU.uFittings.value.w = depleted(state, rack) ? 1 : 0;
+      if (this.depot && !GU.uFittings.value.w && Math.hypot(rack.position.x - player.x, rack.position.z - player.z) < LOOT_SIGHT) {
+        this.ready.push({ ...this.depot.nail, typeId: 'cache', pinned: pinned?.has(rack.id) });
+      }
+      // Only the selected wild source gets a tag. Leave the surrounding forest clear.
+      if (pinned) for (const id of pinned) {
+        if (isWildNodeId(id)) this.markSupply(state, NODES_BY_ID[id], true);
+      }
+    }
     for (const island of this.islands) {
       if (!island.nodes.visible || !island.group.visible) continue;
       for (const group of island.nodeGroups) {
         if (refresh) {
-          let changed = false;
           group.definitions.forEach((node, index) => {
-            const spent = depleted(state, node) ? 1 : 0;
-            if (group.perInstance.getY(index) !== spent) {
-              group.perInstance.setY(index, spent);
-              changed = true;
-            }
+            const spent = depleted(state, node);
+            group.detail.spent(index, spent);
             const distance = Math.hypot(node.position.x - player.x, node.position.z - player.z);
-            if (!spent && distance < LOOT_SIGHT) {
-              const ground = group.floats ? 0 : Math.max(0, terrainHeight(node.position.x, node.position.z));
-              this.ready.push({ x: node.position.x, y: ground + NODE_MARK_HEIGHT[node.typeId], z: node.position.z });
-            }
+            if (!spent && distance < LOOT_SIGHT) this.markSupply(state, node, pinned?.has(node.id) ?? false);
           });
-          if (changed) group.perInstance.needsUpdate = true;
+          group.detail.commit();
         }
         if (group.floats) {
           group.definitions.forEach((node, index) => {
             const { x, z } = node.position;
             const height = waveHeight(x, z, state.time, waterRoughnessAt(x, z, state.weather.stormLevel)) - 0.05;
-            group.mesh.setMatrixAt(index, this.matrix.makeTranslation(x, height, z));
+            group.detail.elevation(index, height);
           });
-          group.mesh.instanceMatrix.needsUpdate = true;
         }
       }
     }
@@ -710,6 +953,9 @@ export class InkWashWorldView implements WorldView {
     };
     for (const event of events) {
       switch (event.type) {
+        case 'bell_rung':
+          this.bellPulledAt = this.paintTime;
+          break;
         case 'node_depleted': {
           const node = NODES_BY_ID[event.nodeId];
           this.effects.puff(node.position.x, Math.max(0, terrainHeight(node.position.x, node.position.z)) + 0.6, node.position.z);
@@ -722,11 +968,17 @@ export class InkWashWorldView implements WorldView {
           splash(canoe.x, canoe.z);
           break;
         case 'landed':
+          if (event.islandId === 'home_knoll' && (event.playerId ?? 0) === crewOf(state).local.id) this.firstShore ??= this.paintTime;
+          splash(player.x, player.z);
+          break;
         case 'washed_ashore':
           splash(player.x, player.z);
           break;
         case 'crafted':
-          this.effects.puff(player.x, player.y + 1.2, player.z);
+          this.effects.puff(player.x, player.y + 1.2, player.z, 'craft');
+          break;
+        case 'camp_changed':
+          if ((event.playerId ?? 0) === crewOf(state).local.id) this.effects.clearCraftSmoke();
           break;
         // A build draws no puff. Whoever built it is shown the canoe, still, with the new piece on it (the client's
         // built view), and a puff would move in that picture. The old one rose a metre over the hull, behind the
@@ -754,18 +1006,28 @@ export class InkWashWorldView implements WorldView {
       island.props.detail.visible = within(island.props.detail.visible, distance, SMALL_PROPS);
       island.nodes.visible = within(island.nodes.visible, distance, NODES_DRAWN);
       island.survivors.visible = island.nodes.visible;
+      if (island.props.near.visible) for (const batch of island.props.drawings) batch.update(eye);
+      if (island.nodes.visible) for (const group of island.nodeGroups) group.detail.update(eye);
     }
     for (const stand of this.forest) {
       stand.distance = Math.hypot(stand.x - eye.x, stand.z - eye.z);
       stand.shown = this.forestShown === 'stands' && stand.distance < ISLAND_DRAWN;
       stand.mesh.visible = stand.shown;
     }
-    this.trees?.update(eye);
   }
 
   render(pose: CameraPose): void {
     const { renderer, post, water, sky, marks, state } = this;
     if (!renderer || !post || !water || !sky || !marks || !state) return;
+    if (this.holdLake) return;
+    if (this.showingLake && this.lake) {
+      pose = this.lake.pose;
+    } else if (this.stage === 'lobby' && !this.measureLobby) {
+      if (this.lobbyWarmed) return;
+      this.lobbyWarmed = true;
+      // On a CPU renderer, leave the covered scene until the game begins.
+      if (!this.warmLobby) return;
+    }
     const camera = this.camera;
     camera.position.set(pose.position.x, pose.position.y, pose.position.z);
     camera.lookAt(pose.target.x, pose.target.y, pose.target.z);
@@ -782,26 +1044,64 @@ export class InkWashWorldView implements WorldView {
     // What the last frame left out of the pen's buffer comes back before the cull, which may swap a tile's drawing.
     for (const object of this.inkHidden) object.visible = true;
     this.inkHidden.length = 0;
-    const subject = crewOf(state).local.position;
+    const walker = crewOf(state).local;
+    const subject = walker.position;
+    const tracking = this.stage === 'game' && walker.mode !== 'canoe'
+      && (this.planningCamp || Math.hypot(pose.target.x - subject.x, pose.target.z - subject.z) < 1.5);
+    // The camp camera looks ahead to the chalk marks. Give the entire
+    // placement fan some breathing room, including the player behind it.
+    const aboard = this.stage === 'game' && walker.mode === 'canoe';
+    const focus = this.planningCamp || aboard ? pose.target : subject;
+    const aim = focus.y + (this.planningCamp || aboard ? 0 : 1.05);
+    const eye = Math.hypot(focus.x - camera.position.x, aim - camera.position.y, focus.z - camera.position.z);
+    GU.uWalker.value.set(focus.x, aim, focus.z, (tracking || aboard) && eye < 50 ? eye : 0);
+    GU.uWorkSpace.value = tracking && this.planningCamp ? 1.8 : aboard ? .56 : 0;
+    this.depot?.section(GU.uWalker.value, camera.position, GU.uWalls.value, GU.uFittings.value, GU.uWorkSpace.value);
     if (this.cullDue || this.frameCount % 10 === 1) {
       this.cullDue = false;
       this.cull();
     }
+    if (this.putIn?.group.visible) this.putIn.update(state, camera, subject, this.graphics?.shadows !== 'off' && !!this.quality.forest);
     sky.update(camera);
     water.follow(camera, subject.x, subject.z);
     // Island names only aboard or at the water's edge (Luc's bugfix list, line 4): `client/viewmodels/shore.ts`.
     // And only of islands on the crew's chart (round 7): the map's own rule, `sim/charted.ts`.
     const local = crewOf(state).local;
-    marks.update(camera, subject, local.mode === 'canoe', this.ready, this.stage === 'game', atTheShore(local), (islandId) => islandCharted(state, islandId));
+    marks.update(camera, subject, local.mode === 'canoe', this.ready, this.stage === 'game', atTheShore(local),
+      (islandId) => islandCharted(state, islandId), this.fieldGuide, dadAtCairn(state));
 
     renderer.info.reset();
     water.renderWake(renderer);
     // Where the heroes are on the window: each gets a rectangle of the canvas, drawn at the canvas's own size.
     this.heroes.updateMatrixWorld();
     const windows = this.heroPass ? heroWindows(this.canoe.heroes(), camera, this.canvasWidth, this.canvasHeight, heroMargin(this.canvasHeight)) : [];
-    const draw = (): void => post.render(this.scene, camera, water.mesh, this.rainStrokes && this.rain.falling ? [this.rain.scene, marks.scene] : marks.scene, this.quality.reflection > 0, (pass) => this.beforePass(pass), this.heroPass ? this.heroes : null, windows);
+    // Prepare plants once per frame, then again only if a trial or its verdict changes the forest.
+    let understoryFor: ForestForm | undefined;
+    // Include the sun pass in the chip test and every timing of a candidate rung.
+    const draw = (): void => {
+      if (understoryFor !== this.forestShown) {
+        this.understory?.update(subject, state.camp, this.forestShown === 'stands', state);
+        understoryFor = this.forestShown;
+      }
+      // A timed rung can bring the forest back after turns on the stands.
+      // Refresh before even the first shadow pass. Repeat draws reuse the view.
+      if (this.trees?.group.visible) this.trees.update(camera.position, camera, subject);
+      const size = shadowSize(this.graphics?.shadows ?? 'high', this.quality.fine, this.quality.forest);
+      GU.uContact.value = size && this.canoe.bootPositions(GU.uBoots.value) ? 1 : 0;
+      if (this.ground) {
+        const skipped = this.shadowExclusions;
+        skipped.length = 0;
+        skipped.push(sky.mesh, water.mesh, this.ground.group, this.glows.mesh, this.beams.mesh, this.effects.group);
+        if (this.trees) skipped.push(this.trees.group);
+        this.shadows.render(renderer, this.scene, subject, size, this.trees?.near ?? null, skipped);
+      }
+      const rain = this.rainStrokes && this.rain.falling;
+      const overlays = this.postcard ? (rain ? this.rain.scene : null) : (rain ? [this.rain.scene, marks.scene] : marks.scene);
+      post.render(this.scene, camera, water.mesh, overlays,
+        this.quality.reflection > 0, (pass) => this.beforePass(pass), this.heroPass ? this.heroes : null, windows);
+    };
     if (this.chipTestDue) this.startOnFittingRung(draw);
-    else if (this.ladder.asking !== null) this.answerLadder(this.ladder.asking, draw);
+    else if (!this.inspectingBuild && this.ladder.asking !== null) this.answerLadder(this.ladder.asking, draw);
     else return draw();
     // The timing drew frames nobody sees: the frame's own counts are the last draw's alone.
     renderer.info.reset();
@@ -844,7 +1144,7 @@ export class InkWashWorldView implements WorldView {
       return cost;
     };
     const outOfTime = (): boolean => performance.now() - from > CHIP_TEST_MILLISECONDS;
-    let rung = fittingRung(measure, fits, outOfTime, undefined, 0, topFits);
+    let rung = fittingRung(measure, fits, outOfTime, this.ladder.lastRung, 0, topFits);
     // And a last look at the top if there is time: the chip may only have been busy when the test began.
     if (rung > 0 && !outOfTime() && measure(0) <= topFits) rung = 0;
     // A clock too coarse to time a frame (some private modes) proves nothing: start at the top and let the ladder judge.
@@ -893,6 +1193,8 @@ export class InkWashWorldView implements WorldView {
   /** Before each pass of the world (2 mirrored, 0 colour, 1 ink): the mirror sees less, and the ink buffer no washes of light. */
   protected beforePass(pass: number): void {
     this.glows.mesh.visible = pass !== 1;
+    // A transparent wash would overwrite the pen's surface identifiers.
+    mistMaterial.visible = pass !== 1;
     if (pass !== 1) {
       for (const object of this.inkHidden) object.visible = true;
       this.inkHidden.length = 0;
@@ -1097,7 +1399,11 @@ export class InkWashWorldView implements WorldView {
   }
 
   dispose(): void {
+    this.putIn?.dispose();
     this.trees?.dispose();
+    this.understory?.dispose();
+    this.shadows.dispose();
+    this.camp.dispose();
     this.canoe.dispose();
     this.effects.dispose();
     this.glows.dispose();
@@ -1111,6 +1417,7 @@ export class InkWashWorldView implements WorldView {
       if (object instanceof THREE.Mesh) object.geometry.dispose();
     });
     disposeLandmarks();
+    disposeCloseArt();
     disposeNodes();
     disposePropLibrary();
     this.ground?.dispose();

@@ -26,6 +26,7 @@ export const KIND = {
   PATCH: 14, // stitched patch: aTex = (x, y, width, height) in metres
   CANE: 15,
   SOIL: 16,
+  POND: 17,
 };
 
 // Kinds whose marks run along the piece's long axis (the builder turns the local frame so x is "along").

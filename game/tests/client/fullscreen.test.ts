@@ -60,8 +60,8 @@ function pauseLabels(fullscreen: FullscreenView | null | undefined): string[] {
 
 describe('full screen', () => {
   it('stands under Settings in the lobby and on the pause card, in words that follow the page', () => {
-    expect(lobbyLabels({ active: false })).toEqual(['Continue', 'New Game', 'Settings', FULLSCREEN_LABEL, 'How to Play', 'Feedback', 'Credits']);
-    expect(pauseLabels({ active: false })).toEqual(['Resume', 'Settings', FULLSCREEN_LABEL, 'How to Play', 'Feedback', 'Save and quit to the lobby']);
+    expect(lobbyLabels({ active: false })).toEqual(['Continue', 'New Game', 'Settings', FULLSCREEN_LABEL, 'How to Play', 'Changelog', 'Feedback', 'Credits']);
+    expect(pauseLabels({ active: false })).toEqual(['Resume', 'Settings', FULLSCREEN_LABEL, 'How to Play', 'Changelog', 'Feedback', 'Save and quit to the lobby']);
     expect(lobbyLabels({ active: true })).toContain(LEAVE_FULLSCREEN_LABEL);
     expect(pauseLabels({ active: true })).toContain(LEAVE_FULLSCREEN_LABEL);
     expect(FULLSCREEN_LABEL).toBe('Full screen');

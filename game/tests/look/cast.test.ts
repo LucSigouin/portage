@@ -1,11 +1,11 @@
 /**
  * The cast (`look/cast.ts`): four people on one rig. Read from the figures themselves, with no graphics card.
  *
- * - The voyageur is the paddler as `createPaddler` has always made it: not a vertex differs, and in seat 1 not a colour.
+ * - The voyageur is still the default figure, including for old saves and unknown ids.
  * - The other three are the same rig redrawn: the same meshes, their own torso scale, their own coat and legs, the
  *   seat's colour on the head. (Their coats, seat by seat: `coats.test.ts`.)
  * - Told apart in solid black: each one's outline against each other one's, and against the three survivors'.
- *   (All four stand on one rig: the arms and the legs are in the same place, so half of any two shapes is shared.)
+ *   (All four stand on one rig: the limbs share a rig, but each one has their own stance.)
  * - What each one wears and carries stays out of their own arms, legs and paddle, and out of everyone in the next
  *   seat, on every hull: at rest, through the whole stroke, bailing and asleep. Through the whole stroke, the
  *   recovery included, nothing of their own touches it either, and the paddler's own hands stay off the paddler's
@@ -58,7 +58,7 @@ function coloursOf(mesh: THREE.Mesh, keep: (index: number) => boolean = () => tr
   return colours;
 }
 
-describe('the voyageur is the paddler, untouched', () => {
+describe('the voyageur is the default paddler', () => {
   it('asked for by name, by nobody, or by a word that is no one: the same figure, vertex for vertex and colour for colour, in every seat\'s colours', () => {
     for (const mark of CREW_MARKS) {
       const outfit = { coat: mark.coat, toque: mark.toque, legs: mark.legs };
@@ -185,6 +185,26 @@ function standing(who: CharacterId): Figure {
   return figure;
 }
 
+describe('resting ashore', () => {
+  it('four distinct poses release the right hand to its tool and go back to rest after a stride', () => {
+    const hands = new Set<string>();
+    for (const who of CHARACTER_IDS) {
+      const figure = standing(who);
+      const hand = figure.paddler.R.H;
+      const home = hand.clone();
+      hands.add(home.toArray().map(v => v.toFixed(2)).join(','));
+      figure.stand(1, 0, 0, 0, true);
+      expect(hand.z, who).toBeCloseTo(.18, 3);
+      expect(hand.y, who).toBeCloseTo(.82, 3);
+      figure.stand(2, Math.PI / 3, 1);
+      expect(hand.distanceTo(home), who).toBeGreaterThan(.04);
+      figure.stand(3);
+      expect(hand.toArray(), who).toEqual(home.toArray());
+    }
+    expect(hands.size).toBe(4);
+  });
+});
+
 describe('four people, told apart in solid black', () => {
   const shapes = CHARACTER_IDS.map((who) => {
     const figure = standing(who);
@@ -207,7 +227,7 @@ describe('four people, told apart in solid black', () => {
   });
 
   it('the angler stands tallest and the scout shortest, and the trapper\'s body is the widest', () => {
-    // Wide: the body with what is on it. (The arms hang in the same place on all four.)
+    // Wide: the body with what is on it. (Arm positions vary by stance.)
     const size = Object.fromEntries(shapes.map((shape) => [shape.who, { tall: shape.box.max.y, wide: shape.body.max.x - shape.body.min.x }]));
     console.log(`CAST sizes: ${shapes.map((shape) => `${shape.who} ${size[shape.who].tall.toFixed(2)} m tall, ${size[shape.who].wide.toFixed(2)} m wide`).join('; ')}`);
     expect(size.angler.tall).toBeGreaterThan(size.voyageur.tall + 0.03);

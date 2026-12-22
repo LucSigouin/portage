@@ -1,10 +1,15 @@
 /**
  * The portage (stage 6a, `src/sim/portage.ts`): carrying the canoe over land. Lift only a beached canoe; the first to
- * lift leads and steers; others take hold and it goes faster; set down anywhere walkable (ashore beached, at a shore
+ * lift leads and steers; others can take hold; set down anywhere walkable (ashore beached, at a shore
  * afloat); a carrier who drops out sets it down at once; everything stays in the canoe; the five side lakes open, solo
  * and as a crew. All on the rules, no wire: the wire's side is in `tests/net/portage.test.ts`.
  */
 import { describe, expect, it } from 'vitest';
+import { FISH_BLAZE } from '../src/data/hourglass.ts';
+import { cargoSlots, countHeld } from '../src/sim/inventory.ts';
+import { buildMapPanel } from '../src/client/viewmodels/gamepanels.ts';
+import { carryHint } from '../src/client/viewmodels/portage.ts';
+import { createDefaultSettings } from '../src/settings/index.ts';
 import { TUNING } from '../src/data/index.ts';
 import { COUNTRY } from '../src/data/country.ts';
 import type { LakePortage } from '../src/data/lakes.ts';
@@ -159,8 +164,7 @@ describe('the portage: carrying', () => {
     dispatch(game, { type: 'portage_lift' });
     const energy = me.energy;
     const speed = speedOver(game, me, P1.path[1]!, 4);
-    expect(speed).toBeCloseTo(TUNING.portage.speedByCarriers[0], 1);
-    expect(speed).toBeLessThan(TUNING.foot.walkSpeed);
+    expect(speed).toBeCloseTo(3.15, 1);
     expect(game.canoe.heading).toBeCloseTo(me.heading, 9);
     expect(Math.hypot(game.canoe.position.x - me.position.x, game.canoe.position.z - me.position.z)).toBeLessThan(1e-9);
     expect(game.canoe.beached).toBe(false);
@@ -177,7 +181,7 @@ describe('the portage: carrying', () => {
     expect(walker.players[0]!.energy).toBeGreaterThan(carrier.players[0]!.energy + 0.9);
   });
 
-  it('a second carrier takes hold: they go to the stern, the leader is at the bow, the carry is faster, their keys do nothing', () => {
+  it('a second carrier takes hold: they go to the stern, the leader is at the bow, their keys do nothing', () => {
     const game = atTrailHead(P1, 2);
     const [lead, other] = game.players as [PlayerState, PlayerState];
     dispatch(game, { type: 'portage_lift' }, lead.id);
@@ -194,9 +198,12 @@ describe('the portage: carrying', () => {
     expect(other.heading).toBeCloseTo(lead.heading, 9);
   });
 
-  it('the speed: 1.4 alone, 1.9 with two, 2.2 with three or four, a tenth less each hull tier, never under the floor', () => {
-    expect([1, 2, 3, 4].map((count) => portageSpeed(count, 0))).toEqual([1.4, 1.9, 2.2, 2.2]);
-    expect(portageSpeed(1, 2)).toBeCloseTo(1.2, 9);
+  it('boosts a lone carrier by 50% on every hull and keeps speeds for two to four carriers unchanged', () => {
+    for (const [i, speed] of [2.1, 2.85, 3.3, 3.3].entries()) {
+      for (const tier of [0, 1, 2, 3]) {
+        expect(portageSpeed(i + 1, tier)).toBeCloseTo((speed - tier * 0.15) * (i === 0 ? 1.5 : 1), 9);
+      }
+    }
     expect(portageSpeed(1, 20)).toBe(TUNING.portage.slowestSpeed);
   });
 
@@ -248,7 +255,7 @@ describe('the portage: setting it down', () => {
     expect(dispatch(game, { type: 'portage_lift' })).toMatchObject({ ok: true });
   });
 
-  it('a second carrier lets go: the carry goes on with the leader alone, at the solo speed', () => {
+  it('a second carrier lets go: the leader regains the solo bonus in co-op', () => {
     const game = atTrailHead(P1, 2);
     const [lead, other] = game.players as [PlayerState, PlayerState];
     dispatch(game, { type: 'portage_lift' }, lead.id);
@@ -257,7 +264,7 @@ describe('the portage: setting it down', () => {
     expect(other.mode).toBe('foot');
     expect(lead.mode).toBe('portage');
     expect(game.canoe.portagedBy).toEqual([lead.id]);
-    expect(speedOver(game, lead, P1.path[1]!, 4)).toBeCloseTo(TUNING.portage.speedByCarriers[0], 1);
+    expect(speedOver(game, lead, P1.path[1]!, 4)).toBeCloseTo(3.15, 1);
   });
 
   it('a carrier who goes away sets it down at once, where it is, for everyone holding it', () => {
@@ -332,7 +339,7 @@ describe('the portage: saved on a trail', () => {
     expect(loaded.ok).toBe(true);
     if (!loaded.ok) return;
     const back = loaded.state;
-    expect(back.version).toBe(8);
+    expect(back.version).toBe(SAVE_VERSION);
     expect(back.canoe.portagedBy).toEqual([]);
     expect(back.canoe.beached).toBe(true);
     expect(back.canoe.position.x).toBeCloseTo(game.canoe.position.x, 6);
@@ -447,5 +454,46 @@ describe('addPlayer and the carry', () => {
     expect(newcomer).not.toBeNull();
     expect(newcomer.mode).toBe('foot');
     expect(game.canoe.portagedBy).toEqual([0]);
+  });
+});
+
+describe('the first leg of Hourglass Portage', () => {
+  it('pays for carrying, never for walking out to the sign', () => {
+    const game = atTrailHead(P1);
+    carryAlong(game, game.players[0], [FISH_BLAZE]);
+    expect(game.flags.hourglass_fish).toBeFalsy();
+    expect(countHeld(game, 'smoked_fish')).toBe(0);
+  });
+
+  it('gives two fish once per crew and removes the lead across a save and return trip', () => {
+    const game = atTrailHead(P1, 2);
+    const marker = (state: GameState) => buildMapPanel(state).markers.find(m => m.kind === 'carry');
+    const settings = createDefaultSettings();
+    settings.controls.keyBindings.portage = ['KeyY'];
+    expect(carryHint(game, game.players[0], settings)).toContain('Lift with Y');
+    expect(marker(game)?.label).toBe('Hourglass Portage');
+    for (const player of game.players) dispatch(game, { type: 'portage_lift' }, player.id);
+    expect(marker(game)?.label).toBe('Red fish sign');
+    carryAlong(game, game.players[0], [P1.path[1]]);
+    expect(game.flags.hourglass_fish).toBe(true);
+    expect(countHeld(game, 'smoked_fish')).toBe(2);
+    const loaded = deserialize(serialize(game, 0));
+    expect(loaded.ok).toBe(true);
+    if (!loaded.ok) return;
+    expect(marker(loaded.state)).toBeUndefined();
+    carryAlong(loaded.state, loaded.state.players[0], [FISH_BLAZE]);
+    expect(countHeld(loaded.state, 'smoked_fish')).toBe(2);
+  });
+
+  it('queues the reward and requests a save when every slot is full', () => {
+    const game = atTrailHead(P1);
+    const player = game.players[0];
+    const fill = (n: number) => Array.from({ length: n }, () => ({ itemId: 'stone' as const, count: 1 }));
+    player.backpack = fill(TUNING.inventory.backpackSlots);
+    game.canoe.cargo = fill(cargoSlots(game));
+    dispatch(game, { type: 'portage_lift' });
+    for (let i = 0; i < 3600 && !game.flags.hourglass_fish; i++) step(game, toward(game, player, FISH_BLAZE), FIXED_STEP);
+    expect(game.pendingRewards).toEqual([{ itemId: 'smoked_fish', count: 2 }]);
+    expect(drainEvents(game)).toContainEqual(expect.objectContaining({ type: 'autosave_requested', reason: 'carry' }));
   });
 });

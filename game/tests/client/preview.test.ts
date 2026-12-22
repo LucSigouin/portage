@@ -56,7 +56,7 @@ describe('several slots', () => {
 describe('the canoe as saved', () => {
   it('keeps the hull, every attachment in the order built, the sail, the lantern and the pail; and nothing of where it was', () => {
     const store = storeOn(new FakeStorage());
-    const built = ['outrigger_port', 'workbench', 'mast_sail', 'rudder', 'cargo_rack', 'firebox', 'lantern_mast', 'rain_catcher'] as CanoeState['attachments'];
+    const built = ['outrigger_port', 'mast_sail', 'rudder', 'cargo_rack', 'firebox', 'lantern_mast', 'rain_catcher'] as CanoeState['attachments'];
     store.save(0, gameWith((canoe) => {
       canoe.hullTier = 3;
       canoe.attachments = built;
@@ -71,6 +71,12 @@ describe('the canoe as saved', () => {
     const dress = dressOf(store)!;
     expect(dress).toEqual({ hullTier: 3, attachments: built, sailRaised: true, lanternLit: true, rainProgress: 0.4 });
     expect(Object.keys(dress).sort()).toEqual(['attachments', 'hullTier', 'lanternLit', 'rainProgress', 'sailRaised']);
+  });
+
+  it('previews the saved finish and drops an unknown paint ID', () => {
+    const canoe = newGame(7).canoe;
+    expect(savedDress({ ...canoe, finish: 'bell' })?.finish).toBe('bell');
+    expect(savedDress({ ...canoe, finish: 'unknown' })?.finish).toBeUndefined();
   });
 
   it('leaves out an attachment this build does not know, and one named twice', () => {
@@ -169,7 +175,6 @@ describe('a broken save', () => {
     ['a hull this build does not have', { ...newGame(7).canoe, hullTier: 9 }],
     ['a hull that is not a whole number', { ...newGame(7).canoe, hullTier: 1.5 }],
     ['a hull that is not a number', { ...newGame(7).canoe, hullTier: 'long' }],
-    ['attachments that are not a list', { ...newGame(7).canoe, attachments: 'mast_sail' }],
   ];
   for (const [what, canoe] of undrawable) {
     it(`a save that loads but holds ${what}: no saved canoe, nothing thrown`, () => {

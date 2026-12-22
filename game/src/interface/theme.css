@@ -5,8 +5,7 @@
    interface keeps the same proportions at 720p, 1080p, 1440p and 4K, and the
    interface-size setting multiplies it.
 
-   Nothing here moves by itself. The pen wobble is a fixed filter, the paper
-   tooth a fixed tile, and text always sits straight: a card's tilt is on its
+   Nothing here moves by itself. The paper tooth is a fixed tile, and text always sits straight: a card's tilt is on its
    sheet (the pseudo-elements), never on its words. */
 html.iw-document {
   --iw-scale: 1;
@@ -132,7 +131,7 @@ html.iw-document {
   stroke-linejoin: round;
 }
 
-/* A sheet of paper with a pen border that wavers. The sheet and its border are
+/* A sheet of paper with a continuous pen border. The sheet and its border are
    pseudo-elements, so a card can sit a little crooked while its words stay level. */
 .iw-paper {
   --tilt: 0deg;
@@ -158,7 +157,6 @@ html.iw-document {
 }
 .iw-paper::after {
   border: 0.115rem solid var(--iw-ink);
-  filter: url(#iw-rough);
 }
 .iw-tape {
   position: absolute;
@@ -218,7 +216,7 @@ html.iw-document {
    Where the cards stand (Luc's bugfix list, line 13): the field notes with the quest top left, the meters bottom
    left with the crew card over them, the notes of what happened bottom right. The top right is clear: the crew's
    vote stands there when there is one (vote.css). The only map is the paper sheet on M (Luc, 2026-11-16).
-   The compass stays at the top in the middle; the prompt, the tip and the tool belt at the bottom in the middle. */
+   The compass stays at the top in the middle; the prompt, the tip and the quick slots at the bottom in the middle. */
 .iw-vitals {
   --tilt: -0.6deg;
   position: absolute;
@@ -279,7 +277,6 @@ html.iw-document {
   inset: 0;
   border: 0.09rem solid var(--iw-ink);
   border-radius: 0.3rem 0.18rem 0.34rem 0.2rem;
-  filter: url(#iw-rough-small);
 }
 .iw-bar i {
   position: absolute;
@@ -450,6 +447,11 @@ html.iw-document {
 }
 .iw-mark-chip {
   position: absolute;
+  /* Keep the icon on its bearing. Only the label slides inward at the
+     strip ends, clear of the quest card even at the largest type size. */
+  left: 50%;
+  --iw-mark-offset: calc(var(--iw-degree) * var(--at));
+  transform: translateX(clamp(calc(-50cqw - var(--iw-mark-offset)), -50%, calc(50cqw - var(--iw-mark-offset) - 100%)));
   top: calc(100% + 0.5rem);
   padding: 0.14rem 0.5rem 0.02rem;
   font-family: var(--iw-hand);
@@ -459,6 +461,14 @@ html.iw-document {
   background: var(--iw-paper);
   border: 0.09rem solid var(--iw-ink);
   border-radius: 0.5rem 0.3rem 0.55rem 0.3rem;
+}
+/* Only the tracked destination gets a light edge after dark. */
+.iw-night .iw-mark-quest .iw-mark-chip {
+  background: #ffedbb;
+  box-shadow: 0 0 0 .11rem #ffe7a2, 0 .12rem .32rem #172023;
+}
+.iw-night .iw-mark-quest .iw-ico {
+  filter: drop-shadow(0 0 .08rem #fff3d2);
 }
 .iw-mark-canoe .iw-mark-chip,
 .iw-mark-respawn .iw-mark-chip {
@@ -613,6 +623,9 @@ html.iw-document {
   gap: 0.6rem;
   align-items: flex-end;
 }
+.iw.iw-sheet-open:has(.iw-panel-inventory) .iw-hotbar {
+  visibility: hidden;
+}
 .iw .iw-slot {
   position: relative;
   width: 3.7rem;
@@ -631,6 +644,10 @@ html.iw-document {
   height: 2.3rem;
 }
 .iw-slot .iw-n {
+  max-width: calc(100% - 0.4rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   position: absolute;
   left: 0.36rem;
   top: 0.12rem;
@@ -644,43 +661,54 @@ html.iw-document {
   border-radius: 0.5rem 0.28rem 0.6rem 0.24rem;
   background: var(--iw-paper-deep);
 }
-.iw-hotbar .iw-slot.iw-selected {
-  --tilt: -1.5deg;
-  transform: translateY(-0.5rem);
+.iw-slot .iw-supply-count {
+  position: absolute;
+  bottom: 0.01rem;
+  right: 0.24rem;
+  font: 700 0.82rem / 1.1 var(--iw-hand);
+  color: var(--iw-ink);
+  background: var(--iw-paper-bright);
+  border-radius: 0.25rem;
+  padding: 0 0.15rem;
 }
-.iw-slot.iw-selected::before {
+.iw-slot:disabled .iw-item-ico {
+  opacity: 0.4;
+}
+.iw-hotbar .iw-slot:enabled:hover::before {
   background-color: var(--iw-paper-bright);
 }
-.iw-underline {
-  position: absolute;
-  left: 0.4rem;
-  right: 0.4rem;
-  bottom: -0.6rem;
-  height: 0.3rem;
-  background: var(--iw-rust);
-  border-radius: 60% 40% 70% 30% / 100% 60% 80% 50%;
-  filter: url(#iw-rough-small);
+
+/* A heavy exclamation mark keeps survival warnings distinct with colour cues disabled. */
+.iw-hud .iw-survival-warning {
+  max-width: clamp(18rem, 100vw - 37rem, 34rem);
+  text-wrap: balance;
+  color: #ffd484;
+  font-weight: 700;
+  background: #193732;
+  border: 0.09rem solid #ffd484;
+  padding: 0.3rem 0.9rem 0.18rem;
 }
-.iw-slot .iw-nm {
-  position: absolute;
-  bottom: 100%;
-  left: 50%;
-  transform: translateX(-50%);
-  margin-bottom: 0.3rem;
-  padding: 0.1rem 0.5rem 0;
-  font-family: var(--iw-hand);
-  font-size: 0.86rem;
-  white-space: nowrap;
-  background: var(--iw-paper);
-  border-radius: 0.5rem;
+.iw-survival-warning b {
+  display: inline-block;
+  margin-right: 0.48rem;
+  min-width: 1.12rem;
+  line-height: 1.12rem;
+  color: #193732;
+  background: #ffd484;
+  border-radius: 50%;
 }
 
+/* Reserve one hint line even when empty. A wrapped hint or crew line note
+   lifts the prompt above it, leaving the hotbar in place. */
+.iw-hud {
+  display: grid;
+  grid-template-rows: 1fr auto minmax(1.65rem, max-content) 7.5rem;
+}
 .iw-prompt {
   --tilt: -0.6deg;
-  position: absolute;
-  left: 50%;
-  bottom: 9.8rem;
-  transform: translateX(-50%);
+  grid-area: 2 / 1;
+  justify-self: center;
+  margin-bottom: 0.65rem;
   display: flex;
   align-items: center;
   gap: 0.7rem;
@@ -709,10 +737,8 @@ html.iw-document {
   border-bottom-width: 0.1rem;
 }
 .iw-hint {
-  position: absolute;
-  left: 50%;
-  bottom: 7.5rem;
-  transform: translateX(-50%);
+  grid-area: 3 / 1;
+  place-self: end center;
   max-width: 34rem;
   padding: 0.22rem 0.8rem 0.08rem;
   font-family: var(--iw-hand);
@@ -722,68 +748,15 @@ html.iw-document {
   border: 0.09rem dashed var(--iw-ink-soft);
   border-radius: 0.5rem 0.3rem 0.55rem 0.3rem;
 }
+.iw-hint:not(.iw-line-note, .iw-survival-warning) {
+  color: #fff;
+  background: #193732;
+  border-color: var(--iw-paper);
+}
 /* The line to the host has stalled: the same slip, in the warning ink, ruled solid. It stands still. */
 .iw-line-note {
   color: var(--iw-rust-deep);
   border: 0.09rem solid var(--iw-rust-deep);
-}
-
-/* ---------- toasts: slips of paper up the right edge, from the bottom ---------- */
-.iw-toasts {
-  position: absolute;
-  right: 1.6rem;
-  bottom: 1.5rem;
-  width: 22rem;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 0.35rem;
-}
-/* The tester's lines (debug) stand in the corner: the slips start above them. */
-.iw:has(> .iw-debug:not([hidden])) > .iw-toasts {
-  bottom: 5.6rem;
-}
-.iw-toast {
-  display: flex;
-  align-items: baseline;
-  gap: 0.5rem;
-  padding: 0.28rem 0.8rem 0.14rem 0.6rem;
-  font-family: var(--iw-hand);
-  font-size: 0.98rem;
-  line-height: 1.25;
-  background-color: var(--iw-paper);
-  background-image: var(--iw-tex);
-  border: 0.09rem solid var(--iw-ink);
-  border-radius: 0.5rem 0.3rem 0.55rem 0.3rem;
-  box-shadow: 0.08rem 0.14rem 0 rgba(42, 43, 51, 0.2);
-}
-.iw-toast .iw-item-ico {
-  align-self: center;
-  margin: -0.14rem -0.1rem 0;
-}
-.iw-toast .iw-item-ico .iw-ico {
-  width: 1.4rem;
-  height: 1.4rem;
-}
-.iw-dab {
-  flex: none;
-  width: 0.62rem;
-  height: 0.62rem;
-  background: var(--iw-water);
-  border: 0.09rem solid var(--iw-ink);
-  border-radius: 50% 45% 55% 48%;
-}
-.iw-toast-good .iw-dab {
-  background: var(--iw-sage);
-}
-.iw-toast-warning .iw-dab {
-  background: var(--iw-ochre);
-}
-.iw-toast-danger .iw-dab {
-  background: var(--iw-rust);
-}
-.iw-toast-danger {
-  color: var(--iw-rust-deep);
 }
 
 .iw-debug {
@@ -876,7 +849,6 @@ html.iw-document {
   width: 3rem;
   height: 3rem;
   transform: rotate(4deg);
-  filter: url(#iw-rough-small);
   opacity: 0.92;
 }
 .iw-tagline {
@@ -930,7 +902,6 @@ html.iw-document {
   transform: translateY(-40%) scaleX(0);
   transform-origin: left;
   transition: transform 0.2s ease;
-  filter: url(#iw-rough-small);
 }
 .iw-mi::after {
   content: '';
@@ -944,7 +915,6 @@ html.iw-document {
   transform: scaleX(0);
   transform-origin: left;
   transition: transform 0.25s ease;
-  filter: url(#iw-rough-small);
 }
 .iw-mi:enabled:hover,
 .iw-mi:focus-visible,
@@ -1064,7 +1034,6 @@ html.iw-document {
   right: 0;
   top: 0;
   border-top: 0.115rem solid var(--iw-ink);
-  filter: url(#iw-rough);
 }
 /* The words hang under the rule, in the gap above the footer: nothing of the panel is covered by them. */
 .iw-cut-words {
@@ -1514,6 +1483,12 @@ html.iw-document {
 .iw-credits .iw-gap {
   height: 0.9rem;
 }
+.iw-credit-films {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
 
 /* pause, confirm */
 .iw-panel.iw-narrow .iw-seal-holder {
@@ -1543,6 +1518,14 @@ html.iw-document {
   padding: 0.3rem 0.4rem;
   font-size: 1.5rem;
   white-space: normal;
+}
+/* Leave room for Close even with crew, recovery and large type enabled together. */
+.iw-panel-pause .iw-menu {
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.iw-panel.iw-panel-pause .iw-mi {
+  padding-block: clamp(.1rem, 1.25vh - .38rem, .3rem);
 }
 .iw-panel.iw-narrow .iw-mi::before {
   display: none;
@@ -1959,6 +1942,11 @@ html.iw-document {
   font-size: 0.98rem;
   line-height: 1.4;
 }
+.iw-stats .iw-current-hull {
+  vertical-align: middle;
+  margin-right: .35rem;
+}
+.iw-stats li:first-child::before { content: none; }
 .iw-stats li::before {
   content: '\2013\00a0';
   color: var(--iw-ink-soft);
@@ -2053,6 +2041,7 @@ html.iw-document {
    painted sheet (chart.ts); the names of the places found are scribbled over it, and the marks set on it
    (papermap.css). */
 .iw-map-body {
+  --chart-height: min(42rem, 90vh - 12rem, 54vw * 3000 / 2200);
   display: grid;
   grid-template-columns: auto 1fr;
   gap: 2rem;
@@ -2061,8 +2050,8 @@ html.iw-document {
 }
 .iw-chart {
   position: relative;
-  /* The sheet is 2200 m by 3000 m: as tall as the card allows. */
-  height: min(42rem, 90vh - 12rem);
+  /* Keep the 2200 by 3000 sheet beside its legend when resizing a desktop window. */
+  height: var(--chart-height);
   aspect-ratio: 2200 / 3000;
   background-color: #ddd1b3;
   border: 0.1rem solid var(--iw-ink);
@@ -2097,6 +2086,12 @@ html.iw-document {
 .iw-marker-quest {
   z-index: 1;
   transform: translate(-15%, -95%);
+}
+.iw-marker-carry {
+  background: var(--iw-paper);
+  border-radius: 50%;
+  color: var(--iw-rust-deep);
+  transform: translate(-50%, -95%);
 }
 .iw-marker-survivor {
   transform: translate(-130%, -60%);
@@ -2365,4 +2360,70 @@ html.iw-document {
   .iw *::after {
     transition: none !important;
   }
+}
+
+/* Marginal notes on the field card and the open journal. */
+.iw-log-key {
+  margin-left: auto;
+  font: 0.76rem var(--iw-hand);
+  color: var(--iw-ink-soft);
+  white-space: nowrap;
+}
+.iw-step-tip, .iw-perk, .iw-quest-step, .iw-leads li {
+  font: 0.92rem/1.32 var(--iw-hand);
+}
+.iw-step-tip {
+  margin: 0.3rem 0 0;
+  color: var(--iw-rust-deep);
+}
+.iw-journal .iw-entry {
+  align-content: start;
+  row-gap: 0.35rem;
+}
+.iw-journal .iw-single .iw-entry {
+  align-items: start;
+}
+.iw-journal .iw-single .iw-entry-text > b {
+  font-size: 1.28rem;
+}
+.iw-quest-step, .iw-perk {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.iw-perk {
+  color: var(--iw-sage-deep);
+}
+.iw-quest-step {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.42rem 0.8rem;
+  padding: 0.45rem 0.7rem;
+  border-left: 0.16rem solid var(--iw-rust);
+  background: rgba(181, 85, 58, 0.07);
+}
+.iw-quest-step > div { flex: 1 1 13rem; }
+.iw-quest-step p { margin: 0; }
+.iw-quest-step b, .iw-leads li b { color: var(--iw-rust-deep); }
+.iw-leads li {
+  display: flex;
+  gap: 0.6rem;
+  align-items: baseline;
+  padding: 0.43rem 0;
+  border-bottom: 0.09rem dashed var(--iw-ink-faint);
+}
+.iw-leads li b { font: italic 1.1rem var(--iw-serif); letter-spacing: 0.04em; }
+.iw-leads li small { margin-left: auto; }
+.iw-leads summary {
+  cursor: pointer;
+  padding: .7rem 0;
+  border-top: 1px dashed var(--iw-ink-faint);
+  font: 1.1rem var(--iw-serif);
+  color: var(--iw-ink);
+}
+.iw-leads summary:hover, .iw-leads summary:focus-visible { color: var(--iw-rust-deep); }
+.iw-notes.iw-compact .iw-objectives li.iw-done,
+.iw-notes.iw-compact .iw-objectives li:not(.iw-done) ~ li,
+.iw-notes.iw-compact .iw-tracker-more .iw-objectives {
+  display: none;
 }

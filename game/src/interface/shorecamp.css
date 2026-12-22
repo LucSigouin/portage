@@ -1,0 +1,148 @@
+/* A field plan on the left leaf and the four station entries on the right. */
+.iw .iw-pack-link, .iw-fieldpack h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+}
+.iw .iw-pack-link { flex: none; white-space: nowrap; }
+.iw .iw-pack-link .iw-ico, .iw-fieldpack h3 .iw-ico { width: 1.7rem; height: 1.7rem; }
+.iw .iw-body.iw-campsite {
+  display: grid;
+  grid-template-columns: minmax(16rem, 34%) 1fr;
+  align-items: start;
+  padding-block: .7rem;
+}
+.iw .iw-camp-list {
+  list-style: none;
+  padding: 0 0 0 1.35rem;
+  margin: 0;
+  border-left: .09rem solid var(--iw-ink-faint);
+}
+.iw-fieldpack {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  align-content: start;
+  padding: .45rem 1rem .3rem 0;
+}
+.iw .iw-fieldpack h3, .iw .iw-station-row h3 { font: italic 1.42rem / 1.1 var(--iw-serif); margin: 0; }
+.iw-campsite p { font: 1rem / 1.3 var(--iw-serif); margin: .15rem 0; }
+.iw .iw-packed, .iw .iw-map-key, .iw .iw-pack-note, .iw .iw-station-row small {
+  font: .92rem / 1.3 var(--iw-hand);
+  color: var(--iw-ink-soft);
+}
+.iw-camp-plan {
+  cursor: crosshair;
+  width: min(11.7rem, 23.5vh);
+  aspect-ratio: 1;
+  margin: 1.5rem auto 2.8rem;
+  position: relative;
+  border-radius: 50%;
+  box-shadow: 0 0 0 .08rem #817865;
+  background:
+    linear-gradient(90deg, transparent 49.6%, #60473228 50%, transparent 50.5%),
+    linear-gradient(0deg, transparent 49.6%, #60473228 50%, transparent 50.5%),
+    radial-gradient(closest-side, #75967942 49%, #607e6f88 50%, #90a87d28 51%, #d7c28435);
+}
+.iw-compass-rose, .iw-plan-left, .iw-plan-right, .iw-plan-back {
+  position: absolute;
+  white-space: nowrap;
+  font: .84rem / 1 var(--iw-hand);
+  color: var(--iw-ink-soft);
+}
+.iw-compass-rose { left: 50%; bottom: calc(100% + .31rem); transform: translateX(-50%); color: var(--iw-ink); }
+.iw-plan-left, .iw-plan-right { top: 50%; transform: translateY(-50%); }
+.iw-plan-left { right: calc(100% + .27rem); }
+.iw-plan-right { left: calc(100% + .27rem); }
+.iw-plan-back { top: calc(100% + .21rem); left: 50%; transform: translateX(-50%); }
+.iw-here, .iw-camp-spot { position: absolute; transform: translate(-50%,-50%); }
+.iw-here {
+  top: 50%; left: 50%; width: 5.6%; aspect-ratio: 1; border-radius: 50%;
+  background: var(--iw-rust); border: .1rem solid var(--iw-ink); box-shadow: 0 0 0 .09rem var(--iw-paper);
+}
+/* Only the illustrated circle moves out of a cluster. Its dot and the start
+   of the line are at the exact scale of the twelve-metre rim. */
+.iw-camp-pin { display: contents; }
+.iw-camp-lead {
+  position: absolute; height: 0; transform-origin: left center; pointer-events: none;
+}
+.iw-camp-lead::before, .iw-camp-lead::after { content: ''; position: absolute; background: var(--iw-ink); }
+.iw-camp-lead::before { left: 0; top: -.04rem; width: 100%; height: max(1px, .08rem); }
+.iw-camp-lead::after {
+  left: 0; top: 0; width: .3rem; aspect-ratio: 1; border-radius: 50%; transform: translate(-50%,-50%);
+  pointer-events: auto; cursor: help;
+}
+.iw .iw-camp-spot {
+  width: 14.5%; height: 14.5%; display: grid; grid-template: 100% / 100%; place-items: center;
+  z-index: 1; border-radius: 50%; color: var(--iw-ink); background: var(--iw-paper-bright);
+  font: 1.18rem / 1 var(--iw-serif); cursor: help;
+}
+.iw-camp-spot::before {
+  content: ''; position: absolute; inset: 0; border-radius: 50%; border: max(1px, .09rem) solid var(--iw-ink);
+}
+.iw-camp-spot.iw-planned::before { border-style: dashed; border-color: var(--iw-rust-deep); }
+.iw-camp-spot .iw-i { width: 81%; height: 81%; pointer-events: none; }
+.iw .iw-camp-spot .iw-ico { width: 100%; height: 100%; }
+.iw-camp-front { position: absolute; inset: 0; pointer-events: none; }
+.iw-camp-front::after, .iw-plan-tip {
+  content: ''; background: var(--iw-rust-fill);
+  clip-path: polygon(0 0, 50% 22%, 100% 0, 50% 100%);
+}
+.iw-camp-front::after { position: absolute; width: 41%; height: 31%; left: 29.5%; bottom: -24%; }
+.iw-camp-pin:is(:hover, :focus-within) .iw-camp-spot { z-index: 3; background: #ffe1a4; }
+.iw-camp-pin:is(:hover, :focus-within) .iw-camp-lead { z-index: 2; }
+.iw-camp-pin:is(:hover, :focus-within) .iw-camp-lead::before,
+.iw-camp-pin:is(:hover, :focus-within) .iw-camp-lead::after { background: var(--iw-rust-deep); }
+.iw-map-key, .iw-camp-detail {
+  position: absolute; top: calc(100% + 1.32rem); left: 50%; transform: translateX(-50%);
+  white-space: nowrap; line-height: 1.25;
+}
+.iw-map-key { display: flex; align-items: center; gap: .24rem; }
+.iw-plan-solid, .iw-plan-dash { width: .85rem; height: .85rem; border: .095rem solid var(--iw-ink); border-radius: 50%; }
+.iw-plan-dash { border-style: dashed; border-color: var(--iw-rust-deep); }
+.iw-plan-solid, .iw-plan-tip { margin-left: .36rem; }
+.iw-plan-tip { width: .83rem; height: .67rem; }
+/* Two long compass points and a station name still fit the 15rem leaf. */
+.iw-camp-detail { display: none; pointer-events: none; font: .89rem / 1.25 var(--iw-hand); word-spacing: -.12em; }
+.iw-camp-plan:not([data-read-above]):has(.iw-camp-pin:is(:hover, :focus-within)) .iw-map-key,
+.iw-fieldpack:has([data-read-above] .iw-camp-pin:is(:hover, :focus-within)) .iw-packed { visibility: hidden; }
+/* When the legend is below the fold, borrow the line of packed names
+   above the dial. Keep the buttons still as the pointer moves. */
+.iw-camp-plan[data-read-above] .iw-camp-detail { top: auto; bottom: calc(100% + 1.6rem); }
+.iw-camp-plan:not(:has(.iw-camp-spot:focus-visible)) .iw-camp-pin:hover .iw-camp-detail,
+.iw-camp-spot:focus-visible + .iw-camp-detail,
+.iw-camp-plan:not(:has(.iw-camp-pin:hover)) .iw-camp-spot:focus + .iw-camp-detail { display: block; }
+.iw-pack-acts { margin-block: .5rem .3rem; display: flex; flex-wrap: wrap; gap: .45rem; justify-content: center; }
+.iw .iw-pack-acts .iw-btn { padding: .45rem .65rem; font-size: .98rem; }
+.iw .iw-pack-acts .iw-btn:enabled, .iw .iw-station-acts .iw-btn:first-child:enabled {
+  background: var(--iw-rust-fill); color: var(--iw-paper);
+}
+.iw .iw-station-row {
+  display: grid;
+  grid-template-columns: 3.6rem minmax(0, 1fr) auto;
+  gap: .88rem;
+  align-items: center;
+  min-height: 6.9rem;
+  padding: .7rem 0;
+}
+.iw-station-row + .iw-station-row { border-top: .08rem solid var(--iw-ink-faint); }
+.iw .iw-station-row .iw-workmark .iw-ico { width: 3.6rem; height: 3.6rem; }
+.iw .iw-station-row .iw-costs { margin: .3rem 0 0; }
+.iw .iw-station-row small { display: block; color: var(--iw-rust-deep); }
+.iw-station-acts { display: grid; gap: .4rem; }
+.iw:has(.iw-nb-layer:not(:empty)) .iw-compass { visibility: hidden; }
+
+/* Keep the pack count on one line, even with all five stations strapped on. */
+.iw .iw-fieldpack h3 { letter-spacing: .055em; font-size: 1.29rem; white-space: nowrap; }
+/* Looking over the camp keeps the notebook open at its current scroll position. */
+.iw-veil:has(.iw-see-camp:active) { opacity: 0; }
+.iw .iw-see-camp { cursor: zoom-in; user-select: none; }
+/* The plan faces the walker. The travel compass belongs to the independent chase camera. */
+.iw:has(.iw-campsite) .iw-compass { visibility: hidden; }
+
+/* A short, skippable view of the whole beach. Keep the pack on the walker's
+   shoulders visible, including on the shorter notebook screens. */
+.iw-shown:has(.iw-shore-slip) { place-items: end start; padding: 0 0 1.9rem 2.4rem; }
+.iw .iw-shore-slip { align-items: start; justify-items: start; text-align: left; max-width: min(38vw, 28rem); padding: .72rem 1.4rem .58rem; }
+.iw-shore-slip .iw-shown-title { font-size: 1.65rem; }
+.iw-shore-slip .iw-shown-hint { margin-top: 0; }

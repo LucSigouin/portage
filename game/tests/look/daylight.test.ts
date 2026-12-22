@@ -1,5 +1,5 @@
 /**
- * The time-of-day palette: day is B2 exactly and holds still, night and dusk
+ * The time-of-day palette: day matches the approved preview and holds still, night and dusk
  * are their own palettes, and nothing jumps between them.
  */
 import { describe, expect, it } from 'vitest';
@@ -10,12 +10,15 @@ const COLOURS = ['light', 'shadowTint', 'paper', 'fog', 'skyTop', 'skyLow', 'clo
 const brightness = (colour: Rgb): number => colour[0] * 0.3 + colour[1] * 0.5 + colour[2] * 0.2;
 
 describe('time-of-day palette', () => {
-  it('is B2, number for number, at noon under a clear sky', () => {
+  it('matches the Ink & Wash preview, at noon under a clear sky', () => {
     expect(paletteAt(12, 0)).toEqual(DAY);
-    // B2's constants, as in src/look/b2/palette.js.
-    expect(DAY.fog).toEqual(hex('#e0e2d8'));
-    expect(DAY.shadowTint).toEqual(hex('#8e97b6'));
-    expect(DAY.waterDeep).toEqual(hex('#587b90'));
+    // The approved daylight capture in docs/mockups/portage-ink-and-wash.png.
+    expect(DAY.skyTop).toEqual(hex('#6a9cb1'));
+    expect(DAY.skyLow).toEqual(hex('#ffdfad'));
+    expect(DAY.foam).toEqual(hex('#fffae7'));
+    expect(DAY.fog).toEqual(hex('#d4dccc'));
+    expect(DAY.shadowTint).toEqual(hex('#8496ad'));
+    expect(DAY.waterDeep).toEqual(hex('#224f67'));
     expect(DAY.light).toEqual([1, 1, 1]);
   });
 

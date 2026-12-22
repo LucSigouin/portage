@@ -29,6 +29,8 @@ export interface VoiceOptions {
   label: string;
   /** Higher wins when the bus is full. */
   priority: number;
+  /** A recorded one-shot, routed and retired like any synthesised voice. */
+  sample?: AudioBuffer;
   /** Overall level of the voice. */
   gain?: number;
   /** -1 left to +1 right. */
@@ -188,6 +190,13 @@ export function createVoicePool(graph: AudioGraph, inputs: Record<BusName, BusIn
       graph.connect(tail, send);
       graph.connect(send, inputs[options.bus].reverb);
       voice.nodes.push(send);
+    }
+    if (options.sample) {
+      const source = graph.sample(options.sample);
+      voice.nodes.push(source);
+      graph.connect(source, output);
+      voice.end = start + options.sample.duration;
+      source.start(start);
     }
     voices.push(voice);
     started.set(voice.label, (started.get(voice.label) ?? 0) + 1);

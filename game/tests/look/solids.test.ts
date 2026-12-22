@@ -86,13 +86,13 @@ describe('the rules stand trees and rocks where the look draws them', () => {
     for (const island of ISLANDS) expect(rulesScatter(island, floraMixFor(island)), island.id).toEqual(lookScatter(island, floraFor(island)));
   });
 
-  it('puts a solid at every crag, skerry, snag, heron and the great pine the look draws, and nowhere else', () => {
+  it('puts a solid at every crag, skerry, snag, heron, trail sign and the great pine the look draws, and nowhere else', () => {
     let checked = 0;
     for (const island of ISLANDS) {
       const dressing = dressIsland(island);
       const instances = [...drawnInstances(dressing.always), ...drawnInstances(dressing.close)];
       const anchors = dressingAnchors(island);
-      for (const kind of ['crag', 'skerry', 'snag', 'heron', 'signal_pine'] as const) {
+      for (const kind of ['crag', 'skerry', 'snag', 'heron', 'signal_pine', 'trail_sign'] as const) {
         expect(anchors.filter((anchor) => anchor.kind === kind).length, `${island.id} ${kind}`).toBe(dressing.counts[kind] ?? 0);
       }
       for (const anchor of anchors) {

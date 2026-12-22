@@ -11,9 +11,11 @@
 import {
   ATTACHMENTS, ATTACHMENT_IDS, HULL_TIERS, ITEMS, LOOT_TABLES, NODE_TYPES, QUEST_LIST, RECIPES, RECIPE_IDS, STATIONS, STOCK_FOOD_IDS, WILD_KINDS,
 } from '../../data/index.ts';
+import { HANDLE_WOOD, woodenHandle } from '../../data/recipes.ts';
 import type { ItemAmount, ItemCategory, ItemId, ObjectiveDefinition, ToolId } from '../../data/index.ts';
 import type { GameState } from '../../sim/index.ts';
 import { questWords } from '../../sim/index.ts';
+import { shownInLog } from '../../sim/tracking.ts';
 import type { InfoLineModel, ItemInfoModel } from './types.ts';
 
 /** The most names one line lists before it says how many more there are. */
@@ -34,7 +36,8 @@ function listed(names: string[]): string {
 
 const signed = (value: number): string => `${value > 0 ? '+' : '-'}${Math.abs(value)}`;
 
-const amounts = (list: readonly ItemAmount[]): string => list.map((entry) => `${entry.count} x ${ITEMS[entry.itemId].name}`).join(', ');
+const amounts = (list: readonly ItemAmount[], handle: boolean): string => list.map(({ itemId, count }) =>
+  handle && itemId === 'driftwood' ? '1 x wood (driftwood, log or plank)' : `${count} x ${ITEMS[itemId].name}`).join(', ');
 
 const line = (lead: string, text: string): InfoLineModel => ({ lead, text });
 
@@ -72,14 +75,14 @@ function build(itemId: ItemId): ItemInfoModel {
   const made = RECIPE_IDS.map((recipeId) => RECIPES[recipeId]).find((recipe) => recipe.output.itemId === itemId);
   if (made) {
     const where = made.station === 'hands' ? 'by hand' : `at the ${STATIONS[made.station].name.toLowerCase()}`;
-    uses.push(line('Made from', `${amounts(made.inputs)}, ${where}`));
+    uses.push(line('Made from', `${amounts(made.inputs, woodenHandle(made.id))}, ${where}`));
   }
 
   const makes: string[] = [];
   const toolFor: string[] = [];
   for (const recipeId of RECIPE_IDS) {
     const recipe = RECIPES[recipeId];
-    if (recipe.inputs.some((entry) => entry.itemId === itemId)) makes.push(ITEMS[recipe.output.itemId].name);
+    if (recipe.inputs.some((entry) => entry.itemId === itemId) || (woodenHandle(recipeId) && HANDLE_WOOD.includes(itemId))) makes.push(ITEMS[recipe.output.itemId].name);
     if (recipe.tools.includes(itemId as ToolId)) toolFor.push(ITEMS[recipe.output.itemId].name);
   }
   if (makes.length > 0) uses.push(line('Makes', listed(makes)));
@@ -134,7 +137,7 @@ export function questLines(state: GameState, itemId: ItemId): InfoLineModel[] {
   const lines: InfoLineModel[] = [];
   for (const quest of QUEST_LIST) {
     const status = state.quests[quest.id]?.status;
-    if (status !== 'active' && status !== 'ready') continue;
+    if ((status !== 'active' && status !== 'ready') || !shownInLog(state, quest.id)) continue;
     const words = questWords(state, quest.id).objectives;
     quest.objectives.forEach((objective, index) => {
       if (asks(objective, itemId)) lines.push(line('Quest', `${quest.name}. ${words[index] ?? objective.text}`));

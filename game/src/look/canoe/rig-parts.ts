@@ -6,109 +6,48 @@
  * and nothing glows in pulses: a lamp is lit or it is not.
  */
 import * as THREE from 'three';
-import { cloth } from '../b2/geo.js';
+import { GU } from '../b2/palette.js';
+import { mast, rigSail, bowLight, radio, pennant } from '../art/outfit.js';
 import {
-  BAMBOO, BOLT, CANVAS_DARK, CANVAS_LIGHT, COPPER, IRON, KIND, LOON, PAL, ROPE, SOOT, STEEL, THIN, WATER,
-  hullOf, line, mountSpace, only, partBuilder, plate, rig,
+  BAMBOO, BOLT, IRON, KIND, LOON, PAL, ROPE, STEEL, THIN, WATER,
+  hullOf, line, mountSpace, only, partBuilder, rig,
 } from './kit.ts';
-import type { AttachmentBuilder, Triple } from './kit.ts';
+import type { AttachmentBuilder, AttachmentPiece, Triple } from './kit.ts';
 
-const lerp = (from: THREE.Vector3, to: THREE.Vector3, share: number, lift = 0): Triple => {
-  const point = from.clone().lerp(to, share);
-  return [point.x, point.y + lift, point.z];
-};
-
-/** The mast and sail: a spruce mast stepped on the keelson, a boom over everyone's heads, a patched lugsail on a gaff. Down, it is furled on the boom. */
-export const mastSailPart: AttachmentBuilder = (context) => {
-  const hull = hullOf(context);
-  const root = mountSpace(context);
-  const z = context.mount[2];
-  const [top, boom, throat] = [4.35, 1.62, 3.36];
-  const tack = new THREE.Vector3(0.03, boom + 0.07, z + 0.09);
-  const clew = new THREE.Vector3(0.4, boom + 0.17, z + 2.3);
-  const head = new THREE.Vector3(0.02, throat, z + 0.07);
-  const peak = new THREE.Vector3(0.3, 4.28, z + 1.4);
-
-  const b = partBuilder(context, 102);
-  b.beam([0, hull.floor + 0.02, z], [0, top, z], 0.055, PAL.wood, { r2: 0.032 }, 8);
-  const partner = hull.gunwale(z) + 0.03;
-  b.box(hull.halfBeam(z) * 2 + 0.1, 0.045, 0.085, PAL.woodDark, { pos: [0, partner, z] });
-  b.cyl(0.085, 0.085, 0.07, IRON, { pos: [0, partner + 0.05, z], kind: KIND.METAL }, 8);
-  for (const side of [-1, 1]) b.bolt(side * (hull.halfBeam(z) - 0.02), partner + 0.03, z, BOLT, 0.02);
-  for (const turn of [0.4, 2.0, 3.6, 5.2]) b.box(0.03, 0.06, 0.045, PAL.woodLight, { pos: [Math.cos(turn) * 0.07, partner + 0.11, z + Math.sin(turn) * 0.07], rot: [0, -turn, 0] });
-  b.sphere(0.055, PAL.rust, { pos: [0, top + 0.03, z] }, 8);
-  // the boom, on an iron gooseneck, a little longer than the sail's foot
-  const boomEnd = lerp(tack, clew, 1.07, -0.07);
-  b.beam([0, boom, z + 0.04], boomEnd, 0.036, PAL.woodLight, { r2: 0.026 }, 7);
-  b.box(0.15, 0.1, 0.13, IRON, { pos: [0, boom, z + 0.03], kind: KIND.METAL });
-  for (const side of [-1, 1]) b.bolt(side * 0.08, boom, z + 0.05, BOLT, 0.015, 'x');
-  // the sheet, belayed on the boom's end in a coil
-  b.box(0.05, 0.07, 0.05, IRON, { pos: [boomEnd[0], boomEnd[1] - 0.06, boomEnd[2] - 0.08], kind: KIND.METAL });
-  for (let turn = 0; turn < 3; turn += 1) b.torus(0.07 - turn * 0.01, 0.011, ROPE, { pos: [boomEnd[0], boomEnd[1] - 0.17 - turn * 0.01, boomEnd[2] - 0.08], rot: [0, 0.3 * turn, 0], kind: KIND.ROPE }, 12);
-  // halyard made off on a cleat, shrouds to the rails, a forestay to the bow
-  b.box(0.03, 0.14, 0.045, PAL.woodDark, { pos: [0.07, 1.0, z + 0.02] });
-  for (let turn = 0; turn < 3; turn += 1) b.torus(0.075 - turn * 0.011, 0.012, ROPE, { pos: [0.095 + turn * 0.011, 0.9 - turn * 0.011, z + 0.02], rot: [0, Math.PI / 2, 0.2 * turn], kind: KIND.ROPE }, 12);
-  rig(b, [0.055, 1.02, z + 0.02], [0.04, top - 0.25, z + 0.03], 0.007);
-  for (const side of [-1, 1]) rig(b, [0, throat + 0.28, z], [side * hull.halfBeam(z + 0.13), hull.gunwale(z + 0.13) + 0.04, z + 0.13]);
-  // the forestay comes down to the stem head, a hand to port of the lantern pole
-  const stay = hull.bow * 0.975;
-  rig(b, [0, top - 0.22, z], [-0.06, hull.gunwale(stay) + 0.06, stay]);
-
-  // up: the gaff hoisted, the sail set
-  const up = partBuilder(context, 122);
-  up.beam([0, throat - 0.03, z + 0.03], lerp(head, peak, 1.1, 0.04), 0.03, PAL.woodLight, { r2: 0.022 }, 7);
-  up.box(0.13, 0.09, 0.12, IRON, { pos: [0, throat - 0.03, z + 0.02], kind: KIND.METAL });
-  for (const corner of [clew, peak]) for (const offset of [-0.03, 0, 0.03]) up.torus(0.042, 0.01, ROPE, { pos: [corner.x + offset * 0.3, corner.y - 0.03, corner.z + offset], rot: [0, 0.3, 0], id: 0.71, kind: KIND.ROPE }, 8);
-  for (const y of [2.0, 2.4, 2.8, 3.15]) up.torus(0.075, 0.012, PAL.woodDark, { pos: [0, y, z], rot: [Math.PI / 2, 0, 0], id: 0.72 }, 10);
-  const patch = (i: number, j: number): [string, number] | null => {
-    if ((i === 2 || i === 3) && (j === 2 || j === 3)) return [PAL.rust, 0.81];
-    if ((i === 5 || i === 6) && (j === 6 || j === 7)) return [PAL.canvasSage, 0.83];
-    if (i === 1 && (j === 8 || j === 9)) return [PAL.ochre, 0.85];
-    if (i === 6 && j === 1) return ['#8fa7b3', 0.87];
-    if (i === 4 && j === 10) return [PAL.rustLight, 0.89];
-    return null;
-  };
-  const patchRect: Record<string, [number, number, number, number]> = { 0.81: [2, 2, 4, 4], 0.83: [5, 6, 7, 8], 0.85: [1, 8, 2, 10], 0.87: [6, 1, 7, 2], 0.89: [4, 10, 5, 11] };
-  const sail = cloth(
-    8, 12,
-    (i, j) => patch(i, j)?.[0] ?? (Math.floor(j / 3) % 2 ? CANVAS_DARK : CANVAS_LIGHT),
-    (i, j) => patch(i, j)?.[1] ?? 0.2 + Math.floor(j / 3) * 0.02,
-    { size: [tack.distanceTo(clew), tack.distanceTo(head)], patch: (i, j) => { const mended = patch(i, j); return mended ? patchRect[String(mended[1])] : null; } },
-  );
-  const normal = new THREE.Vector3().subVectors(clew, tack).cross(new THREE.Vector3().subVectors(head, tack)).normalize();
-  if (normal.x < 0) normal.negate();
-  const [foot, gaff] = [new THREE.Vector3(), new THREE.Vector3()];
-  // The cloth breathes: one slow swell of the belly, and a luff so small and slow it never reads as a ripple.
-  const fill = (time: number): void => {
-    const belly = 0.3 + Math.sin(time * 0.5) * 0.035;
-    (sail.userData.update as (place: (u: number, v: number, out: THREE.Vector3) => void) => void)((u, v, out) => {
-      foot.lerpVectors(tack, clew, u);
-      gaff.lerpVectors(head, peak, u);
-      out.lerpVectors(foot, gaff, v);
-      const swell = Math.sin(Math.PI * u) * Math.sin(Math.PI * v);
-      const luff = Math.sin(u * 5 - time * 0.7 + v * 3) * 0.008 * u * (0.4 + 0.6 * v);
-      out.addScaledVector(normal, swell * belly + luff).applyMatrix4(root);
-    });
-  };
-  fill(0);
-  const raised = new THREE.Group();
-  raised.add(up.mesh(), sail);
-
-  // down: the gaff lowered onto the boom, the sail furled between them and tied with gaskets
-  const down = partBuilder(context, 123);
-  const along = (share: number, lift: number): Triple => lerp(tack, clew, share, lift);
-  down.beam([0, boom + 0.27, z + 0.05], along(0.66, 0.2), 0.03, PAL.woodLight, { r2: 0.022 }, 7);
-  down.box(0.13, 0.09, 0.12, IRON, { pos: [0, boom + 0.27, z + 0.04], kind: KIND.METAL });
-  const lumps = 9;
-  for (let lump = 0; lump < lumps; lump += 1) {
-    const share = 0.05 + (lump / (lumps - 1)) * 0.86;
-    const size = 0.085 + (lump % 3) * 0.012 - share * 0.02;
-    down.sphere(size, lump % 2 ? CANVAS_DARK : CANVAS_LIGHT, { pos: along(share, 0.07), scale: [0.9, 0.95, 1.75], kind: KIND.CLOTH }, 8);
+/** Wind moves the cloth and both faces of its painted motif together. The
+ * envelope vanishes on all four edges, so the rings stay on the spars.
+ * Precompute both harmonics once. A frame needs only two sine values. */
+function fillSail(mesh: THREE.Mesh, mount: Triple): (time: number) => void {
+  const pos = mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
+  const rest = new Float32Array(pos.count);
+  const sway = new Float32Array(pos.count);
+  pos.setUsage(THREE.DynamicDrawUsage);
+  for (let i = 0; i < pos.count; i++) {
+    const z = pos.getZ(i);
+    const y = pos.getY(i) + mount[1];
+    const v = (y - 1.859 - .087 * z) / (1.518 + .431 * z);
+    const u = (z - .092) / (2.463 - .889 * v);
+    rest[i] = pos.getX(i);
+    if (u > 0 && u < 1 && v > 0 && v < 1) sway[i] = Math.sin(Math.PI * u) * Math.sin(Math.PI * v);
   }
-  for (const share of [0.12, 0.33, 0.55, 0.77, 0.93]) down.torus(0.1 - share * 0.02, 0.011, ROPE, { pos: along(share, 0.05), id: 0.71, kind: KIND.ROPE }, 10);
+  return (time) => {
+    const breath = .023 * Math.sin(time * .84) + .007 * Math.sin(time * 1.83);
+    for (let i = 0; i < pos.count; i++) pos.setX(i, rest[i] + sway[i] * breath);
+    pos.needsUpdate = true;
+  };
+}
 
-  const lowered = down.mesh();
+/** A lug sail with a painted sunset, or a roll tied to the boom. */
+export const mastSailPart: AttachmentBuilder = (context) => {
+  const b = partBuilder(context, 102), up = partBuilder(context, 122), down = partBuilder(context, 123);
+  mast(b, hullOf(context));
+  rigSail(up, false, context.finish);
+  rigSail(down, true, context.finish);
+  const raised = new THREE.Group(), lowered = down.mesh();
+  const sail = up.mesh();
+  const fill = fillSail(sail, context.mount);
   const group = new THREE.Group();
+  raised.add(sail);
   group.add(b.mesh(), raised, lowered);
   lowered.visible = false;
   return {
@@ -153,37 +92,20 @@ export const rudderPart: AttachmentBuilder = (context) => {
 
 /** The lantern mast: a pole through the bow deck, an iron crook, and a jar lamp under a tin cap. Lit or dark by the canoe's own state. */
 export const lanternMastPart: AttachmentBuilder = (context) => {
-  const b = partBuilder(context, 105);
-  const hull = hullOf(context);
-  const [, y, z] = context.mount;
-  const deck = hull.gunwale(z) + 0.02;
-  b.beam([0, y, z], [0, 1.52, z], 0.03, PAL.wood, { r2: 0.024 }, 7);
-  plate(b, 0, deck, z, 0.17, 0.17);
-  b.cyl(0.045, 0.045, 0.05, IRON, { pos: [0, deck + 0.04, z], kind: KIND.METAL }, 8);
-  const hook: Triple = [0, 1.72, z - 0.36];
-  b.tube([[0, 1.48, z], [0, 1.7, z - 0.03], [0, 1.82, z - 0.18], hook], 0.018, IRON, { steps: 18, kind: KIND.METAL }, 6);
-  for (const band of [1.44, 1.5]) b.torus(0.031, 0.008, IRON, { pos: [0, band, z], rot: [Math.PI / 2, 0, 0], kind: KIND.METAL }, 8);
-  for (const side of [-1, 1]) rig(b, [0, 1.25, z], [side * hull.halfBeam(z + 0.3), hull.gunwale(z + 0.3) + 0.03, z + 0.3], 0.006);
-  const lamp = (lit: boolean): THREE.Mesh => {
-    const l = partBuilder(context, 115);
-    const [, hy, hz] = hook;
-    l.torus(0.03, 0.007, IRON, { pos: [0, hy - 0.035, hz], kind: KIND.METAL }, 8);
-    l.cone(0.095, 0.075, PAL.tin, { pos: [0, hy - 0.1, hz], kind: KIND.METAL }, 8);
-    l.cyl(0.066, 0.074, 0.17, lit ? PAL.glow : '#8d8672', { pos: [0, hy - 0.225, hz], glow: lit ? 1 : 0, flat: true, kind: KIND.PLAIN }, 8);
-    l.cyl(0.085, 0.085, 0.035, IRON, { pos: [0, hy - 0.325, hz], kind: KIND.METAL }, 8);
-    for (let bar = 0; bar < 4; bar += 1) {
-      const turn = (bar / 4) * Math.PI * 2 + 0.4;
-      l.beam([Math.cos(turn) * 0.08, hy - 0.13, hz + Math.sin(turn) * 0.08], [Math.cos(turn) * 0.084, hy - 0.31, hz + Math.sin(turn) * 0.084], 0.006, IRON, { id: THIN, kind: KIND.PLAIN }, 4);
-    }
-    return l.mesh();
+  const z = context.mount[2];
+  const deck = hullOf(context).gunwale(z) + .025;
+  const drawn = (lit: boolean) => {
+    const b = partBuilder(context, 105);
+    bowLight(b, z, deck, lit);
+    return b.mesh();
   };
-  const [lit, dark] = [lamp(true), lamp(false)];
+  const lit = drawn(true), dark = drawn(false);
   const group = new THREE.Group();
-  group.add(b.mesh(), lit, dark);
+  group.add(lit, dark);
   lit.visible = false;
   return {
     object: group,
-    lamp: [0, hook[1] - 0.225, hook[2]],
+    lamp: [.061, deck + .865, z - .417],
     update: (canoe) => {
       lit.visible = canoe.lanternLit;
       dark.visible = !canoe.lanternLit;
@@ -233,51 +155,11 @@ export const winchPart: AttachmentBuilder = (context) => {
   return only(b.mesh());
 };
 
-/** The radio: a plank shack on the stern deck with the crystal set in its doorway, and a whip aerial with a red lamp that stays lit. */
+/** Enamel receiver with an aft-facing dial, two speakers and a whip aerial. */
 export const radioPart: AttachmentBuilder = (context) => {
   const b = partBuilder(context, 114);
-  const hull = hullOf(context);
   const [x, , z] = context.mount;
-  const deck = hull.gunwale(z) + 0.02;
-  const centre = x + 0.06;
-  const [width, height, depth] = [0.3, 0.32, 0.26];
-  b.box(width, height, depth, '#b08a5e', { pos: [centre, deck + height / 2, z + 0.01], kind: KIND.SIDING, seed: 0.08 });
-  for (const side of [-1, 1]) b.box(0.03, height, 0.03, PAL.woodDark, { pos: [centre + side * (width / 2), deck + height / 2, z + 0.01 - depth / 2] });
-  // the doorway faces the stern seat: the set, its dial and two knobs
-  const door = z + 0.01 - depth / 2;
-  b.box(0.22, 0.22, 0.014, SOOT, { pos: [centre, deck + 0.17, door - 0.002], flat: true, kind: KIND.PLAIN });
-  const set = b.box(0.18, 0.13, 0.03, '#8fa18b', { pos: [centre, deck + 0.15, door - 0.015], kind: KIND.METAL });
-  b.cyl(0.035, 0.035, 0.014, PAL.ochre, { pos: [centre - 0.04, deck + 0.16, door - 0.034], rot: [Math.PI / 2, 0, 0], id: set, flat: true, kind: KIND.PLAIN }, 9);
-  for (const knob of [0.035, 0.07]) b.cyl(0.012, 0.012, 0.014, PAL.cream, { pos: [centre + knob, deck + 0.13, door - 0.034], rot: [Math.PI / 2, 0, 0], flat: true, kind: KIND.PLAIN }, 6);
-  // the aft wall, which is what shows from astern: a shuttered window, the name stencilled under it, the lead-in
-  const wall = z + 0.01 + depth / 2;
-  b.box(0.13, 0.09, 0.012, SOOT, { pos: [centre - 0.05, deck + 0.215, wall + 0.002], flat: true, kind: KIND.PLAIN });
-  for (const rise of [0.165, 0.265]) b.box(0.16, 0.018, 0.016, PAL.woodDark, { pos: [centre - 0.05, deck + rise, wall + 0.006] });
-  for (const across of [-0.125, 0.025]) b.box(0.018, 0.118, 0.016, PAL.woodDark, { pos: [centre + across, deck + 0.215, wall + 0.006] });
-  b.box(0.012, 0.09, 0.014, PAL.cream, { pos: [centre - 0.05, deck + 0.215, wall + 0.006], flat: true, kind: KIND.PLAIN });
-  b.stencil('RADIO', [centre - 0.118, deck + 0.05, wall + 0.004], [1, 0, 0], [0, 1, 0], 0.062, '#4a3a2c');
-  b.cyl(0.016, 0.016, 0.03, PAL.cream, { pos: [centre + 0.1, deck + 0.25, wall + 0.012], rot: [Math.PI / 2, 0, 0], flat: true, kind: KIND.PLAIN }, 7);
-  // a tin roof pitched aft, a coil of spare copper on it, the headset on a peg
-  const roof = deck + height + 0.03;
-  b.box(width + 0.08, 0.018, depth + 0.1, PAL.tin, { pos: [centre, roof, z + 0.01], rot: [0.22, 0, 0], kind: KIND.METAL });
-  for (const side of [-1, 1]) for (const end of [-1, 1]) b.tack(centre + side * 0.15, roof + 0.012 - end * 0.035, z + 0.01 + end * 0.14, 0.009, '#6f7678');
-  for (let turn = 0; turn < 3; turn += 1) b.torus(0.05, 0.01, COPPER, { pos: [centre - 0.06, roof + 0.03 + turn * 0.016, z - 0.02], rot: [Math.PI / 2 + 0.22, 0, 0], kind: KIND.METAL }, 10);
-  b.torus(0.05, 0.007, SOOT, { pos: [centre + width / 2 + 0.012, deck + 0.2, z + 0.03], rot: [0, Math.PI / 2, 0], id: THIN, kind: KIND.PLAIN }, 10);
-  for (const cup of [-0.05, 0.05]) b.cyl(0.026, 0.026, 0.02, PAL.ochre, { pos: [centre + width / 2 + 0.016, deck + 0.2, z + 0.03 + cup], rot: [0, 0, Math.PI / 2], flat: true, kind: KIND.PLAIN }, 8);
-  // the aerial: a whip with three spreaders, stayed to the rail and the stern, a red lamp at its head
-  const foot: Triple = [centre + 0.1, roof - 0.02, z + 0.11];
-  const tall = 3.05;
-  b.beam(foot, [foot[0], tall, foot[2]], 0.018, '#7b878b', { r2: 0.008, kind: KIND.METAL }, 6);
-  for (let ring = 0; ring < 5; ring += 1) b.torus(0.03, 0.008, COPPER, { pos: [foot[0], foot[1] + 0.06 + ring * 0.035, foot[2]], rot: [Math.PI / 2, 0, 0], id: 0.77, kind: KIND.METAL }, 8);
-  // the lead-in: copper from the aerial's foot, over the eave, to the insulator on the aft wall
-  b.tube([[foot[0], foot[1] + 0.07, foot[2] + 0.03], [foot[0], roof - 0.02, wall + 0.075], [centre + 0.1, deck + 0.25, wall + 0.03]], 0.005, COPPER, { steps: 8, id: THIN, flat: true, kind: KIND.PLAIN }, 4);
-  for (const [rise, half] of [[2.2, 0.34], [2.5, 0.26], [2.8, 0.18]]) {
-    b.beam([foot[0], rise, foot[2] - half], [foot[0], rise, foot[2] + half], 0.011, '#7b878b', { kind: KIND.METAL }, 4);
-    b.box(0.045, 0.045, 0.045, IRON, { pos: [foot[0], rise, foot[2]], kind: KIND.METAL });
-  }
-  b.sphere(0.04, '#d2553d', { pos: [foot[0], tall + 0.03, foot[2]], glow: 0.7, flat: true }, 7);
-  rig(b, [foot[0], 1.9, foot[2]], [hull.halfBeam(z - 0.04), hull.gunwale(z - 0.04) + 0.03, z - 0.04], 0.005);
-  rig(b, [foot[0], 1.9, foot[2]], [0, hull.gunwale(hull.stern) + 0.05, hull.stern - 0.06], 0.005);
+  radio(b, x, hullOf(context).gunwale(z) + .022, z);
   return only(b.mesh());
 };
 
@@ -350,11 +232,11 @@ export const rainCatcherPart: AttachmentBuilder = (context) => {
   };
 };
 
-/** The flag: Wren's red pennant on a raked staff, carried on an iron bracket off the stern rail. It trails aft and moves slowly. */
+/** Wren's pennant on the stern rail. In the paint sketch it trails aft.
+ * On the lake it turns around the halyard and catches the shore's gust. */
 export const flagPart: AttachmentBuilder = (context) => {
   const b = partBuilder(context, 124);
   const hull = hullOf(context);
-  const root = mountSpace(context);
   const [x, y, z] = context.mount;
   const rail = z - 0.14;
   b.tube([[hull.halfBeam(rail) - 0.02, hull.gunwale(rail) + 0.01, rail], [(hull.halfBeam(rail) + x) / 2, y - 0.05, z - 0.07], [x, y, z]], 0.014, IRON, { steps: 8, kind: KIND.METAL }, 5);
@@ -362,7 +244,9 @@ export const flagPart: AttachmentBuilder = (context) => {
   b.cyl(0.028, 0.028, 0.07, IRON, { pos: [x, y + 0.02, z], kind: KIND.METAL }, 7);
   const staffTop: Triple = [x, y + 1.08, z + 0.1];
   b.beam([x, y, z], staffTop, 0.014, PAL.woodDark, {}, 5);
-  b.sphere(0.026, PAL.ochre, { pos: [staffTop[0], staffTop[1] + 0.02, staffTop[2]] }, 7);
+  b.sphere(0.047, PAL.ochre, { pos: [staffTop[0], staffTop[1] + 0.02, staffTop[2]] }, 7);
+  b.cyl(.027, .031, .061, '#c99941', {pos: [x,staffTop[1] - .035,staffTop[2] - .002], kind: KIND.METAL}, 9);
+  b.cyl(.042, .036, .033, PAL.rust, {pos:[x,y + .062,z + .006]}, 8);
   for (const tie of [0.06, 0.3]) b.torus(0.018, 0.005, ROPE, { pos: [x, staffTop[1] - tie, staffTop[2] - tie * 0.09], rot: [Math.PI / 2, 0, 0], id: THIN, kind: KIND.PLAIN }, 6);
   // the halyard down the staff to a cleat, a brass collar where the staff was scarfed
   b.box(0.02, 0.07, 0.03, PAL.woodLight, { pos: [x, y + 0.3, z + 0.045] });
@@ -370,20 +254,33 @@ export const flagPart: AttachmentBuilder = (context) => {
   b.cyl(0.02, 0.02, 0.05, '#c9a14a', { pos: [x, y + 0.52, z + 0.048], rot: [0.09, 0, 0], kind: KIND.METAL }, 7);
   b.bolt(x, y + 0.02, z - 0.03, BOLT, 0.012, 'z');
   b.box(0.05, 0.02, 0.05, IRON, { pos: [x, y - 0.02, z], kind: KIND.METAL });
-  const [fly, hoist] = [0.78, 0.3];
-  const pennant = cloth(7, 2, (i) => (i === 0 ? PAL.cream : PAL.rust), (i) => (i === 0 ? 0.905 : 0.9), { size: [fly, hoist] });
-  const wave = (time: number): void => {
-    (pennant.userData.update as (place: (u: number, v: number, out: THREE.Vector3) => void) => void)((u, v, out) => {
-      const tall = hoist * (1 - 0.8 * u);
-      const sway = Math.sin(u * 4 - time * 1.1) * 0.04 * u;
-      const lift = Math.cos(u * 3 - time * 0.9) * 0.014 * u - u * 0.1;
-      out.set(x + sway, staffTop[1] - 0.18 + (v - 0.5) * tall + lift, staffTop[2] - 0.012 + u * fly).applyMatrix4(root);
-    });
+  const bunting = partBuilder(context, 125);
+  pennant(bunting, staffTop[0], staffTop[1] - .04, staffTop[2] - .008, context.finish);
+  const flag = bunting.mesh();
+  const pos = flag.geometry.getAttribute('position') as THREE.BufferAttribute;
+  pos.setUsage(THREE.DynamicDrawUsage);
+  const rest = pos.array.slice();
+  const wave: NonNullable<AttachmentPiece['update']> = (canoe, time) => {
+    const wind = GU.uWind.value;
+    const at = canoe.position;
+    const turn = at && wind.z > .05 ? Math.atan2(wind.x, wind.y) + (canoe.heading ?? 0) : 0;
+    flag.rotation.y = turn;
+    flag.position.set(-.092 * Math.sin(turn), 0, .092 * (1 - Math.cos(turn)));
+    // Same travelling wave as breeze() in b2/palette.js.
+    const phase = at ? (at.x * wind.x + at.z * wind.y) * .17 - time * (1.49 + wind.z * .056) : 0;
+    const pull = at ? Math.min(.3, .048 + wind.z * .021) * (.58 + .33 * Math.sin(phase) + .16 * Math.sin(.57 * phase + 1.1)) : 0;
+    const flutter = at ? GU.uBreeze.value : 1;
+    const speed = at ? 2.1 + wind.z * .18 : 1;
+    for (let i = 0; i < pos.count; i++) {
+      const u = Math.max(0, (rest[i * 3 + 2] - .1) / .762) * flutter;
+      pos.setX(i, rest[i * 3] + Math.sin(u * 4 - time * 1.1 * speed) * (.06 + pull * .18) * u);
+      pos.setY(i, rest[i * 3 + 1] + (Math.cos(u * 3 - time * .9 * speed) * .019 + pull * .2) * u);
+    }
+    pos.needsUpdate = true;
   };
-  wave(0);
   const group = new THREE.Group();
-  group.add(b.mesh(), pennant);
-  return { object: group, update: (_canoe, time) => wave(time) };
+  group.add(b.mesh(), flag);
+  return { object: group, update: wave };
 };
 
 /** The figurehead: Tink's cedar loon on the stem, black head and necklace, checkered back, a red eye, the bill leading the way. */

@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { buildCanoeBuilderPanel, buildCraftingPanel, buildHudModel } from '../../src/client/viewmodels/index.ts';
+import type { UpgradePreview } from '../../src/client/panels.ts';
 import type { PanelModel } from '../../src/client/viewmodels/index.ts';
 import { collectText } from '../../src/interface/dom.ts';
 import type { ViewNode } from '../../src/interface/dom.ts';
@@ -12,7 +13,7 @@ import { notesView, panelView } from '../../src/interface/views.ts';
 import { createDefaultSettings } from '../../src/settings/index.ts';
 import { addPlayer, dispatch } from '../../src/sim/index.ts';
 import type { GameState } from '../../src/sim/index.ts';
-import { build, give, newGame } from '../support.ts';
+import { build, give, newGame, teleport } from '../support.ts';
 
 const settings = createDefaultSettings();
 const frame = { title: 'Panel', close: { label: 'Close', intent: { type: 'close_panel' as const }, enabled: true, note: null } };
@@ -30,8 +31,11 @@ const labelled = (nodes: ViewNode[], label: string): ViewNode | undefined => pin
 
 const craftingPage = (state: GameState, playerId = 0): ViewNode[] =>
   panelView({ ...frame, ...buildCraftingPanel(state, playerId) } as PanelModel);
-const builderPage = (state: GameState, playerId = 0): ViewNode[] =>
-  panelView({ ...frame, ...buildCanoeBuilderPanel(state, playerId) } as PanelModel);
+// The list shows all rows together. The illustrated view shows only its selected piece.
+const builderPage = (state: GameState, playerId = 0, guide: UpgradePreview = { id: 'hull-1', view: 'list' }): ViewNode[] => {
+  const panel = buildCanoeBuilderPanel(state, playerId, 'builder', undefined, undefined, undefined, guide);
+  return panelView({ ...frame, ...panel } as PanelModel);
+};
 const notes = (state: GameState, playerId = 0): ViewNode[] => notesView(buildHudModel(state, settings, 0, playerId));
 
 describe('the pin on a row', () => {
@@ -51,6 +55,26 @@ describe('the pin on a row', () => {
     expect(labelled(craftingPage(state), 'Pin Rope')).toBeUndefined();
   });
 
+  it('retires a finished tool from the notes but still lets its maker unpin it in Craft', () => {
+    const state = newGame();
+    give(state, 'stone', 2);
+    give(state, 'driftwood', 1);
+    give(state, 'fiber', 5);
+    for (const recipeId of ['rope', 'stone_knife'] as const) {
+      dispatch(state, { type: 'pin_recipe', recipeId, pinned: true });
+    }
+    expect(withClass(notes(state), 'iw-pin')).toHaveLength(2);
+    expect(dispatch(state, { type: 'craft', recipeId: 'stone_knife' }).ok).toBe(true);
+    expect(dispatch(state, { type: 'craft', recipeId: 'rope' }).ok).toBe(true);
+    expect(withClass(notes(state), 'iw-pin').map((card) => card.attributes['data-pin'])).toEqual(['recipe:rope']);
+    const unpin = { type: 'pin_recipe', recipeId: 'stone_knife', pinned: false } as const;
+    expect(labelled(craftingPage(state), 'Unpin Stone knife')?.intent).toEqual({ type: 'command', command: unpin });
+    expect(dispatch(state, unpin).ok).toBe(true);
+    expect(labelled(craftingPage(state), 'Unpin Stone knife')).toBeUndefined();
+    expect(labelled(craftingPage(state), 'Pin Stone knife')).toBeUndefined();
+    expect(labelled(craftingPage(state), 'Unpin Rope')).toBeDefined();
+  });
+
   it('is one player\'s own on a recipe: a crewmate\'s row stays empty', () => {
     const state = newGame();
     const mate = addPlayer(state)!;
@@ -58,12 +82,19 @@ describe('the pin on a row', () => {
     expect(labelled(craftingPage(state, mate.id), 'Pin Rope')).toBeDefined();
   });
 
-  it('is on the next hull and on every piece not built yet in the builder, and is the crew\'s', () => {
+  it('is on the next hull and every unbuilt piece the crew has discovered', () => {
     const state = newGame();
     const mate = addPlayer(state)!;
     build(state, 'cargo_rack');
     const panel = buildCanoeBuilderPanel(state);
-    const open = panel.attachments.filter((row) => !row.built);
+    const open = panel.attachments.filter(row => !row.built && row.id !== 'flag' && row.id !== 'figurehead');
+    expect(labelled(builderPage(state), 'Pin Flag')).toBeUndefined();
+    expect(labelled(builderPage(state), 'Pin Figurehead')).toBeUndefined();
+    expect(labelled(builderPage(state, 0, { id: 'flag', view: 'on' }), 'Pin Flag')).toBeUndefined();
+    give(state, 'signal_flag');
+    expect(labelled(builderPage(state), 'Pin Flag')).toBeDefined();
+    expect(labelled(builderPage(state, 0, { id: 'flag', view: 'on' }), 'Pin Flag')).toBeDefined();
+    delete state.keyItems.signal_flag;
     expect(panel.attachments.find((row) => row.id === 'cargo_rack')).toMatchObject({ built: true, pin: null });
     expect(pinButtons(builderPage(state))).toHaveLength(open.length + 1);
     expect(labelled(builderPage(state), 'Pin Patched canoe')!.intent)
@@ -77,6 +108,23 @@ describe('the pin on a row', () => {
 });
 
 describe('the pin cards on the field notes', () => {
+  it('uses one space beside the gum count for a clue or a bearing and keeps folded cards short', () => {
+    const state = newGame(62148);
+    teleport(state, 'supper_rock', 54.88, 715);
+    give(state, 'driftwood', 1);
+    dispatch(state, { type: 'pin_recipe', recipeId: 'pitch', pinned: true });
+    const hints = () => withClass(notes(state), 'iw-pin-source').map(node => collectText([node]).trim());
+    expect(hints()).toEqual(['Try the woods']);
+    teleport(state, 'supper_rock', 69.92, 715);
+    expect(hints()).toEqual(['19 m E']);
+    teleport(state, 'supper_rock', 54.88, 715);
+    for (const recipeId of ['rope', 'stone_knife'] as const) dispatch(state, { type: 'pin_recipe', recipeId, pinned: true });
+    const folded = withClass(notes(state), 'iw-pin-folded');
+    expect(folded).toHaveLength(3);
+    expect(collectText(folded)).not.toContain('Try the woods');
+    expect(hints()).toEqual([]);
+  });
+
   it('are not there with nothing pinned', () => {
     expect(withClass(notes(newGame()), 'iw-pins')).toHaveLength(0);
   });

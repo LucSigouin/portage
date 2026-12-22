@@ -166,8 +166,8 @@ export class Builder {
     return this.add(g, color, { ...o, scale: s3 });
   }
 
-  torus(r, tube, color, o = {}, seg = 14) {
-    const g = cached(`tor${r.toFixed(3)}_${tube.toFixed(3)}_${seg}`, () => alongAround(new THREE.TorusGeometry(r, tube, 6, seg), Math.PI * 2 * r, Math.PI * 2 * tube));
+  torus(r, tube, color, o = {}, seg = 14, radial = 6) {
+    const g = cached(`tor${r.toFixed(3)}_${tube.toFixed(3)}_${seg}_${radial}`, () => alongAround(new THREE.TorusGeometry(r, tube, radial, seg), Math.PI * 2 * r, Math.PI * 2 * tube));
     return this.add(g, color, o);
   }
 

@@ -17,8 +17,13 @@ import { buildCrewHostPanel, buildCrewJoinPanel } from './crew.ts';
 import { buildFeedbackPanel, withFeedbackEntry } from './feedback.ts';
 import { withFullscreenEntry } from './fullscreen.ts';
 import { buildCastPanel } from './cast.ts';
+import { changelog } from './changelog.ts';
+import { reunionNote, tripDistance, tripDay, visitedIslands } from '../expedition.ts';
 import { buildNotebookPanel, buildTripPlanCard } from './notebook.ts';
 import { buildHudModel } from './hud.ts';
+import { primaryKey } from './format.ts';
+import type { PinCardModel } from './pins.ts';
+import { shorePrompt } from './put-in.ts';
 import {
   buildConfirmModel, buildCreditsPanel, buildHowToPlayPanel, buildLobbyModel, buildPausePanel, buildSaveSlotsPanel,
 } from './menus.ts';
@@ -59,6 +64,10 @@ export interface InterfaceModelInput {
   hostId?: PlayerId | null;
   /** True on a guest's screen while it has had no word from the host: the HUD says so until it has. */
   hostQuiet?: boolean;
+  /** This player has just landed and has yet to unpack a camp. */
+  offerUnpack?: boolean;
+  /** Shared between the card and the little red pins drawn on the island. */
+  pins?: PinCardModel[];
   paused: boolean;
   /** Bearing the camera looks along, radians. */
   cameraYaw: number;
@@ -66,6 +75,9 @@ export interface InterfaceModelInput {
   slots: readonly SlotSummary[];
   latestSlot: number | null;
   currentSlot: number | null;
+  expedition?: import('../expedition.ts').Logbook;
+  temporarySaves?: boolean;
+  unsaved?: boolean;
   /** Wall clock, milliseconds. */
   now: number;
   /** The key binding waiting for a key, or null. */
@@ -82,11 +94,13 @@ export interface InterfaceModelInput {
   /** Full screen's state (`client/fullscreen.ts`). Null or absent where the browser has no Fullscreen API: no line then. */
   fullscreen?: import('../fullscreen.ts').FullscreenView | null;
   /** The words of the built view while it holds the screen (`builtWords`). Null or absent the rest of the time. */
-  built?: { kicker: string; title: string; text: string } | null;
+  built?: { shore?: boolean; kicker: string; title: string; text: string } | null;
   /** The arrival card on the screen this frame (`ArrivalQueue.model`). Null or absent the rest of the time. */
   arrival?: ArrivalModel | null;
+  work?: import('../fieldwork.ts').FieldWork | null;
   /** True while Tom's trip plan stands over a new game (`Session.tripPlan`). */
   tripPlan?: boolean;
+  shore?: import('../../sim/index.ts').ShorePhase;
   debug: DebugModel | null;
 }
 
@@ -95,7 +109,7 @@ const isGuestScreen = (input: InterfaceModelInput): boolean =>
   input.hostId !== null && input.hostId !== undefined && input.hostId !== (input.playerId ?? 0);
 
 const PANEL_TITLES: Readonly<Record<PanelId, string>> = {
-  settings: 'Settings', how_to_play: 'How to Play', credits: 'Credits', pause: 'Paused', save_slots: 'Save slots',
+  settings: 'Settings', how_to_play: 'How to Play', changelog: 'Changelog', credits: 'Credits', pause: 'Paused', save_slots: 'Save slots',
   inventory: 'Inventory', crafting: 'Crafting', canoe_builder: 'Canoe builder', quest_log: 'Quest log', map: 'Map',
   dialogue: 'Conversation', confirm: 'Confirm', crew_host: 'Host a crew', crew_join: 'Join a crew',
   feedback: 'Feedback', character_select: 'Pick who you are', notebook: 'Notebook',
@@ -117,10 +131,21 @@ export function buildPanelModel(panel: PanelId, input: InterfaceModelInput): Pan
       return { ...frame, ...buildSettingsPanel(input.settings, input.panels.settingsTab, input.capture, input.bindingNotice) };
     case 'how_to_play':
       return { ...frame, ...buildHowToPlayPanel(input.settings) };
-    case 'credits':
-      return { ...frame, ...buildCreditsPanel(game?.flags.beacon_lit === true) };
+    case 'changelog':
+      return { ...frame, ...changelog };
+    case 'credits': {
+      const credits = buildCreditsPanel(game?.flags.beacon_lit === true);
+      if (game && credits.completed) {
+        const memory = reunionNote(game);
+        if (memory) credits.lines.push('', memory);
+        const islands = visitedIslands(game);
+        credits.lines.push(`Day ${tripDay(game)} · ${tripDistance(game.statistics.distancePaddled)} paddled · ${islands} ${islands === 1 ? 'island' : 'islands'} visited`,
+          'Find the whole journey in the notebook under Our trip.');
+      }
+      return { ...frame, ...credits };
+    }
     case 'pause': {
-      const pause = buildPausePanel(input.progressText, input.crew ?? null, isGuestScreen(input));
+      const pause = buildPausePanel(input.progressText, input.crew ?? null, isGuestScreen(input), input.temporarySaves, input.unsaved);
       return { ...frame, ...pause, buttons: withFeedbackEntry(withFullscreenEntry(pause.buttons, input.fullscreen)) };
     }
     case 'feedback':
@@ -129,20 +154,21 @@ export function buildPanelModel(panel: PanelId, input: InterfaceModelInput): Pan
       // Its way out is Back: to the save slots or the join card it came from.
       return input.cast ? { ...frame, close: { ...frame.close, label: 'Back' }, ...buildCastPanel(input.cast, input.crew ?? null) } : null;
     case 'save_slots':
-      return { ...frame, ...buildSaveSlotsPanel(input.slots, input.now, input.currentSlot) };
+      return { ...frame, ...buildSaveSlotsPanel(input.slots, input.now, input.currentSlot, input.temporarySaves) };
     case 'inventory':
-      return game ? { ...frame, ...buildInventoryPanel(game, playerId, input.settings.controls.keyBindings) } : null;
+      return game ? { ...frame, ...buildInventoryPanel(game, playerId, input.settings.controls.keyBindings, input.settings.accessibility.patternedMeters) } : null;
     case 'crafting':
-      return game ? { ...frame, ...buildCraftingPanel(game, playerId, input.settings.controls.keyBindings, input.panels.craftTab) } : null;
+      return game ? { ...frame, ...buildCraftingPanel(game, playerId, input.settings.controls.keyBindings, input.panels.craftTab, input.panels.fireFacing !== undefined) } : null;
     case 'canoe_builder':
-      return game ? { ...frame, ...buildCanoeBuilderPanel(game, playerId, input.panels.boatTab, input.settings.controls.keyBindings) } : null;
+      return game ? { ...frame, ...buildCanoeBuilderPanel(game, playerId, input.panels.boatTab,
+        input.settings.controls.keyBindings, input.panels.preview, input.panels.campAim, input.panels.upgrade, isGuestScreen(input)) } : null;
     case 'quest_log':
-      return game ? { ...frame, ...buildQuestLogPanel(game, playerId) } : null;
+      return game ? { ...frame, ...buildQuestLogPanel(game, playerId, input.settings.controls.keyBindings, input.settings.gameplay.hints) } : null;
     case 'map':
-      return game ? { ...frame, ...buildMapPanel(game, playerId) } : null;
+      return game ? { ...frame, ...buildMapPanel(game, playerId, input.cameraYaw) } : null;
     case 'notebook':
       // A jar's card says what it is in its own title; the book is the Notebook.
-      return game ? { ...frame, ...buildNotebookPanel(game, input.panels.notebook, input.settings.controls.keyBindings) } : null;
+      return game ? { ...frame, ...buildNotebookPanel(game, input.panels.notebook, input.settings.controls.keyBindings, playerId, input.expedition) } : null;
     case 'dialogue': {
       const body = game ? buildDialoguePanel(game, playerId) : null;
       return body ? { ...frame, ...body } : null;
@@ -165,21 +191,40 @@ export function buildInterfaceModel(input: InterfaceModelInput): InterfaceModel 
   const { panels, settings, game } = input;
   const top = topPanel(panels);
   const beneath = top === 'confirm' ? panels.stack[panels.stack.length - 2] ?? null : top;
+  const hud = game ? buildHudModel(game, settings, input.cameraYaw, input.playerId ?? 0,
+    input.hostId ?? null, input.hostQuiet ?? false, input.offerUnpack, input.pins) : null;
+  const note = game && input.tripPlan && panels.screen === 'game' ? buildTripPlanCard(game, settings.controls.keyBindings) : null;
+  if (hud && game && input.shore && !top && !input.built) {
+    hud.prompt = shorePrompt(game, settings, input.shore);
+    hud.hint = null;
+    // The action strip already opens the notebook. Leave just Tom's reading on the loose page.
+    if (note) note.notebook = null;
+  }
   return {
     screen: panels.screen,
     uiScale: settings.accessibility.uiScale,
     patternedMeters: settings.accessibility.patternedMeters,
     paused: input.paused,
-    lobby: panels.screen === 'lobby' ? withLobbyFeedback(withLobbyFullscreen(buildLobbyModel(input.slots, input.latestSlot, input.crew ?? null), input.fullscreen)) : null,
-    hud: game ? buildHudModel(game, settings, input.cameraYaw, input.playerId ?? 0, input.hostId ?? null, input.hostQuiet ?? false) : null,
+    lobby: panels.screen === 'lobby' ? withLobbyFeedback(withLobbyFullscreen({
+      ...buildLobbyModel(input.slots, input.latestSlot, input.crew ?? null, input.temporarySaves),
+      masterVolume: settings.audio.master,
+      reduceMotion: settings.accessibility.reduceCameraMotion,
+    }, input.fullscreen)) : null,
+    hud,
     toasts: input.toasts,
     panel: beneath ? buildPanelModel(beneath, input) : null,
     openPanels: [...panels.stack],
-    confirm: top === 'confirm' && panels.confirm ? buildConfirmModel(panels.confirm, isGuestScreen(input)) : null,
-    built: input.built ? { ...input.built, hint: 'Any key', dismiss: { type: 'end_built_view' } } : null,
-    chart: game ? { pings: chartPings(game), named: game.discoveredIslands } : null,
+    confirm: top === 'confirm' && panels.confirm ? buildConfirmModel(panels.confirm, isGuestScreen(input), input.temporarySaves) : null,
+    built: input.built ? {
+      ...input.built,
+      hint: input.built.shore && settings.controls.keyBindings.moveForward.length
+        ? primaryKey(settings.controls.keyBindings, 'moveForward') + ' to walk · Esc for camp' : 'Any key',
+      dismiss: { type: 'end_built_view' },
+    } : null,
+    chart: game ? { pings: chartPings(game), named: game.discoveredIslands, reduceMotion: settings.accessibility.reduceCameraMotion } : null,
     arrival: input.arrival ?? null,
-    note: game && input.tripPlan && panels.screen === 'game' ? buildTripPlanCard(game, settings.controls.keyBindings) : null,
+    work: input.work ?? null,
+    note,
     // The crew's vote on a canoe build (`vote.ts`): Y and N are the card's, unless the player put a key of their own there.
     vote: game && panels.screen === 'game' ? voteCard(game, input.playerId ?? 0, Object.values(settings.controls.keyBindings).flat()) : null,
     debug: input.debug,

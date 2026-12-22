@@ -1,7 +1,7 @@
 /**
  * The time-of-day palette. Three hand-picked palettes (day, dusk, night) and
- * an overcast one, blended by the hour and the weather. Day is B2's misty
- * morning, number for number, and holds flat from 07:00 to 19:30 so nothing
+ * an overcast one, blended by the hour and the weather. Day uses the Ink & Wash preview colours
+ * and holds flat from 07:00 to 19:30 so nothing
  * on screen drifts while you play through the day.
  *
  * Pure numbers: world-view.ts copies the result into the shared uniforms.
@@ -57,26 +57,26 @@ function unit(x: number, y: number, z: number): Direction {
 /** The pen's ink (B2's `PAL.ink`). */
 const INK = hex('#2a2b33');
 
-/** B2 exactly: `look/b2/palette.js` and `sky.js`. */
+/** The clear morning from the Ink & Wash preview. */
 export const DAY: Palette = {
   light: [1, 1, 1],
-  shadowTint: hex('#8e97b6'),
+  shadowTint: hex('#8496ad'),
   paper: hex('#f3ebd9'),
-  fog: hex('#e0e2d8'),
-  skyTop: hex('#c6d0cf'),
-  skyLow: hex('#eee7d6'),
-  cloud: hex('#b4c0c4'),
-  cloudLight: hex('#f3ebd9'),
-  sun: hex('#fbf3dc'),
+  fog: hex('#d4dccc'),
+  skyTop: hex('#6a9cb1'),
+  skyLow: hex('#ffdfad'),
+  cloud: hex('#99abb6'),
+  cloudLight: hex('#fff0ce'),
+  sun: hex('#fff7d9'),
   farTint: [1, 1, 1],
-  waterDeep: hex('#587b90'),
-  waterMid: hex('#7f9eab'),
-  waterPale: hex('#b7c9c9'),
-  inkBlue: hex('#36566b'),
-  foam: hex('#fcf9f0'),
+  waterDeep: hex('#224f67'),
+  waterMid: hex('#477e89'),
+  waterPale: hex('#9abebd'),
+  inkBlue: hex('#143e55'),
+  foam: hex('#fffae7'),
   sunGlow: 1,
-  lightDirection: unit(-0.52, 0.74, -0.42),
-  sunDirection: unit(0.35, 0.115, 0.93),
+  lightDirection: unit(-0.72, 0.61, -0.10),
+  sunDirection: unit(0.35, 0.141, 0.93),
 };
 
 /** Dawn and dusk: a low warm light from the west, peach mist, violet shade. */
@@ -86,7 +86,7 @@ export const DUSK: Palette = {
   paper: hex('#f7e0bf'),
   fog: hex('#e6cdb6'),
   skyTop: hex('#b6b6cb'),
-  skyLow: hex('#f4cfa6'),
+  skyLow: hex('#ffbd86'),
   cloud: hex('#c79d92'),
   cloudLight: hex('#f9e4c2'),
   sun: hex('#fee3b0'),

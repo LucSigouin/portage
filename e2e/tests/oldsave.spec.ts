@@ -1,15 +1,9 @@
 /**
  * An old island save in the browser's storage, in a real browser, headless (review of stage 3, fix 7).
  *
- * The lake country refuses a save of the island world (`save/index.ts`, `LOAD_FAILURE_WORDS`). The lobby must say so
- * at a phone's width and at a desktop's, with nothing clipped and nothing scrolling sideways: beside Continue in short
- * words of its own (`nothingToContinueText`: that note is one unwrapped line in room for about 30 characters, and the
- * full sentence ran off the page onto the painting), and on the slot's own row, under New Game, in the full sentence.
- * It must leave the old save where it is, and draw no canoe from it.
- *
- * A broken save (one that is not JSON) is asked the same way: beside Continue its own words alone ("This save cannot
- * be read.": with " Start a new game." after them the line ran past the page's edge by the same arithmetic), the
- * same words on the slot's row, and a new game over it still asks first.
+ * An old map or broken save gets a short reason in the menu's status line and a full reason on
+ * the slot under New Game. Both must fit at phone and desktop widths. The old text stays in
+ * storage and a new game over a broken save still asks first.
  *
  * PORTAGE_OLDSAVE_BREAK=1 leaves the save out, to prove the check can fail. OLDSAVE_SHOTS: where the pictures go.
  * Needs the dev server on http://localhost:5220, or PORTAGE_URL.
@@ -24,7 +18,7 @@ const ISLAND = readFileSync(new URL('../../game/tests/fixtures/save-live-seed3-m
 /** A save that is not JSON. */
 const BROKEN = '{not json';
 /**
- * `words`: what the slot's own row says. `short`: what stands beside Continue. `first`: the row's first button (a new
+ * `words`: what the slot's own row says. `short`: what stands in the menu status line. `first`: the row's first button (a new
  * game goes over an old map's save unasked; over a broken one it asks).
  */
 const CASES = [
@@ -82,8 +76,12 @@ for (const { name, text, words: WORDS, short: SHORT, refusal, first } of CASES) 
           while (box && getComputedStyle(box).display.startsWith('inline')) box = box.parentElement;
           return box ? box.scrollWidth > box.clientWidth + 1 : true;
         })(),
-        // The torn edge of the lobby's page comes no further left than 81% of the page's width (as `lobby.spec.ts` and `interface.spec.ts` hold it).
-        pageEdge: Number.parseFloat(getComputedStyle(document.querySelector('.iw-lobby')!, '::before').width) * 0.81,
+        // The status line shares the bottom edge with Feedback.
+        status: note ? note.closest('button')?.dataset.kettle : null,
+        overlapsFeedback: boxes.some((box) => {
+          const feedback = document.querySelector('[data-kettle="feedback"]')!.getBoundingClientRect();
+          return box.left < feedback.right && box.right > feedback.left && box.top < feedback.bottom && box.bottom > feedback.top;
+        }),
         window: { width: window.innerWidth, height: window.innerHeight },
         pageWidth: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth),
         scrolled: window.scrollX,
@@ -98,13 +96,15 @@ for (const { name, text, words: WORDS, short: SHORT, refusal, first } of CASES) 
       };
     }, SHORT);
     console.log(`${width} wide: "${seen.said}" at ${seen.fontSize} px on ${seen.lines.length} lines, x ${Math.min(...seen.lines.map((line) => line.left)).toFixed(0)} to ${Math.max(...seen.lines.map((line) => line.right)).toFixed(0)} of ${seen.window.width}, `
-      + `y ${Math.min(...seen.lines.map((line) => line.top)).toFixed(0)} to ${Math.max(...seen.lines.map((line) => line.bottom)).toFixed(0)} of ${seen.window.height}; page ${seen.pageWidth} wide, its torn edge at ${seen.pageEdge.toFixed(0)}; menu: ${seen.menu.map((line) => `${line.words} (${line.left.toFixed(0)} to ${line.right.toFixed(0)})`).join(' | ')}`);
+      + `y ${Math.min(...seen.lines.map((line) => line.top)).toFixed(0)} to ${Math.max(...seen.lines.map((line) => line.bottom)).toFixed(0)} of ${seen.window.height}; page ${seen.pageWidth} wide; menu: ${seen.menu.map((line) => `${line.words} (${line.left.toFixed(0)} to ${line.right.toFixed(0)})`).join(' | ')}`);
 
     expect(seen.key, 'slot 1 is where this spec put the save').toBe('portage.save.0');
     expect(seen.refusal, 'the save is refused, and why').toBe(refusal);
-    // Beside Continue: the short words and nothing more, on one line.
+    // At the foot of the menu the short reason can wrap on a narrow screen.
+    expect(seen.status).toBe('status');
+    await expect(page.getByRole('button', { name: 'Continue' })).toBeDisabled();
     expect(seen.said, 'the lobby says why, and what to do next').toBe(SHORT);
-    expect(seen.lines.length).toBe(1);
+    expect(seen.lines.length).toBeLessThanOrEqual(width < 960 ? 2 : 1);
     expect(seen.shown).toBe(true);
     expect(seen.lines.length).toBeGreaterThan(0);
     // Nothing clipped: every line of the words is inside the window, uncovered, and the note cuts none off.
@@ -114,9 +114,7 @@ for (const { name, text, words: WORDS, short: SHORT, refusal, first } of CASES) 
       expect(line.top, 'top edge').toBeGreaterThanOrEqual(0);
       expect(line.bottom, 'bottom edge').toBeLessThanOrEqual(seen.window.height);
     }
-    // The words stay on the lobby's paper page, as every other line of the menu must (`lobby.spec.ts`): past its
-    // torn edge they lie on the painting, where the hand-written grey is lost on the water.
-    for (const line of seen.lines) expect.soft(line.right, `the words end at ${line.right.toFixed(0)}, the page's torn edge is at ${seen.pageEdge.toFixed(0)}`).toBeLessThanOrEqual(seen.pageEdge);
+    expect(seen.overlapsFeedback, 'the reason is clear of Feedback').toBe(false);
     expect(seen.covered, 'lines of the words with something over them').toBe(0);
     expect(seen.cut, 'the note cuts its own words').toBe(false);
     // Nothing scrolls sideways, and every line of the menu is inside the window too.

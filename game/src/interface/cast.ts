@@ -11,9 +11,10 @@
  * - Left and Right move the mark (round the ends), and the keyboard goes to the marked card.
  * - Enter presses the screen's one button. On Back it presses Back, and on a card that is not the marked one it
  *   marks that card: a second Enter starts.
- * - Tab walks card, card, card, card, button, Back. Esc is the session's, as on every panel: it goes back.
+ * - Tab walks the cards, Start, Back and Listen. Esc is the session's, as on every panel: it goes back.
  */
 import './cast.css';
+import { readingButton } from './readingButton.ts';
 import type { ButtonModel, InterfaceIntent, PanelModel } from '../client/contracts.ts';
 import { control, h } from './dom.ts';
 import type { ViewNode } from './dom.ts';
@@ -46,6 +47,7 @@ function cardView(card: CastCard): ViewNode {
 }
 
 export function castView(panel: CastPanel): ViewNode[] {
+  const selected = panel.cards.find(card => card.marked);
   return [h('section.iw-panel.iw-paper.cs', { key: panel.id, class: `iw-panel-${panel.id} cs-door-${panel.door}`, role: 'dialog', 'aria-label': panel.title },
     h('i.iw-tape.iw-a'),
     h('i.iw-tape.iw-b'),
@@ -55,7 +57,8 @@ export function castView(panel: CastPanel): ViewNode[] {
     // In the order the keyboard walks them: the button that starts, then Back.
     h('footer.cs-foot', { key: 'footer' },
       buttonView(panel.start, 'button.iw-btn.iw-go.cs-start', 'start', { 'data-primary': '' }),
-      buttonView(panel.close, 'button.iw-btn.cs-back', 'back')))];
+      buttonView(panel.close, 'button.iw-btn.cs-back', 'back'),
+      selected ? readingButton('cast_' + selected.character, selected.name + '’s story') : null))];
 }
 
 // --- The keys ------------------------------------------------------------------------

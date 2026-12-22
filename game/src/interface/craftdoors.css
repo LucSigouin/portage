@@ -90,3 +90,10 @@
   line-height: 1.3;
   color: var(--iw-ink-soft);
 }
+
+/* Keep Make under the pointer when a quest starts or a tool joins the belt. */
+.iw-craft-doors-key { flex: 1 1 11rem; align-self: center; padding-inline-start: .5rem; }
+.iw-panel-crafting .iw-grid .iw-entry:not(.iw-unknown),
+.iw-boat-station .iw-grid .iw-entry:not(.iw-unknown) { min-height: 7.5rem; }
+.iw-panel-crafting .iw-grid .iw-actions,
+.iw-boat-station .iw-grid .iw-actions { align-self: start; padding-top: 1.25rem; }

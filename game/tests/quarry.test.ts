@@ -2,13 +2,17 @@
  * The quarry's benches are ground: the rules stand feet on the blocks the look draws, so a bench's
  * face is a wall and its top is a floor. The hill itself (`terrainHeight`) is left as it was.
  */
+import * as THREE from 'three';
+import { landmarkGeometry } from '../src/look/landmarks.ts';
+import { QUARRY_WINCH } from '../src/data/world.ts';
 import { describe, expect, it } from 'vitest';
-import { ISLANDS, ISLANDS_BY_ID, QUARRY_BENCHES, TUNING, spotPosition } from '../src/data/index.ts';
+import { NODE_IDS, NODES_BY_ID, ISLANDS, ISLANDS_BY_ID, QUARRY_BENCHES, TUNING, spotPosition } from '../src/data/index.ts';
 import { LANDMARK_SUNK } from '../src/look/world/kit.ts';
 import { WILDS } from '../src/look/world/wilds.ts';
-import { findFootPath } from '../src/bot/navigation.ts';
-import { groundHeight, terrainHeight } from '../src/sim/index.ts';
-import { newGame, run } from './support.ts';
+import { findFootPath, footReachable } from '../src/bot/navigation.ts';
+import { footway } from '../src/sim/footways.ts';
+import { dispatch, landingBerth, selectInteractable, groundHeight, terrainHeight } from '../src/sim/index.ts';
+import { countIn, scavenge, newGame, run } from './support.ts';
 
 const quarry = ISLANDS_BY_ID.quarry_face;
 const cut = quarry.landmarks.find((landmark) => landmark.kind === 'quarry_cut')!;
@@ -46,6 +50,54 @@ function standAt(x: number, z: number) {
 }
 
 describe('the quarry benches', () => {
+  it('matches the detailed mesh to the walkable floor of every bench', () => {
+    const mesh = new THREE.Mesh(landmarkGeometry('quarry_cut'), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+    for (let row = 0; row < rows; row++) for (let column = 0; column < columns; column++) {
+      const x = firstColumnX + column * columnWidth;
+      const z = front + (row + .5) * depth;
+      const p = world(x, z);
+      const ray = new THREE.Raycaster(new THREE.Vector3(x, 40, z), new THREE.Vector3(0, -1, 0));
+      const hit = ray.intersectObject(mesh, false)[0];
+      expect(hit.point.y + sunk, 'bench ' + row + '/' + column).toBeCloseTo(groundHeight(p.x, p.z), 4);
+    }
+    mesh.material.dispose();
+  });
+
+  it('lets a player follow the marked trail to the winch, take the cable and walk back to the canoe', () => {
+    const drum = NODES_BY_ID[NODE_IDS.quarryHoist];
+    expect(drum.position).toEqual(world(QUARRY_WINCH.x, QUARRY_WINCH.z));
+    const approach = world(QUARRY_WINCH.x + 1.8, QUARRY_WINCH.z);
+    expect(footReachable('quarry_face', approach)).toBe(true);
+    // Start aboard and use the actual stride and turning rules at every switchback.
+    // A one-way drop over the benches can reach the cable but fails the return trip.
+    const state = newGame();
+    state.canoe.hullTier = 3;
+    const berth = landingBerth(quarry.id, state.canoe.hullTier);
+    state.canoe.position = { x: berth.x, y: 0, z: berth.z };
+    state.canoe.heading = state.players[0].heading = berth.heading;
+    state.tools.push('wrench');
+    expect(dispatch(state, { type: 'disembark' }).ok).toBe(true);
+    const path = footway(quarry);
+    expect(path.end).toEqual(drum.position);
+    function walkTo({ x, z }: { x: number; z: number }, tolerance = .35) {
+      const player = state.players[0];
+      for (let turn = 0; turn < 400; turn++) {
+        const dx = x - player.position.x, dz = z - player.position.z;
+        if (Math.hypot(dx, dz) < tolerance) return;
+        run(state, { moveY: 1, cameraYaw: Math.atan2(dx, -dz) }, 1 / 12);
+      }
+      throw new Error(`Blocked at ${player.position.x}, ${player.position.z} on the way to ${x}, ${z}`);
+    }
+    for (const leg of path.legs.slice(1)) walkTo(leg);
+    walkTo(path.end, 1.8);
+    expect(selectInteractable(state)).toMatchObject({ nodeId: drum.id, available: true });
+    scavenge(state);
+    expect(countIn(state.players[0].backpack, 'steel_cable')).toBe(1);
+    for (const leg of [...path.legs].reverse()) walkTo(leg);
+    expect(selectInteractable(state)?.kind).toBe('board');
+    expect(dispatch(state, { type: 'board' }).ok).toBe(true);
+  });
+
   it('are the blocks the look draws: same eighteen, same footprints, same tops', () => {
     const blocks = drawnBlocks();
     expect(blocks).toHaveLength(rows * columns);
@@ -71,7 +123,11 @@ describe('the quarry benches', () => {
     }
   });
 
-  it('change the ground nowhere else: off the benches feet stand on the hill, on every island', () => {
+  it('change the ground only on the cut, with the gangway the only other raised floor', () => {
+    const bell = ISLANDS_BY_ID.steeple_rock;
+    const dock = bell.landmarks.find(l => l.kind === 'dock')!;
+    const pier = spotPosition(bell, dock.spot);
+    const yaw = -(bell.rotation + dock.bearing);
     let raised = 0;
     let checked = 0;
     for (const island of ISLANDS) {
@@ -79,6 +135,15 @@ describe('the quarry benches', () => {
         for (let z = island.center.z - 160; z <= island.center.z + 160; z += 3.7) {
           checked += 1;
           if (groundHeight(x, z) === terrainHeight(x, z)) continue;
+          const across = (x - pier.x) * Math.cos(yaw) - (z - pier.z) * Math.sin(yaw);
+          const along = (x - pier.x) * Math.sin(yaw) + (z - pier.z) * Math.cos(yaw);
+          if ((Math.abs(across) < .96 && along >= -1 && along <= 38) ||
+            (Math.abs(across) < 2.12 && Math.abs(along - 38) < .31) ||
+            (across >= .94 && across <= 5.3 && Math.abs(along) <= 1)) {
+            expect(groundHeight(x, z)).toBeGreaterThan(terrainHeight(x, z));
+            expect(groundHeight(x, z)).toBeLessThanOrEqual(Math.max(.65, terrainHeight(x, z) + .46));
+            continue;
+          }
           if (island.id === 'quarry_face') raised += 1;
           // Only the quarry's or a near neighbour's box finds them (Otter Rock, the lore's islet, is 130 m off the cut):
           // wherever found, they lie in the cut's own footprint below.

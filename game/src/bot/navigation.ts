@@ -4,6 +4,7 @@
  * walking. Both read the same terrain and region functions the game uses.
  */
 import type { IslandId } from '../data/types.ts';
+import { NODES_BY_ISLAND } from '../data/nodes.ts';
 import { TUNING } from '../data/tuning.ts';
 import { ISLANDS, REGIONS, START } from '../data/world.ts';
 import { approachTo, bodyBlocked, freeSpotNear, groundHeight, regionAt, terrainHeight } from '../sim/index.ts';
@@ -471,7 +472,17 @@ function landGrid(islandId: IslandId, clearance: number, cell: number): LandGrid
   const known = landGrids.get(key);
   if (known) return known;
   const ground = placeGround(islandId);
-  const reach = ground.reach * 1.2 + 6;
+  // The place ellipse covers the buildings. The true shore can extend
+  // well past it. Clamping both ends of a beach walk to the same grid
+  // cell makes the route cut straight through the fishing rack.
+  const extent = (p: Point) => Math.max(Math.abs(p.x - ground.x), Math.abs(p.z - ground.z));
+  const base = ground.reach * 1.2 + 6;
+  let edge = extent(placeLanding(islandId).shore);
+  for (const node of NODES_BY_ISLAND[islandId]) {
+    if (node.reach === 'foot') edge = Math.max(edge, extent(node.position));
+  }
+  // Grow in whole metres to keep both cell sizes aligned on old routes.
+  const reach = base + Math.max(0, Math.ceil(edge + 6 - base));
   const originX = ground.x - reach;
   const originZ = ground.z - reach;
   const size = Math.ceil((reach * 2) / cell);

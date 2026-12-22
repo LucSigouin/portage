@@ -10,6 +10,7 @@
  */
 import { expect, test } from '@playwright/test';
 import type { Page, Route } from '@playwright/test';
+import { skipOpening } from './put-in.ts';
 
 const BASE = process.env.PORTAGE_URL ?? 'http://localhost:5220';
 const CARD = '.iw-panel-feedback';
@@ -43,11 +44,11 @@ async function openFromPause(page: Page): Promise<void> {
   await page.locator('.iw-panel-save_slots').getByRole('button', { name: 'New game here' }).first().click();
   // The pick screen: start as whoever is marked.
   await page.locator('.iw-panel-character_select .cs-start').click();
+  await skipOpening(page);
   await page.waitForFunction(() => {
     const { session } = (window as unknown as { portage: Portage }).portage;
     return session.game != null && session.panels.stack.length === 0;
   }, null, { timeout: 60_000 });
-  await page.waitForTimeout(2500);
   await page.keyboard.press('Escape');
   await page.locator('.iw-panel-pause .iw-mi', { hasText: 'Feedback' }).click();
   await page.waitForSelector(`${CARD} textarea`);

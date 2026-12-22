@@ -115,10 +115,30 @@ describe('the stand-ins of ?crew=N are away', () => {
 });
 
 describe('what pauses the game', () => {
-  it('alone, every full panel and a hidden tab pause it, exactly as before', () => {
+  it('runs solo while reading the map, without passing movement keys through to the player', () => {
+    const session = sessionWith(ashore(newGame(7)));
+    const game = session.game!;
+    const start = game.time;
+    const { x, z } = game.players[0].position;
+    session.keyDown('KeyM');
+    session.keyDown('KeyW');
+    frames(session, 1);
+    expect(session.isOpen('map')).toBe(true);
+    expect(game.time).toBeCloseTo(start + 1, 6);
+    expect(game.players[0].position).toMatchObject({ x, z });
+    expect(session.inputSnapshot()).toBeNull();
+    session.setHidden(true);
+    frames(session, 1);
+    expect(game.time).toBeCloseTo(start + 1, 6);
+    session.setHidden(false);
+    frames(session, 1);
+    expect(game.time).toBeCloseTo(start + 2, 6);
+  });
+
+  it('alone, menus and a hidden tab pause the game', () => {
     const session = sessionWith(ashore(newGame(7)));
     expect(session.crewed).toBe(false);
-    for (const panel of ['inventory', 'map', 'pause', 'quest_log', 'crafting'] as const) {
+    for (const panel of ['inventory', 'pause', 'quest_log', 'crafting'] as const) {
       session.handleIntent({ type: 'open_panel', panel });
       expect(session.paused, panel).toBe(true);
       const played = session.game!.playedSeconds;

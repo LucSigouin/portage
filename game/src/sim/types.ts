@@ -1,4 +1,5 @@
 import type { Ping } from './pings.ts';
+import type { CampStation } from '../data/camp.ts';
 import type { DropLedger } from './takeback.ts';
 import type { BuildVote, VoteEnded } from './vote.ts';
 import type {
@@ -6,6 +7,8 @@ import type {
   QuestStatus, RecipeId, RegionId, StationId, ToolId, WeatherKind,
 } from '../data/types.ts';
 import type { CharacterId } from '../data/cast.ts';
+import type { FinishId } from '../data/finishes.ts';
+import type { PilotPage } from '../data/pilot.ts';
 
 /**
  * Bump when the shape of GameState changes; add a migration in `src/save/`.
@@ -16,14 +19,26 @@ import type { CharacterId } from '../data/cast.ts';
  * 7: the portage: a player may carry the canoe over land (`PlayerState.mode` 'portage', `CanoeState.portagedBy`).
  * 8: the side lakes (wave 7): five places more (`IslandId`), six quests more (`QuestId`, a key in `quests`), five
  *    keepsakes (`ItemId`), and the world `lakes-c-3` (Trout Dam moved to Hourglass Pond, Supper Rock took its seat).
+ * 9: each player's portable camp, deployed on an island or packed for travel.
+ * 10: workbench, smoker and forge live ashore. The firebox stays aboard.
  */
-export const STATE_VERSION = 8;
+export const STATE_VERSION = 10;
 
 /** The crew: one to four players share the canoe. */
 export const MAXIMUM_PLAYERS = 4;
 
 /** 0 to 3. Stable for the life of a player; also their index into a crew's inputs. */
 export type PlayerId = number;
+
+/** One per owner and station. Packed pieces keep their place in the layout relative to its first station. */
+export interface CampPiece {
+  station: CampStation;
+  owner: PlayerId;
+  position: { x: number; z: number } | null;
+  islandId: IslandId | null;
+  heading: number;
+  offset?: { x: number; z: number };
+}
 
 export interface Vector3 {
   x: number;
@@ -36,7 +51,9 @@ export type ItemStack = ItemAmount;
 
 export interface GameOptions {
   difficulty?: Difficulty;
-  /** Players in the canoe at the start, 1 to 4. Default 1. */
+  /** New journeys start ashore. The afloat setup is the base for staged shots, replays and the bot. */
+  start?: 'island' | 'afloat';
+  /** Players at the start, 1 to 4. Default 1. */
   crew?: number;
 }
 
@@ -153,11 +170,12 @@ export interface PlayerState {
   /** The tool in this player's hand, picked from the crew's tools (`GameState.tools`). */
   selectedTool: ToolId | null;
   /**
-   * This player's own order of the crew's tool belt: slot by slot, null for an empty slot. The first five slots
-   * answer the tool keys. Absent until the player moves a tool, and in saves from before it existed: then the belt
+   * This player's own order of the crew's tool belt: slot by slot, null for an empty slot. Absent until the player moves a tool, and in saves from before it existed: then the belt
    * is in the order the crew got its tools. Read it with `beltOf` (`inventory.ts`), never raw.
    */
   toolSlots?: (ToolId | null)[];
+  /** Personal supplies carried in five slots, separate from the pack and cargo. */
+  quickSlots?: (ItemStack | null)[];
   /** Island the player stands on, when on foot. */
   islandId: IslandId | null;
   regionId: RegionId;
@@ -198,6 +216,10 @@ export interface PinnedBuild {
 }
 
 export interface CanoeState {
+  /** Absent on old saves and before the crew repaints Pines. */
+  finish?: FinishId;
+  /** Host's inscription. Missing on old saves and unnamed boats. */
+  name?: string;
   /** Hull centre. y follows the water surface, or the ground when beached. */
   position: Vector3;
   heading: number;
@@ -220,6 +242,8 @@ export interface CanoeState {
    * `heading` the way it points: the rules set both, the look lifts the hull overhead.
    */
   portagedBy: PlayerId[];
+  /** Last disembarkation, distinct from merely scraping rocks on the way. */
+  lastLanding?: { x: number; z: number; heading: number; islandId: IslandId | null };
   /** Where the canoe last touched ground. The canopy respawns here. */
   lastBeached: { x: number; z: number; heading: number; islandId: IslandId | null };
   sailRaised: boolean;
@@ -260,6 +284,8 @@ export interface WeatherState {
 }
 
 export interface QuestState {
+  /** An available request the crew has heard about. Omitted once accepted. */
+  offered?: true;
   status: QuestStatus;
   /** One number per objective. An objective is done at its required count. */
   progress: number[];
@@ -302,6 +328,8 @@ export interface GameState {
   playedSeconds: number;
   /** The crew, one to four, always in id order. Player 0 is there from the start. */
   players: PlayerState[];
+  /** Crew members share the use of placed stations. Only the owner can pack or deploy them. */
+  camp: CampPiece[];
   canoe: CanoeState;
   weather: WeatherState;
   /** Sparse: only nodes that have been touched. */
@@ -325,8 +353,14 @@ export interface GameState {
   /** The canoe pieces the crew has pinned, oldest first, up to two (`src/sim/pins.ts`). Absent until the first pin. */
   pinnedBuilds?: PinnedBuild[];
   bottlesFound: BottleId[];
+  /** Keep the loose page on top until the next jar is found. */
+  lastPilotPage?: { page: PilotPage; jars: number };
+  /** Power strokes that interrupted a Trout Dam delivery in the last day. */
+  lodgeAlarms?: number[];
   /** When Dad's signal fire was lit, in `time` seconds (`sim/lastact.ts`). Absent before, and in a save lit before the plane was built: no plane then. */
   beaconLitAt?: number;
+  /** False while the ending card is open, true after dismissal. Older free-play saves have neither. */
+  endingDismissed?: boolean;
   /** Island of the last camp slept at. */
   respawnCampIslandId: IslandId;
   /** Rewards that did not fit. Collected with `claim_rewards`. */
@@ -343,11 +377,18 @@ export type Container = 'backpack' | 'cargo';
 /** Discrete actions of one player. Send with `dispatch(state, command, playerId)`. */
 export type Command =
   | { type: 'craft'; recipeId: RecipeId; count?: number }
+  | { type: 'build_camp'; station: CampStation }
+  | { type: 'pack_camp'; station?: CampStation }
+  | { type: 'place_camp'; station: CampStation; build: boolean; x: number; z: number; heading: number }
+  | { type: 'unpack_camp' }
   | { type: 'upgrade_hull' }
+  | { type: 'paint_canoe'; finish: FinishId }
+  | { type: 'read_pilot'; page: PilotPage }
   | { type: 'build_attachment'; attachmentId: AttachmentId }
   /** This player's answer to the crew's open vote on a canoe build (`src/sim/vote.ts`). */
   | { type: 'vote_build'; yes: boolean }
   | { type: 'stow_backpack' }
+  | { type: 'move_stack'; from: Container; slot: number; to: number; itemId: ItemId }
   | { type: 'transfer'; from: Container; itemId: ItemId; count: number }
   | { type: 'discard'; from: Container; itemId: ItemId; count: number }
   /** Take back this player's own drop numbered `drop`, for a few seconds after it (`src/sim/takeback.ts`). */
@@ -356,9 +397,12 @@ export type Command =
   | { type: 'give'; to: PlayerId; itemId: ItemId; count: number }
   | { type: 'eat'; itemId: ItemId }
   | { type: 'drink'; itemId: ItemId }
+  /** One named stack only. The host determines the quantity from the player's meter. */
+  | { type: 'consume_stack'; from: Container; slot: number; itemId: ItemId }
+  | { type: 'ring_bell' }
   | { type: 'fill_water'; count: number }
   /** Scavenge, or pick up what was left, at the node the interact key points at. One press, done. */
-  | { type: 'scavenge' }
+  | { type: 'scavenge'; expectedNode?: NodeId }
   | { type: 'sleep' }
   /** Get up again while waiting for the rest of the crew to sleep. */
   | { type: 'wake' }
@@ -375,6 +419,10 @@ export type Command =
   | { type: 'select_tool'; toolId: ToolId | null }
   /** Put a tool on a slot of this player's own belt (0 is the first). The tool that was there takes its old slot. */
   | { type: 'move_tool'; toolId: ToolId; slot: number }
+  /** Assign a shortcut, swap an existing one or clear it. Two nulls clear all five. */
+  | { type: 'assign_quick'; itemId: ItemId | null; slot: number | null; from?: Container; index?: number }
+  | { type: 'use_quick'; itemId: ItemId; slot: number }
+  | { type: 'move_quick'; itemId: ItemId; slot: number; to: Container | number }
   | { type: 'set_sail'; raised: boolean }
   | { type: 'claim_rewards' }
   | { type: 'set_difficulty'; difficulty: Difficulty }
@@ -397,12 +445,14 @@ export type FailureReason =
   | 'inventory_full'
   | 'hull_at_maximum'
   | 'already_built'
+  | 'finish_locked'
   | 'canoe_not_beached'
   | 'not_at_canoe'
   | 'not_aboard'
   | 'already_aboard'
   | 'no_shore_in_reach'
   | 'item_not_held'
+  | 'already_full'
   | 'not_edible'
   | 'not_drinkable'
   | 'no_water_in_reach'
@@ -457,6 +507,8 @@ export type FailureReason =
  * "needs hammer" or "needs 3 more plank".
  */
 export interface Missing {
+  /** The missing driftwood stands for any eligible handle wood. */
+  handleWood?: true;
   /** Items short, with the count still needed. */
   items: ItemAmount[];
   tools: ToolId[];
@@ -500,7 +552,12 @@ type GameEventBody =
   /** `dropId`: the player dropped it by hand, and may take that drop back for a few seconds (`src/sim/takeback.ts`). `givenTo`: nothing was lost, it went to that crewmate. */
   | { type: 'item_lost'; itemId: ItemId; count: number; dropId?: number; givenTo?: PlayerId }
   | { type: 'item_left_behind'; nodeId: NodeId; itemId: ItemId; count: number }
-  | { type: 'crafted'; recipeId: RecipeId; count: number }
+  | { type: 'crafted'; recipeId: RecipeId; count: number; produced?: number }
+  | { type: 'camp_changed'; action: 'build' | 'pack' | 'unpack'; stations: CampStation[] }
+  | { type: 'finish_earned'; finish: FinishId }
+  | { type: 'pilot_read'; page: PilotPage }
+  | { type: 'canoe_painted'; finish: FinishId }
+  | { type: 'bell_rung' }
   | { type: 'ate'; itemId: ItemId }
   | { type: 'drank'; itemId: ItemId }
   | { type: 'harvest_started'; nodeId: NodeId; actionIndex?: number }
@@ -509,7 +566,7 @@ type GameEventBody =
   | { type: 'bottle_found'; bottleId: BottleId }
   | { type: 'cache_hauled'; nodeId: NodeId }
   | { type: 'quest_started'; questId: QuestId }
-  | { type: 'quest_advanced'; questId: QuestId; objectiveIndex: number; progress: number; required: number }
+  | { type: 'quest_advanced'; questId: QuestId; tinkSignal?: true; objectiveIndex: number; progress: number; required: number }
   | { type: 'quest_ready'; questId: QuestId }
   | { type: 'quest_completed'; questId: QuestId }
   /** `builtBy`: the player who built it. The event is still the whole crew's (no `playerId`): each screen shows the piece (`client/builtview.ts`). */
@@ -546,7 +603,7 @@ type GameEventBody =
   | { type: 'fish_caught' }
   | { type: 'planter_harvested' }
   | { type: 'rewards_pending' }
-  | { type: 'autosave_requested'; reason: 'landing' | 'sleeping' }
+  | { type: 'autosave_requested'; reason: 'landing' | 'sleeping' | 'carry' }
   | { type: 'game_completed' }
   /** Tom told you what happened: the first time `tom_found` is set (`sim/commands.ts`). */
   | { type: 'tom_met' }

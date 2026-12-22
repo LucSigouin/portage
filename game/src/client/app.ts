@@ -3,19 +3,26 @@
  * UI and a sound engine, and runs one frame at a time. No DOM in here, so
  * the whole frame can run in a test with fakes; `main.ts` adds the browser.
  */
-import { FIXED_STEP, eventsFor, selectTrackedQuestTarget, standingDrop } from '../sim/index.ts';
+import { FIXED_STEP, bearingBetween, eventsFor, playerOf, selectTrackedQuestTarget, standingDrop } from '../sim/index.ts';
 import type { GameState } from '../sim/index.ts';
-import { builtViewPose, builtWords } from './builtview.ts';
+import { duskClicks, nearRadio, radioHearsTom } from '../sim/signals.ts';
+import { hourOfDay } from '../sim/survival.ts';
+import { plannedSites, selectCamp } from '../sim/camp.ts';
+import { buildZoom, builtViewPose, builtWords } from './builtview.ts';
+import { CampPreviewHint, UnpackReminder } from './camp-guide.ts';
+import { QuestChanges } from './viewmodels/quest-change.ts';
+import { CrossingHints } from './viewmodels/put-in.ts';
 import type { BuiltView } from './builtview.ts';
-import { ChaseCamera, lobbyCameraPose, subjectFromState, surfaceFromState } from './camera.ts';
+import { ChaseCamera, campCameraPose, lobbyCameraPose, subjectFromState, surfaceFromState } from './camera.ts';
 import type { CameraOptions, CameraPose } from './camera.ts';
 import type { AudioEngine, FrameInfo, GameInterface, StageName, WorldView } from './contracts.ts';
 import type { FrameStats } from './loop.ts';
 import { LobbyCanoe } from './lobbycanoe.ts';
-import { coversPlayView } from './panels.ts';
+import { coversPlayView, topPanel } from './panels.ts';
 import { Session } from './session.ts';
 import type { SessionOptions, SessionSignal } from './session.ts';
-import { ArrivalQueue, ToastQueue, arrivalsFromEvents, buildInterfaceModel, toastsForPlayer } from './viewmodels/index.ts';
+import { landingPose, pickShore, ShoreCamera } from './shore-camera.ts';
+import { ArrivalQueue, ToastQueue, arrivalsFromEvents, buildInterfaceModel, buildPinCards, toastsForPlayer } from './viewmodels/index.ts';
 import type { InterfaceModel } from './viewmodels/index.ts';
 
 export interface AppOptions extends SessionOptions {
@@ -32,10 +39,19 @@ type AudioScene = Parameters<AudioEngine['setScene']>[0];
 
 export class App {
   readonly session: Session;
+  /** Browser requests one draw without map and interaction labels. */
+  postcard = false;
   readonly camera = new ChaseCamera();
+  private readonly shoreCamera = new ShoreCamera();
   readonly toasts = new ToastQueue();
+  private lastRadioHour: number | null = null;
   /** The cards for places the crew has just reached: one at a time, in the middle of the screen. */
   readonly arrivals = new ArrivalQueue();
+  private questChanges = new QuestChanges();
+  private crossingHints = new CrossingHints();
+  private readonly reducedMotion: boolean;
+  private campPreview = new CampPreviewHint();
+  private unpackReminder = new UnpackReminder();
   /** Extra lines for the debug readout, asked for every frame: the bot's status, the staged shot. */
   debugSource: (() => string[]) | null = null;
   /** The last model handed to the UI. */
@@ -56,7 +72,7 @@ export class App {
   private audioScene: AudioScene | null = null;
   private stage: StageName | null = null;
   private snapCamera = true;
-  /** The built view on the screen, and the one pose it holds: worked out once, when it begins. */
+  /** Fit the new piece once, after the world has drawn it. */
   private builtFor: BuiltView | null = null;
   private builtPose: CameraPose | null = null;
 
@@ -66,6 +82,7 @@ export class App {
     this.audio = options.audio;
     this.stats = options.stats ?? null;
     this.forceFrameRate = options.forceFrameRate ?? false;
+    this.reducedMotion = options.reducedMotion === true;
     this.session = new Session(options);
     this.session.subscribe((signal) => this.onSignal(signal));
     this.audio.setVolumes(this.session.settings.audio);
@@ -79,15 +96,28 @@ export class App {
         this.worldView.applyGraphicsSettings(signal.settings.graphics);
         break;
       case 'screen_changed':
+        this.questChanges = new QuestChanges();
         this.toasts.clear();
         this.arrivals.clear();
         break;
       case 'game_started':
+        this.questChanges = new QuestChanges();
+        this.crossingHints = new CrossingHints();
+        this.lastRadioHour = null;
         this.snapCamera = true;
         this.arrivals.clear();
+        this.campPreview = new CampPreviewHint();
+        this.unpackReminder = new UnpackReminder();
+        break;
+      case 'walk_from_build':
+        // Take the visible bearing, before the first step is sampled.
+        if (this.lastPose && this.builtFor) {
+          const { position, target } = this.lastPose;
+          this.camera.setOrbit({ yaw: bearingBetween(position.x, position.z, target.x, target.z) });
+        }
         break;
       case 'notice':
-        this.toasts.add({ text: signal.text, tone: signal.tone });
+        this.toasts.add(signal);
         break;
       case 'interface_sound':
         this.audio.playInterface(signal.sound);
@@ -95,11 +125,24 @@ export class App {
       case 'saved':
         // A save made because a quest completed or a tool was made says nothing: that moment already has its own
         // notes (the quest, the reward, the tool), and one more line would push the oldest of them off the stack.
-        if (signal.reason !== 'manual' && signal.reason !== 'quest' && signal.reason !== 'tool') this.toasts.add({ text: 'Game saved', tone: 'info' });
+        if (signal.reason !== 'manual' && signal.reason !== 'quest' && signal.reason !== 'tool') {
+          this.toasts.add({ text: this.session.temporarySaves ? 'Saved until reload' : 'Game saved', tone: 'info' });
+        }
         break;
       case 'driver_finished':
         break;
     }
+  }
+
+  /** A click or touch on the opening shore. A drag still belongs to the normal camera. */
+  tapShore(u: number, v: number, aspect: number): void {
+    const { session, lastPose } = this;
+    const shore = session.shore;
+    if (!lastPose || !session.game || !shore || session.paused || session.hasDriver || session.panels.stack.length) return;
+    if (shore.phase !== 'inspect' && shore.phase !== 'stroll') return;
+    const point = pickShore(session.game, lastPose, u, v, aspect);
+    if (point === 'canoe') session.handleIntent({ type: 'shore_action' });
+    else if (point && shore.walkTo(session.game, session.game.players[0], point)) session.tripPlan = false;
   }
 
   private cameraOptions(): CameraOptions {
@@ -116,12 +159,12 @@ export class App {
    * this frame: the camera eases by that much, so a frame with no step moves neither the canoe nor
    * the camera, and a frame with two steps moves both by two.
    */
-  private updateCamera(state: GameState, frameSeconds: number, steppedSeconds: number, still = false): CameraPose {
+  private updateCamera(state: GameState, frameSeconds: number, steppedSeconds: number, zooming = false): CameraPose {
     const session = this.session;
-    // `still`: the built view holds the screen. What the mouse did meanwhile is dropped: it turns neither that view nor this camera.
+    // Discard panel mouse movement during a zoom so the camera returns to the same bearing.
     const taken = session.input.takeCameraInput();
-    const cameraInput = still ? { yawDelta: 0, pitchDelta: 0, zoomDelta: 0, dragging: false } : taken;
-    const surface = surfaceFromState(state);
+    const cameraInput = zooming ? { yawDelta: 0, pitchDelta: 0, zoomDelta: 0, dragging: false } : taken;
+    const surface = surfaceFromState(state, this.worldView.cameraGround);
     if (session.screen === 'lobby') {
       // The slow circle turns on the backdrop's own steps, not on the frames.
       this.lobbySeconds += steppedSeconds;
@@ -132,8 +175,11 @@ export class App {
       ...subjectFromState(state, session.lastInput, session.localPlayerId),
       ...(session.paused ? { moving: false } : {}),
     };
+    const options = this.cameraOptions();
+    const shore = session.shore;
     if (this.snapCamera) {
-      this.camera.snapBehind(subject);
+      this.camera.snapBehind(subject, session.tripPlan && options.autoCentre && !options.reduceMotion);
+      this.shoreCamera.reset(this.camera, subject, shore);
       this.snapCamera = false;
     }
     // While the rules run here, follow on the time they stepped: the camera and the canoe advance together,
@@ -141,8 +187,27 @@ export class App {
     // time and the mouse still turns it. A guest's view is placed between the host's states on frame time.
     const steppedHere = !session.paused && session.guest === null;
     const followSeconds = steppedHere ? steppedSeconds : Math.max(frameSeconds, session.simulatedSeconds);
-    return this.camera.update(subject, cameraInput, this.cameraOptions(), surface, followSeconds);
+    const chase = this.camera.update(subject, cameraInput, options, surface, followSeconds);
+    return this.shoreCamera.frame(this.camera, subject, shore, cameraInput, chase, surface, options, this.worldView.viewAspect?.() ?? 16 / 9, followSeconds);
   }
+
+  private readonly onSight: NonNullable<FrameInfo['onSight']> = kind => {
+    const { game, expedition, localPlayerId } = this.session;
+    if (game) expedition.observe(game, localPlayerId, kind);
+  };
+
+  /** Listen at the walker's feet, with left and right following the orbit. */
+  private readonly onStartle: NonNullable<FrameInfo['onStartle']> = (animal, x, z) => {
+    const { game, localPlayerId } = this.session;
+    if (!game) return;
+    const player = playerOf(game, localPlayerId);
+    if (player.mode !== 'foot') return;
+    const dx = x - player.position.x;
+    const dz = z - player.position.z;
+    const distance = Math.hypot(dx, dz);
+    const side = dx * Math.cos(this.camera.yaw) + dz * Math.sin(this.camera.yaw);
+    this.audio.handleEvents([{ type: 'brush_rustle', playerId: localPlayerId, animal, distance, pan: .8 * side / Math.max(distance, 1) }]);
+  };
 
   /** The stage and the audio scene follow the screen, the pause state and the credits. */
   private followScene(): void {
@@ -164,7 +229,7 @@ export class App {
    * One frame. `frameSeconds` is the time it stands for, already clamped. `dueSeconds` is the gap
    * the loop meant it to have (what the screen and the frame-rate cap allow), handed on to the look.
    */
-  frame(frameSeconds: number, dueSeconds?: number): void {
+  frame(frameSeconds: number, dueSeconds?: number, landingSeconds?: number): void {
     const session = this.session;
     this.elapsedSeconds += frameSeconds;
 
@@ -179,42 +244,103 @@ export class App {
     // (a new game, a guest's view, a fresh backdrop) has no steps to count: it gets the frame's time.
     const steppedSeconds = state === stateBefore ? Math.max(0, state.tick - tickBefore) * FIXED_STEP : frameSeconds;
     const ownEvents = eventsFor(events, session.localPlayerId);
+    const offerUnpack = this.unpackReminder.update(events, session.localPlayerId, state);
     this.followScene();
     this.audio.handleEvents(ownEvents);
     this.audio.update(state, frameSeconds, session.localPlayerId);
     this.toasts.addAll(toastsForPlayer(events, state, session.localPlayerId));
+    // Independent of Web Audio so a muted player gets the same clue.
+    const hour = session.screen === 'game' ? hourOfDay(state.time) : null;
+    if (hour !== null && this.lastRadioHour !== null && duskClicks(this.lastRadioHour, hour, state.weather.stormLevel)
+        && radioHearsTom(state) && nearRadio(playerOf(state, session.localPlayerId), state.canoe)) {
+      this.toasts.add({ text: 'Radio clicks · • • •   /   • • •', tone: 'info' });
+    }
+    this.lastRadioHour = hour;
     // The built view holds the screen with the notes put away: their clocks wait, and they have their full time after it.
     const built = session.builtView;
     if (!built) this.toasts.update(frameSeconds);
     // An arrival card waits for a free screen: never over the built view, a panel, a conversation or the lobby.
     this.arrivals.addAll(arrivalsFromEvents(events));
-    this.arrivals.update(frameSeconds, built !== null || session.screen !== 'game' || session.panels.stack.length > 0 || session.tripPlan, session.settings.accessibility.arrivalCards);
+    const discovered = this.arrivals.update(frameSeconds, session.work !== null || built !== null || session.screen !== 'game' || session.panels.stack.length > 0 || session.tripPlan, session.settings.accessibility.arrivalCards);
+    if (discovered) this.audio.playDiscovery();
     if (built !== this.builtFor) {
       this.builtFor = built;
       this.builtPose = null;
     }
 
+    const campOpen = topPanel(session.panels) === 'canoe_builder' && session.panels.boatTab === 'camp';
+    const camp = campOpen ? selectCamp(state, session.localPlayerId) : null;
+    const footprints = camp ? plannedSites(camp) : [];
+    const campView = (focus = false): CameraPose => {
+      const sites = focus ? [] : footprints.slice();
+      for (const option of focus ? [] : camp?.options ?? []) {
+        if (option.packable && option.piece?.position) sites.push(option.piece.position);
+      }
+      // The inked result shows what was just built. While packing there
+      // is no station left to point at, so frame the player's backpack.
+      if (focus && built?.piece.kind === 'camp' && built.piece.action !== 'pack') {
+        for (const p of state.camp) {
+          if (p.owner === session.localPlayerId && p.position && built.piece.stations.includes(p.station)) sites.push(p.position);
+        }
+      }
+      return campCameraPose(subjectFromState(state, session.lastInput, session.localPlayerId),
+        surfaceFromState(state, this.worldView.cameraGround), sites, this.worldView.viewAspect?.());
+    };
+    const pins = session.game ? buildPinCards(session.game, session.localPlayerId) : undefined;
+    const pinnedNodes = pins?.length ? new Set<string>() : undefined;
+    if (pins && pinnedNodes) {
+      for (const card of pins) for (const { source } of card.lines) if (source) pinnedNodes.add(source.nodeId);
+    }
+    const latestSlot = session.latestSlot();
     const frame: FrameInfo = {
+      lake: session.screen === 'lobby' && latestSlot !== null
+        ? (this.gameInterface.lakeMoving?.() && !session.hidden ? 'moving' : 'still') : undefined,
+      pinnedNodes,
+      postcard: this.postcard,
+      onSight: session.screen === 'game' && !built && !session.panels.stack.length && !session.tripPlan
+        && landingSeconds === undefined ? this.onSight : undefined,
+      onStartle: this.audioScene === 'game' && !built && session.panels.stack.length === 0 && !session.tripPlan
+        ? this.onStartle : undefined,
+      shore: session.shore,
+      fireFacing: session.panels.fireFacing,
+      fireSeats: session.host?.fireSeats ?? session.guest?.fireSeats,
+      ...(landingSeconds === undefined ? {} : { landingSeconds }),
       frameSeconds,
       ...(dueSeconds === undefined ? {} : { dueSeconds }),
       simulatedSeconds: session.simulatedSeconds,
       elapsedSeconds: this.elapsedSeconds,
       paused: session.paused,
       panelOpen: built === null && coversPlayView(session.panels),
+      inspectingBuild: built !== null,
+      hints: session.settings.gameplay.hints,
+      stillHints: session.settings.accessibility.reduceCameraMotion || session.settings.accessibility.arrivalCards !== 'animated',
+      reduceMotion: session.settings.accessibility.reduceCameraMotion,
+      shoreCampOpen: campOpen,
+      offerUnpack,
+      campFootprints: built ? [] : footprints,
       trackedQuestTarget: session.game ? selectTrackedQuestTarget(session.game, session.localPlayerId)?.position ?? null : null,
     };
-    // The chase camera is kept up either way, so the cut back from the built view lands where the view was left.
+    // The normal camera keeps following the live subject underneath the zoom.
     const chase = this.updateCamera(state, frameSeconds, steppedSeconds, built !== null);
     this.worldView.sync(state, frame);
     this.worldView.handleEvents(events);
-    // The built view is one still pose: a cut to it, a cut back. It is worked out after the look has the new piece.
-    if (built && !this.builtPose) {
-      this.builtPose = builtViewPose(state, built.piece, this.worldView.canoeBounds?.() ?? null, surfaceFromState(state), session.localPlayerId);
-    }
     // The lobby's camera frames the canoe the look just drew. Another canoe is measured once, and framed on this same frame.
     const lobby = session.screen === 'lobby' && this.lobbyCanoe.changed(state.canoe, this.worldView)
       ? lobbyCameraPose(state.canoe.position, this.lobbySeconds, this.cameraOptions(), surfaceFromState(state), this.lobbyCanoe.framing(this.worldView, this.cameraOptions().fieldOfView)) : null;
-    const pose = built && this.builtPose ? this.builtPose : lobby ?? chase;
+    const overview = camp && playerOf(state, session.localPlayerId).mode === 'foot' && !session.settings.accessibility.reduceCameraMotion
+      ? campView() : null;
+    let pose = lobby ?? overview ?? chase;
+    if (landingSeconds !== undefined && session.shore && !frame.reduceMotion) {
+      pose = landingPose(chase, playerOf(state, session.localPlayerId).position, this.worldView.viewAspect?.() ?? 16 / 9, landingSeconds);
+    }
+    if (built) {
+      const surface = surfaceFromState(state, this.worldView.cameraGround);
+      this.builtPose ??= built.piece.kind === 'camp'
+        ? campView(true)
+        : builtViewPose(state, built.piece, this.worldView.canoeBounds?.() ?? null, surface, session.localPlayerId,
+          bearingBetween(pose.position.x, pose.position.z, pose.target.x, pose.target.z));
+      pose = buildZoom(pose, this.builtPose, built, surface);
+    }
     this.lastPose = pose;
     this.worldView.render(pose);
 
@@ -228,12 +354,17 @@ export class App {
       playerId: session.localPlayerId,
       hostId: session.hostId,
       hostQuiet: session.hostQuiet,
+      offerUnpack,
+      pins,
       paused: session.paused,
       cameraYaw: this.camera.yaw,
       toasts: this.toasts.models((dropId) => session.game !== null && standingDrop(session.game, session.localPlayerId, dropId) !== null),
       slots: session.slotSummaries(),
-      latestSlot: session.latestSlot(),
+      latestSlot,
       currentSlot: session.slot,
+      expedition: session.expedition.book,
+      temporarySaves: session.temporarySaves,
+      unsaved: session.unsaved,
       now: session.wallClock(),
       capture: session.input.capture,
       bindingNotice: session.bindingNotice,
@@ -243,8 +374,10 @@ export class App {
       cast: session.cast,
       fullscreen: session.fullscreen?.view ?? null,
       built: built ? builtWords(built.piece, built.by) : null,
+      work: session.work,
       arrival: this.arrivals.model(),
       tripPlan: session.tripPlan,
+      shore: session.shore?.phase,
       debug: showFrameRate || debugLines.length > 0 ? {
         showFrameRate,
         framesPerSecond: Math.round(stats?.framesPerSecond ?? 0),
@@ -253,6 +386,27 @@ export class App {
         lines: showFrameRate && this.worldView.ladderNote ? [this.worldView.ladderNote(), ...debugLines] : debugLines,
       } : null,
     });
+    const hud = this.lastModel.hud;
+    if (hud) {
+      this.questChanges.add(events);
+      const covered = built || session.work || session.panels.stack.some(panel => panel !== 'dialogue')
+        || session.tripPlan || hud.prompt?.shore;
+      hud.questChange = this.questChanges.update(hud.trackers, covered ? 0 : frameSeconds,
+        this.reducedMotion || session.settings.accessibility.reduceCameraMotion);
+      const player = playerOf(state, session.localPlayerId);
+      const preview = this.campPreview.update(state, player, session.settings, ownEvents, campOpen);
+      if (!hud.prompt && !hud.hint && !built && !session.panels.stack.length) hud.hint = preview;
+      if (session.panels.fireFacing !== undefined && session.settings.gameplay.hints && !hud.hintWarning) {
+        hud.hint = 'Resting by the fire. Move to stand up.';
+      }
+      if (player.mode === 'canoe' && session.input.autoPaddle && !session.hasDriver && hud.canoeLines.length) {
+        // Keep the active mode beside the speed after the on/off toast disappears.
+        hud.canoeLines[0].text += ' · Auto-paddle';
+      }
+      if (!session.hasDriver) {
+        hud.crossingHint = this.crossingHints.update(state, player, session.settings, this.lastModel, session.input.autoPaddle, frameSeconds);
+      }
+    }
     this.gameInterface.update(this.lastModel);
   }
 
@@ -264,6 +418,8 @@ export class App {
   frameUnseen(frameSeconds: number): void {
     const session = this.session;
     const events = session.advance(frameSeconds, this.camera.yaw);
+    this.questChanges.add(events);
+    this.unpackReminder.update(events, session.localPlayerId, session.activeState);
     this.toasts.addAll(toastsForPlayer(events, session.activeState, session.localPlayerId));
     this.arrivals.addAll(arrivalsFromEvents(events));
   }

@@ -10,11 +10,11 @@
  */
 import { createDefaultSettings } from '../../settings/index.ts';
 import type { GameEvent } from '../../sim/index.ts';
-import { createEngineCore } from '../engine.ts';
+import { createEngineCore, volumeToGain } from '../engine.ts';
 import type { AudioScene, AudioVolumes } from '../engine.ts';
 import { SOFT_CLIP_CEILING } from '../graph.ts';
 import { INTERFACE_SOUND_NAMES } from '../interface-sounds.ts';
-import { LAB_SOUNDS, LAYER_ROWS, MUSIC_ROWS, WORLD_PRESETS, cueSeconds } from './catalogue.ts';
+import { BRUSH_EXAMPLES, LAB_SOUNDS, LAYER_ROWS, MUSIC_ROWS, WORLD_PRESETS, cueSeconds } from './catalogue.ts';
 
 export type Core = ReturnType<typeof createEngineCore>;
 
@@ -183,6 +183,16 @@ function planRows(): PlannedRow[] {
     });
   }
 
+  for (const { label, event } of BRUSH_EXAMPLES) {
+    rows.push({
+      section: 'One-shots', label: 'The country: ' + label, volumes: 'default', sustained: false,
+      plan: {
+        seconds: 1.5, volumes: only('ambience', DEFAULT_VOLUMES), scene: 'game',
+        prepare: (engine) => engine.handleEvents([event]),
+      },
+    });
+  }
+
   for (const sound of INTERFACE_SOUND_NAMES) {
     rows.push({
       section: 'Interface', label: sound, volumes: 'default', sustained: false,
@@ -260,8 +270,9 @@ function judge(planned: PlannedRow, measurement: Measurement): Pick<SelfTestRow,
   if (measurement.outputPeak < 0.0005) return { verdict: 'silent', note: 'nothing above -66 dBFS' };
   const quietBelow = planned.sustained ? toDecibels(measurement.outputRms) < -60 : toDecibels(measurement.outputPeak) < -40;
   if (quietBelow) return { verdict: 'quiet', note: 'may be too faint to hear' };
-  // At full volume the master is 7.8 dB hotter than at the default settings.
-  const atFull = planned.volumes === 'full' ? measurement.masterPeak : measurement.masterPeak * (1 / 0.64 / 0.64);
+  // Each row passes through a channel slider and the master slider.
+  const { master, music, effects, ambience } = planned.plan.volumes;
+  const atFull = measurement.masterPeak / (volumeToGain(master) * volumeToGain(Math.max(music, effects, ambience)));
   return { verdict: 'ok', note: atFull > 0.7 ? 'reaches the limiter with every slider at full' : '' };
 }
 

@@ -284,7 +284,7 @@ describe('nothing new moves behind the menu', () => {
   });
 
   it('the look hands its canoe that moment on every frame (read from the source: the look itself needs a graphics card)', () => {
-    expect(worldViewSource).toContain('this.canoe.sync(state, crewOf(state), this.paintSeconds, canoePieceTime(this.stage, this.paintTime), this.stage !== \'lobby\', jumped)');
+    expect(worldViewSource).toContain('this.canoe.sync(state, crewOf(state), this.paintSeconds, canoePieceTime(this.stage, this.paintTime), lake || this.stage !== \'lobby\', jumped, frame.shore, frame.reduceMotion)');
     // And nobody is aboard behind the menu, as before: the figures and the paddles are shown outside the lobby only.
     expect(worldViewSource.match(/this\.canoe\.sync\(/g)).toHaveLength(1);
   });

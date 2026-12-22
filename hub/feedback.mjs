@@ -11,12 +11,11 @@
 //   as "What we would do", and each open note links to its job. The build stops on a plan that does not fit the notes.
 //   Every count on the page is worked out here from that list. The page is src/feedback.html with the
 //   workbench's rules (src/workbench.css) and its own few (src/feedback.css) inlined.
-//   No word on the page is written here, except the labels in LABELS below.
 //
 // WHAT IT WRITES (all inside the folder it is given)
 //   feedback.html          the page: static HTML and CSS, reads with scripts off, asks nothing of another site
 //   feedback/fonts/        the game's two faces, copied from game/src/interface/fonts/
-//   feedback/feedback.js   the page's one small script (src/feedback.js), as a file so a strict security policy runs it
+//   feedback/feedback.js   the shared entries script plus src/feedback.js, as a file so a strict security policy runs it
 //
 // THE NOTES ARE FROM STRANGERS
 //   Every word from feedback.json goes through escapeHtml. A note is text to print, never markup and never an order.
@@ -27,7 +26,7 @@ import { copyFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } fro
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { escapeHtml } from './src/markdown.mjs';
-import { drawnCss } from './workbench.mjs';
+import { siteCss, siteHeader } from './workbench.mjs';
 
 const HUB = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HUB, '..');
@@ -97,6 +96,7 @@ function checkWords(words) {
   const fault = (text) => { throw new Error(`feedback.json: ${text}`); };
   const text = (value, where) => { if (typeof value !== 'string' || value === '') fault(`${where} must be a line of text.`); };
   for (const key of ['title', 'subtitle', 'updated', 'intro']) text(words[key], `"${key}"`);
+  if (words.gameVersion !== undefined && !/^\d+\.\d+\.\d+$/.test(words.gameVersion)) fault('Invalid gameVersion.');
   if (!Array.isArray(words.notes)) fault('"notes" must be a list.');
   const numbers = new Set();
   for (const note of words.notes) {
@@ -164,9 +164,9 @@ function gameVersion() {
 // ---------------------------------------------------------------- the page
 
 /** "2026-11-15 03:43" as a short line for a phone: "Nov 15, 03:43". The full time rides along for a machine. */
-function whenHtml(when) {
+function whenHtml(when, compact = false) {
   const [, , month, day, time] = /^(\d{4})-(\d\d)-(\d\d) (\d\d:\d\d)$/.exec(when);
-  return `<time datetime="${when.replace(' ', 'T')}Z">${MONTHS[Number(month) - 1]} ${Number(day)}, ${time}</time>`;
+  return `<time datetime="${when.replace(' ', 'T')}Z">${MONTHS[Number(month) - 1]} ${Number(day)}${compact ? '' : ', ' + time + ' UTC'}</time>`;
 }
 
 /** A game version reads "v1.0.320". Anything else (a relay build's stamp) is shown as it is. */
@@ -190,9 +190,8 @@ function saidHtml(note) {
 
 function noteHtml(note, jobs) {
   const handled = note.state === 'handled';
-  const state = handled
-    ? `<span class="state is-done">${TICK}<span>${WORDS.fixed} ${escapeHtml(note.fixed)}</span></span>`
-    : `<span class="state is-running">${DAB}<span>${WORDS.open}</span></span>`;
+  const state = handled ? 'Handled' : WORDS.open;
+  const title = note.title || note.text.split('\n')[0].slice(0, 80);
   const who = [escapeHtml(note.from), escapeHtml(versionText(note.version)), whenHtml(note.when), escapeHtml(note.quest), escapeHtml(note.where)]
     .filter(Boolean).join(' \u00b7 ');
   const tags = [
@@ -200,21 +199,24 @@ function noteHtml(note, jobs) {
     ...note.related.map((other) => `${WORDS.related} <a href="#note-${other}">#${other}</a>`),
     note.shortened ? WORDS.shortened : '',
   ].filter(Boolean);
-  return `      <li class="note paper is-${note.state}" id="note-${note.n}" data-state="${note.state}">`
-    + `<div class="top"><span class="pip">${note.n}</span><span class="kind over">${KIND_LABEL[note.kind]}</span>${state}</div>`
+  return `<li class="note is-${note.state}" id="note-${note.n}" data-state="${note.state}"><details>`
+    + `<summary><span class="pip">#${note.n}</span><strong>${escapeHtml(title)}</strong>`
+    + `<span class="kind">${KIND_LABEL[note.kind]}</span><span class="date">${whenHtml(note.when, true)}</span>`
+    + `<span class="state">${handled ? TICK : DAB}${state}</span></summary><div class="report">`
+    + (handled ? `<p class="resolved">${WORDS.fixed} ${escapeHtml(note.fixed)}</p>` : '')
     + saidHtml(note)
     + (jobs.length ? `<p class="fix">${WORDS.planned} ${jobs.map((job) => `<a href="#job-${job.id}">${escapeHtml(job.title)}</a>`).join(', ')}</p>` : '')
     + `<p class="who">${who}</p>`
     + (tags.length ? `<ul class="tags">${tags.map((tag) => `<li>${tag}</li>`).join('')}</ul>` : '')
-    + '</li>';
+    + '</div></details></li>';
 }
 
 /** One job of the plan: a card with what was asked, the fix, what it waits on, and its notes as links. */
 function jobHtml(job, plan) {
   const row = (label, value) => `<div><dt class="over">${label}</dt><dd>${escapeHtml(value)}</dd></div>`;
-  return `        <li class="job paper" id="job-${job.id}" data-size="${job.size}">`
-    + `<p class="size-label over">${escapeHtml(plan.sizes[job.size])}</p><h4 class="job-title">${escapeHtml(job.title)}</h4>`
-    + `<dl>${row(WORDS.asked, job.asked)}${row(WORDS.fix, job.fix)}${row(WORDS.waits, job.waits)}</dl>`
+  return `<li class="job" id="job-${job.id}" data-size="${job.size}">`
+    + `<details><summary>${escapeHtml(job.title)}</summary>`
+    + `<dl>${row(WORDS.asked, job.asked)}${row(WORDS.fix, job.fix)}${row(WORDS.waits, job.waits)}</dl></details>`
     + `<p class="job-notes">${job.notes.map((number) => `<a href="#note-${number}">${WORDS.note} ${number}</a>`).join(', ')}</p>`
     + '</li>';
 }
@@ -279,11 +281,13 @@ export function buildFeedback(out, { words = JSON.parse(read(join(HUB, 'feedback
     if (!look.includes(`feedback/fonts/${name}`)) throw new Error(`feedback: the font ${name} is copied and no rule asks for it.`);
     copyFileSync(join(FONTS, name), join(folder, 'feedback/fonts', name));
   }
-  copyFileSync(join(HUB, 'src/feedback.js'), join(folder, 'feedback/feedback.js'));
+  writeFileSync(join(folder, 'feedback/feedback.js'), read(join(HUB, 'src/entries.js')) + read(join(HUB, 'src/feedback.js')));
 
-  const button = (show, label, count, pressed) => `<button type="button" class="btn" data-show="${show}" aria-pressed="${pressed}">${label} <b>${count}</b></button>`;
+  const button = (show, label, count, pressed) => `<button type="button" class="btn" data-show="${show}" aria-pressed="${pressed}">${label} <b data-count="${show === 'all' ? 'total' : show}">${count}</b></button>`;
   const html = fill(read(join(HUB, 'src/feedback.html')), {
-    css: `${drawnCss()}\n${look}\n${read(join(HUB, 'src/feedback.css')).trim()}`,
+    css: `${siteCss()}\n${look}\n${read(join(HUB, 'src/feedback.css')).trim()}`,
+    header: siteHeader('Feedback'),
+    job_count: String(counts.jobs),
     title: escapeHtml(words.title),
     subtitle: escapeHtml(words.subtitle),
     updated: escapeHtml(words.updated),
@@ -292,7 +296,7 @@ export function buildFeedback(out, { words = JSON.parse(read(join(HUB, 'feedback
     total: String(counts.notes),
     handled: String(counts.handled),
     open: String(counts.open),
-    version: escapeHtml(gameVersion()),
+    version: escapeHtml(words.gameVersion ?? gameVersion()),
     kinds: escapeHtml(kinds || 'No player feedback for this period'),
     plan_hidden: counts.jobs ? '' : ' hidden',
     notes_hidden: counts.notes ? '' : ' hidden',

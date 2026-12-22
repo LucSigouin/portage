@@ -4,8 +4,11 @@
  * and sends back the intent attached to whatever was clicked.
  */
 import type { AttachmentId, IslandId, ItemId, QuestId, RecipeId, StationId, ToolId } from '../../data/index.ts';
+import type { WeatherKind } from '../../data/types.ts';
 import type { InputAction } from '../../settings/index.ts';
 import type { PlayerId } from '../../sim/index.ts';
+import type { ShoreCampModel } from './shorecamp.ts';
+import type { FinishId } from '../../data/finishes.ts';
 import type { InterfaceIntent, SettingId, SettingValue } from '../intents.ts';
 import type { ChartPingModel } from './chart.ts';
 
@@ -59,12 +62,12 @@ export interface HotbarSlotModel {
   /** 1 to 5. */
   number: number;
   keyLabel: string;
-  toolId: ToolId | null;
-  /** The tool as an item, for its icon. Null for an empty slot. */
+  keyCodes: readonly string[];
+  /** Food or water, remembered even when none is in reach. */
   itemId: ItemId | null;
   name: string;
-  selected: boolean;
-  /** Selects the tool, or puts it away when it is already selected. Null for an empty slot. */
+  count: number;
+  /** Eat or drink one serving. Null for an empty or unavailable slot. */
   intent: InterfaceIntent | null;
 }
 
@@ -81,6 +84,8 @@ export interface QuestTrackerModel {
   kind: 'main' | 'side';
   /** True when it only needs handing in. */
   ready: boolean;
+  tip: string;
+  logKey: string;
   objectives: ObjectiveRowModel[];
 }
 
@@ -90,6 +95,8 @@ export interface QuestTrackerModel {
  * map was last open can be written on as it opens).
  */
 export interface ChartModel {
+  /** Skip the glide between wheel notches when the player asks for less motion. */
+  reduceMotion?: boolean;
   /** The spots the crew has marked (`chartPings`). The same array while none changes. */
   pings: ChartPingModel[];
   /** The places whose names are on the crew's map (`state.discoveredIslands`), in the order they were written. */
@@ -121,6 +128,15 @@ export interface CompassModel {
 
 export interface PromptModel {
   text: string;
+  /** The put-in teaches one action at a time, before the regular canoe HUD. */
+  shore?: {
+    id: import('../../sim/index.ts').ShorePhase;
+    intent: InterfaceIntent;
+    cue: string;
+    water: number | null;
+    walk: string;
+    notebook: ButtonModel;
+  };
   /** The key that does it. Empty when no key would: the prompt then only tells (a bed by day). */
   keyLabel: string;
   /** `press`: one tap does it. `blocked`: something is missing. */
@@ -159,10 +175,13 @@ export interface HudModel {
   meters: MeterModel[];
   water: WaterGaugeModel;
   hotbar: HotbarSlotModel[];
+  shortcutKeys: Record<'inventory' | 'crafting' | 'canoe_builder' | 'map' | 'quest_log' | 'notebook', string>;
+  crossingHint?: { key: string; text: string; panel: 'map' | 'quest_log' | 'inventory' | null };
   /** The first quest on the card: the one the compass and the world's mark point to. Null when there is none. */
   tracker: QuestTrackerModel | null;
   /** Every quest on this player's card, the first one first: the ones they follow, or the first active one. Three at most. */
   trackers: QuestTrackerModel[];
+  questChange?: import('./quest-change.ts').QuestChange;
   /** The pin cards under the quests: the crew's pinned canoe pieces, then this player's pinned recipes (`pins.ts`). */
   pins: PinCardModel[];
   compass: CompassModel;
@@ -184,6 +203,7 @@ export interface HudModel {
   canoeLines: { text: string; tone: Tone }[];
   /** A one-line tip, when the hints setting is on and one applies. */
   hint: string | null;
+  hintWarning: boolean;
   /**
    * How the line to the host is doing, when a guest needs telling: no word from the host. It stands where the tip
    * does, in its place, for as long as it is true, whatever the hints setting. Null for a host and alone.
@@ -197,6 +217,8 @@ export interface ToastModel {
   tone: Tone;
   /** The item a loot toast is about (gained, lost, left behind, made), for its icon. Null otherwise. */
   itemId: ItemId | null;
+  /** Recent haul on the slip, and the last handful above the player while it is fresh. */
+  pickup?: { name: string; count: number; destination: string; latest: number };
   /** 1 fresh to 0 about to go. */
   life: number;
   /** What the note offers while it stands: a dropped stack's way back (`takeback.ts`). Absent or null: nothing. */
@@ -219,6 +241,9 @@ export interface LobbyModel {
   title: string;
   tagline: string;
   buttons: ButtonModel[];
+  /** The title scene follows the same sound and movement choices as the game. */
+  masterVolume?: number;
+  reduceMotion?: boolean;
   /** The note that this browser draws without the graphics card (`graphicscard.ts`). Absent when there is nothing to say. */
   graphicsCard?: import('./graphicscard.ts').GraphicsCardNoteModel | null;
 }
@@ -291,6 +316,8 @@ export interface ItemSlotModel {
   count: number;
   description: string;
   buttons: ButtonModel[];
+  /** Available food/drink. While selected, the five inventory slots bind this item. */
+  assignments?: InterfaceIntent[];
   /** What Shift+click on the tile sends: the whole stack to the other side. Null for an empty slot. */
   shift: InterfaceIntent | null;
   /** What the drop key sends with the pointer on the tile: the whole stack dropped. Null for an empty slot. */
@@ -299,9 +326,9 @@ export interface ItemSlotModel {
 
 /** One slot of the tool belt, in this player's own order. */
 export interface BeltSlotModel {
-  /** 0 is the first slot. The first five answer the tool keys; a slot past them is spare. */
+  /** 0 is the first position. Beyond the first five, a slot is spare. */
   slot: number;
-  /** The key that picks the slot (its number when the key is unbound). Empty for a spare slot. */
+  /** Roman position in the belt. Empty for a spare slot. */
   keyLabel: string;
   toolId: ToolId | null;
   /** The tool as an item, for its icon. Null for an empty slot. */
@@ -398,9 +425,13 @@ export interface QuestRowModel {
   /** True while it is on this player's card. */
   tracked: boolean;
   giverText: string;
+  tip: string;
+  actions: ButtonModel[];
+  perk: string;
   objectives: ObjectiveRowModel[];
   /** The items handing it in will give, for their icons. Empty when the reward is not an item, and once the quest is done. */
   rewards: { itemId: ItemId; name: string; count: number }[];
+  surprise: boolean;
   /** "Track" puts it on this player's card, "Untrack" takes it off. Null for a quest that is not open. */
   track: ButtonModel | null;
 }
@@ -437,13 +468,29 @@ export interface PlaceHandModel {
 }
 
 export interface MapMarkerModel {
-  kind: 'player' | 'canoe' | 'respawn' | 'quest' | 'survivor' | 'crew';
+  kind: 'player' | 'canoe' | 'respawn' | 'quest' | 'survivor' | 'crew' | 'carry';
   label: string;
   left: number;
   top: number;
+  /** Clockwise from north, matching the course in the notebook. */
+  headingDegrees?: number;
+  /** The player's heading, or a bearing from the player to a known point. */
+  bearingText?: string;
   /** Crew marks only: the crewmate's toque colour, and their place in the crew (0 to 3). */
   color?: string;
   crewIndex?: number;
+}
+
+/** A pin in the chart's own 0..1 coordinates. The close view shows the
+ * individual stations, even for a camp spread over an entire island. */
+export interface MapCampModel {
+  islandId: IslandId;
+  name: string;
+  left: number;
+  top: number;
+  bearingText: string;
+  owners: { id: PlayerId; name: string; stations: string }[];
+  pieces: { left: number; top: number; label: string }[];
 }
 
 /** A mark a player left on the map: whose it is, in words ("Your mark", "Sam's mark"), and that player's colour. */
@@ -467,11 +514,17 @@ export type PanelModel = { title: string; close: ButtonModel } & (
     version: string;
   }
   | { id: 'how_to_play'; sections: { heading: string; lines: string[]; controls: ControlLineModel[] }[] }
-  | { id: 'credits'; lines: string[]; completed: boolean }
+  | import('./changelog.ts').ChangelogPanelBody
+  | { id: 'credits'; lines: string[]; completed: boolean; films?: ButtonModel[] }
   | { id: 'pause'; buttons: ButtonModel[]; summary: string }
-  | { id: 'save_slots'; slots: SaveSlotModel[] }
+  | { id: 'save_slots'; slots: SaveSlotModel[]; warning?: string; importButton?: ButtonModel }
   | {
     id: 'inventory';
+    navigation: ButtonModel[];
+    patternedMeters: boolean;
+    meters: MeterModel[];
+    quick: (HotbarSlotModel & { clear: InterfaceIntent | null })[];
+    clearQuick: ButtonModel;
     backpack: { label: string; slots: ItemSlotModel[] };
     cargo: { label: string; slots: ItemSlotModel[]; accessible: boolean };
     /** The crew's tools on this player's belt: the five numbered slots, then any spare slot with a tool on it. */
@@ -484,9 +537,11 @@ export type PanelModel = { title: string; close: ButtonModel } & (
     /** Rewards that did not fit, with the button that claims them. */
     pendingRewards: { text: string; items: { itemId: ItemId; name: string; count: number }[]; claim: ButtonModel } | null;
     stationsText: string;
+    campButton: ButtonModel;
   }
   | {
     id: 'crafting';
+    campButton: ButtonModel;
     /**
      * The one menu that is open, with its recipes: the hands (what the crafting key opens on), or a station of the
      * camp the player stands in. No other station is listed here: a station on the canoe has its menu on the boat.
@@ -502,9 +557,28 @@ export type PanelModel = { title: string; close: ButtonModel } & (
     elsewhere: CraftElsewhereModel[];
     /** Hands only. Where the rest is made, when there is something to say (`craftRestText`). Empty otherwise. */
     restText: string;
+    fireRest?: ButtonModel;
   }
   | {
     id: 'canoe_builder';
+    hullTier: number;
+    camp: ShoreCampModel | null;
+    sleep: ButtonModel | null;
+    paintButton: ButtonModel;
+    paint: {
+      canoeName: string;
+      canName: boolean;
+      tier: number;
+      parts: AttachmentId[];
+      selected: FinishId;
+      name: string;
+      legend: string;
+      hint: string;
+      fitted: string;
+      apply: ButtonModel;
+      choices: { id: FinishId; name: string; locked: boolean; worn: boolean; intent: InterfaceIntent }[];
+    } | null;
+    campButton: ButtonModel;
     /** The icons across the top: the canoe builder, then each station built on the canoe (`stations.ts`). */
     tabs: BoatTabModel[];
     /** The station whose menu is shown, or null while the canoe builder is. */
@@ -514,18 +588,27 @@ export type PanelModel = { title: string; close: ButtonModel } & (
     /** Why nothing can be built right now, or an empty string. */
     blockedText: string;
     statLines: string[];
+    upgrades: import('./upgrades.ts').UpgradeBook | null;
     hull: BuildRowModel | null;
     attachments: BuildRowModel[];
   }
-  | { id: 'quest_log'; groups: { heading: string; quests: QuestRowModel[] }[] }
+  | {
+    id: 'quest_log';
+    groups: { heading: string; quests: QuestRowModel[] }[];
+    leads: { clue: string; count: number }[];
+  }
   | {
     id: 'map';
+    paddler?: import('../../data/cast.ts').CharacterId;
     fullChart: boolean;
+    areas: { id: string; main: boolean; label: string; left: number; top: number; width: number }[];
     /** "3 of 15 places found": it names none of the places not found. */
     summary: string;
     /** The places whose names are on the crew's map, each with its name in its own hand. No other place is here. */
     islands: MapIslandModel[];
     markers: MapMarkerModel[];
+    margin?: { place: string; conditions: string; weather: WeatherKind; night: boolean };
+    camps?: MapCampModel[];
     /** The marks standing (the crew's pings), in player order: a legend row each. Absent: none. */
     marks?: MapMarkModel[];
     /** One line that says how a spot is marked and how a mark is taken down. Absent or empty: no line. */
@@ -570,6 +653,7 @@ export interface ConfirmModel {
   message: string;
   accept: ButtonModel;
   cancel: ButtonModel;
+  discard?: ButtonModel;
 }
 
 export interface DebugModel {
@@ -589,6 +673,7 @@ export interface DebugModel {
  * While this is set the panel, the HUD and the notes are put away, and a click anywhere sends `dismiss`.
  */
 export interface BuiltModel {
+  shore?: boolean;
   /** "Built", or "Hull rebuilt". */
   kicker: string;
   /** The piece's name. */
@@ -622,6 +707,7 @@ export interface InterfaceModel {
   chart: ChartModel | null;
   /** The arrival card, while one is on the screen (`arrival.ts`). Null or absent: none. */
   arrival?: ArrivalModel | null;
+  work?: import('../fieldwork.ts').FieldWork | null;
   /** The crew's vote on a canoe build, while one is open (`vote.ts`). Null or absent: none. */
   vote?: import('./vote.ts').VoteCardModel | null;
   /** Tom's trip plan at the start of a new game, standing over the play until the first stroke (`notebook.ts`). Null or absent: none. */

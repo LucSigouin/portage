@@ -58,7 +58,7 @@ const figureOf = (view: CanoeView, playerId: number): Figure =>
 
 describe('every attachment', () => {
   it('has its own drawing: many pieces, many colours, no stand-in box', () => {
-    expect(ATTACHMENT_IDS).toHaveLength(22);
+    expect(ATTACHMENT_IDS).toHaveLength(19);
     expect(PLACEHOLDER_ATTACHMENTS).toEqual([]);
     for (const attachmentId of ATTACHMENT_IDS) {
       const ids = new Set<number>();
@@ -136,9 +136,8 @@ describe('pieces seen from their plain side', () => {
     return found;
   };
 
-  it('the workbench shows a saw and a coil of line on the back of its tool board, which is what the port side sees', () => {
-    // The bench is on the port deck: outboard is -x. The board's back is 22 cm out from the mount, the bench top 62 cm up.
-    expect(count('workbench', (x, y) => x < -0.223 && y > 0.66)).toBeGreaterThan(300);
+  it('the planter still sits on the starboard deck', () => {
+    expect(count('planter', (_x, y) => y > 0)).toBeGreaterThan(100);
   });
 
   it('the radio shack has a window, its name and the lead-in on its aft wall, which is what shows from astern', () => {
@@ -348,13 +347,14 @@ describe('the fully fitted long canoe with a crew of four', () => {
     expect(told(inTheWay), inTheWay.map((hit) => `${hit.part} ${hit.limb}`).join('; ')).toEqual([]);
   });
 
-  it('knows what the drawing cannot solve on the ribbed hull: with three or four aboard, the aft kneeler is inside four pieces', () => {
+  it('keeps the aft kneeler clear of the cargo rack and limits contact to three pieces on the ribbed hull', () => {
     // The rules spread the seats with the hull's length and leave the mounts amidships where they are. On the long
     // hull the aft kneeler has 32 cm between their back and the stern paddler's knees, for the map table, the
     // canopy's hoop and the outriggers' aft spar. On the ribbed hull they have 4 cm. In the report, with the numbers.
     // The fishing rig is clear since the stroke in an outrigger's well keeps the hands ahead of the shoulders.
-    // Four pieces since the paddle rests on the side it works on (it was five: the port outrigger too).
-    const kneeler = ['seat 2 in canopy', 'seat 2 in cargo_rack', 'seat 2 in map_table', 'seat 2 in outrigger_starboard'];
+    // With the trouser legs oriented from the hip down, neither thigh's
+    // slabs touch the cargo rack, even with all four places taken.
+    const kneeler = ['seat 2 in canopy', 'seat 2 in map_table', 'seat 2 in outrigger_starboard'];
     const seen: Record<number, string[]> = {};
     for (const crew of [3, 4]) {
       const found = hits(2, ['rest', 'paddle', 'stopstart', 'bail', 'sleep'], false, crew);

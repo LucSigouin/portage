@@ -329,6 +329,16 @@ describe('starting and continuing from the lobby behave as they did', () => {
     expect(game.canoe.attachments).not.toBe(session.backdrop.canoe.attachments);
   });
 
+  it('keeps the last character on shore when the hull has not changed', () => {
+    const session = sessionOn(new WatchedStorage());
+    for (const character of ['trapper', 'voyageur'] as const) {
+      expect(session.newGame(0, character)).toBe(true);
+      expect(session.quitToLobby()).toBe(true);
+      lobby(session, 2);
+      expect(session.backdrop.players[0].character).toBe(character);
+    }
+  });
+
   it('a new game starts with the leaky canoe, whatever the scene shows; and back in the lobby the scene shows the canoe just played', () => {
     const session = sessionOn(storageWith(fullest(3)));
     lobby(session, 3);

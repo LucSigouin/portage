@@ -130,16 +130,16 @@ describe('the join card', () => {
 describe('the lobby and the pause menu', () => {
   it('have crew entries only when there is a crew lobby', () => {
     const labels = (nodes: ViewNode[]): string[] => find(nodes, (node) => node.classes.includes('iw-mi')).map((node) => collectText([node.children[0]!]));
-    expect(labels(lobbyView(buildLobbyModel([], null)))).toEqual(['Continue', 'New Game', 'Settings', 'How to Play', 'Credits']);
-    expect(labels(lobbyView(buildLobbyModel([], null, null)))).toEqual(['Continue', 'New Game', 'Settings', 'How to Play', 'Credits']);
-    expect(labels(lobbyView(buildLobbyModel([], null, crewView())))).toEqual(['Continue', 'New Game', 'Host a crew', 'Join a crew', 'Settings', 'How to Play', 'Credits']);
+    expect(labels(lobbyView(buildLobbyModel([], null)))).toEqual(['Continue', 'New Game', 'Settings', 'How to Play', 'Changelog', 'Credits']);
+    expect(labels(lobbyView(buildLobbyModel([], null, null)))).toEqual(['Continue', 'New Game', 'Settings', 'How to Play', 'Changelog', 'Credits']);
+    expect(labels(lobbyView(buildLobbyModel([], null, crewView())))).toEqual(['Continue', 'New Game', 'Host a crew', 'Join a crew', 'Settings', 'How to Play', 'Changelog', 'Credits']);
     const pause = (crew: CrewView | null): string[] => buildPausePanel('Quest 1', crew).buttons.map((button) => button.label);
-    expect(pause(null)).toEqual(['Resume', 'Settings', 'How to Play', 'Save and quit to the lobby']);
-    expect(pause(crewView())).toEqual(['Resume', 'Host a crew', 'Settings', 'How to Play', 'Save and quit to the lobby']);
-    expect(pause(crewView({ host: OPEN }))).toEqual(['Resume', 'Crew room', 'Settings', 'How to Play', 'Save and quit to the lobby']);
+    expect(pause(null)).toEqual(['Resume', 'Settings', 'How to Play', 'Changelog', 'Save and quit to the lobby']);
+    expect(pause(crewView())).toEqual(['Resume', 'Host a crew', 'Settings', 'How to Play', 'Changelog', 'Save and quit to the lobby']);
+    expect(pause(crewView({ host: OPEN }))).toEqual(['Resume', 'Crew room', 'Settings', 'How to Play', 'Changelog', 'Save and quit to the lobby']);
     // A guest has no room of their own to show, and no game of their own to save: they leave.
     expect(buildPausePanel('Quest 1', crewView({ join: { phase: 'playing' } }), true).buttons.map((button) => button.label))
-      .toEqual(['Resume', 'Settings', 'How to Play', 'Leave the crew']);
+      .toEqual(['Resume', 'Settings', 'How to Play', 'Changelog', 'Leave the crew']);
   });
 });
 

@@ -15,6 +15,7 @@ import {
   ATTACHMENTS, ATTACHMENT_IDS, HULL_TIERS, ISLANDS, ITEM_IDS, LOOT_TABLES, NODES, NPCS, NPC_IDS, QUEST_LIST,
   RECIPES, RECIPE_IDS, REGIONS, STOCK_FOOD_IDS, TUNING,
 } from '../data/index.ts';
+import { CAMP_COSTS, CAMP_STATIONS } from '../data/camp.ts';
 import { getIslandAccess } from '../bot/navigation.ts';
 import type { IslandAccess } from '../bot/navigation.ts';
 import { carryAccess } from './carries.ts';
@@ -24,6 +25,7 @@ export interface GameData {
   recipes: RecipeDefinition[];
   hullTiers: HullTierDefinition[];
   attachments: AttachmentDefinition[];
+  campCosts: Partial<typeof CAMP_COSTS>;
   regions: RegionDefinition[];
   islands: IslandDefinition[];
   nodes: NodeDefinition[];
@@ -49,6 +51,7 @@ export function loadGameData(options: { carries?: boolean } = {}): GameData {
     itemIds: ITEM_IDS,
     recipes: RECIPE_IDS.map((recipeId) => RECIPES[recipeId]),
     hullTiers: HULL_TIERS,
+    campCosts: CAMP_COSTS,
     attachments: ATTACHMENT_IDS.map((attachmentId) => ATTACHMENTS[attachmentId]),
     regions: REGIONS,
     islands: ISLANDS,
@@ -185,6 +188,10 @@ export function analyseReach(data: GameData, options: ReachOptions = {}): Reach 
       if (attachment.station && reach.attachments.has(attachment.id)) reach.stations.add(attachment.station);
     }
 
+    if (reach.islands.size) for (const station of CAMP_STATIONS) {
+      const cost = data.campCosts[station];
+      if (station !== 'bed' && cost && has(reach, cost)) reach.stations.add(station);
+    }
     if (reach.items.has('bailing_can')) for (const itemId of data.lakeItems) reach.items.add(itemId);
 
     for (const node of data.nodes) {

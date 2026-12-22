@@ -13,13 +13,18 @@ import { createSilentAudio } from '../../src/client/contracts.ts';
 import type { InterfaceIntent, InterfaceModel, SettingsTabId, WorldView } from '../../src/client/contracts.ts';
 import { applyDebugParameters } from '../../src/client/debug/index.ts';
 import { SHOT_NAMES, parseDebugParameters } from '../../src/client/debug/parameters.ts';
+import { buildMapPanel } from '../../src/client/viewmodels/index.ts';
+import { TUNING, WEATHER, WEATHER_KINDS } from '../../src/data/index.ts';
 import { collectIntents, collectText, h } from '../../src/interface/dom.ts';
 import type { ViewNode } from '../../src/interface/dom.ts';
 import { inventoryBodyView, tileMenuView } from '../../src/interface/inventoryview.ts';
+import { shortcutsView } from '../../src/interface/shortcuts/view.ts';
 import { itemIcon } from '../../src/interface/icons.ts';
+import { mapMargin } from '../../src/interface/mapmarks.ts';
+import { newGame } from '../support.ts';
 import {
   confirmView, debugView, hintView, hotbarView, itemDetailKey, itemDetailKeys, lineNoteView, lobbyView, notesView, panelView, promptView,
-  toastsView, vitalsView,
+  pickupsView, toastsView, vitalsView,
 } from '../../src/interface/views.ts';
 import { notebookView } from '../../src/interface/notebook.ts';
 
@@ -56,7 +61,15 @@ function everyModel(): { name: string; model: InterfaceModel }[] {
     applyDebugParameters(app, parseDebugParameters(`?shot=${shot}`));
     return { name: `shot ${shot}`, model: modelOf(app) };
   });
-  for (const panel of ['how_to_play', 'credits', 'save_slots'] as const) {
+  const builder = newApp();
+  applyDebugParameters(builder, parseDebugParameters('?shot=builder'));
+  const guide = modelOf(builder).panel;
+  if (guide?.id !== 'canoe_builder' || !guide.upgrades || guide.upgrades.list) throw new Error('expected the illustrated guide');
+  builder.session.handleIntent(guide.upgrades.toggle);
+  const list = modelOf(builder);
+  if (list.panel?.id !== 'canoe_builder' || !list.panel.upgrades?.list) throw new Error('expected the parts list');
+  models.push({ name: 'builder list', model: list });
+  for (const panel of ['how_to_play', 'changelog', 'credits', 'save_slots'] as const) {
     const app = newApp();
     app.session.handleIntent({ type: 'open_panel', panel });
     models.push({ name: `lobby ${panel}`, model: modelOf(app) });
@@ -117,6 +130,25 @@ function viewsOf(model: InterfaceModel): ViewNode[] {
   ];
 }
 
+/** Only the active builder view supplies controls and text. Both views share the tabs and toggle. */
+function visibleModel(model: InterfaceModel) {
+  const panel = model.panel;
+  if (panel?.id !== 'canoe_builder' || !panel.upgrades) return model;
+  const { upgrades, hull, attachments, statLines, ...shared } = panel;
+  const toggle = { intent: upgrades.toggle };
+  if (upgrades.list) return { ...model, panel: { ...shared, hull, attachments, statLines, toggle } };
+  const { groups, parts, modes, name, alt, description, requires, materials, tools, needs, status, quest, build, pin } = upgrades;
+  return { ...model, panel: {
+    ...shared, statLines: statLines.slice(0, 1), toggle,
+    upgrades: {
+      groups: groups.map(({ label, quest, intent }) => ({ label, quest, intent })),
+      parts: parts.map(({ name, quest, intent }) => ({ name, quest, intent })),
+      modes, name, alt, description, requires: needs.length ? '' : requires, materials, tools, needs,
+      status: panel.blockedText || status || quest, build: build && { ...build, note: null }, pin,
+    },
+  } };
+}
+
 const INTENT_KEYS = new Set(['intent', 'rebind', 'clear']);
 
 /** Every intent the model attaches to a control, wherever it sits. */
@@ -136,17 +168,23 @@ function intentsOf(value: unknown, into: InterfaceIntent[] = []): InterfaceInten
 /** Keys whose strings are identifiers, not words for the player. */
 const IDENTIFIER_KEYS = new Set([
   'id', 'kind', 'tone', 'type', 'setting', 'action', 'tab', 'panel', 'pattern', 'screen', 'questId', 'toolId', 'itemId',
-  'recipeId', 'islandId', 'openPanels', 'value', 'cardinal',
+  'keyCodes', 'recipeId', 'islandId', 'openPanels', 'value', 'cardinal',
   // The pick screen: which door it was opened from, and which of the four a card is (`data/cast.ts` ids).
   'door', 'character',
 ]);
 
+// The shortcuts next to the pickup stack supply their own button intents.
+function visibleShortcuts({ hud, panel, confirm, note, work, built }: InterfaceModel) {
+  return hud && !panel && !confirm && !note && !work && !built && !hud.prompt?.shore ? hud.shortcutKeys : null;
+}
+
 /** Every word the model holds for the player, with the parts the interface leaves out on purpose removed first. */
 function wordsOf(model: InterfaceModel): string[] {
-  const pruned = structuredClone(model) as unknown as Record<string, any>;
+  const pruned = structuredClone(visibleModel(model)) as unknown as Record<string, any>;
   if (pruned.hud) {
     // The compass is drawn straight to the page (`CompassStrip`), not by a view: the browser spec covers it.
     delete pruned.hud.compass;
+    if (!visibleShortcuts(model)) delete pruned.hud.shortcutKeys;
     // The second and third quests on the card list only the steps still to do.
     for (const tracker of pruned.hud.trackers.slice(1)) tracker.objectives = tracker.objectives.filter((objective: { done: boolean }) => !objective.done);
     // On foot with a dry canoe there is no water gauge to label.
@@ -157,13 +195,17 @@ function wordsOf(model: InterfaceModel): string[] {
   // The paper map is painted, not written (`chart.ts`): `chart.named` is the places' ids, for the write-on, never shown.
   delete pruned.chart;
   const panel = pruned.panel;
+  // The map uses the internal weather id to choose the illustration.
+  // The full printed line, including the weather name, stays in the check.
+  if (panel?.id === 'map') delete panel.paddler;
+  if (panel?.id === 'map' && panel.margin) delete panel.margin.weather;
   // The notebook's card or book is its layout, drawn as a class, never as a word (`notebook.ts`).
   for (const notebook of [panel, pruned.note]) if (notebook?.id === 'notebook') delete notebook.mode;
   if (panel?.id === 'quest_log') {
     // A finished quest keeps its name and story; its ticked-off steps are not listed again.
     for (const group of panel.groups) for (const quest of group.quests) if (quest.done) delete quest.objectives;
   }
-  if (panel?.id === 'canoe_builder') {
+  if (panel?.id === 'canoe_builder' && panel.attachments) {
     // What is already bolted on does not show its bill of materials.
     for (const row of [panel.hull, ...panel.attachments]) if (row?.built) delete row.costs;
     // What is missing is said by the chips, not by a line of words (Luc's bugfix list, line 15).
@@ -190,9 +232,8 @@ function wordsOf(model: InterfaceModel): string[] {
       for (const entry of value) walk(entry, key);
     } else if (value !== null && typeof value === 'object') {
       for (const [childKey, entry] of Object.entries(value)) {
-        // An inventory tile's two quick presses (`shift`, `drop`) are what a key sends, not words: the round-3 sheet
-        // only seemed to show them because a button read "To backpack".
-        if (!INTENT_KEYS.has(childKey) && childKey !== 'debug' && childKey !== 'shift' && childKey !== 'drop') walk(entry, childKey);
+        // Inventory shortcuts and quick-slot assignments contain commands, including internal container IDs.
+        if (!INTENT_KEYS.has(childKey) && childKey !== 'debug' && childKey !== 'shift' && childKey !== 'drop' && childKey !== 'assignments') walk(entry, childKey);
       }
     }
   };
@@ -204,7 +245,7 @@ function wordsOf(model: InterfaceModel): string[] {
 function everythingShown(nodes: ViewNode[], into: string[] = []): string {
   for (const node of nodes) {
     if (node.tag === '#text') into.push(node.text);
-    for (const name of ['aria-label', 'title', 'aria-valuetext']) {
+    for (const name of ['aria-label', 'title', 'aria-valuetext', 'alt']) {
       const value = node.attributes[name];
       if (typeof value === 'string') into.push(value);
     }
@@ -219,11 +260,30 @@ const sorted = (intents: InterfaceIntent[]): string[] => intents.map((intent) =>
 describe('the Ink & Wash views', () => {
   const models = everyModel();
 
+  it('paints each sky by day and by night and prints the weather name beside it', () => {
+    const game = newGame();
+    const skies = new Set<string>();
+    for (const kind of WEATHER_KINDS) {
+      game.weather.kind = kind;
+      for (const night of [false, true]) {
+        game.time = night ? 0 : TUNING.time.daySeconds / 2;
+        const panel = buildMapPanel(game, 0);
+        expect(panel.margin).toMatchObject({ weather: kind, night });
+        const margin = mapMargin(panel)!;
+        expect(collectText([margin])).toContain(WEATHER[kind].name);
+        const drawing = margin.children[0]!.html!;
+        expect(drawing).toContain('<svg');
+        skies.add(drawing);
+      }
+    }
+    expect(skies.size).toBe(WEATHER_KINDS.length * 2);
+  });
+
   it('cover every staged shot, menu and dialog', () => {
-    expect(models.length).toBe(SHOT_NAMES.length + 3 + 5 + 3);
+    expect(models.length).toBe(SHOT_NAMES.length + 1 + 4 + 5 + 3);
     const panels = new Set(models.map(({ model }) => model.panel?.id).filter(Boolean));
     expect([...panels].sort()).toEqual([
-      'canoe_builder', 'character_select', 'crafting', 'credits', 'dialogue', 'how_to_play', 'inventory', 'map', 'notebook', 'pause',
+      'canoe_builder', 'changelog', 'character_select', 'crafting', 'credits', 'dialogue', 'how_to_play', 'inventory', 'map', 'notebook', 'pause',
       'quest_log', 'save_slots', 'settings',
     ]);
     expect(models.some(({ model }) => model.confirm !== null)).toBe(true);
@@ -232,14 +292,15 @@ describe('the Ink & Wash views', () => {
   });
 
   it.each(models)('$name: every control sends the intent the model gave it, and nothing else', ({ model }) => {
-    const fromModel = sorted(intentsOf(model));
+    const fromModel = sorted(intentsOf(visibleModel(model)));
     const fromViews = sorted(collectIntents(viewsOf(model)));
-    expect(fromModel.length).toBeGreaterThan(0);
+    if (model.panel || model.lobby || model.confirm) expect(fromModel.length).toBeGreaterThan(0);
+    else if (!fromModel.length) expect(model.hud!.hotbar.every((slot) => !slot.itemId)).toBe(true);
     expect(fromViews).toEqual(fromModel);
   });
 
   it.each(models)('$name: every word in the model is on the page', ({ model }) => {
-    const shown = everythingShown(viewsOf(model));
+    const shown = everythingShown([...viewsOf(model), ...shortcutsView(visibleShortcuts(model))]);
     const missing = wordsOf(model).filter((word) => !shown.includes(word));
     expect(missing).toEqual([]);
   });
@@ -249,6 +310,8 @@ describe('the Ink & Wash views', () => {
     const text = collectText(viewsOf(inventory));
     for (const meter of inventory.hud!.meters) expect(text).toContain(String(meter.value));
     if (inventory.panel?.id !== 'inventory') throw new Error('expected the inventory panel');
+    const supplies = collectText(panelView(inventory.panel));
+    for (const meter of inventory.panel.meters) expect(supplies).toContain(`${meter.value} / 100`);
     for (const slot of inventory.panel.backpack.slots) if (slot.itemId) expect(text).toContain(`x${slot.count}`);
     const crafting = models.find(({ name }) => name === 'shot crafting')!.model;
     if (crafting.panel?.id !== 'crafting') throw new Error('expected the crafting panel');
@@ -273,6 +336,21 @@ describe('the Ink & Wash views', () => {
     const button = find([column!])!;
     expect(button.attributes.disabled).toBe(true);
     expect(collectText([button])).toContain(disabled.note!);
+  });
+
+  it('shows the newest handful near the player and announces the illustrated total once', () => {
+    const toast = {
+      id: 2, tone: 'info', life: 1, itemId: 'driftwood', text: '+5 Driftwood · 2 in canoe',
+      pickup: { count: 5, latest: 2, name: 'Driftwood', destination: ' · 2 in canoe' },
+    } as const;
+    const [slip] = toastsView([toast]);
+    expect(slip.attributes.role).toBe('status');
+    expect(slip.children[0].html).toBe(itemIcon('driftwood'));
+    expect(collectText([slip]).replace(/\s+/g, ' ')).toBe(toast.text);
+    const [cue] = pickupsView([toast]);
+    expect(cue.attributes['aria-hidden']).toBe('true');
+    expect(collectText([cue]).replace(/\s+/g, ' ')).toBe('+2 Driftwood');
+    expect(pickupsView([{ ...toast, pickup: { ...toast.pickup, latest: 0 } }])).toEqual([]);
   });
 
   it('draws a prompt with its key cap, and a prompt that names no key with none', () => {
@@ -370,7 +448,7 @@ describe('the Ink & Wash views', () => {
   it('both crafting menus say what is missing by their chips: no line of words, a tick or a cross on every chip', () => {
     const find = (nodes: ViewNode[], className: string): ViewNode[] =>
       nodes.flatMap((node) => [...(node.classes.split(' ').includes(className) ? [node] : []), ...find(node.children, className)]);
-    for (const name of ['shot crafting', 'shot builder']) {
+    for (const name of ['shot crafting', 'shot builder', 'builder list']) {
       const panel = models.find((entry) => entry.name === name)!.model.panel!;
       if (panel.id !== 'crafting' && panel.id !== 'canoe_builder') throw new Error(`${name}: expected a crafting menu`);
       const views = panelView(panel);
@@ -379,13 +457,16 @@ describe('the Ink & Wash views', () => {
       expect(find(views, 'iw-missing')).toEqual([]);
       const rows = panel.id === 'crafting'
         ? panel.stations.flatMap((station) => station.recipes).map((recipe) => ({ costs: recipe.inputs, needs: recipe.needs }))
-        : [panel.hull, ...panel.attachments].filter((row) => row !== null && !row.built).map((row) => ({ costs: row!.costs, needs: row!.needs }));
+        : panel.upgrades && !panel.upgrades.list
+          ? [{ costs: [...panel.upgrades.materials, ...panel.upgrades.tools], needs: panel.upgrades.needs }]
+          : [panel.hull, ...panel.attachments].filter((row) => row !== null && !row.built).map((row) => ({ costs: row!.costs, needs: row!.needs }));
       const costs = rows.flatMap((row) => row.costs);
       const short = find(views, 'iw-short');
       const enough = find(views, 'iw-enough');
       expect(enough.length, `${name}: chips with enough`).toBe(costs.filter((cost) => cost.enough).length);
       expect(short.length, `${name}: short chips`).toBe(costs.filter((cost) => !cost.enough).length + rows.flatMap((row) => row.needs).length);
-      expect(short.length).toBeGreaterThan(0);
+      if (name === 'shot builder') expect(enough.length).toBeGreaterThan(0);
+      else expect(short.length).toBeGreaterThan(0);
       // Not by colour alone: every short chip is crossed, every chip with enough is ticked.
       for (const chip of short) expect(find([chip], 'iw-mark-have')[0]!.html).toContain('iw-cross');
       for (const chip of enough) expect(find([chip], 'iw-mark-have')[0]!.html).toContain('iw-tick');

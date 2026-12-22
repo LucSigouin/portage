@@ -41,11 +41,11 @@ export interface Model {
 }
 
 /** Build a model from its parts. A parent must come before its children. */
-export function buildModel(name: string, seed: number, specs: readonly PartSpec[]): Model {
+export function buildModel(name: string, seed: number, specs: readonly PartSpec[], Tool: typeof Builder = Builder): Model {
   const chunks: { geometry: THREE.BufferGeometry; part: number }[] = [];
   specs.forEach((spec, index) => {
     if (spec.parent >= index) throw new Error(`${name}: part ${spec.name} hangs from a part after it`);
-    const builder = new Builder(seed * 31 + index * 7 + 1);
+    const builder = new Tool(seed * 31 + index * 7 + 1);
     spec.draw(builder);
     chunks.push({ geometry: builder.geometry(), part: index });
   });

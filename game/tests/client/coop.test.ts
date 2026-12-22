@@ -7,12 +7,12 @@ import { describe, expect, it } from 'vitest';
 import { createApp } from '../../src/client/app.ts';
 import type { App } from '../../src/client/app.ts';
 import { createSilentAudio } from '../../src/client/contracts.ts';
-import type { AudioEngine, GameInterface, InterfaceModel, WorldView } from '../../src/client/contracts.ts';
+import type { AudioEngine, GameInterface, InterfaceModel, SoundEvent, WorldView } from '../../src/client/contracts.ts';
 import type { SessionSignal } from '../../src/client/session.ts';
-import { SAVE_KEY_PREFIX, deserialize } from '../../src/save/index.ts';
+import { SAVE_KEY_PREFIX, deserialize, serialize } from '../../src/save/index.ts';
 import { HOST_QUIET_SECONDS, createLoopbackPair } from '../../src/net/index.ts';
 import type { HostLink, LoopbackConditions, LoopbackPair } from '../../src/net/index.ts';
-import { FIXED_STEP, dispatch, drainEvents, hashState } from '../../src/sim/index.ts';
+import { FIXED_STEP, dispatch, drainEvents, hashState, landingBerth } from '../../src/sim/index.ts';
 import type { GameEvent, GameState } from '../../src/sim/index.ts';
 import { FakeStorage, countIn, floatCanoeAt, newGame } from '../support.ts';
 
@@ -24,7 +24,7 @@ interface Client {
   /** The state the look was last handed. */
   drawn: GameState[];
   worldEvents: GameEvent[];
-  audioEvents: GameEvent[];
+  audioEvents: SoundEvent[];
   signals: SessionSignal[];
   toasts(): string[];
 }
@@ -33,7 +33,7 @@ function client(): Client {
   const models: InterfaceModel[] = [];
   const drawn: GameState[] = [];
   const worldEvents: GameEvent[] = [];
-  const audioEvents: GameEvent[] = [];
+  const audioEvents: SoundEvent[] = [];
   const signals: SessionSignal[] = [];
   const worldView: WorldView = {
     mount: () => {}, resize: () => {}, applyGraphicsSettings: () => {}, showStage: () => {},
@@ -99,6 +99,48 @@ function table(conditions: Partial<LoopbackConditions> = {}): Table {
 }
 
 describe('a guest joins a host', () => {
+  it.each(['afloat', 'landed'])('lets a host left at Supper Rock rejoin the crew canoe after Continue (%s)', (where) => {
+    const game = newGame(3, { crew: 2 });
+    game.quests.bail_out.status = 'completed';
+    game.canoe.hullTier = 1;
+    game.canoe.cargo = [{ itemId: 'log', count: 4 }];
+    game.camp = [{ owner: 0, station: 'bench', position: null, islandId: null, heading: 0 }];
+    const berth = landingBerth('supper_rock', 1);
+    floatCanoeAt(game, berth.x, berth.z, berth.heading);
+    expect(dispatch(game, { type: 'disembark' }, 0).ok).toBe(true);
+    const { x, z, heading } = landingBerth('the_boathouse', 1);
+    const hull = where === 'landed' ? { x, y: 0, z } : { x: 41.8455, y: 0, z: 663.4511 };
+    Object.assign(game.canoe, { beached: false, position: hull, heading });
+    game.players[1].position = { ...hull };
+    if (where === 'landed') expect(dispatch(game, { type: 'disembark' }, 1).ok).toBe(true);
+
+    const host = client();
+    host.storage.setItem(SAVE_KEY_PREFIX + '0', serialize(game, 1234));
+    const session = host.app.session;
+    expect(session.loadGame(0)).toBe(true);
+    const loaded = session.game!;
+    expect(loaded.players[1].connected).toBe(false);
+    expect(session.dispatch({ type: 'board' })).toMatchObject({ ok: false, reason: 'not_at_canoe' });
+    const hud = () => host.models.at(-1)!.hud!;
+    host.app.frame(FIXED_STEP);
+    expect(hud().hint).toContain('Wade in');
+    // Follow the hint west into the actual shallows.
+    host.app.camera.yaw = -Math.PI / 2;
+    session.keyDown('KeyW');
+    for (let i = 0; i < 100 && hud().prompt?.text !== 'Swim out to the canoe'; i++) host.app.frame(FIXED_STEP);
+    session.keyUp('KeyW');
+    expect(hud().prompt?.text).toBe('Swim out to the canoe');
+    session.keyDown('KeyF');
+    host.app.frame(FIXED_STEP);
+    session.keyUp('KeyF');
+    expect(loaded.players[0].mode).toBe('canoe');
+    expect(loaded.players[0].position).toEqual(loaded.canoe.position);
+    expect(loaded.players[0].seat).not.toBe(loaded.players[1].seat);
+    expect(loaded.canoe.cargo).toEqual(game.canoe.cargo);
+    expect(loaded.camp).toEqual(game.camp);
+    expect(loaded.statistics.fails).toBe(0);
+  });
+
   it('waits in the lobby, then lands in the host\'s canoe as its own player', () => {
     const { host, guest, game, tick } = table({ delay: 0.2 });
     guest.app.frame(FIXED_STEP);
@@ -183,9 +225,15 @@ describe('a guest plays', () => {
     expect(host.toasts()).not.toContain('You do not have that.');
     game.players[1].backpack.push({ itemId: 'berries', count: 2 });
     game.players[1].hunger = 40;
-    guest.app.session.handleIntent({ type: 'command', command: { type: 'eat', itemId: 'berries' } });
+    guest.app.session.handleIntent({ type: 'command', command: { type: 'assign_quick', itemId: 'berries', slot: 1 } });
     tick(0.5);
-    expect(countIn(game.players[1].backpack, 'berries')).toBe(1);
+    expect(guest.models.at(-1)!.hud!.hotbar[1]).toMatchObject({ itemId: 'berries', count: 2 });
+    expect(host.models.at(-1)!.hud!.hotbar[1].itemId).toBeNull();
+    guest.app.session.keyDown('Digit2');
+    guest.app.session.keyUp('Digit2');
+    tick(0.5);
+    expect(countIn(game.players[1].backpack, 'berries')).toBe(0);
+    expect(game.players[1].quickSlots?.[1]?.count).toBe(1);
     expect(game.players[1].hunger).toBeGreaterThan(40);
     expect(guest.models.at(-1)!.hud!.meters[0]!.value).toBeGreaterThan(40);
   });
@@ -203,7 +251,8 @@ describe('a guest plays', () => {
     expect(host.app.session.dispatch({ type: 'select_tool', toolId: 'stone_knife' }).ok).toBe(true);
     tick(0.5);
     expect(guest.app.session.game!.players[0]!.selectedTool).toBe('stone_knife');
-    expect(guest.models.at(-1)!.hud!.hotbar.some((slot) => slot.itemId === 'stone_knife')).toBe(true);
+    expect(guest.app.session.game!.tools).toContain('stone_knife');
+    expect(guest.models.at(-1)!.hud!.hotbar.some((slot) => slot.itemId === 'stone_knife')).toBe(false);
   });
 
   it('hears the frame\'s events as a solo screen does: its own to the sound, everyone\'s to the world', () => {

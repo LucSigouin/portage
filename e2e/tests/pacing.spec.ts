@@ -19,6 +19,7 @@
  */
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { skipOpening } from './put-in.ts';
 
 const BASE = process.env.PORTAGE_URL ?? 'http://localhost:5220';
 
@@ -259,6 +260,7 @@ test('the sound engine starts on the first click in the lobby, so the first key 
   await page.getByRole('button', { name: 'New game here' }).first().click();
   // The pick screen: start as whoever is marked.
   await page.locator('.iw-panel-character_select .cs-start').click();
+  await skipOpening(page);
   await page.waitForFunction(() => (window as unknown as { portage: { session: { screen: string } } }).portage.session.screen === 'game');
   const inPlayAt = await page.evaluate(() => performance.now());
   expect(await built()).toBeLessThan(inPlayAt);

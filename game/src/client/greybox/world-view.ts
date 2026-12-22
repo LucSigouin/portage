@@ -100,10 +100,7 @@ const ATTACHMENT_SIZES: Record<AttachmentId, [number, number, number]> = {
   fishing_rig: [0.8, 0.5, 0.15],
   outrigger_port: [0.4, 0.35, 3.4],
   outrigger_starboard: [0.4, 0.35, 3.4],
-  workbench: [0.8, 0.45, 0.8],
-  smoker: [0.6, 0.8, 0.6],
   planter: [0.8, 0.3, 0.8],
-  forge: [0.7, 0.6, 0.7],
   mast_sail: [0.12, 3.4, 0.12],
   rudder: [0.08, 0.7, 0.5],
   lantern_mast: [0.08, 1.7, 0.08],
@@ -449,6 +446,7 @@ export class GreyboxWorldView implements WorldView {
     const geometry = new THREE.CapsuleGeometry(0.32, 1.1, 4, 10).translate(0, 0.87, 0);
     const material = new THREE.MeshLambertMaterial({ color: 0xd98a3a });
     for (const npcId of NPC_IDS) {
+      if (npcId === 'dad') continue;
       const npc = NPCS[npcId];
       const spot = spotPosition(ISLANDS_BY_ID[npc.islandId], npc.spot);
       const mesh = new THREE.Mesh(geometry, material);

@@ -22,11 +22,14 @@
  */
 import * as THREE from 'three';
 import type { LandmarkKind } from '../../data/index.ts';
+import { BELL_END, BELL_SHORE } from '../../sim/dock.ts';
+import { boardWear, landing, WHARF_BOARDS } from '../art/places/landing.js';
 import { KIND } from '../b2/detail.js';
 import { nextId } from '../b2/geo.js';
 import type { Builder, PieceOptions, Triple } from '../b2/geo.js';
 import { PAL } from '../b2/palette.js';
 import { seededRandom } from '../scatter.ts';
+import { quarryFlake, splitStone } from './granite.ts';
 import { COTTAGE_RIDGE } from './shallows.ts';
 import { PEN, TONE, gable, gableEnd, ladder, moved, pane, siteOf, turnY } from './kit.ts';
 import type { LandmarkBuilder } from './kit.ts';
@@ -233,32 +236,34 @@ function woodpile(builder: Builder, x: number, z: number, length: number, rows: 
 /** A plain dock: a boardwalk down the bank on the rules' own ground, then a pier out over the water to a T-head. */
 function plainDock(builder: Builder, detail: boolean): void {
   const site = siteOf('dock');
-  const shore = shoreOf(site);
-  const end = Math.ceil(shore) + 10;
+  const shore = BELL_SHORE, end = BELL_END;
   const deckAt = (z: number): number => Math.max(site.ground(0, z) + 0.3, site.water + 0.6);
-  const tones = [PAL.driftwood, '#c4bbab', '#d6cebf', '#bdb4a4'];
-  const board = detail ? 0.5 : 2.5;
-  for (let z = -1.5, index = 0; z < end; z += board, index += 1) {
-    builder.plank([0, deckAt(z), z], [0, deckAt(z + board), z + board - (detail ? 0.03 : 0)], 1.9 + (detail ? (index % 3) * 0.05 : 0), 0.07, tones[index % 4], { kind: KIND.DRIFT, axis: 0 });
+  const tones = [...WHARF_BOARDS, '#ad9579', '#a47d58', '#bb936b'];
+  const grain = seededRandom(2191);
+  const board = detail ? .375 : 2.5;
+  // The striped T-head includes the final 5.5 metres of the boardwalk.
+  const join = detail ? end - 5.5 : end;
+  for (let z = -1, index = 0; z < join; z += board, index += 1) {
+    const next = Math.min(join, z + board);
+    const width = 1.94 + (detail ? grain() * .095 : 0);
+    const length = next - z - (detail ? .019 : 0);
+    const start = deckAt(z), finish = deckAt(next);
+    const colour = tones[Math.floor(grain() * tones.length)];
+    builder.plank([0, start, z], [0, finish, z + length], width, .07, colour, { kind: KIND.WOOD, axis: 0 });
+    if (detail) boardWear(builder, z, length, start, finish, width, index);
   }
-  builder.box(5.6, 0.08, 1.9, tones[0], { pos: [0, deckAt(end), end + 0.9], kind: KIND.DRIFT, axis: 0 });
-  for (let z = 0; z <= end; z += 2.5) {
+  if (!detail) builder.box(5.6, 0.08, 1.9, tones[0], { pos: [0, deckAt(end), end + 0.9], kind: KIND.DRIFT, axis: 0 });
+  for (let z = 0; z <= join; z += 2.5) {
     const afloat = z > shore - 1;
     const foot = afloat ? site.water - 2 : site.ground(0, z) - 0.6;
     for (const side of [-1, 1]) builder.beam([side * 0.9, foot, z], [side * 0.9, deckAt(z) + (afloat && z % 5 === 0 ? 0.75 : -0.02), z], 0.085, PAL.woodDark, { kind: KIND.BARK }, 6);
   }
-  for (const x of [-2.6, 2.6]) for (const z of [end + 0.1, end + 1.7]) builder.beam([x, site.water - 2, z], [x, deckAt(end) + 0.9, z], 0.1, PAL.woodDark, { kind: KIND.BARK }, 6);
-  if (!detail) return;
-  for (const side of [-1, 1]) builder.beam([side * 0.92, deckAt(shore) - 0.12, shore - 2], [side * 0.92, deckAt(end) - 0.12, end], 0.05, '#a39a8a', { kind: KIND.DRIFT }, 5);
-  const head = deckAt(end);
-  // A coil of line, a cleat, a minnow pail and a tackle box left for next season, an aluminium boat turned over on the head.
-  builder.torus(0.17, 0.035, '#d9c79b', { pos: [2.2, head + 0.07, end + 1.3], rot: [Math.PI / 2, 0, 0], kind: KIND.ROPE }, 10);
-  builder.box(0.3, 0.06, 0.08, PAL.iron, { pos: [-2.2, head + 0.08, end + 1.6], kind: KIND.METAL });
-  builder.cyl(0.14, 0.12, 0.3, PAL.tin, { pos: [1.4, head + 0.19, end + 0.4], kind: KIND.METAL }, 8);
-  builder.box(0.45, 0.22, 0.25, '#7d8a6a', { pos: [0.9, head + 0.15, end + 1.4], rot: [0, 0.4, 0], kind: KIND.METAL });
-  moved(builder, turnY(0.08, -1.2, head + 0.04, end + 0.9), () => {
-    hullSkin(builder, 3.8, 1.3, 0.45, (_along, around) => (around > 0.2 && around < 0.8 ? PAL.tin : TONE.steelPale), { flat: 0.6, sheer: 0.08, steps: [10, 6], kind: KIND.METAL });
-  });
+  if (detail) {
+    landing(builder, site.water, end);
+    for (const side of [-1, 1]) builder.beam([side * .92, deckAt(shore) - .12, shore - 2], [side * .92, deckAt(join) - .12, join], .05, '#a39a8a', { kind: KIND.DRIFT }, 5);
+  } else {
+    for (const x of [-2.6, 2.6]) for (const z of [end + .1, end + 1.7]) builder.beam([x, site.water - 2, z], [x, deckAt(end) + .9, z], .1, PAL.woodDark, { kind: KIND.BARK }, 6);
+  }
 }
 
 /** Where the rules' ground under a dock-like thing first goes under the water, metres along its +z. */
@@ -589,18 +594,18 @@ export const WILDS: Partial<Record<LandmarkKind, LandmarkBuilder>> = {
       gable(builder, 4.8, 6.2, 2.5, 1.5, TONE.steelPale, { overhang: 0.4, kind: KIND.METAL, ridge: TONE.steel });
     });
     // The bell post: a squared cedar post, a cross-arm and its brace, the bell, its rope.
-    const post: Triple = [2.4, 0, -3.6];
+    const post: Triple = [-5.37, 0, 10.45];
     builder.box(0.26, 3.4, 0.26, PAL.woodDark, { pos: [post[0], 1.4, post[2]], kind: KIND.WOOD });
-    builder.box(1.3, 0.18, 0.2, PAL.woodDark, { pos: [post[0] - 0.45, 2.95, post[2]], kind: KIND.WOOD });
-    builder.beam([post[0] - 0.05, 2.3, post[2]], [post[0] - 0.75, 2.88, post[2]], 0.05, PAL.woodDark, { kind: KIND.WOOD }, 5);
-    builder.cone(0.26, 0.42, WILD.brass, { pos: [post[0] - 0.85, 2.58, post[2]], kind: KIND.METAL, glow: 0.12 }, 12);
-    builder.cone(0.29, 0.3, WILD.brass, { pos: [post[0] - 0.85, 2.48, post[2]], rot: [Math.PI, 0, 0], kind: KIND.METAL, glow: 0.12 }, 12);
+    builder.box(1.3, 0.18, 0.2, PAL.woodDark, { pos: [post[0] + 0.45, 2.95, post[2]], kind: KIND.WOOD });
+    builder.beam([post[0] + 0.05, 2.3, post[2]], [post[0] + 0.75, 2.88, post[2]], 0.05, PAL.woodDark, { kind: KIND.WOOD }, 5);
+    builder.cone(0.26, 0.42, WILD.brass, { pos: [post[0] + 0.85, 2.58, post[2]], kind: KIND.METAL, glow: 0.12 }, 12);
+    builder.cone(0.29, 0.3, WILD.brass, { pos: [post[0] + 0.85, 2.48, post[2]], rot: [Math.PI, 0, 0], kind: KIND.METAL, glow: 0.12 }, 12);
     if (!detail) return;
-    builder.torus(0.27, 0.03, '#a58638', { pos: [post[0] - 0.85, 2.36, post[2]], rot: [Math.PI / 2, 0, 0], kind: KIND.METAL }, 12);
-    builder.beam([post[0] - 0.85, 2.88, post[2]], [post[0] - 0.85, 2.74, post[2]], 0.025, PAL.iron, { kind: KIND.METAL }, 4);
-    builder.sphere(0.06, PAL.iron, { pos: [post[0] - 0.85, 2.33, post[2]], kind: KIND.METAL }, 6);
-    builder.beam([post[0] - 0.85, 2.33, post[2]], [post[0] - 0.3, 1.0, post[2] - 0.05], 0.012, '#d9c79b', { kind: KIND.ROPE }, 4);
-    builder.beam([post[0] - 0.3, 1.0, post[2] - 0.05], [post[0] - 0.13, 0.95, post[2]], 0.012, '#d9c79b', { kind: KIND.ROPE }, 4);
+    builder.torus(0.27, 0.03, '#a58638', { pos: [post[0] + 0.85, 2.36, post[2]], rot: [Math.PI / 2, 0, 0], kind: KIND.METAL }, 12);
+    builder.beam([post[0] + 0.85, 2.88, post[2]], [post[0] + 0.85, 2.74, post[2]], 0.025, PAL.iron, { kind: KIND.METAL }, 4);
+    builder.sphere(0.06, PAL.iron, { pos: [post[0] + 0.85, 2.33, post[2]], kind: KIND.METAL }, 6);
+    builder.beam([post[0] + 0.85, 2.33, post[2]], [post[0] + 0.3, 1.0, post[2] - 0.05], 0.012, '#d9c79b', { kind: KIND.ROPE }, 4);
+    builder.beam([post[0] + 0.3, 1.0, post[2] - 0.05], [post[0] + 0.13, 0.95, post[2]], 0.012, '#d9c79b', { kind: KIND.ROPE }, 4);
     builder.cone(0.24, 0.3, PAL.cream, { pos: [post[0], 3.25, post[2]], kind: KIND.PAINT }, 4);
     // Front door, shuttered windows, a step, the porch's fish table and the barrel at the corner.
     builder.box(0.95, 2, 0.08, '#6e8a6e', { pos: [-1.2, 1.0, cz - 2.34], kind: KIND.PAINT });
@@ -701,9 +706,16 @@ export const WILDS: Partial<Record<LandmarkKind, LandmarkBuilder>> = {
    */
   quarry_cut: (builder, detail) => {
     const site = siteOf('quarry_cut');
+    // On the distant ridge the firs above the third cut still break the skyline.
+    if (!detail) {
+      for (const [x, z, tip] of [[22.8, 1.5, 4.6], [19.2, 1.8, 4.7], [11, 1.6, 4.4], [-.8, 1, 6.8], [-5.5, 1.4, 9.3], [-8.7, 1.5, 9.4], [-13.7, 1.2, 10]]) {
+        const h = Math.max(1, tip - site.ground(x, z));
+        builder.cone(h * .22, h, PAL.pine, { pos: [x, tip - h * .5, z], kind: KIND.NEEDLE }, 5);
+      }
+    }
     const tones = [PAL.granite, '#aea59b', PAL.graniteDark, '#b9b0a5'];
     const depth = 6.5;
-    const faceTones = ['#a39a90', '#9b9288', '#a8a096'];
+    const faceTones = ['#97897e', '#80756b', '#a8968b'];
     const floor: number[][] = [];
     for (let bench = 0; bench < 3; bench += 1) {
       const front = -13 + bench * depth;
@@ -714,8 +726,16 @@ export const WILDS: Partial<Record<LandmarkKind, LandmarkBuilder>> = {
         const foot = Math.min(site.ground(x - 4, front), site.ground(x + 4, front)) - 1.5;
         floor[bench].push(top);
         // One rock all along a bench, a shade apart bench to bench: blocks of different tones read as sawn stone.
-        builder.box(8.06, top - foot, depth + 0.06, faceTones[(bench + (column % 3 === 1 ? 1 : 0)) % 3], { pos: [x, (top + foot) / 2, front + depth / 2], kind: KIND.STONE });
-        if (!detail) continue;
+        const id = builder.box(8.06, top - foot, depth + 0.06, faceTones[(bench + (column % 3 === 1 ? 1 : 0)) % 3], { pos: [x, (top + foot) / 2, front + depth / 2], kind: KIND.STONE });
+        if (!detail) {
+          // Broad, tapering splits read from across the water. The top and footprint stay square.
+          const joint = column + 2 * bench;
+          if (joint % 3 !== 1) builder.add(quarryFlake, ['#c8957b', '#b7a18d', '#837e73'][bench], {
+            pos: [x, top, front], scale: [joint % 2 ? -1 : 1, 0.88 + 0.32 * Math.sin(joint * 1.9), 1],
+            id, kind: KIND.STONE, seed: joint / 11, flat: true,
+          });
+          continue;
+        }
         // The face is broken rock, not sawn: fallen slabs and seams at all angles.
         const random = seededRandom(bench * 7 + column);
         // Rubble fallen off the face along its foot, a cap of moss and a spruce seedling or two on its lip.
@@ -724,22 +744,22 @@ export const WILDS: Partial<Record<LandmarkKind, LandmarkBuilder>> = {
           const rx = x - 3.8 + random() * 7.6;
           const size = 0.35 + random() * 0.75;
           const rz = front - 0.3 - random() * 1.4 * (1 - size * 0.4);
-          builder.box(size * (1 + random() * 0.6), size * (0.5 + random() * 0.4), size, tones[(rock + column) % 4], { pos: [rx, site.ground(rx, rz) + size * 0.2, rz], rot: [(random() - 0.5) * 0.9, random() * 3, (random() - 0.5) * 0.9], kind: KIND.STONE });
+          splitStone(builder, size * (1 + random() * 0.6), size * (0.5 + random() * 0.4), size, tones[(rock + column) % 4], { pos: [rx, site.ground(rx, rz) + size * 0.2, rz], rot: [(random() - 0.5) * 0.9, random() * 3, (random() - 0.5) * 0.9] });
         }
         // The lip is ragged: broken rock along the whole edge, some hanging over. Boulders stand out of the face.
         for (let along = -3.7; along < 3.8; along += 0.9 + random() * 0.6) {
           const size = 0.3 + random() * 0.6;
-          builder.box(size * (1 + random() * 0.7), size * (0.6 + random() * 0.5), size, tones[Math.floor(random() * 4)], { pos: [x + along, top - size * 0.3, front + size * (0.1 + random() * 0.4)], rot: [(random() - 0.5) * 0.8, random() * 3, (random() - 0.5) * 0.8], kind: KIND.STONE });
+          splitStone(builder, size * (1 + random() * 0.7), size * (0.6 + random() * 0.5), size, tones[Math.floor(random() * 4)], { pos: [x + along, top - size * 0.3, front + size * (0.1 + random() * 0.4)], rot: [(random() - 0.5) * 0.8, random() * 3, (random() - 0.5) * 0.8] });
         }
         for (let boulder = 0; boulder < 3; boulder += 1) {
           const size = 0.9 + random() * 0.9;
           const by = foot + 1.5 + random() * Math.max(0.2, top - foot - 2.4);
-          builder.box(size * (1.1 + random() * 0.5), size * (0.7 + random() * 0.4), size, tones[(boulder + column + bench) % 4], { pos: [x - 3 + boulder * 3 + (random() - 0.5), Math.min(by, top - size * 0.4), front - size * (0.15 + random() * 0.2)], rot: [(random() - 0.5) * 0.7, (random() - 0.5) * 0.9, (random() - 0.5) * 0.7], kind: KIND.STONE });
+          splitStone(builder, size * (1.1 + random() * 0.5), size * (0.7 + random() * 0.4), size, tones[(boulder + column + bench) % 4], { pos: [x - 3 + boulder * 3 + (random() - 0.5), Math.min(by, top - size * 0.4), front - size * (0.15 + random() * 0.2)], rot: [(random() - 0.5) * 0.7, (random() - 0.5) * 0.9, (random() - 0.5) * 0.7] });
         }
         for (let slab = 0; slab < 3; slab += 1) {
           const lx = x - 3.4 + slab * 2.6 + random() * 1.2;
           const size = 0.6 + random() * 0.6;
-          builder.box(size * 1.4, size * 0.45, size, tones[(slab + bench) % 4], { pos: [lx, top - size * 0.12, front + size * 0.25 - random() * 0.2], rot: [-0.25 - random() * 0.35, random() - 0.5, (random() - 0.5) * 0.4], kind: KIND.STONE });
+          splitStone(builder, size * 1.4, size * 0.45, size, tones[(slab + bench) % 4], { pos: [lx, top - size * 0.12, front + size * 0.25 - random() * 0.2], rot: [-0.25 - random() * 0.35, random() - 0.5, (random() - 0.5) * 0.4] });
         }
         builder.box(8, 0.12, 1.2, PAL.mossDeep, { pos: [x, top + 0.02, front + 0.7], kind: KIND.SOIL });
         for (let line = 0; line < 3; line += 1) {
@@ -780,7 +800,14 @@ export const WILDS: Partial<Record<LandmarkKind, LandmarkBuilder>> = {
     const random = seededRandom(91);
     const heapX = sx - 2.2;
     const heapZ = sz - 4;
-    builder.sphere(3.2, '#b5ada2', { pos: [heapX, site.ground(heapX, heapZ) - 0.9, heapZ], scale: [1.25, 0.55, 1], rot: [0, 0.4, 0], kind: KIND.STONE }, detail ? 9 : 6);
+    // Three latitude steps on the far heap free the 36 triangles for the exposed rock above.
+    const heap: PieceOptions = { pos: [heapX, site.ground(heapX, heapZ) - 0.9, heapZ], scale: [1.25, 0.55, 1], rot: [0, 0.4, 0], kind: KIND.STONE };
+    if (detail) builder.sphere(3.2, '#b5ada2', heap, 9);
+    else {
+      // With no equator row, widen both rings to retain the footprint under the loose stones.
+      const reach = 1 / Math.sin(Math.PI / 3);
+      builder.add(new THREE.SphereGeometry(3.2, 6, 3).scale(reach, 1, reach), '#b5ada2', heap);
+    }
     for (let rock = 0; rock < (detail ? 30 : 8); rock += 1) {
       const turn = random() * Math.PI * 2;
       const out = 1.2 + random() * 3.4;
@@ -788,7 +815,7 @@ export const WILDS: Partial<Record<LandmarkKind, LandmarkBuilder>> = {
       const rz = heapZ + Math.sin(turn) * out;
       const size = 0.25 + random() * 0.5;
       const onHeap = Math.max(0, 1 - (out / 4) ** 2) * 1.6;
-      builder.box(size * (1 + random() * 0.5), size * 0.6, size, tones[rock % 4], { pos: [rx, Math.max(site.ground(rx, rz), site.ground(heapX, heapZ) + onHeap - 0.9) + size * 0.15, rz], rot: [random() - 0.5, random() * 3, random() - 0.5], kind: KIND.STONE });
+      splitStone(builder, size * (1 + random() * 0.5), size * 0.6, size, tones[rock % 4], { pos: [rx, Math.max(site.ground(rx, rz), site.ground(heapX, heapZ) + onHeap - 0.9) + size * 0.15, rz], rot: [random() - 0.5, random() * 3, random() - 0.5] });
     }
     if (!detail) return;
     builder.beam([drum[0] + 0.85, drum[1], drum[2]], [drum[0] + 1.2, drum[1] + 0.5, drum[2] + 0.2], 0.03, PAL.iron, { kind: KIND.METAL }, 4);
@@ -824,6 +851,7 @@ export const WILDS: Partial<Record<LandmarkKind, LandmarkBuilder>> = {
   /** A beaver dam: a long low bank of sticks and mud across the pond, bowed upstream, peeled sticks on its crest and water spilling over the low end. */
   beaver_dam: (builder, detail) => {
     const random = seededRandom(19);
+    const site = siteOf('beaver_dam');
     const length = 18;
     const points = detail ? 18 : 7;
     const along = (share: number): Triple => [(share - 0.5) * length, 0, -Math.sin(share * Math.PI) * 2.6];
@@ -831,13 +859,16 @@ export const WILDS: Partial<Record<LandmarkKind, LandmarkBuilder>> = {
       const share = index / (points - 1);
       const [x, , z] = along(share);
       const height = 1.1 - Math.abs(share - 0.5) * 0.8 - (share > 0.82 && share < 0.9 ? 0.25 : 0);
-      builder.sphere(1.4, index % 2 ? WILD.mud : '#76664f', { pos: [x, height - 1.0, z + (index % 3 - 1) * 0.15], scale: [length / points / 1.1 + 0.3, 0.45 + (index % 3) * 0.05, 1.3], rot: [0, (share - 0.5) * 0.6, 0], kind: KIND.SOIL }, detail ? 8 : 5);
+      builder.sphere(1.4, index % 2 ? WILD.mud : '#76664f', { pos: [x, site.ground(x, z) + height - .67, z + (index % 3 - 1) * 0.15], scale: [length / points / 1.1 + 0.3, 0.45 + (index % 3) * 0.05, 1.3], rot: [0, (share - 0.5) * 0.6, 0], kind: KIND.SOIL }, detail ? 8 : 5);
     }
     if (!detail) {
       for (let stick = 0; stick < 10; stick += 1) {
         const [x, , z] = along(stick / 9);
-        builder.beam([x - 0.8, 0.5, z - 0.6], [x + 0.6, 0.9, z + 0.7], 0.06, WILD.stick, { kind: KIND.BARK }, 4);
+        const ground = site.ground(x, z);
+        builder.beam([x - 0.8, ground + 0.5, z - 0.6], [x + 0.6, ground + 1.3, z + 0.7], 0.09, WILD.stick, { kind: KIND.BARK }, 4);
       }
+      const base = site.ground(8.15, .9);
+      builder.beam([8.16, base - .12, .91], [8.13, base + 1.25, .9], .45, WILD.stickPeeled, { r2:.16, kind: KIND.WOOD }, 6);
       return;
     }
     for (let stick = 0; stick < 170; stick += 1) {

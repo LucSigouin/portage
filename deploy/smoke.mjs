@@ -18,7 +18,11 @@ const BASE = process.env.SMOKE_BASE ?? '/';
 if (!/^\/([a-z0-9-]+\/)?$/.test(BASE)) { console.error(`SMOKE_BASE is "${BASE}". It is the site's root, /, or a folder of it, like /game/.`); process.exit(1); }
 const KEYS = process.env.SMOKE_KEYS ?? '';
 const TITLE = process.env.SMOKE_TITLE ?? '';
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };
+const TYPES = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2',
+  '.mp4': 'video/mp4', '.webm': 'video/webm', '.mp3': 'audio/mpeg', '.vtt': 'text/vtt',
+  '.svg': 'image/svg+xml', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.png': 'image/png',
+};
 const browser = await chromium.launch({ headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 });
 const problems = [];
@@ -73,6 +77,22 @@ await page.getByText(process.env.SMOKE_CLICK ?? 'New Game', { exact: true }).cli
 // The words "save slots" are also in the menu line, so look for the panel itself and ask the session what is open.
 const slots = await page.locator('.iw-panel-save_slots').waitFor({ timeout: 10000 }).then(() => 1, () => 0);
 const opened = await page.evaluate(() => [...window.portage.session.panels.stack].join(',') || 'none');
+// Local build: the actual film must decode under this site's policy, and Escape must land on the island.
+if (mode === 'local' && slots === 1) {
+  await page.getByRole('button', { name: 'New game here' }).first().click();
+  await page.locator('.iw-panel-character_select .cs-start').click();
+  await page.waitForFunction(() => {
+    const video = document.querySelector('.fl-print');
+    return video && video.currentTime > 0.1 && video.videoWidth > 0;
+  }, null, { timeout: 30_000 });
+  await page.keyboard.press('Escape');
+  await page.locator('.iw-put-in[data-phase="inspect"]').waitFor();
+  const ashore = await page.evaluate(() => {
+    const p = window.portage.session.game.players[0];
+    return p.mode === 'foot' && p.position.y > 0;
+  });
+  if (!ashore) problems.push('First Light did not end on dry ground.');
+}
 // 2. A game at quest 1: hold W, the canoe must move.
 await page.goto(`${base}?at=quest1`);
 await page.waitForFunction(() => window.portage?.session?.game != null && window.portage.worldView.probe().drawingWidth > 0, null, { timeout: 30000 });

@@ -1,8 +1,8 @@
 /**
  * Portage audio engine: the single public entry point.
  *
- * Every sound is synthesised with WebAudio. There are no audio files and no
- * libraries. The engine reads the rules engine's state and events; it never
+ * The world is synthesised with WebAudio. Spoken readings stream on demand,
+ * going directly to the limiter without the room effect. The engine reads the rules engine's state and events; it never
  * owns rules and never touches the state.
  *
  * ## Using it
@@ -108,7 +108,7 @@
 import { createEngineCore } from './engine.ts';
 import type { AudioEngine, AudioEngineOptions } from './engine.ts';
 
-export type { AudioEngine, AudioEngineOptions, AudioScene, AudioVolumes } from './engine.ts';
+export type { AudioEngine, AudioEngineOptions, AudioScene, AudioVolumes, SoundEvent } from './engine.ts';
 export type { InterfaceSound } from './interface-sounds.ts';
 
 /**
@@ -119,13 +119,14 @@ export type { InterfaceSound } from './interface-sounds.ts';
  * offline rendering.
  */
 export function createAudioEngine(options: AudioEngineOptions = {}): AudioEngine {
-  const core = createEngineCore({ contextFactory: options.contextFactory });
+  const core = createEngineCore({ contextFactory: options.contextFactory, narration: options.narration });
   return {
     unlock: core.unlock,
     setVolumes: core.setVolumes,
     handleEvents: core.handleEvents,
     update: core.update,
     playInterface: core.playInterface,
+    playDiscovery: core.playDiscovery,
     setScene: core.setScene,
     suspend: core.suspend,
     resume: core.resume,

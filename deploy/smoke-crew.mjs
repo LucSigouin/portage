@@ -27,6 +27,7 @@ async function arrive(address, who) {
   await page.goto(address);
   await page.waitForFunction(() => window.portage !== undefined, null, { timeout: 30_000 });
   await page.evaluate(() => document.fonts.ready);
+  await page.locator('#loading').waitFor({ state: 'detached', timeout: 30_000 });
   await page.locator('.iw-lobby-col .iw-mi').first().waitFor({ timeout: 30_000 });
   return { page, sockets };
 }
@@ -77,6 +78,20 @@ try {
   await host.page.locator('.iw-panel-character_select .cs-start').click();
   await inGame(host.page);
   must((await read(host.page)).role === 'host', 'the first browser is not the host');
+
+  // A new trip starts on the rocks. Launch before inviting the guest aboard.
+  await host.page.locator('.iw-cinema').waitFor();
+  await host.page.keyboard.press('Escape');
+  const shore = (phase) => host.page.locator(`.iw-put-in[data-phase="${phase}"]`).waitFor({ timeout: 20_000 });
+  await shore('inspect');
+  await host.page.keyboard.press('f');
+  await shore('ready');
+  await host.page.keyboard.press('r');
+  await shore('sight');
+  await host.page.keyboard.press('f');
+  await shore('look');
+  await host.page.keyboard.press('f');
+  await host.page.waitForFunction(() => window.portage.session.game.players[0].mode === 'canoe');
 
   // --- A second browser opens the link, types a name, and is in the canoe --------------
   const began = Date.now();

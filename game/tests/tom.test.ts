@@ -3,12 +3,12 @@
  * when Dad's fire was lit, and the bush plane passing over it once (`sim/lastact.ts`, `data/lastact.ts`).
  */
 import { describe, expect, it } from 'vitest';
-import { ISLANDS_BY_ID, MAIN_QUESTS, NODE_IDS, NPCS, spotPosition } from '../src/data/index.ts';
+import { ISLANDS_BY_ID, MAIN_QUESTS, NPCS, spotPosition } from '../src/data/index.ts';
 import { LAST_ACT } from '../src/data/lastact.ts';
 import { deserialize, serialize } from '../src/save/index.ts';
 import { bodyBlocked, dispatch, drainEvents, selectDialogue, selectMap, terrainHeight } from '../src/sim/index.ts';
 import type { GameState } from '../src/sim/index.ts';
-import { build, give, newGame, run, scavenge, standOn, teleportToNode } from './support.ts';
+import { build, give, newGame, run, standOn, teleport } from './support.ts';
 import { talkToTom, tomSpot } from './tom-support.ts';
 
 /** A crew at the last quest with everything but Tom and the fire done: on Whistle Rock, stocked. */
@@ -26,13 +26,17 @@ function atTheLastQuest(): GameState {
   return state;
 }
 
-/** Light Dad's fire at the cairn. Returns the events of the lighting. */
-function lightTheFire(state: GameState): ReturnType<typeof drainEvents> {
+function lightSignalFire(state: GameState): ReturnType<typeof drainEvents> {
   standOn(state, 'the_beacon');
-  teleportToNode(state, NODE_IDS.beaconLamp);
-  run(state, {}, 0.5);
+  const dad = spotPosition(ISLANDS_BY_ID.the_beacon, NPCS.dad.spot);
+  teleport(state, 'the_beacon', dad.x, dad.z + 1.8);
   drainEvents(state);
-  return scavenge(state);
+  expect(dispatch(state, { type: 'talk', npcId: 'dad' }).ok).toBe(true);
+  expect(state.flags.dad_found).toBe(true);
+  expect(selectDialogue(state)?.npcId).toBe('dad');
+  expect(selectDialogue(state)?.text).toContain('If you ever need help, boys');
+  dispatch(state, { type: 'end_dialogue' });
+  return drainEvents(state);
 }
 
 describe('Tom', () => {
@@ -50,8 +54,8 @@ describe('Tom', () => {
     expect(said).toEqual({
       meet: ['You. In Dad’s canoe. I would get up but the ankle says no. Do not look at my canoe, I know. Did you eat? Sit.', 'What happened? -> what'],
       what: ['Reef. I knew the way, so I did not look. Bow split, I went in to the knee and the ankle went. Four days of perch and three clicks a night. Your set is the first thing that ever answered.', 'We are getting you home. -> fire'],
-      fire: ['Not in that. Light Dad’s fire first. It is laid at the cairn on the top shore, and his stone is on top. The plane crosses on the first. One big smoky fire and they come down. Go on. I am not going anywhere.', 'Back soon. -> null'],
-      hub: ['Fire first. The cairn, top shore. I will keep the loon company.', 'On my way. -> null'],
+      fire: ['Remember the signal fire Dad laid at the cairn? Light it for me. The pilot will see the smoke.', 'Back soon. -> null'],
+      hub: ['Light Dad’s fire at the cairn, top shore. I’ll keep the loon company.', 'On my way. -> null'],
       after: ['They saw it. They will come down for me in the morning. Sit a minute.', 'How is the ankle? -> ankle', 'Tell me about the trip. -> trip', 'I will paddle a while. -> null'],
       ankle: ['Splinted with a paddle shaft. A carpenter’s splint, so at least it is square.', 'Good. -> after'],
       trip: ['Day 2 I ate a perch raw to see if I could. Day 4 I crossed the big lake with no float because I had read about floats. Day 5 I ran the Chute because it was noon. Day 9 I knew the way. Write that down for next year.', 'Next year we go together. -> next'],
@@ -92,12 +96,12 @@ describe('Tom', () => {
     expect(state.flags.tom_found).toBe(true);
     expect(selectDialogue(state)?.text).toMatch(/^Reef\./);
     dispatch(state, { type: 'choose_dialogue_option', optionIndex: 0 });
-    expect(selectDialogue(state)?.text).toMatch(/^Not in that\./);
+    expect(selectDialogue(state)?.text).toMatch(/^Remember the signal fire Dad laid/);
     dispatch(state, { type: 'choose_dialogue_option', optionIndex: 0 });
     expect(state.players[0].dialogue).toBeNull();
     // Again: the short word, and no second meeting.
     const again = talkToTom(state, false);
-    expect(selectDialogue(state)?.text).toBe('Fire first. The cairn, top shore. I will keep the loon company.');
+    expect(selectDialogue(state)?.text).toBe('Light Dad’s fire at the cairn, top shore. I’ll keep the loon company.');
     expect(again.some((event) => event.type === 'tom_met')).toBe(false);
   });
 
@@ -113,7 +117,7 @@ describe('Tom', () => {
   it('has his after words once the fire is lit, and the trip told for next year', () => {
     const state = atTheLastQuest();
     talkToTom(state);
-    lightTheFire(state);
+    lightSignalFire(state);
     expect(state.flags.beacon_lit).toBe(true);
     talkToTom(state, false);
     expect(selectDialogue(state)?.text).toBe('They saw it. They will come down for me in the morning. Sit a minute.');
@@ -125,10 +129,21 @@ describe('Tom', () => {
 });
 
 describe('the last act', () => {
+  it('remembers Dad by the fire without marking him as a survivor', () => {
+    const state = atTheLastQuest();
+    talkToTom(state);
+    lightSignalFire(state);
+    state.discoveredIslands.push('the_beacon');
+    expect(selectMap(state).markers.some(marker => marker.kind === 'survivor' && marker.islandId === 'the_beacon')).toBe(false);
+    expect(dispatch(state, { type: 'talk', npcId: 'dad' }).ok).toBe(true);
+    expect(selectDialogue(state)?.text).toContain('One stone every summer, boys');
+    expect(drainEvents(state).some(event => event.type === 'game_completed')).toBe(false);
+  });
+
   it('keeps when the fire was lit, and the plane passes over it once, on the clock, for the whole crew', () => {
     const state = atTheLastQuest();
     talkToTom(state);
-    const lit = lightTheFire(state);
+    const lit = lightSignalFire(state);
     expect(lit.map((event) => event.type)).toContain('game_completed');
     expect(state.beaconLitAt).toBe(state.time);
     const litAt = state.time;
@@ -149,7 +164,7 @@ describe('the last act', () => {
   it('keeps its clock through a save, and a fire lit before the plane was built brings no plane', () => {
     const state = atTheLastQuest();
     talkToTom(state);
-    lightTheFire(state);
+    lightSignalFire(state);
     run(state, {}, 5);
     const loaded = deserialize(serialize(state, 0));
     expect(loaded.ok).toBe(true);

@@ -1,16 +1,5 @@
-/**
- * Swim out to the canoe (Luc, round 7: "if a teamate leaves the island if you go in the water you can press F to
- * spawn in th boat"). In a crew, a player left ashore when a crewmate takes the canoe wades into the water and
- * boards it from afar. It is the `board` command with one more case, so the wire keeps its shape.
- *
- * - Only in a crew: with one player connected the rule is off, so nobody alone skips a crossing.
- * - Only on foot and in the water: the ground under them is at least `TUNING.foot.swimOutDepth` under the surface
- *   (a walker can wade down to `TUNING.foot.wadeDepth`).
- * - Only when the canoe is away: more than `TUNING.canoe.swimOutRange` from them, and afloat or beached across
- *   water. A beached canoe they can wade to is walked to. "Can wade to" is the straight way from where they stand
- *   to the hull never going deeper than a walker wades (`TUNING.foot.wadeDepth`): on a mainland two shores have no
- *   names to tell apart (the island names it used to compare are null between places), so the ground is asked.
- */
+/** Wading crewmates can join the boat anywhere. A solo save only offers
+ * recovery to a stranded host with evidence that a guest took the boat. */
 import { TUNING } from '../data/tuning.ts';
 import { connectedPlayers } from './inventory.ts';
 import { groundHeight, terrainHeight } from './world.ts';
@@ -39,13 +28,32 @@ export function canWadeTo(x: number, z: number, hullX: number, hullZ: number): b
   return true;
 }
 
+/**
+ * On Continue the other seats of a shared trip are all marked away. A host left on the
+ * original shore can still catch up to a guest who took the canoe. Keep the hull, its
+ * passengers and both camps where they were. An old guest slot alone is not enough.
+ */
+export function crewCanoeAcrossWater(state: GameState, player: PlayerState): boolean {
+  if (player.id !== 0 || !player.connected || player.mode !== 'foot' || state.players.length < 2) return false;
+  if (state.players.some(other => other.id !== player.id && other.connected)) return false;
+  const canoe = state.canoe;
+  if (canoe.portagedBy.length) return false;
+  const { x, z } = canoe.position;
+  if (canWadeTo(player.position.x, player.position.z, x, z)) return false;
+  return state.players.some(other => {
+    if (other.id === player.id) return false;
+    if (other.mode === 'canoe') return true;
+    if (!canoe.beached) return false;
+    if (other.islandId !== null && other.islandId === canoe.lastBeached.islandId) return true;
+    return canWadeTo(other.position.x, other.position.z, x, z);
+  });
+}
+
 /** True when `player` may board the canoe from where they stand in the water. `hullDistance`: how far the hull is from them. */
 export function canSwimOut(state: GameState, player: PlayerState, hullDistance: number): boolean {
-  if (player.mode !== 'foot' || !player.connected) return false;
-  if (connectedPlayers(state).length < 2) return false;
-  if (hullDistance <= TUNING.canoe.swimOutRange) return false;
+  if (player.mode !== 'foot' || !player.connected || !Number.isFinite(hullDistance)) return false;
   const { x, z } = player.position;
   if (groundHeight(x, z) > -TUNING.foot.swimOutDepth) return false;
-  const canoe = state.canoe;
-  return !canoe.beached || !canWadeTo(x, z, canoe.position.x, canoe.position.z);
+  if (state.canoe.portagedBy.length || hullDistance <= TUNING.canoe.boardRange) return false;
+  return connectedPlayers(state).length >= 2 || crewCanoeAcrossWater(state, player);
 }

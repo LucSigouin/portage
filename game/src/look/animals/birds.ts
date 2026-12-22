@@ -13,6 +13,7 @@ import { PAL } from '../b2/palette.js';
 import { Parts, buildModel, oval } from './rig.ts';
 import type { Act, Model, Pose, Triple } from './rig.ts';
 import { FUR } from './tones.ts';
+import { LOON_BEAT } from './trout.ts';
 
 const TAU = Math.PI * 2;
 
@@ -33,7 +34,7 @@ interface WingSpec {
 }
 
 /** A pair of wings: `armR`, `handR`, `armL`, `handL`, hung from `body`. */
-function wings(parts: Parts, spec: WingSpec): void {
+export function wings(parts: Parts, spec: WingSpec, feathers = false): void {
   for (const side of [1, -1] as const) {
     const suffix = side > 0 ? 'R' : 'L';
     const [sx, sy, sz] = spec.shoulder;
@@ -42,6 +43,14 @@ function wings(parts: Parts, spec: WingSpec): void {
     const thick = spec.chord * 0.07;
     parts.add(`arm${suffix}`, 'body', shoulder, (builder) => {
       oval(builder, [shoulder[0] + side * spec.inner * 0.5, sy, sz + spec.chord * 0.08], [spec.inner * 0.56, thick, spec.chord * 0.5], spec.colour, { kind: KIND.CLOTH, axis: 0 }, 6);
+      if (feathers) {
+        const id = nextId();
+        for (let i = 0; i < 9; i++) {
+          const x = shoulder[0] + side * spec.inner * ((i + 0.4) / 9);
+          const colour = i % 3 ? spec.hand : spec.colour;
+          oval(builder, [x, sy, sz + spec.chord * 0.29], [spec.inner * .105, thick * .84, spec.chord * (.37 - i * .009)], colour, { id, rot: [0, side * .19, 0], kind: KIND.CLOTH }, 7);
+        }
+      }
     });
     parts.add(`hand${suffix}`, `arm${suffix}`, wrist, (builder) => {
       const id = nextId();
@@ -49,6 +58,16 @@ function wings(parts: Parts, spec: WingSpec): void {
       if (spec.tipShare > 0) {
         const from = spec.outer * spec.tipShare;
         oval(builder, [wrist[0] + side * (from + (spec.outer - from) * 0.5), sy, sz + spec.chord * 0.22], [(spec.outer - from) * 0.6, thick * 0.9, spec.chord * 0.24], spec.tip, { id, kind: KIND.PLAIN, flat: true }, 4);
+      }
+      if (feathers) {
+        // Long primaries continue the stripes on the folded wing, spreading
+        // into a fan as the wrist opens. The tips are clear of the wrist.
+        for (let i = 0; i < 8; i++) {
+          const along = .47 - i * .031;
+          const centre: Triple = [wrist[0] + side * spec.outer * along, sy - i * thick * .11, sz + spec.chord * (i * .091 - .068)];
+          const ink = spec.tipShare && i < 6 ? spec.tip : i % 2 ? spec.hand : spec.colour;
+          oval(builder, centre, [spec.outer * (along + .09), thick * .66, spec.chord * .11], ink, {id, rot:[0, side * (.057 - i * .056), 0], kind: KIND.CLOTH, axis: 0}, 7);
+        }
       }
       for (let finger = 0; finger < (spec.fingers ?? 0); finger += 1) {
         const spread = (finger - ((spec.fingers ?? 1) - 1) / 2) * 0.05;
@@ -73,6 +92,7 @@ function poseWings(pose: Pose, act: Act, period: number, amplitude: number, dihe
     pose.set(`hand${suffix}`, 0, side * -1.6 * fold, side * (lag - beat * 0.25 + dihedral * 0.5 * act.fly));
     pose.scale(`arm${suffix}`, open);
   }
+  if (pose.model.partNames.includes('legs')) pose.set('legs', -1.22 * act.fly, 0, 0);
   pose.scale('fold', act.fly >= 0.99 ? 0 : 1 - act.fly * 0.7);
 }
 
@@ -140,10 +160,10 @@ export function loonChickModel(): Model {
 export function poseLoon(pose: Pose, act: Act): void {
   pose.reset();
   const bob = Math.sin(act.t * 1.7) * 0.02 * (0.4 + act.gait);
-  pose.set('neck', -0.15 * act.feed + 0.25 * act.lift + bob, act.look * 0.4, 0);
-  pose.set('head', 0.35 * act.feed - 0.15 * act.lift + Math.sin(act.t * 0.6) * 0.06, act.look * 0.6, 0);
+  pose.set('neck', -.24 * act.feed - .12 * act.lift + bob, act.look * .4, 0);
+  pose.set('head', -.07 * act.feed - .21 * act.lift + Math.sin(act.t * .6) * .06, act.look * .6, 0);
   if (pose.model.partNames.includes('armR')) {
-    poseWings(pose, { ...act, fly: act.lift, flap: act.lift }, 0.45, 0.9, 0.3);
+    poseWings(pose, { ...act, fly: act.lift, flap: act.lift }, LOON_BEAT, .8, .43);
   }
 }
 

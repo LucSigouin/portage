@@ -25,7 +25,7 @@ export const MAXIMUM_PINNED_RECIPES = 3;
 /** The crew's pinned canoe pieces. A third drops the oldest. */
 export const MAXIMUM_PINNED_BUILDS = 2;
 
-export type PinRefusal = 'unknown_id' | 'already_built';
+export type PinRefusal = 'unknown_id' | 'already_built' | 'finish_locked';
 
 const own = (table: object, id: unknown): boolean => typeof id === 'string' && Object.hasOwn(table, id);
 
@@ -46,16 +46,25 @@ export function isBuilt(state: GameState, piece: BuildPiece): boolean {
 /** This player's pinned recipes, oldest first. An old save has none. */
 export const pinnedRecipesOf = (player: PlayerState): RecipeId[] => player.pinnedRecipeIds ?? [];
 
+// Older trips could pin the flag and figurehead before finding them.
+function lockedCosmetic(state: GameState, piece: BuildPiece): boolean {
+  const part = ATTACHMENTS[piece as AttachmentId];
+  return !!part?.cosmetic && part.cost.some(({ itemId, count }) => (state.keyItems[itemId] ?? 0) < count);
+}
+
 /** The crew's pinned canoe pieces still to build, oldest first. An old save has none. */
 export const pinnedBuildsOf = (state: GameState): PinnedBuild[] =>
-  (state.pinnedBuilds ?? []).filter((pin) => !isBuilt(state, pin.piece));
+  (state.pinnedBuilds ?? []).filter((pin) => !isBuilt(state, pin.piece) && !lockedCosmetic(state, pin.piece));
 
 /**
  * Pin a recipe for one player (`pinned` true) or take it down. Pinning one
  * already pinned, or taking down one that is not, changes nothing and is no
- * error. A pin over the limit drops the oldest.
+ * error. A new pin frees completed tool slots before the oldest active
+ * recipe can be displaced. Until then, a saved tool pin can be removed by hand.
  */
-export function pinRecipe(player: PlayerState, recipeId: RecipeId, pinned: boolean): PinRefusal | null {
+export function pinRecipe(
+  player: PlayerState, recipeId: RecipeId, pinned: boolean, toolOwned: (id: RecipeId) => boolean,
+): PinRefusal | null {
   if (!own(RECIPES, recipeId)) return 'unknown_id';
   const list = pinnedRecipesOf(player);
   if (!pinned) {
@@ -63,7 +72,9 @@ export function pinRecipe(player: PlayerState, recipeId: RecipeId, pinned: boole
     return null;
   }
   if (list.includes(recipeId)) return null;
-  player.pinnedRecipeIds = [...list, recipeId].slice(-MAXIMUM_PINNED_RECIPES);
+  if (toolOwned(recipeId)) return 'already_built';
+  const active = list.filter((id) => !toolOwned(id));
+  player.pinnedRecipeIds = [...active, recipeId].slice(-MAXIMUM_PINNED_RECIPES);
   return null;
 }
 
@@ -80,6 +91,7 @@ export function pinBuild(state: GameState, player: PlayerState, piece: BuildPiec
     return null;
   }
   if (isBuilt(state, piece)) return 'already_built';
+  if (lockedCosmetic(state, piece)) return 'finish_locked';
   if (list.some((pin) => pin.piece === piece)) return null;
   state.pinnedBuilds = [...list, { piece, by: player.id }].slice(-MAXIMUM_PINNED_BUILDS);
   return null;

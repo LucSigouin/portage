@@ -4,8 +4,8 @@
 // half off the edge it follows, and where a thing stands on the ground its edge is a grey seam, not a line. These
 // samples are a fuller pen: the line sits on the true edge, keeps one weight along it, and closes at the ground.
 //
-// Luc picked C (`bold`) in round 4, then `calm-hull` in round pen-far (2026-11-14): C up close, and a canoe or figure
-// that is small on screen gets a thinner, steadier line. With no switch the game draws with it, everywhere (the
+// Luc picked C (`bold`) in round 4, then `calm-hull` in round pen-far (2026-11-14). The current line stays centred
+// at every zoom and thins with distance on both the world and the crew. With no switch the game draws with it (the
 // world, the crew, the canoe, the pick screen's cards). One switch picks another: the address parameter
 // `?pen=<name>` (client/debug/parameters.ts), or `setPen(name)` on the look's world view. `?pen=bold` is C as it was
 // live before the pick, to the letter. `?pen=today` is the pen before C, to the letter: the samples are
@@ -34,9 +34,9 @@ export const PENS = {
   // D: full near, today's pen far off. What is near is the canoe, the crew and what can be reached and used.
   near: { width: 1, weight: 0.5, seam: 0.64, from: 22, to: 60 },
   // Round pen-far (Luc: "as soon as you zoom out a bit or you change the angle the outline gets all weird").
-  // All three are C up close. hero: the canoe's and crew's pen thins from `start` metres of world across the
-  // window's height (C: 16.5, tuned on one figure), `fall` how fast, never under `floor`. calm 1: as it thins its line
-  // stops wandering (no hand line on small parts) and seams inside fade with it.
+  // Outlines thin from `start` metres of world across the window's height at a rate of `fall` down to `floor`.
+  // With calm set to 1, scenery follows the same curve as the crew. The line stays centred at 75% of the
+  // nominal radius before distance scaling, and interior seams fade as the line thins.
   // soon: C's pen, thinned from 6 m (the camera all the way in sees about 5).
   soon: { width: 1.6, weight: 0.5, seam: 0.8, from: null, to: null, hero: { start: 6, fall: 1.2, floor: 0.3 }, calm: 0 },
   // calm: soon, and a thin line is one steady line with quiet seams.

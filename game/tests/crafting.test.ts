@@ -134,23 +134,24 @@ describe('the canoe builder', () => {
     give(state, 'saw');
     give(state, 'plank', 20);
     give(state, 'nails', 20);
-    give(state, 'scrap_metal', 5);
+    give(state, 'clay', 2);
+    give(state, 'seeds', 3);
     give(state, 'log', 4);
     give(state, 'rope', 6);
-    expect(dispatch(state, { type: 'build_attachment', attachmentId: 'outrigger_port' }))
+    expect(dispatch(state, { type: 'build_attachment', attachmentId: 'outrigger_starboard' }))
       .toMatchObject({ ok: false, reason: 'missing_requirements', missing: { hullTier: 2 } });
     state.canoe.hullTier = 2;
-    expect(dispatch(state, { type: 'build_attachment', attachmentId: 'workbench' }))
-      .toMatchObject({ ok: false, missing: { attachments: ['outrigger_port'] } });
-    expect(dispatch(state, { type: 'build_attachment', attachmentId: 'outrigger_port' }).ok).toBe(true);
-    expect(dispatch(state, { type: 'build_attachment', attachmentId: 'outrigger_port' })).toMatchObject({ ok: false, reason: 'already_built' });
-    expect(dispatch(state, { type: 'build_attachment', attachmentId: 'workbench' }).ok).toBe(true);
-    expect(countIn(state.players[0].backpack, 'plank')).toBe(10);
+    expect(dispatch(state, { type: 'build_attachment', attachmentId: 'planter' }))
+      .toMatchObject({ ok: false, missing: { attachments: ['outrigger_starboard'] } });
+    expect(dispatch(state, { type: 'build_attachment', attachmentId: 'outrigger_starboard' }).ok).toBe(true);
+    expect(dispatch(state, { type: 'build_attachment', attachmentId: 'outrigger_starboard' })).toMatchObject({ ok: false, reason: 'already_built' });
+    expect(dispatch(state, { type: 'build_attachment', attachmentId: 'planter' }).ok).toBe(true);
+    expect(countIn(state.players[0].backpack, 'plank')).toBe(13);
     expect(dispatch(state, { type: 'build_attachment', attachmentId: 'radio' })).toMatchObject({ ok: false, missing: { hullTier: 3 } });
     const options = selectBuildOptions(state);
-    expect(options.attachments.find((entry) => entry.attachmentId === 'workbench')).toMatchObject({ built: true, buildable: false });
+    expect(options.attachments.find((entry) => entry.attachmentId === 'planter')).toMatchObject({ built: true, buildable: false });
     expect(options.attachments.find((entry) => entry.attachmentId === 'cargo_rack')).toMatchObject({ built: false, buildable: true });
-    expect(options.attachments).toHaveLength(22);
+    expect(options.attachments).toHaveLength(19);
   });
 
   it('builds cosmetic rewards from their key item, and cannot build afloat', () => {
@@ -166,4 +167,19 @@ describe('the canoe builder', () => {
     floatCanoeAt(state, 0, 600);
     expect(dispatch(state, { type: 'build_attachment', attachmentId: 'figurehead' })).toMatchObject({ ok: false, reason: 'canoe_not_beached' });
   });
+});
+
+it('uses the remaining stack capacity in reachable cargo without overpromising a larger batch', () => {
+  const state = newGame();
+  standOn(state, 'home_knoll');
+  teleportToCamp(state, 'home_knoll');
+  give(state, 'saw');
+  give(state, 'log', 60);
+  give(state, 'stone', 7 * 99);
+  give(state, 'plank', 97, 'cargo');
+  give(state, 'fiber', 7 * 99, 'cargo');
+  const planks = () => selectCraftableRecipes(state).find((row) => row.recipeId === 'plank');
+  expect(planks()).toMatchObject({ craftable: true, maximumCount: 1 });
+  expect(dispatch(state, { type: 'craft', recipeId: 'plank' }).ok).toBe(true);
+  expect(planks()).toMatchObject({ craftable: false, maximumCount: 0, needsSpace: true });
 });

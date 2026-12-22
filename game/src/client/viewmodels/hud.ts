@@ -1,17 +1,21 @@
 /** The HUD: meters, water gauge, hotbar, quest tracker, compass, prompt and status lines. */
-import { ISLANDS_BY_ID, ITEMS, QUEST_LIST, REGIONS_BY_ID, WEATHER } from '../../data/index.ts';
+import { ISLANDS_BY_ID, ITEMS, QUEST_LIST, REGIONS_BY_ID, TUNING, WEATHER } from '../../data/index.ts';
 import { CREW_MARKS } from '../../data/crew.ts';
-import type { Settings } from '../../settings/index.ts';
+import { CAMP_NAMES } from '../../data/camp.ts';
+import { benchHint, unpackHint } from '../camp-guide.ts';
+import type { KeyBindings, Settings } from '../../settings/index.ts';
 import {
-  MAXIMUM_TRACKED, beachedInTheBush, beltOf, bearingBetween, bearingDifference, playerOf, selectActiveQuests, selectCanoeStats, selectInteractable,
-  selectMap, selectMeters, selectTimeOfDay, selectWeather,
+  MAXIMUM_TRACKED, beachedInTheBush, quickSlotsOf, bearingBetween, bearingDifference, bearingVector, canoeAtPutIn, hullGrounding, PUT_IN,
+  crewCanoeAcrossWater, playerOf, selectActiveQuests, selectCanoeStats, selectInteractable,
+  selectMeters, selectTimeOfDay, selectTrackedQuestTarget, selectWeather,
 } from '../../sim/index.ts';
-import type { GameState, PlayerId, PlayerState, QuestView, TimeOfDay } from '../../sim/index.ts';
+import type { CanoeState, GameState, PlayerId, PlayerState, QuestView, TimeOfDay } from '../../sim/index.ts';
 import { HOST_QUIET_TEXT } from './crew.ts';
 import { atTheShore } from './shore.ts';
+import { nextStep } from './questguide.ts';
 import { buildPinCards } from './pins.ts';
-import { portageLine, portagePrompt } from './portage.ts';
-import { SLEEP_FROM_TEXT, bearingDegrees, cardinalName, distanceText, durationText, primaryKey } from './format.ts';
+import { carryHint, portageLine, portagePrompt } from './portage.ts';
+import { SLEEP_FROM_TEXT, bearingDegrees, cardinalName, distanceText, durationText, primaryKey, waterPercent } from './format.ts';
 import type {
   CompassMarkModel, CompassModel, CrewRowModel, HotbarSlotModel, HudModel, MeterModel,
   ObjectiveRowModel, PromptModel, QuestTrackerModel, Tone, WaterGaugeModel,
@@ -22,14 +26,15 @@ const hundredths = (degrees: number): number => Math.round(degrees * 100) / 100;
 const HOTBAR_ACTIONS = ['tool1', 'tool2', 'tool3', 'tool4', 'tool5'] as const;
 
 export function objectiveRows(quest: QuestView): ObjectiveRowModel[] {
-  return quest.objectives.map((objective) => ({
-    text: objective.text,
+  const supplies = quest.questId === 'first_haul' ? ['Any wood for knife · 2 driftwood for pitch', 'Cattail fiber · 2 for knife, 2 spare'] : [];
+  return quest.objectives.map((objective, index) => ({
+    text: supplies[index] ?? objective.text,
     progressText: objective.required > 1 ? `${Math.floor(objective.progress)} / ${objective.required}` : '',
     done: objective.done,
   }));
 }
 
-function buildMeters(state: GameState, playerId: PlayerId): MeterModel[] {
+export function buildMeters(state: GameState, playerId: PlayerId): MeterModel[] {
   const meters = selectMeters(state, playerId);
   return [
     { id: 'hunger', label: 'Hunger', value: Math.round(meters.hunger), cap: 100, low: meters.low.hunger, pattern: 'stripes' },
@@ -77,7 +82,7 @@ export function crewElsewhere(state: GameState, playerId: PlayerId): { player: P
 
 /** "Aboard", "Ashore · Home Knoll", "Asleep · Home Knoll": where one player is, from their own state. */
 function crewPlace(player: PlayerState): Pick<CrewRowModel, 'where' | 'placeText'> {
-  const island = player.mode === 'foot' && player.islandId ? ISLANDS_BY_ID[player.islandId].name : null;
+  const island = player.mode !== 'canoe' && player.islandId ? ISLANDS_BY_ID[player.islandId].name : null;
   const where = player.asleep ? 'asleep' : player.mode === 'canoe' ? 'aboard' : 'ashore';
   const word = { asleep: 'Asleep', aboard: 'Aboard', ashore: 'Ashore' }[where];
   return { where, placeText: island ? `${word} · ${island}` : player.asleep && player.mode === 'canoe' ? 'Asleep · aboard' : word };
@@ -122,28 +127,21 @@ function buildWaterGauge(state: GameState, playerId: PlayerId): WaterGaugeModel 
   else if (meters.waterLevel >= 1) label = 'Water aboard';
   return {
     visible: aboard || meters.waterLevel >= 1,
-    value: Math.round(meters.waterLevel),
+    value: waterPercent(state),
     warning: meters.low.swamping,
     trend,
     label,
   };
 }
 
-function buildHotbar(state: GameState, settings: Settings, playerId: PlayerId): HotbarSlotModel[] {
-  // The crew's tools, the same for everyone; the order on the belt and the tool in hand are this player's own.
-  const tools = beltOf(state, playerOf(state, playerId));
-  const { selectedTool } = playerOf(state, playerId);
+export function buildHotbar(state: GameState, bindings: KeyBindings, playerId: PlayerId): HotbarSlotModel[] {
+  const slots = quickSlotsOf(state, playerOf(state, playerId));
   return HOTBAR_ACTIONS.map((action, index) => {
-    const toolId = tools[index] ?? null;
-    const selected = toolId !== null && toolId === selectedTool;
+    const { itemId, count, use } = slots[index];
     return {
-      number: index + 1,
-      keyLabel: primaryKey(settings.controls.keyBindings, action),
-      toolId,
-      itemId: toolId,
-      name: toolId ? ITEMS[toolId].name : '',
-      selected,
-      intent: toolId ? { type: 'command', command: { type: 'select_tool', toolId: selected ? null : toolId } } : null,
+      number: index + 1, keyLabel: primaryKey(bindings, action), keyCodes: bindings[action],
+      itemId, count, name: itemId ? ITEMS[itemId].name : '',
+      intent: use ? { type: 'command', command: use } : null,
     };
   });
 }
@@ -152,11 +150,15 @@ function buildHotbar(state: GameState, settings: Settings, playerId: PlayerId): 
  * The quests on this player's card: every one they follow, in the order they picked them (three at most), or,
  * following none, the first active one.
  */
-function buildTrackers(state: GameState, playerId: PlayerId): QuestTrackerModel[] {
+function buildTrackers(state: GameState, playerId: PlayerId, settings: Settings): QuestTrackerModel[] {
   const quests = selectActiveQuests(state, playerId);
   const followed = quests.filter((quest) => quest.tracked).slice(0, MAXIMUM_TRACKED);
-  return (followed.length > 0 ? followed : quests.slice(0, 1)).map((quest) => ({
+  const keys = settings.controls.keyBindings;
+  return (followed.length > 0 ? followed : quests.slice(0, 1)).map((quest, index) => ({
     questId: quest.questId, name: quest.name, kind: quest.kind, ready: quest.status === 'ready',
+    tip: settings.gameplay.hints && (index === 0 || quest.status === 'ready')
+      ? nextStep(state, playerId, quest, keys)?.tip ?? '' : '',
+    logKey: index === 0 && settings.gameplay.hints && keys.questLog.length ? primaryKey(keys, 'questLog') : '',
     objectives: objectiveRows(quest),
   }));
 }
@@ -167,7 +169,7 @@ function buildCompass(state: GameState, cameraYaw: number, trackedQuestId: strin
     id, kind, label,
     bearingDegrees: bearingDegrees(bearing),
     relativeDegrees: hundredths((bearingDifference(bearing, cameraYaw) * 180) / Math.PI),
-    distanceText: distance === null ? '' : distanceText(distance),
+    distanceText: distance === null ? '' : distance < 10 ? `${Math.ceil(distance)} m` : distanceText(distance),
   });
   const marks: CompassMarkModel[] = [
     mark('north', 'cardinal', 'N', 0, null),
@@ -175,11 +177,22 @@ function buildCompass(state: GameState, cameraYaw: number, trackedQuestId: strin
     mark('south', 'cardinal', 'S', Math.PI, null),
     mark('west', 'cardinal', 'W', -Math.PI / 2, null),
   ];
-  for (const marker of selectMap(state, playerId).markers) {
-    const distance = Math.hypot(marker.position.x - x, marker.position.z - z);
-    const bearing = bearingBetween(x, z, marker.position.x, marker.position.z);
-    if (marker.kind === 'quest' && marker.questId === trackedQuestId) marks.push(mark('quest', 'quest', marker.label, bearing, distance));
-    if (marker.kind === 'canoe') marks.push(mark('canoe', 'canoe', 'Canoe', bearing, distance));
+  // Steer to the objective itself. The chart pin sits in the middle of the
+  // island, which can be another 70 m inland when the bow touches sand.
+  const target = selectTrackedQuestTarget(state, playerId);
+  if (target && target.questId === trackedQuestId) {
+    const landing = target.questId === 'bail_out';
+    const atBeach = state.canoe.beached && state.canoe.lastBeached.islandId === target.islandId;
+    const point = target.position;
+    if (!(landing && atBeach && playerOf(state, playerId).mode === 'canoe')) {
+      const label = landing ? 'Landing' : QUEST_LIST.find((quest) => quest.id === target.questId)!.name;
+      marks.push(mark('quest', 'quest', label, bearingBetween(x, z, point.x, point.z), Math.hypot(point.x - x, point.z - z)));
+    }
+  }
+  if (playerOf(state, playerId).mode === 'foot') {
+    const point = state.canoe.position;
+    const distance = Math.hypot(point.x - x, point.z - z);
+    marks.push(mark('canoe', 'canoe', 'Canoe', bearingBetween(x, z, point.x, point.z), distance));
   }
   // A crewmate somewhere else: a mark in their colour at their bearing, to find them by.
   for (const { player, distance, bearing } of crewElsewhere(state, playerId)) {
@@ -204,6 +217,15 @@ function buildPrompt(state: GameState, settings: Settings, playerId: PlayerId, t
 
 function buildInteractPrompt(state: GameState, settings: Settings, playerId: PlayerId, time: TimeOfDay): PromptModel | null {
   const interactable = selectInteractable(state, playerId);
+  // At push-off, point to the first crossing. F still lets the crew step back out if they choose.
+  if (interactable?.kind === 'land' && settings.gameplay.hints) {
+    if (canoeAtPutIn(state)) return null;
+    // The stern can still reach the launch while the compass points across the bay.
+    const { x, z } = state.canoe.position;
+    if (state.quests.bail_out.status === 'active' && Math.hypot(x - PUT_IN.canoe.x, z - PUT_IN.canoe.z) <= 12) {
+      return { text: 'Land back at shore', keyLabel: primaryKey(settings.controls.keyBindings, 'interact'), mode: 'press' };
+    }
+  }
   if (!interactable) {
     // Beached where the bush comes down to the water: nobody steps out here, so say why, and name no key.
     if (playerOf(state, playerId).mode === 'canoe' && beachedInTheBush(state)) return { text: BUSH_TO_THE_WATER_TEXT, keyLabel: '', mode: 'blocked' };
@@ -226,7 +248,23 @@ function buildCanoeLines(state: GameState, playerId: PlayerId): { text: string; 
   const stats = selectCanoeStats(state);
   const canoe = state.canoe;
   const lines: { text: string; tone: Tone }[] = [];
-  lines.push({ text: canoe.beached ? 'Beached' : `${Math.abs(canoe.speed).toFixed(1)} m/s`, tone: 'info' });
+  const speed = Math.abs(canoe.speed);
+  const motion = speed < 0.05 ? 'Stopped' : `${speed.toFixed(1)} m/s`;
+  lines.push({ text: canoe.beached ? 'Beached' : motion, tone: 'info' });
+  if (canoe.name) lines.push({ text: canoe.name, tone: 'info' });
+  // The seated paddler puts the roll away. Keep the manifest visible at sea,
+  // including any stations that were outside the packing circle at departure.
+  const packed: string[] = [];
+  let ashore = 0;
+  for (const piece of state.camp) {
+    if (piece.owner !== playerId) continue;
+    if (piece.position) ashore += 1;
+    else packed.push(CAMP_NAMES[piece.station]);
+  }
+  if (packed.length) {
+    lines.push({ text: `Camp · ${packed.length} packed${ashore ? ', ' + ashore + ' ashore' : ''}`, tone: 'info' });
+    lines.push({ text: packed.join(' · '), tone: 'info' });
+  }
   if (stats.hasSail) {
     lines.push({
       text: canoe.sailRaised ? `Sail up, drawing ${Math.round(stats.sailFactor * 100)}%` : 'Sail down',
@@ -250,24 +288,72 @@ function bailStepOpen(state: GameState): boolean {
     && quest.objectives.some((objective, index) => objective.type === 'bail' && state.quests[quest.id].progress[index] < 1));
 }
 
-function buildHint(state: GameState, settings: Settings, playerId: PlayerId): string | null {
+/** A landing can leave the hull just short of contact, or free to paddle forward.
+ * Check a quarter metre each way before suggesting a backstroke. */
+function bowAgainstShore(canoe: CanoeState): boolean {
+  if (!canoe.beached || Math.abs(canoe.speed) >= 0.2 || canoe.portagedBy.length || canoe.lostInFog) return false;
+  const { position, heading, hullTier } = canoe;
+  const forward = bearingVector(heading);
+  const grounding = (metres: number) =>
+    hullGrounding(position.x + forward.x * metres, position.z + forward.z * metres, heading, hullTier);
+  const ahead = grounding(0.25);
+  if (ahead <= 0) return false;
+  const here = grounding(0);
+  const astern = grounding(-0.25);
+  return ahead >= here && (astern <= 0 || astern < here);
+}
+
+function buildHint(state: GameState, settings: Settings, playerId: PlayerId, prompt: PromptModel | null, offerUnpack: boolean): string | { warning: string } | null {
   if (!settings.gameplay.hints) return null;
   const bindings = settings.controls.keyBindings;
   const meters = selectMeters(state, playerId);
   const player = playerOf(state, playerId);
   const aboard = player.mode === 'canoe';
-  if (aboard && !state.canoe.beached && meters.waterLevel >= 40 && !player.bailing) {
+  const firstBail = aboard && meters.waterLevel > TUNING.canoe.firstBailLevel && bailStepOpen(state);
+  if (firstBail || (aboard && !state.canoe.beached && meters.waterLevel >= 40 && !player.bailing)) {
     return `Hold ${primaryKey(bindings, 'bail')} to bail.`;
   }
-  if (meters.low.thirst) return `Thirsty. Drink from the inventory (${primaryKey(bindings, 'inventory')}); boil water at a fire first.`;
-  if (meters.low.hunger) return `Hungry. Eat from the inventory (${primaryKey(bindings, 'inventory')}).`;
-  if (meters.low.energy) return 'Worn out. Stand still to rest, or sleep at a bed.';
-  // Ashore with the bail step still open: the tracker asks for it, and bailing is done from inside the canoe.
+  if (canoeAtPutIn(state) && aboard) {
+    return `Hold ${primaryKey(bindings, 'paddle')} to paddle to the lean-to.`;
+  }
+  if (meters.low.thirst) return { warning: `Thirsty. Drink from inventory (${primaryKey(bindings, 'inventory')}). Boil water first.` };
+  if (meters.low.hunger) return { warning: `Hungry. Eat from the inventory (${primaryKey(bindings, 'inventory')}).` };
+  if (meters.low.energy) return { warning: aboard
+    ? 'Worn out. Rest your paddle or head for a camp.'
+    : 'Worn out. Stand still to rest, or sleep at a bed.' };
+  const first = state.quests.bail_out;
+  if (aboard && !state.canoe.beached && first.status === 'active' && first.progress[0] && !first.progress[1]
+    && Math.abs(state.canoe.speed) < 0.3 && !player.paddling) {
+    const paddle = primaryKey(bindings, 'paddle');
+    return player.bailing ? `Release ${primaryKey(bindings, 'bail')}, then hold ${paddle} to paddle.` : `Hold ${paddle} to paddle.`;
+  }
+  // Keep the first arrival about landing. A blocked forward stroke still counts as paddling.
+  const firstLanding = first.status === 'active' && !first.progress[1] && state.canoe.lastBeached.islandId === 'home_knoll';
+  if (aboard && !firstLanding && player.connected && !player.asleep && !player.dialogue && !player.bailing && bowAgainstShore(state.canoe)) {
+    return bindings.backPaddle.length ? `Hold ${primaryKey(bindings, 'backPaddle')} to back off the shore.` : 'Bind Back-paddle in Controls.';
+  }
+  if (!prompt && crewCanoeAcrossWater(state, player)) {
+    return `Your crew is away. Wade in and press ${primaryKey(bindings, 'interact')} to rejoin the canoe.`;
+  }
+  if (canoeAtPutIn(state) && !aboard && playerId === 0) return 'Walk back to Dad’s canoe at the water’s edge.';
+  // Anywhere else, bailing is done from inside the canoe.
   if (!aboard && bailStepOpen(state)) {
     return `Board (${primaryKey(bindings, 'interact')}), then hold ${primaryKey(bindings, 'bail')} to bail.`;
   }
-  if (!aboard && player.backpack.length >= 8) return 'Backpack full. Stow it in the canoe from the inventory.';
+  if (player.mode === 'foot') {
+    // A nearby interaction speaks first. Leave the trip to the chopping
+    // block free of unpack reminders while the bench is in transit.
+    const guide = !prompt || player.islandId === 'the_boathouse' ? benchHint(state, player, bindings, offerUnpack) : null;
+    if (guide) return guide;
+    const reminder = offerUnpack && !prompt ? unpackHint(state, player, bindings) : null;
+    if (reminder) return reminder;
+  }
   if (state.pendingRewards.length > 0) return `Rewards are waiting. Make room, then claim them in the inventory (${primaryKey(bindings, 'inventory')}).`;
+  const carry = carryHint(state, player, settings);
+  if (carry) return carry;
+  if (!aboard && player.backpack.length >= TUNING.inventory.backpackSlots) {
+    return `Supply slots full. Manage supplies (${primaryKey(bindings, 'inventory')}).`;
+  }
   return null;
 }
 
@@ -278,34 +364,46 @@ function buildHint(state: GameState, settings: Settings, playerId: PlayerId): st
  */
 export function buildHudModel(
   state: GameState, settings: Settings, cameraYaw: number, playerId: PlayerId = 0, hostId: PlayerId | null = null, hostQuiet = false,
+  offerUnpack = false, pins = buildPinCards(state, playerId),
 ): HudModel {
   const player = playerOf(state, playerId);
   const time = selectTimeOfDay(state, playerId);
   const weather = selectWeather(state);
-  const trackers = buildTrackers(state, playerId);
+  const trackers = buildTrackers(state, playerId, settings);
   const tracker = trackers[0] ?? null;
-  const island = player.mode === 'foot' && player.islandId ? ISLANDS_BY_ID[player.islandId].name : null;
+  const island = player.mode !== 'canoe' && player.islandId ? ISLANDS_BY_ID[player.islandId].name : null;
   const nextName = WEATHER[weather.nextKind].name.toLowerCase();
+  const prompt = buildPrompt(state, settings, playerId, time);
+  const hint = buildHint(state, settings, playerId, prompt, offerUnpack);
   return {
     crew: buildCrew(state, playerId, hostId),
     meters: buildMeters(state, playerId),
     water: buildWaterGauge(state, playerId),
-    hotbar: buildHotbar(state, settings, playerId),
+    hotbar: buildHotbar(state, settings.controls.keyBindings, playerId),
+    shortcutKeys: {
+      inventory: primaryKey(settings.controls.keyBindings, 'inventory'),
+      crafting: primaryKey(settings.controls.keyBindings, 'craft'),
+      canoe_builder: primaryKey(settings.controls.keyBindings, 'canoeBuilder'),
+      map: primaryKey(settings.controls.keyBindings, 'map'),
+      quest_log: primaryKey(settings.controls.keyBindings, 'questLog'),
+      notebook: primaryKey(settings.controls.keyBindings, 'notebook'),
+    },
     tracker,
     trackers,
-    pins: buildPinCards(state, playerId),
+    pins,
     compass: buildCompass(state, cameraYaw, tracker?.questId ?? null, playerId),
-    prompt: buildPrompt(state, settings, playerId, time),
+    prompt,
     clockText: `Day ${time.day}, ${time.clock}`,
     night: time.isNight,
     weatherText: weather.nextKind === weather.kind
       ? weather.name
       : `${weather.name}, ${nextName} in ${durationText(weather.secondsUntilChange)}`,
     stormWarning: weather.nextKind === 'storm' && weather.kind !== 'storm' && weather.secondsUntilChange <= 90,
-    placeText: island ?? REGIONS_BY_ID[player.regionId].name,
+    placeText: player.mode === 'canoe' ? REGIONS_BY_ID[player.regionId].name : island ?? 'On shore',
     islandNames: atTheShore(player),
     canoeLines: buildCanoeLines(state, playerId),
-    hint: buildHint(state, settings, playerId),
+    hint: hint && typeof hint === 'object' ? hint.warning : hint,
+    hintWarning: !!hint && typeof hint === 'object',
     lineNote: hostQuiet ? HOST_QUIET_TEXT : null,
   };
 }

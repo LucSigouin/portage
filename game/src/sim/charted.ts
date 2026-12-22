@@ -5,17 +5,29 @@
  * Luc's ruling on the paper map (2026-11-15): the whole country is on the map from the start, with no names; a
  * place's name is written on it when the crew gets there. With a map table aboard, it is written when the crew
  * paddles within sight of the place; without the table, only when someone lands there. Never all at once.
- * `updateSurroundings` in `step.ts` writes it (`state.discoveredIslands`, and the event `island_discovered` once).
+ * Landings write it before the autosave. Walking and paddling update it on the surroundings check.
  * The map is the crew's: a guest reads it from the host's state like everything else.
  */
 import type { IslandId } from '../data/types.ts';
 import { TUNING } from '../data/tuning.ts';
-import { placeAt, placeGround } from './country.ts';
-import { hasAttachment } from './inventory.ts';
+import { ISLANDS } from '../data/world.ts';
+import { placeGround } from './country.ts';
+import { emit, hasAttachment } from './inventory.ts';
 import type { GameState, PlayerState } from './types.ts';
 
 export function islandCharted(state: GameState, islandId: IslandId): boolean {
   return state.discoveredIslands.includes(islandId);
+}
+
+const PLACE_IDS = ISLANDS.map((island) => island.id);
+
+/** The caller has just updated the player's island, including the Bell Dock gangway. */
+export function updateChart(state: GameState, player: PlayerState): void {
+  if (!player.connected || state.discoveredIslands.length >= PLACE_IDS.length) return;
+  for (const islandId of placesNamedNow(state, player, PLACE_IDS)) {
+    state.discoveredIslands.push(islandId);
+    emit(state, { type: 'island_discovered', islandId });
+  }
 }
 
 /**
@@ -43,7 +55,7 @@ export function placeInSight(islandId: IslandId, x: number, z: number): boolean 
 export function placesNamedNow(state: GameState, player: PlayerState, places: readonly IslandId[]): IslandId[] {
   const unwritten = (islandId: IslandId): boolean => !state.discoveredIslands.includes(islandId);
   if (player.mode === 'foot') {
-    const here = placeAt(player.position.x, player.position.z);
+    const here = player.islandId;
     return here !== null && unwritten(here) ? [here] : [];
   }
   if (!hasAttachment(state, 'map_table')) return [];

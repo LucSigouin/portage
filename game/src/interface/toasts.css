@@ -1,0 +1,197 @@
+/* A handful at eye level, a longer record at the edge of the page. */
+.iw-pickups {
+  position: absolute;
+  bottom: 57%;
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  gap: .14rem;
+  pointer-events: none;
+}
+.iw-pickup {
+  position: relative;
+  isolation: isolate;
+  padding: .17rem 1.4rem .23rem;
+  color: var(--iw-paper-bright);
+  font: 1.48rem/1.18 var(--iw-serif);
+  white-space: nowrap;
+  filter: drop-shadow(0 .12rem .1rem #17222165);
+}
+.iw-pickup b {
+  font: 700 1.32rem/1 var(--iw-hand);
+  color: #ffcf72;
+  margin-right: .2rem;
+}
+/* Broad, dry ends of a brush stroke. */
+.iw-pickup::before, .iw-haul-count::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: #1c423c;
+  clip-path: polygon(2% 9%, 28% 4%, 24% 2%, 81% 3%, 99% 0, 96% 10%, 100% 9%, 98% 24%,
+    99% 54%, 97% 70%, 99% 88%, 94% 89%, 97% 94%, 64% 96%, 67% 98%, 1% 100%,
+    4% 89%, 0 90%, 2% 59%, 0 31%, 4% 15%, 1% 17%);
+}
+.iw-toasts {
+  position: absolute;
+  right: 1.6rem;
+  bottom: 1.5rem;
+  width: min(19rem, 31vw);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: .25rem;
+}
+/* The journey shortcuts move the debug readout to the top. Their own
+   clearance takes precedence whenever the buttons are visible. */
+.iw:has(> :where(.iw-debug:not([hidden]))) > .iw-toasts { bottom: 5.6rem; }
+.iw-toast {
+  --ink: #385d69;
+  display: flex;
+  align-items: center;
+  max-width: 100%;
+  gap: .4rem;
+  padding: .2rem .6rem .18rem .38rem;
+  font: .95rem/1.22 var(--iw-hand);
+  background: var(--iw-tex) var(--iw-paper);
+  border: .085rem solid var(--iw-ink);
+  border-radius: .32rem .18rem .36rem .21rem;
+  box-shadow: .06rem .1rem 0 #19241f55, 0 .15rem .4rem #16211c30;
+  overflow-wrap: anywhere;
+}
+.iw-toast-good, .iw-haul { --ink: #25584c; }
+.iw-toast-warning { --ink: var(--iw-ochre-deep); }
+.iw-toast-danger {
+  --ink: var(--iw-rust-deep);
+  color: var(--ink);
+  font-weight: 700;
+  border-color: var(--ink);
+  background-color: #fff0d8;
+}
+.iw-toast-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 1.1rem;
+  height: 1.1rem;
+  background: var(--ink);
+  color: var(--iw-paper-bright);
+  border-radius: 50% 44% 54% 47%;
+  font: italic 1rem/1 var(--iw-serif);
+}
+.iw-toast-info .iw-toast-mark::before { content: 'i'; }
+:is(.iw-toast-warning, .iw-toast-danger) .iw-toast-mark::before { content: '!'; }
+.iw-toast-mark .iw-tick {
+  width: 80%;
+  stroke: currentColor;
+  stroke-width: 3;
+}
+.iw-toast-words { padding-top: .08rem; }
+.iw-toast .iw-item-ico {
+  background: radial-gradient(ellipse, #d6a55455 28%, transparent 72%);
+}
+.iw-toast .iw-item-ico .iw-ico {
+  width: 1.65rem;
+  height: 1.65rem;
+}
+.iw-haul {
+  width: 12.8rem;
+  padding: .12rem .36rem .12rem .27rem;
+  background-color: var(--iw-paper-bright);
+}
+.iw-haul .iw-item-ico .iw-ico {
+  width: 2rem;
+  height: 2rem;
+}
+.iw-haul-line {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .45rem;
+}
+.iw-haul-name { font: 1.12rem/1.1 var(--iw-serif); }
+.iw-haul-name small {
+  display: block;
+  font: .86rem/1.15 var(--iw-hand);
+  color: var(--ink);
+}
+.iw-haul-count {
+  order: 1;
+  position: relative;
+  isolation: isolate;
+  padding: .2rem .4rem .08rem;
+  min-width: 2.2rem;
+  text-align: center;
+  white-space: nowrap;
+  color: var(--iw-paper-bright);
+  font: 700 1.1rem/1.15 var(--iw-hand);
+}
+.iw-haul-count::before { background: var(--ink); transform: rotate(-3deg); }
+
+/* Keep the take-back target still and clear of inventory controls. A single
+   note fits under the sheet. A stack or the debug readout needs the higher ledge. */
+.iw:has(.iw-panel-inventory):has(> .iw-debug:not([hidden])) > .iw-toasts,
+.iw:has(.iw-panel-inventory) > .iw-toasts:has(.iw-toast + .iw-toast) {
+  bottom: 9.5rem;
+}
+.iw-toast.iw-toast-offer { padding-block: .23rem; font-size: 1rem; gap: .36rem; }
+.iw-toast-offer .iw-item-ico .iw-ico { width: 1.8rem; height: 1.8rem; }
+
+/* Settings leaves a shallow strip below its Close button. */
+.iw.iw-sheet-open:has(.iw-panel-settings) > .iw-toasts {
+  bottom: .3rem;
+  width: auto;
+  max-width: calc(100% - 3.2rem);
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-end;
+}
+.iw:has(.iw-panel-settings) .iw-toast {
+  width: auto;
+  padding: .1rem .35rem;
+  font-size: .98rem;
+}
+.iw:has(.iw-panel-settings) .iw-toast .iw-ico { width: 1.4rem; height: 1.4rem; }
+.iw:has(.iw-panel-settings) :is(.iw-haul-name, .iw-haul-count) { font-size: 1rem; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .iw-pickups:not(.iw-pickups-still) .iw-pickup {
+    animation: iw-lift 1.65s both;
+  }
+  .iw-toasts:not(.iw-toasts-still) .iw-toast:not(.iw-toast-offer) {
+    animation: iw-slip .29s cubic-bezier(.18,.83,.27,1.14);
+    transition: opacity .16s ease-in, translate .16s ease-in;
+  }
+  .iw-toasts:not(.iw-toasts-still) .iw-toast-ending:not(.iw-toast-offer) {
+    opacity: 0;
+    translate: .8rem 0;
+  }
+  .iw-toasts:not(.iw-toasts-still) .iw-toast:not(.iw-toast-offer) .iw-item-ico {
+    animation: iw-sketch .32s ease-out;
+  }
+  .iw-toasts:not(.iw-toasts-still) .iw-haul-count {
+    animation: iw-stamp .34s ease-out;
+  }
+}
+@keyframes iw-lift {
+  0% { opacity: .35; transform: translateY(1rem) scale(.85); }
+  13% { opacity: 1; transform: translateY(-.12rem) scale(1.04); }
+  23% { transform: none; }
+  78% { opacity: 1; transform: translateY(-.25rem); }
+  100% { opacity: 0; transform: translateY(-1.1rem); }
+}
+@keyframes iw-slip {
+  from { transform: translateX(1.5rem); opacity: .35; }
+  55% { opacity: 1; }
+}
+@keyframes iw-sketch {
+  from { transform: rotate(-13deg) scale(.64); }
+  56% { transform: rotate(4deg) scale(1.08); }
+}
+@keyframes iw-stamp {
+  from { transform: scale(.72); }
+  50% { transform: scale(1.12) rotate(-4deg); }
+}

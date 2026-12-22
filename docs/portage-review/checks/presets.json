@@ -1,0 +1,158 @@
+[
+  {
+    "n": "high",
+    "elapsed": 4250.599999964237,
+    "frames": 194,
+    "fps": 45.64061544290976,
+    "ms": 21.91030927816617,
+    "quality": {
+      "weather": 1,
+      "reflection": 0.75,
+      "fine": 1,
+      "ink": 2,
+      "resolution": 1,
+      "forest": 1
+    },
+    "hero": 1,
+    "stats": {
+      "drawCalls": 357,
+      "triangles": 1159317
+    },
+    "position": {
+      "x": 362.06202481135847,
+      "y": 0.1355397893811067,
+      "z": 509.68303659228144
+    },
+    "chip": "ANGLE (Apple, ANGLE Metal Renderer: Apple M5, Unspecified Version)"
+  },
+  {
+    "n": "medium",
+    "elapsed": 4251.899999976158,
+    "frames": 215,
+    "fps": 50.56562948357336,
+    "ms": 19.77627906965655,
+    "quality": {
+      "weather": 1,
+      "reflection": 0.5,
+      "fine": 1,
+      "ink": 1.5,
+      "resolution": 1,
+      "forest": 1
+    },
+    "hero": 1,
+    "stats": {
+      "drawCalls": 357,
+      "triangles": 1126549
+    },
+    "position": {
+      "x": 362.06202481135847,
+      "y": 0.1355397893811067,
+      "z": 509.68303659228144
+    },
+    "chip": "ANGLE (Apple, ANGLE Metal Renderer: Apple M5, Unspecified Version)"
+  },
+  {
+    "n": "medium",
+    "elapsed": 4256.600000023842,
+    "frames": 214,
+    "fps": 50.27486726467165,
+    "ms": 19.89065420571889,
+    "quality": {
+      "weather": 1,
+      "reflection": 0.5,
+      "fine": 1,
+      "ink": 1.5,
+      "resolution": 1,
+      "forest": 1
+    },
+    "hero": 1,
+    "stats": {
+      "drawCalls": 357,
+      "triangles": 1126549
+    },
+    "position": {
+      "x": 362.06202481135847,
+      "y": 0.1355397893811067,
+      "z": 509.68303659228144
+    },
+    "chip": "ANGLE (Apple, ANGLE Metal Renderer: Apple M5, Unspecified Version)"
+  },
+  {
+    "n": "high",
+    "elapsed": 4251.600000023842,
+    "frames": 196,
+    "fps": 46.10029165464787,
+    "ms": 21.69183673481552,
+    "quality": {
+      "weather": 1,
+      "reflection": 0.75,
+      "fine": 1,
+      "ink": 2,
+      "resolution": 1,
+      "forest": 1
+    },
+    "hero": 1,
+    "stats": {
+      "drawCalls": 357,
+      "triangles": 1159317
+    },
+    "position": {
+      "x": 362.06202481135847,
+      "y": 0.1355397893811067,
+      "z": 509.68303659228144
+    },
+    "chip": "ANGLE (Apple, ANGLE Metal Renderer: Apple M5, Unspecified Version)"
+  },
+  {
+    "n": "high",
+    "elapsed": 4251.399999976158,
+    "frames": 192,
+    "fps": 45.161593828168776,
+    "ms": 22.142708333209157,
+    "quality": {
+      "weather": 1,
+      "reflection": 0.75,
+      "fine": 1,
+      "ink": 2,
+      "resolution": 1,
+      "forest": 1
+    },
+    "hero": 1,
+    "stats": {
+      "drawCalls": 357,
+      "triangles": 1159317
+    },
+    "position": {
+      "x": 362.06202481135847,
+      "y": 0.1355397893811067,
+      "z": 509.68303659228144
+    },
+    "chip": "ANGLE (Apple, ANGLE Metal Renderer: Apple M5, Unspecified Version)"
+  },
+  {
+    "n": "medium",
+    "elapsed": 4254.100000023842,
+    "frames": 216,
+    "fps": 50.77454690740449,
+    "ms": 19.694907407517785,
+    "quality": {
+      "weather": 1,
+      "reflection": 0.5,
+      "fine": 1,
+      "ink": 1.5,
+      "resolution": 1,
+      "forest": 1
+    },
+    "hero": 1,
+    "stats": {
+      "drawCalls": 357,
+      "triangles": 1126549
+    },
+    "position": {
+      "x": 362.06202481135847,
+      "y": 0.1355397893811067,
+      "z": 509.68303659228144
+    },
+    "chip": "ANGLE (Apple, ANGLE Metal Renderer: Apple M5, Unspecified Version)"
+  }
+]

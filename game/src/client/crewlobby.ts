@@ -12,7 +12,7 @@
 import type { CharacterId } from '../data/index.ts';
 import { MAXIMUM_NAME_LENGTH, cleanPlayerName } from '../sim/index.ts';
 import type { GuestLink, LeaveReason } from '../net/index.ts';
-import { RelayGuestWire, RelayHostRoom, makeRoomCode, readRoomCode } from '../net/relay.ts';
+import { RelayGuestWire, RelayHostRoom, makeRoomCode, readRoomCode, showRoomCode } from '../net/relay.ts';
 import type { OpenSocket, RelayFailure } from '../net/relay.ts';
 import type { Session } from './session.ts';
 import { HOST_BACK_TEXT } from './viewmodels/crew.ts';
@@ -29,6 +29,8 @@ export interface CrewLobbyOptions {
   address: string;
   /** This page's address without its query, for invite links: `https://portage.sigouin.net/`. */
   pageAddress: string;
+  /** An embedded game shares the platform's link, or a code when the platform is offline. */
+  inviteLink?: (code: string) => string | null;
   open: OpenSocket;
   /** Where the name and the seat keys are kept between visits. */
   storage: CrewStorage;
@@ -93,6 +95,7 @@ export class CrewLobby {
   private name: string;
   private code: string;
   private room: RelayHostRoom | null = null;
+  private openingFilm = false;
   private hostFailure: RelayFailure | null = null;
   private codeTries = 0;
   private copied = false;
@@ -161,7 +164,7 @@ export class CrewLobby {
     this.dialRoom();
     const session = this.session;
     session.playerName = this.playerName;
-    session.onShare = (link) => this.room?.setAccept((transport) => link.accept(transport));
+    session.onShare = () => this.updateBoarding();
     // A game already on the screen is shared from here on.
     session.share();
   }
@@ -177,8 +180,18 @@ export class CrewLobby {
       onChange: () => this.hostChanged(room),
     });
     this.room = room;
-    const link = this.session.host;
-    if (link) room.setAccept((transport) => link.accept(transport));
+    this.updateBoarding();
+  }
+
+  /** Keep guests in the room until the host has controls. Waiting guests ask again automatically. */
+  setOpeningFilm(playing: boolean): void {
+    this.openingFilm = playing;
+    this.updateBoarding();
+  }
+
+  private updateBoarding(): void {
+    const host = this.session.host;
+    this.room?.setAccept(host && !this.openingFilm ? transport => host.accept(transport) : null);
   }
 
   private hostChanged(room: RelayHostRoom): void {
@@ -218,10 +231,23 @@ export class CrewLobby {
 
   /** The address a friend opens to land in the join panel with the code filled in. */
   inviteLink(code: string): string {
+    if (this.options.inviteLink) return this.options.inviteLink(code) ?? code;
     return `${this.options.pageAddress}?invite=${code}`;
   }
 
   // --- Joining ----------------------------------------------------------------
+
+  /** An invite from the platform goes straight to the crew. A late handshake must never
+   * replace a game or a choice the player has already made. Keep the card for errors. */
+  joinInvite(code: string, name: string): void {
+    const session = this.session;
+    if (session.screen !== 'lobby' || session.panels.stack.length || session.guest || this.hosting) return;
+    const room = readRoomCode(code);
+    this.code = room ? showRoomCode(room) : '';
+    this.setField('name', name);
+    session.handleIntent({ type: 'open_panel', panel: 'crew_join' });
+    this.join(session.keptCharacter());
+  }
 
   /**
    * Is there a room code and a name to join with? Says why not on the join card, exactly as `join` does. Nothing
@@ -308,9 +334,9 @@ export class CrewLobby {
       const before = this.told.host;
       this.told.host = host;
       if (session.game && !session.guest) {
-        if (host === 'reconnecting') session.announce('The line to the relay dropped. Trying again.', 'warning');
-        else if (host === 'open' && before === 'reconnecting') session.announce('The relay is back. Your crew can carry on.', 'good');
-        else if (host === 'failed') session.announce('Your crew room is closed: the relay cannot be reached.', 'danger');
+        if (host === 'reconnecting') session.announceConnection('The line to the relay dropped. Trying again.', 'warning');
+        else if (host === 'open' && before === 'reconnecting') session.announceConnection('The relay is back. Your crew can carry on.', 'good');
+        else if (host === 'failed') session.announceConnection('Your crew room is closed: the relay cannot be reached.', 'danger');
       }
     }
     const wire = this.joining ? this.wire : null;
@@ -319,9 +345,9 @@ export class CrewLobby {
       const before = this.told.join;
       this.told.join = join;
       if (session.game && session.guest) {
-        if (join === 'reconnecting') session.announce('The line dropped. Trying again.', 'warning');
-        else if (join === 'host-away') session.announce('The host dropped. Waiting for them to come back.', 'warning');
-        else if (join === 'open' && (before === 'reconnecting' || before === 'host-away')) session.announce(HOST_BACK_TEXT, 'good');
+        if (join === 'reconnecting') session.announceConnection('The line dropped. Trying again.', 'warning');
+        else if (join === 'host-away') session.announceConnection('The host dropped. Waiting for them to come back.', 'warning');
+        else if (join === 'open' && (before === 'reconnecting' || before === 'host-away')) session.announceConnection(HOST_BACK_TEXT, 'good');
       }
     }
   }

@@ -1,0 +1,298 @@
+/* Kettle Lake. Only the lobby changes. Pause, settings, saves and other cards keep the paper theme. */
+.iw .iw-lobby {
+  --lake-unit: min(1svh, .705vw);
+  --lake-ink: #fff4d8;
+  --lake-gold: #f5c776;
+  --lake-utility: clamp(15px, min(2.2svh, 1.45vw) * var(--iw-scale), min(3.15svh, 1.8vw));
+  --lake-hit: max(36px, 2.37 * var(--lake-utility));
+  --lake-right: max(2.9vw, 16px);
+  --lake-top: max(2.8svh, env(safe-area-inset-top));
+  --lake-bottom: max(.55 * var(--lake-utility), env(safe-area-inset-bottom));
+  background: #152729;
+  color: var(--lake-ink);
+}
+.iw .iw-lobby::before {
+  inset: 0;
+  width: 100%;
+  background: #152729;
+  clip-path: none;
+}
+.iw .iw-lobby::after { content: none; }
+.iw .iw-lobby-col {
+  inset: 0;
+  width: auto;
+  min-width: 0;
+  transform: none;
+  display: grid;
+  align-items: center;
+  isolation: isolate;
+}
+.iw .iw-lobby.iw-dim .iw-lobby-col { opacity: 1; }
+.iw-lobby.iw-dim :is(.iw-kettle-main, .iw-kettle-quick) { opacity: .14; }
+
+.iw-kettle-lake,
+.iw-kettle-lake > *,
+.iw-kettle-lake::after,
+.iw-kettle-lake::before {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.iw-kettle-lake { z-index: -1; }
+/* The existing game canvas paints the saved hull and its reflection underneath. */
+.iw .iw-lobby:has([data-kettle-saved]),
+.iw .iw-lobby:has([data-kettle-saved])::before { background: transparent; }
+.iw .iw-lobby.iw-dim .iw-mi,
+.iw .iw-lobby.iw-dim .iw-label::after { transition: none; }
+.iw-kettle-lake::after {
+  content: '';
+  background:
+    linear-gradient(90deg, #09191d9e, #0e21246b 23%, #0d232617 42%, transparent 55%),
+    linear-gradient(0deg, #091d2094, transparent 21%),
+    radial-gradient(ellipse 78% 83% at 63% 47%, transparent 49%, #101f243b);
+}
+.iw-lobby-col::before {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: calc(5.62 * var(--lake-utility));
+  background: linear-gradient(transparent, #091d22d9 68%, #091820ee);
+}
+
+/* The paddle and the first letter sit on the same left edge at every size. */
+.iw-kettle-main {
+  margin: 0 0 calc(5 * var(--lake-unit)) min(7.5vw, 14svh);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.iw-kettle-main .iw-logo-row {
+  font-size: calc(16.1 * var(--lake-unit));
+  padding-bottom: .3em;
+  margin: 0 0 .37em -.022em;
+}
+.iw-kettle-main .iw-logo-holder {
+  font: italic 1em / .94 var(--iw-serif);
+  letter-spacing: -.024em;
+  white-space: nowrap;
+  filter: url(#iw-kettle-bleed);
+  pointer-events: auto;
+}
+.iw-kettle-paddle {
+  position: absolute;
+  left: .019em;
+  bottom: -.085em;
+  width: 105%;
+  color: var(--lake-gold);
+}
+.iw-kettle-main svg, .iw-kettle-quick svg { display: block; width: 100%; height: auto; }
+.iw-kettle-main .iw-menu {
+  --line-size: clamp(3.4, calc(4.45 * var(--iw-scale)), 5.35);
+  font-size: calc(var(--line-size) * var(--lake-unit));
+  margin: 0 0 0 .08em;
+  gap: 0;
+}
+.iw-kettle-main .iw-menu:has([data-detail-line]) {
+  --line-size: clamp(3.25, calc(4.13 * var(--iw-scale)), 4.73);
+}
+.iw .iw-kettle-main .iw-mi {
+  padding: 0;
+  gap: 0;
+  font-size: inherit;
+  line-height: 1.13;
+  align-items: center;
+  color: inherit;
+  transition: color .14s;
+  text-shadow: 0 .05em .25em #092024;
+  transform: none;
+  touch-action: manipulation;
+}
+.iw-kettle-main .iw-mi::before, .iw-kettle-main .iw-mi::after { content: none; }
+.iw .iw-kettle-main [data-kettle="line"] {
+  flex: none;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  min-height: 1.46em;
+  padding: .071em .36em .028em 0;
+}
+.iw .iw-kettle-main [data-detail-line] { min-height: 2.04em; }
+.iw-kettle-main .iw-mi .iw-n {
+  color: #f0e7cd;
+  font: 400 max(12px, .545em) / 1.25 var(--iw-hand);
+  white-space: normal;
+  text-wrap: balance;
+  max-width: 31vw;
+}
+.iw-kettle-main [data-detail-line] .iw-n { margin-top: .36em; }
+.iw-kettle-main [data-kettle="line"] .iw-label { position: relative; }
+.iw-kettle-main [data-kettle="line"] .iw-label::before,
+.iw-kettle-main [data-kettle="line"] .iw-label::after {
+  content: '';
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+  background: currentColor;
+}
+.iw-kettle-main .iw-label::before {
+  width: .46em;
+  height: .46em;
+  left: -.91em;
+  top: calc(50% - .23em);
+  clip-path: polygon(0 6%, 38% 22%, 100% 49%, 22% 86%, 0 96%, 19% 52%);
+}
+.iw-kettle-main .iw-label::after {
+  left: -.05em;
+  width: 108%;
+  height: .09em;
+  bottom: -.065em;
+  clip-path: polygon(0 35%, 19% 13%, 32% 24%, 56% 8%, 70% 0, 86% 19%, 100% 55%, 85% 48%, 69% 66%, 47% 72%, 24% 79%, 7% 100%);
+  transform-origin: left;
+  transform: scaleX(.08);
+  transition: transform .19s ease-out;
+}
+/* Native focus wins over a parked pointer. The first available journey is marked at rest. */
+.iw .iw-kettle-main .iw-mi:focus,
+.iw .iw-lobby-col:not(:focus-within) .iw-mi:enabled:hover,
+.iw .iw-lobby-col:not(:focus-within):not(:has(.iw-mi:enabled:hover)) [data-kettle-start] {
+  color: var(--lake-gold);
+}
+.iw-kettle-main .iw-mi:focus .iw-label,
+.iw-lobby-col:not(:focus-within) .iw-mi:enabled:hover .iw-label,
+.iw-lobby-col:not(:focus-within):not(:has(.iw-mi:enabled:hover)) [data-kettle-start] .iw-label {
+  &::before, &::after { opacity: 1; transform: scaleX(1); }
+}
+.iw.iw-by-keys .iw-kettle-main .iw-mi:focus,
+.iw .iw-kettle-main .iw-mi:focus-visible,
+.iw-kettle-toggle:focus-within {
+  outline: max(2px, .105rem) dashed var(--lake-gold);
+  outline-offset: .08em;
+  border-radius: .08em;
+}
+
+/* Sound and motion use native switches. Full screen is the regular client action. */
+.iw-kettle-quick, .iw .iw-kettle-main [data-kettle="full"] {
+  position: absolute;
+  font-size: var(--lake-utility);
+  right: var(--lake-right);
+  top: var(--lake-top);
+  display: flex;
+  gap: .27em;
+}
+.iw-kettle-quick::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -.12em -.64em;
+  background: #162b2fdb;
+  clip-path: polygon(2% 6%, 22% 4%, 37% 6%, 63% 2%, 97% 5%, 99% 20%, 98% 35%, 100% 63%, 97% 94%, 67% 97%, 44% 94%, 16% 98%, 0 94%, 1% 78%, 0 54%, 2% 36%);
+}
+[data-kettle-full] .iw-kettle-quick { padding-right: calc(var(--lake-hit) + .27em); }
+.iw .iw-kettle-main [data-kettle="full"], .iw-kettle-toggle {
+  width: var(--lake-hit);
+  height: var(--lake-hit);
+  display: grid;
+  place-items: center;
+}
+.iw .iw-kettle-main [data-kettle="full"] { z-index: 1; }
+.iw .iw-kettle-main [data-kettle="full"] i, .iw-kettle-toggle i { width: 1.51em; }
+.iw-kettle-toggle { position: relative; }
+.iw-kettle-toggle input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  margin: 0;
+  opacity: 0;
+  pointer-events: auto;
+}
+.iw-kettle-toggle:hover, .iw-kettle-toggle:focus-within { color: var(--lake-gold); }
+.iw-kettle-toggle input:checked + i .off,
+.iw-kettle-toggle input:not(:checked) + i .on { display: none; }
+.iw .iw-lobby > .iw-card-note {
+  top: calc(var(--lake-top) + var(--lake-hit) + 1.1rem);
+  right: var(--lake-right);
+  max-width: 43vw;
+}
+
+/* The save status never takes a keyboard stop. Refused saves keep their short reason. */
+.iw .iw-kettle-main :is([data-kettle="feedback"], [data-kettle="status"]) {
+  position: absolute;
+  bottom: var(--lake-bottom);
+  font-size: var(--lake-utility);
+  min-height: 2.45em;
+  gap: .65em;
+}
+.iw .iw-kettle-main [data-kettle="feedback"] { left: 3.09vw; }
+.iw .iw-kettle-main [data-kettle="feedback"] i { width: 1.37em; order: -1; }
+.iw .iw-kettle-main [data-kettle="status"] { left: 50%; transform: translateX(-50%); }
+.iw-kettle-main :is([data-kettle="status"], [data-kettle="feedback"]) .iw-n { font-size: .92em; }
+
+@media (min-aspect-ratio: 23/10) {
+  .iw-kettle-lake::before {
+    content: '';
+    z-index: 2;
+    background: linear-gradient(90deg, #152729, transparent 19%);
+  }
+  .iw-kettle-main { margin-left: max(10vw, calc(50vw - 87svh)); }
+}
+@media (max-aspect-ratio: 3/2) {
+  .iw-kettle-lake::after {
+    background: linear-gradient(90deg, #08181dcb, #091e20b0 21%, #101f2640 35%, transparent 53%),
+                linear-gradient(0deg, #091d209e, transparent 20%);
+  }
+}
+@media (max-aspect-ratio: 5/4) {
+  .iw .iw-lobby { --lake-unit: .77vw; }
+  .iw-kettle-lake::after {
+    background: linear-gradient(90deg, #08181dd1, #091e20b5 25%, #101f264d 42%, transparent 65%),
+                linear-gradient(0deg, #091d20b8, transparent 20%);
+  }
+}
+@media (max-aspect-ratio: 9/10) {
+  .iw .iw-lobby {
+    --lake-unit: min(1.54vw, 1svh);
+    --lake-top: max(2.27svh, env(safe-area-inset-top));
+    --lake-hit: max(40px, 2.37 * var(--lake-utility));
+  }
+  .iw-kettle-lake::after {
+    background: linear-gradient(0deg, #152729 1%, #152729e3 8%, #15272975 23%, transparent 43%),
+                linear-gradient(42deg, #152729 3%, #08181db0 22%, transparent 55%);
+  }
+  .iw-kettle-main { align-self: end; margin: 0 0 max(8.5svh, 60px) max(9.7vw, calc(50vw - 22svh)); }
+  .iw-kettle-main .iw-logo-row { font-size: min(19vw, 10.8svh); margin-bottom: .31em; }
+  .iw-kettle-main .iw-menu { font-size: min(7vw, 3.57svh); }
+  .iw .iw-kettle-main [data-kettle="line"] { min-height: max(33px, 1.47em); }
+  .iw-kettle-main .iw-mi .iw-n { max-width: 74vw; }
+  .iw .iw-lobby > .iw-card-note { font-size: 15px; max-width: 90vw; width: 26em; }
+  .iw .iw-lobby > .iw-card-note .iw-card-note-title { font-size: 1.06em; }
+  .iw .iw-lobby > .iw-card-note .iw-card-note-line { font-size: .88em; }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  .iw .iw-lobby { --lake-utility: 13px; --lake-hit: 31px; --lake-bottom: .2em; }
+  .iw-kettle-main .iw-menu:has([data-detail-line]) { --line-size: 4.1; }
+  .iw-kettle-main .iw-mi .iw-n { font-size: max(10px, .545em); max-width: 39vw; }
+}
+@media (max-height: 690px) and (orientation: portrait) {
+  .iw-kettle-lake::after {
+    background: linear-gradient(0deg, #152729 2%, #152729e8 10%, #15272954 36%, transparent 56%),
+                linear-gradient(52deg, #152729 12%, #0a2022b5 34%, transparent 60%);
+  }
+}
+@media (max-width: 960px) {
+  .iw .iw-kettle-main [data-kettle="status"] { left: auto; right: 4vw; transform: none; }
+  .iw .iw-kettle-main [data-kettle="status"] .iw-n { max-width: 54vw; text-align: right; }
+  .iw .iw-kettle-main [data-kettle="feedback"] .iw-n { display: none; }
+}
+@media (max-height: 630px) and (orientation: portrait) {
+  .iw .iw-lobby:has(.iw-card-note) .iw-logo-row { font-size: min(15vw, 8.4svh); margin-bottom: .17em; }
+  .iw .iw-lobby:has(.iw-card-note) [data-kettle="line"] { min-height: max(25px, 1.27em); }
+  .iw .iw-lobby > .iw-card-note {
+    top: calc(var(--lake-top) + var(--lake-hit) + 4px);
+    font-size: 12px;
+    padding: .4em .65em;
+    line-height: 1.18;
+  }
+  .iw .iw-lobby > .iw-card-note .iw-card-note-line { line-height: 1.19; margin-top: .16em; }
+}

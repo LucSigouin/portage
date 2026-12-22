@@ -1,15 +1,19 @@
 /**
  * Saves: versioned JSON, three slots in a `Storage`-shaped store, and an
  * autosaver (on landing, on sleeping, when a quest completes, when a tool
- * joins the belt, and on a timer). No DOM in here: pass `window.localStorage`
+ * joins the belt, on camp changes, and on a timer). No DOM in here: pass `window.localStorage`
  * in from the client, or a fake in tests.
  */
+import { ATTACHMENTS } from '../data/canoe.ts';
 import { isCharacterId } from '../data/cast.ts';
+import { canoeName } from '../data/canoe-name.ts';
+import { isFinish } from '../data/finishes.ts';
+import { hasFinish, restoreQuickSlots } from '../sim/index.ts';
 import { WORLD_ID } from '../data/country.ts';
 import { MAIN_QUESTS } from '../data/quests.ts';
 import { TUNING } from '../data/tuning.ts';
-import { STATE_VERSION } from '../sim/index.ts';
-import type { GameEvent, GameState } from '../sim/index.ts';
+import { CAMP_PACK_RANGE, MAXIMUM_PLAYERS, STATE_VERSION, groundHeight, isBuildPiece, isCampStation, islandAt } from '../sim/index.ts';
+import type { CampStation, GameEvent, GameState } from '../sim/index.ts';
 import { STORAGE_KEYS } from '../storagekeys.ts';
 
 /** Version of the save envelope and of the GameState inside it. */
@@ -106,9 +110,30 @@ function migrateToChartAndCards(envelope: { version: number; savedAt: number; st
  *
  * Version 8 is the side lakes: six quests more in `quests`, five places more, and the world `lakes-c-3` (Trout Dam moved
  * to its pond over the Hourglass Carry). No step from 7 to 8 either: a version 7 beta save answers `no_migration`.
+ *
+ * Version 9 adds the crew's portable camp. Version 10 converts deck workshops to packed stations.
  */
 export const SAVE_MIGRATIONS: Record<number, SaveMigration> = {
   1: migrateSoloToCrew, 2: migrateCrewToComeAndGo, 3: migrateToChartAndCards,
+  9: (envelope) => {
+    const { state } = envelope;
+    // Keep old built workshops as packed gear. Leave all existing placements and offsets alone.
+    // The hull was shared, so give the kit to the first crew member missing that station.
+    if (looksLikeState(state) && validCamp(state) && Array.isArray(state.canoe.attachments)) {
+      const stations = new Map<string, CampStation>([['workbench', 'bench'], ['smoker', 'smoker'], ['forge', 'forge']]);
+      const fitted = new Set<string>(state.canoe.attachments);
+      for (const [part, station] of stations) {
+        if (!fitted.has(part)) continue;
+        const owner = state.players.find(p => p && !state.camp.some(c => c.owner === p.id && c.station === station));
+        if (owner) state.camp.push({ station, owner: owner.id, position: null, islandId: null, heading: 0 });
+      }
+      state.canoe.attachments = state.canoe.attachments.filter(id => !stations.has(id));
+      if (Array.isArray(state.pinnedBuilds)) state.pinnedBuilds = state.pinnedBuilds.filter(pin => !stations.has(pin?.piece));
+      if (state.keyItems && typeof state.keyItems === 'object') Reflect.deleteProperty(state.keyItems, 'bellows');
+    }
+    return { ...envelope, version: 10 };
+  },
+  8: (envelope) => ({ ...envelope, version: 9, state: { ...(envelope.state as Record<string, unknown>), camp: [] } }),
 };
 
 /**
@@ -157,6 +182,53 @@ function looksLikeState(value: unknown): value is GameState {
     && Array.isArray(candidate.events);
 }
 
+/** A station belongs to one seat in this world, even while that seat is away. */
+function validCamp({ camp, players }: GameState): boolean {
+  if (!Array.isArray(camp)) return false;
+  const seen = new Set<string>();
+  for (const piece of camp) {
+    if (!piece || !isCampStation(piece.station) || !Number.isFinite(piece.heading)) return false;
+    const { station, owner, position, islandId, offset } = piece;
+    if (!Number.isInteger(owner) || owner < 0 || owner >= MAXIMUM_PLAYERS || !players.some((player) => player?.id === owner)) return false;
+    const key = `${owner}:${station}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    if (position === null) {
+      if (islandId !== null) return false;
+      // The two farthest pieces can be on opposite edges of the packing circle.
+      if (offset !== undefined && (!Number.isFinite(offset?.x) || !Number.isFinite(offset?.z)
+        || Math.hypot(offset.x, offset.z) > 2 * CAMP_PACK_RANGE + 1e-6)) return false;
+    } else {
+      if (offset !== undefined || islandId === null || !Number.isFinite(position?.x) || !Number.isFinite(position?.z)) return false;
+      if (islandAt(position.x, position.z) !== islandId || groundHeight(position.x, position.z) <= 0) return false;
+    }
+  }
+  return true;
+}
+
+// The shores stayed put. Leave the canoe and crew where they were, pack stations
+// on the two changed sites, and keep each found letter with its original place.
+function moveChoppingBlock(state: GameState): void {
+  if (Array.isArray(state.bottlesFound)) {
+    state.bottlesFound = state.bottlesFound.map(id =>
+      id === 'bottle_02' ? 'bottle_03' : id === 'bottle_03' ? 'bottle_02' : id);
+  }
+  if (Array.isArray(state.camp)) {
+    for (const piece of state.camp) {
+      if (piece?.islandId === 'cabin_roofs' || piece?.islandId === 'birch_islet') {
+        piece.position = piece.islandId = null;
+      }
+    }
+  }
+  for (const beach of [state.canoe.lastBeached, state.canoe.lastLanding]) {
+    if (beach?.islandId === 'cabin_roofs') beach.islandId = null;
+  }
+  for (const player of state.players) {
+    if (player?.islandId === 'cabin_roofs') player.islandId = null;
+  }
+  state.worldId = 'lakes-c-4';
+}
+
 /** Parse a save string, migrating old versions forward. Never throws. */
 export function deserialize(
   text: string | null,
@@ -187,11 +259,34 @@ export function deserialize(
     if (envelope.version <= before) return { ok: false, reason: 'no_migration' };
   }
   if (!looksLikeState(envelope.state)) return { ok: false, reason: 'corrupt' };
-  // A save of another world is refused, never loaded: its people and its canoe would stand where this world has none of their ground.
+  if (envelope.state.worldId === 'lakes-c-3') moveChoppingBlock(envelope.state);
   if (envelope.state.worldId !== WORLD_ID) return { ok: false, reason: 'other_world' };
+  if (!Array.isArray(envelope.state.canoe.attachments)
+    || envelope.state.canoe.attachments.some(id => typeof id !== 'string' || !Object.hasOwn(ATTACHMENTS, id))
+    || (envelope.state.pinnedBuilds !== undefined && (!Array.isArray(envelope.state.pinnedBuilds)
+      || envelope.state.pinnedBuilds.some(pin => !isBuildPiece(pin?.piece))))) return { ok: false, reason: 'corrupt' };
+  if (!validCamp(envelope.state)) return { ok: false, reason: 'corrupt' };
+  const { canoe } = envelope.state;
+  if (canoe.name !== undefined) {
+    const name = canoeName(canoe.name);
+    if (name) canoe.name = name;
+    else delete canoe.name;
+  }
+  if (canoe.finish !== undefined && (!isFinish(canoe.finish) || !envelope.state.flags
+    || !hasFinish(envelope.state, canoe.finish))) delete canoe.finish;
+  const { lodgeAlarms: alarms, time } = envelope.state;
+  if (alarms !== undefined && (!Array.isArray(alarms) || alarms.length > 6 ||
+    alarms.some((t, i) => !Number.isFinite(t) || t < 0 || t > time || (i > 0 && alarms[i - 1] >= t)))) {
+    delete envelope.state.lodgeAlarms;
+  }
   // Who a player is (the pick screen, `data/cast.ts`): a value this build does not know is dropped, and the save loads.
   for (const player of envelope.state.players as unknown[]) {
     if (typeof player === 'object' && player !== null && 'character' in player && !isCharacterId(player.character)) delete player.character;
+    if (typeof player === 'object' && player !== null && 'quickSlots' in player) {
+      const slots = restoreQuickSlots(player.quickSlots, (player as GameState['players'][number]).backpack);
+      if (slots?.some(Boolean)) player.quickSlots = slots;
+      else delete player.quickSlots;
+    }
   }
   // A vote is never kept over a save: one found in a hand-edited save is dropped.
   delete envelope.state.vote;
@@ -305,17 +400,15 @@ export function createSaveStore(storage: StorageLike, now: () => number = () => 
 }
 
 /**
- * Why an autosave was made. `quest` and `tool` are the two moments a player would least want to lose to a
- * browser that dies: a quest just completed, a tool just made or found. Without them the last save could be
- * a whole timer behind (five minutes by default).
+ * Why an autosave was made. Save progress on quests, tools and camp right away, even when the timer is off.
  */
-export type AutosaveReason = 'landing' | 'sleeping' | 'quest' | 'tool' | 'timer';
+export type AutosaveReason = 'landing' | 'sleeping' | 'quest' | 'tool' | 'camp' | 'paint' | 'note' | 'timer' | 'carry';
 
 export interface Autosaver {
   /**
    * Call once per frame with the events drained that frame and the real
    * frame time. Saves on landing, on sleeping, when a quest completes, when
-   * a tool joins the belt, and when the timer runs out. Returns the reason
+   * a tool joins the belt, on camp changes, and when the timer runs out. Returns the reason
    * when it saved, otherwise null.
    */
   update(state: GameState, events: readonly GameEvent[], frameSeconds: number): AutosaveReason | null;
@@ -323,7 +416,7 @@ export interface Autosaver {
    * True when the last `update` tried to save and the store refused the write
    * (storage full or blocked). The timer then starts again from zero, so the
    * clock waits a full interval before its next try; a landing, a sleep, a
-   * quest or a tool still tries at once.
+   * quest, tool or camp change still tries at once.
    */
   readonly refused: boolean;
   /** Change the timer. 0 turns timed autosave off. */
@@ -348,6 +441,9 @@ export function createAutosaver(store: SaveStore, slot: number, intervalSeconds:
         if (event.type === 'autosave_requested') asked = event.reason;
         else if (event.type === 'quest_completed') earned = 'quest';
         else if (event.type === 'item_gained' && event.container === 'belt') earned ??= 'tool';
+        else if (event.type === 'camp_changed') earned ??= 'camp';
+        else if (event.type === 'canoe_painted' || event.type === 'finish_earned') earned ??= 'paint';
+        else if (event.type === 'pilot_read') earned ??= 'note';
       }
       // What the rules asked for by name comes first, then what was just earned, then the clock.
       let reason: AutosaveReason | null = asked ?? earned;

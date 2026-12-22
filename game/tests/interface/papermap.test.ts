@@ -3,6 +3,8 @@
  * The rule that matters most: the list holds no text at all, so nothing painted from it can name a place.
  */
 import { describe, expect, it } from 'vitest';
+import { BRIDGE } from '../../src/data/road.ts';
+import { PUT_IN } from '../../src/data/putin.ts';
 import { COUNTRY } from '../../src/data/country.ts';
 import { ISLANDS } from '../../src/data/index.ts';
 import { BANK_ROOMS, BEAST_KINDS, CONTOUR_LEVELS, DEPTH_ROOMS, WATERLINE_ROOMS, contourLines, gamePaperMap, paperMap } from '../../src/interface/papermap.ts';
@@ -58,7 +60,7 @@ describe('the paper map, as a list', () => {
     expect(map.beasts.some((beast) => beast.kind === 0)).toBe(true);
     expect(map.beasts.some((beast) => beast.kind !== 0)).toBe(true);
     expect(map.trails.length).toBeGreaterThan(0);
-    expect({ x: map.launch.x, z: map.launch.z }).toEqual({ x: COUNTRY.spawn.x, z: COUNTRY.spawn.z });
+    expect({ x: map.launch.x, z: map.launch.z }).toEqual({ x: PUT_IN.canoe.x, z: PUT_IN.canoe.z });
     console.log(`paper map: ${map.shore.length} shore lines, ${map.deeps.map((wash) => wash.lines.length).join('/')} deep lines, `
       + `${map.contours.map((contour) => contour.lines.length).join('/')} contours, ${map.trees.length} trees, ${map.tufts.length} tufts, `
       + `${map.ripples.length} ripples, ${map.trails.length} trails, ${map.tents.length} tents`);
@@ -94,12 +96,16 @@ describe('the paper map, as a list', () => {
     for (let index = 1; index < map.trees.length; index += 1) expect(map.trees[index]!.z).toBeGreaterThanOrEqual(map.trees[index - 1]!.z);
   });
 
-  it('is the game\'s own map: a tent where each camp\'s fire is, at the seven places with a camp, and no other', () => {
+  it('is the game\'s own map: a tent where each camp\'s fire is, at the eight places with a camp, and no other', () => {
     const game = gamePaperMap();
     const camps = ISLANDS.filter((island) => island.camp !== null);
-    // Seven since Supper Rock's camp (the side lakes, wave 7).
-    expect(camps).toHaveLength(7);
+    // Birch Point has a fire on the opening route.
+    expect(camps).toHaveLength(8);
+    expect(camps.map(camp => camp.id)).toContain('birch_islet');
     expect(game.tents.map((tent) => ({ x: tent.x, z: tent.z }))).toEqual(camps.map((island) => spotPosition(island, island.camp!.spot)));
+    expect(game.access?.bridge.points).toEqual([BRIDGE.x, BRIDGE.north, BRIDGE.x, BRIDGE.south]);
+    const [x, z] = game.access!.road.points.slice(-2);
+    expect(Math.hypot(x - game.launch.x, z - game.launch.z)).toBeLessThan(8);
     expect(gamePaperMap()).toBe(game);
   });
 

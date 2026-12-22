@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Portage · Quest preview</title>
+<style>
+@font-face {font-family:Fell;src:url('./src/interface/fonts/im-fell-english-latin-400-normal.woff2')}
+* {box-sizing:border-box}
+body {margin:0;height:100dvh;display:flex;flex-direction:column;background:#223d3d;color:#fbf4df;font:16px system-ui,sans-serif}
+nav {display:flex;align-items:center;gap:8px 10px;flex-wrap:wrap;justify-content:center;padding:10px 14px;background:#f4e7cb url('/trip/paper.png') repeat;color:#263938}
+strong {font:24px Fell,Georgia,serif;margin-right:12px}
+button,select {font:16px Fell,Georgia,serif;padding:7px 12px;border:1px solid #32534e;border-radius:5px;color:inherit;background:#fffaf0;cursor:pointer}
+select {max-width:210px}
+button:hover,button:focus-visible,select:focus-visible {background:#e5d9bd}
+button[aria-pressed=true] {background:#244e46;color:#fff6df}
+button:disabled,select:disabled {cursor:wait;opacity:.55}
+iframe {display:block;flex:1;min-height:0;width:100%;border:0}
+#status {font-size:14px;text-align:center;padding:6px;line-height:1.3}
+@media(max-width:850px){nav{gap:5px;padding:6px}strong{display:none}button,select{padding:5px 8px}}
+</style>
+</head>
+<body>
+<nav aria-label="Try a scene">
+<strong>Portage</strong>
+<button data-scene="quest" disabled>Replay quest</button>
+<select aria-label="Named place" disabled></select>
+<button data-scene="arrival" disabled>Replay arrival</button>
+<button data-scene="patch" disabled>Patch canoe</button>
+<button data-scene="radio" disabled>Tune radio</button>
+<button data-scene="sight" disabled>Take bearing</button>
+<button data-scene="winch" disabled>Raise cargo</button>
+<button data-scene="jars" disabled>Jar rewards</button>
+</nav>
+<iframe title="Portage practice trip" src="./?shot=play&amp;live=1&amp;seed=3"></iframe>
+<div id="status" role="status">Loading the lake…</div>
+<script type="module" src="./src/client/debug/quest-tour.ts"></script>
+</body>
+</html>

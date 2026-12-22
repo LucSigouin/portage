@@ -35,7 +35,7 @@ const PAGE = 'https://sigouin.net/portage/';
 /** Each browser makes its own secrets. */
 let browsers = 0;
 
-function client(relay: FakeRelay | null, options: { invite?: string; storage?: FakeStorage; codes?: string[] } = {}): Client {
+function client(relay: FakeRelay | null, options: { invite?: string; storage?: FakeStorage; codes?: string[]; inviteLink?: (code: string) => string | null } = {}): Client {
   const models: InterfaceModel[] = [];
   const worldView: WorldView = {
     mount: () => {}, resize: () => {}, applyGraphicsSettings: () => {}, showStage: () => {}, sync: () => {}, handleEvents: () => {},
@@ -51,7 +51,7 @@ function client(relay: FakeRelay | null, options: { invite?: string; storage?: F
   const draws = (options.codes ?? []).flatMap((code) => Array.from(code, (letter) => ('FHJKLMQRTWXY34679'.indexOf(letter) + 0.5) / 17));
   const crew = relay ? new CrewLobby({
     session: app.session, address: ADDRESS, pageAddress: PAGE, open: relay.open, storage, invite: options.invite ?? null,
-    random: () => draws.shift() ?? Math.random(),
+    inviteLink: options.inviteLink, random: () => draws.shift() ?? Math.random(),
     makeKey: () => `key-${browser}-${(keys += 1).toString().padStart(4, '0')}-0123456789abcdef`,
   }) : null;
   app.session.crew = crew;
@@ -128,7 +128,7 @@ async function joining(relay: FakeRelay, code: string, name: string, others: Cli
 describe('a game built without a relay', () => {
   it('has the lobby it always had: no crew entries, no crew panels, nothing dialled', () => {
     const solo = client(null);
-    expect(lobbyLabels(solo)).toEqual(['Continue', 'New Game', 'Settings', 'How to Play', 'Feedback', 'Credits']);
+    expect(lobbyLabels(solo)).toEqual(['Continue', 'New Game', 'Settings', 'How to Play', 'Changelog', 'Feedback', 'Credits']);
     for (const panel of ['crew_host', 'crew_join'] as const) {
       solo.send({ type: 'open_panel', panel });
       expect(solo.model().panel).toBeNull();
@@ -141,16 +141,47 @@ describe('a game built without a relay', () => {
     startNewGame(solo);
     expect(solo.app.session.host).toBeNull();
     solo.send({ type: 'open_panel', panel: 'pause' });
-    expect(solo.panel('pause').buttons.map((button) => button.label)).toEqual(['Resume', 'Settings', 'How to Play', 'Feedback', 'Save and quit to the lobby']);
+    expect(solo.panel('pause').buttons.map((button) => button.label)).toEqual(['Resume', 'Settings', 'How to Play', 'Changelog', 'Feedback', 'Save and quit to the lobby']);
   });
 
   it('with a relay, has two more entries, after New Game', () => {
     const relay = new FakeRelay();
     const player = client(relay);
-    expect(lobbyLabels(player)).toEqual(['Continue', 'New Game', 'Host a crew', 'Join a crew', 'Settings', 'How to Play', 'Feedback', 'Credits']);
+    expect(lobbyLabels(player)).toEqual(['Continue', 'New Game', 'Host a crew', 'Join a crew', 'Settings', 'How to Play', 'Changelog', 'Feedback', 'Credits']);
     expect(lobbyButton(player, 'Host a crew').note).toBe('Friends join by a link');
     expect(lobbyButton(player, 'Join a crew').note).toBe('With a code from a friend');
     // Looking at the lobby dials nothing.
+    expect(relay.dials).toEqual([]);
+  });
+});
+
+describe('OpenGame crew invites', () => {
+  it('shares a platform link or just the code, never the game frame', () => {
+    const host = client(new FakeRelay(), { inviteLink: code => code === 'FHJKLM' ? 'https://opengame.io/g/test?join=' + code : null });
+    expect(host.crew!.inviteLink('FHJKLM')).toBe('https://opengame.io/g/test?join=FHJKLM');
+    expect(host.crew!.inviteLink('49QT4H')).toBe('49QT4H');
+  });
+
+  it('boards from an invite without another menu and ignores a late invite while playing', async () => {
+    const relay = new FakeRelay();
+    const { host, code } = await hosting(relay);
+    const guest = client(relay);
+    guest.crew!.joinInvite(code, 'River');
+    await run([host, guest], 1);
+    expect(guest.crew!.view().join.phase).toBe('playing');
+    expect(host.app.session.game!.players[1].name).toBe('River');
+    const count = relay.dials.length;
+    guest.crew!.joinInvite('FHJKLM', 'Other');
+    expect(relay.dials).toHaveLength(count);
+    expect(guest.crew!.playerName).toBe('River');
+  });
+
+  it('leaves the join card editable after a bad invite, without dialing', () => {
+    const relay = new FakeRelay();
+    const guest = client(relay);
+    guest.crew!.joinInvite('ABC123', 'Guest');
+    expect(guest.panel('crew_join').status).toContain('not a crew code');
+    expect(guest.panel('crew_join').code.enabled).toBe(true);
     expect(relay.dials).toEqual([]);
   });
 });
@@ -454,6 +485,9 @@ describe('joining a crew', () => {
     await run([host, guest], 1.5);
     expect(guest.app.session.screen).toBe('game');
     expect(guest.toasts()).toContain('Back with the crew.');
+    expect(guest.toasts()).not.toContain('The line dropped. Trying again.');
+    expect(host.toasts()).not.toContain('Sam is away');
+    expect(host.toasts()).toContain('Sam is back');
     expect(host.app.session.game!.players[1]).toMatchObject({ name: 'Sam', connected: true });
     // The host's own line: the guest waits, and is told.
     relay.up = false;
@@ -461,9 +495,13 @@ describe('joining a crew', () => {
     await run([host, guest], 0.2);
     expect(host.toasts()).toContain('The line to the relay dropped. Trying again.');
     expect(guest.toasts()).toContain('The host dropped. Waiting for them to come back.');
+    expect(guest.toasts()).not.toContain('Back with the crew.');
     relay.up = true;
     await run([host, guest], 2);
     expect(host.toasts()).toContain('The relay is back. Your crew can carry on.');
+    expect(host.toasts()).not.toContain('The line to the relay dropped. Trying again.');
+    expect(guest.toasts()).not.toContain('The host dropped. Waiting for them to come back.');
+    expect(guest.toasts()).toContain('Back with the crew.');
     expect(guest.app.session.screen).toBe('game');
     expect(host.app.session.game!.players.map((player) => player.connected)).toEqual([true, true]);
   });

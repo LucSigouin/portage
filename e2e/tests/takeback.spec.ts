@@ -152,6 +152,7 @@ test('when the note has gone, Z does nothing; and Z with no note is nobody\'s ke
 test('aboard with the inventory open, Q off every tile switches the auto-paddle, and Q on a tile only drops', async ({ page }) => {
   const problems = watch(page);
   await page.goto(`${BASE}/?shot=play&live=1`);
+  await page.locator('#loading').waitFor({ state: 'detached', timeout: 45_000 });
   await page.waitForFunction(() => (window as any).portage?.app?.lastModel?.hud !== null && (window as any).portage?.session?.game);
   await page.evaluate(() => document.fonts.ready);
   expect(await read(page, 'player.mode')).toBe('canoe');

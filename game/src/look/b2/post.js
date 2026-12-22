@@ -22,17 +22,14 @@
 //      that a hero touches: the hero itself, and its lines and foam. Every other pixel keeps the world.
 // One pen, one line weight (pen widths are in window pixels at both sizes), so there is no seam.
 //
-// A small hero gets a finer pen. The pen's width is in pixels, so on a hero that is small on the window (zoomed
-// far out, or a crewmate a long way off) the full pen is a black blob round an 80-pixel figure. heroPen() says
-// how much of its width the pen keeps, from how much of the world the window's height covers at the hero's
-// depth: all of it up to HERO_PEN.start metres (every normal play distance), then less, smoothly, down to
-// HERO_PEN.floor. It is worked out per pixel from the depth of the nearest hero texel in the pen's reach, so it
-// changes smoothly with zoom and does not depend on which window a hero falls in. Only pen points within the
-// thinned pen's reach of a hero use it; the rest of the window draws the world's own lines at the world's width.
+// The steady pen takes its width from the vertical field of view at the surface in front. A distant heron,
+// a paddle and a tree trunk all follow the same curve. At the edge of a hero window the pen can sample both
+// layers. Only the strokes that actually touch the hero take its width. Other strokes keep the world's width.
 import * as THREE from 'three';
-import { PAL, GU, NOISE, wearMaterials } from './palette.js';
-import { DEFAULT_PEN, penDefines } from './pens.js';
+import { PAL, GU, NOISE, HORIZON_MIST, wearMaterials } from './palette.js';
+import { DEFAULT_PEN, PENS, penDefines } from './pens.js';
 
+// Older pens only. The game takes its numbers from PENS['calm-hull'].hero in pens.js.
 // start: metres of world across the window's height at the hero's depth, up to which the pen is full (14.3 m away
 // at a 60 degree field of view: past the far end of the long hull in the staged full-canoe view, whose camera
 // is 10.5 m out, and so past everything at the default camera distances of 6 and 8.5 m).
@@ -71,6 +68,7 @@ uniform float uSpan, uThin;      // 2 tan(half the field of view); 1 thins the p
 uniform float uS, uSc, uLineW, uWobble, uBoil, uBoilTime, uNear, uFar, uTime;
 uniform float uGrain, uPaperLeft, uFrame, uWash;
 #ifndef PEN_NO_FOG
+${HORIZON_MIST}
 uniform float uFogDensity, uClearFog; // the mist now, and on the clearest day (look/daylight.ts mistDensity)
 #endif
 uniform vec3 uInk, uPaper, uFoam, uMist, uCamPos;
@@ -109,15 +107,28 @@ bool solid(float id){ return id >= .002 && id <= .998; }
 // A hero's texel in the merged ink buffer: its normal is stored 2 higher (see palette.js), a crew figure's 4 higher.
 float heroAt(vec4 t){ return step(1.5, t.x); }
 float crewAt(vec4 t){ return step(3.5, t.x); }
+#ifdef PEN_FAR
+uniform bool uPortrait;
+// The full camera's vertical span at this depth, even inside a cropped hero
+// window. Both passes use the same curve as the canoe and its crew.
+float distancePen(float depth){
+  float span = 2. * length(uRay[1]) * depth;
+  float past = max(0., span / PEN_HSTART - 1.);
+  float fallen = PEN_HFALL * past * past;
+  return 1. - (1. - PEN_HFLOOR) * fallen / (1. + fallen);
+}
+bool outlinedObject(vec4 t){
+  // The two possible object marks are exact in the half-float buffer.
+  return t.b == .25 || t.b == .75;
+}
+#endif
 #ifdef HERO
 // The share of its width the pen keeps on a hero at this depth: heroPen() in post.js, with the same numbers.
 float heroPen(float depth){
   float past = max(0., uSpan * depth / ${HERO_PEN.start.toFixed(4)} - 1.);
   float fallen = ${HERO_PEN.fall.toFixed(4)} * past * past;
 #ifdef PEN_FAR
-  // a pen-far sample (pens.js: hero) thins a small hero's pen sooner (pens.js: hero); today's numbers otherwise
-  past = max(0., uSpan * depth / PEN_HSTART - 1.);
-  return 1. - uThin * (1. - PEN_HFLOOR) * PEN_HFALL * past * past / (1. + PEN_HFALL * past * past);
+  return mix(1., distancePen(depth), uThin);
 #endif
   return 1. - uThin * ${(1 - HERO_PEN.floor).toFixed(4)} * fallen / (1. + fallen);   // exactly 1 up to the start
 }
@@ -143,6 +154,12 @@ vec4 penAt(vec2 uv, vec2 apx, float r, vec4 de, float inner, float weight, float
   float inkS = 0.; // contour: a real step in depth, or an object against water / sky
   float inkI = 0.; // interior: seams and creases, drawn lighter
   float foam = 0.;
+#ifdef PEN_FAR
+  float narrow = 0.;
+  // Keep hero ownership separate. It controls which pixels a hero window
+  // may replace, even where the figure stands in front of another object.
+  bool objectC = own == 0. && outlinedObject(aux);
+#endif
 #ifdef PEN_FULL
   float inkG = 0.; // one wash of the ground against the next (moss on rock): not the outline of a thing
 #endif
@@ -153,6 +170,18 @@ vec4 penAt(vec2 uv, vec2 apx, float r, vec4 de, float inner, float weight, float
 #ifdef HERO
     hit += heroAt(a) + heroAt(b);
     if (world > .5 && heroAt(a) + heroAt(b) > 0.) continue;
+#ifdef PEN_FAR
+    // If both ends of a diameter leave the silhouette, these two edges
+    // would fill in the shaft. Preserve its centre without moving either
+    // edge. A colour seam within the crew or hull doesn't count.
+    if (own > 0. && max(heroAt(a), heroAt(b)) == 0.) narrow = 1.;
+    if (crewAt(aux) > max(crewAt(a), crewAt(b))) narrow = 1.;
+#endif
+#endif
+#ifdef PEN_FAR
+    // A post, twig or leg can be a single piece between two other pieces.
+    // Test opposite ends of each diameter, just as for a paddle shaft.
+    if (objectC && min(abs(a.a - idc), abs(b.a - idc)) > .0003) narrow = 1.;
 #endif
     for (int k = 0; k < 2; k++) {
       vec4 t = k == 0 ? a : b;
@@ -160,6 +189,17 @@ vec4 penAt(vec2 uv, vec2 apx, float r, vec4 de, float inner, float weight, float
       bool skyT = t.a > .998;
       bool thin = thinC || abs(t.a - THIN) < .0015;
 #ifdef PEN_FAR
+      // Leaves, ropes and fine marks have no contour of their own. They
+      // must still receive the outline of a solid object in front of them.
+      // Compare the actual tap depths on both halves of the stroke. The
+      // shared depth step de[i] cannot tell which side is in front.
+      if (PEN_CALM > 0. && thin && outlinedObject(thinC ? t : aux)) {
+        float wc = invZ(uv);
+        float wt = invZ(k == 0 ? uv + oa : uv - oa);
+        float front = thinC ? wt : wc;
+        float back = thinC ? wc : wt;
+        inkS += smoothstep(.001, .01, (front - back) / front);
+      }
       // calm-keel, calm-hull: where a thing meets the water under its white foam line, the contour carries on along
       // it. PEN_KEELW: on the world's things too (calm-keel 1), or on heroes alone (calm-hull 0: shores as they are)
       if (waterC != waterT && (waterC ? t.b : aux.b) > .48 && !(skyC || skyT) && !thin) inkS += PEN_KEEL * mix(PEN_KEELW, 1., min(heroAt(t) + heroAt(aux), 1.));
@@ -177,6 +217,14 @@ vec4 penAt(vec2 uv, vec2 apx, float r, vec4 de, float inner, float weight, float
         float ie = step(.0003, abs(t.a - idc));
         // a real step in depth, or a crew figure's edge against anything else: a contour
         float edge = max(de[i], abs(crewAt(t) - crewAt(aux)));
+#ifdef PEN_FAR
+        // A button, stitch or freckle inherits its parent's ink id. In a
+        // portrait its curved highlights are paint, not extra outlines.
+        if (uPortrait && ie == 0.) continue;
+        // The depth step is shared by all four subpixels and both taps in a
+        // pair. Only ink the side that actually crosses a surface boundary.
+        if (PEN_CALM > 0.) edge *= max(ie, smoothstep(.01, .1, distance(t.xy, nc)));
+#endif
 #ifdef PEN_FULL
         // closed: where a thing stands on the ground its edge is a contour too, not a seam
         edge = max(edge, ie * abs(groundAt(t.a) - groundAt(idc)) * gFull);
@@ -209,6 +257,13 @@ vec4 penAt(vec2 uv, vec2 apx, float r, vec4 de, float inner, float weight, float
   }
   float eS = smoothstep(.05, .21, inkS / 8.);
   float eI = smoothstep(.08, .3, inkI / 8.) * .64 * inner;
+#ifdef PEN_FAR
+  // Retain a little of the local colour on the inner half of the stroke.
+  // The outside of the silhouette keeps its full ink at every angle.
+  float pigment = 1. - PEN_CALM * (.2 * (objectC ? 1. : own) + .65 * narrow);
+  eS *= pigment;
+  eI *= pigment;
+#endif
 #ifdef PEN_FULL
   eI *= mix(1., PEN_SEAM / .64, gFull);
   // a wash's edge: even, half the line's width (it takes three of the eight taps to see it, not two), a seam's ink
@@ -247,6 +302,14 @@ void main(){
   // diagonals and the inner on the axes, so a thin rod is not stepped over. It also finds who owns the
   // line: the surface in front, whose wobble value (aux.b) decides where the line sits and how heavy it is.
   float Rp = 1.45 * (rBase * mix(.62, 1.3, nearK) * 1.26 + wobR) + 1.5 + .7 * uS;
+#ifdef PEN_FAR
+  // The diagonal probes cover the full stroke plus a subpixel. Keep the
+  // inner probes close enough to catch a fine shaft as the camera turns.
+  if (PEN_CALM > 0.) {
+    float reach = max(1., rBase * .75 * 1.3 * (.52 + .74 * PEN_WEIGHT) * PEN_WIDTH);
+    Rp = 1.415 * (reach + .25 * uS);
+  }
+#endif
   bool busy = false;
   float wNear = plain ? 0. : wc;
   float sv = aux.b;
@@ -259,11 +322,17 @@ void main(){
   // sky or water, and on the ground behind a trunk it is the ground's.
   float wOwn = plain ? 0. : wc;
 #endif
+#ifdef PEN_FAR
+  bool hasObject = outlinedObject(aux);
+#endif
   for (int i = 0; i < 4; i++) {
     vec2 uvt = aUv + OFFS[i * 2 + 1] * Rp * apx;
     vec2 uvb = aUv + OFFS[i * 2] * Rp * .55 * apx;
     vec4 a = textureLod(tAux, inWindow(uvt), 0.);
     vec4 b = textureLod(tAux, inWindow(uvb), 0.);
+#ifdef PEN_FAR
+    hasObject = hasObject || outlinedObject(a) || outlinedObject(b);
+#endif
 #ifdef HERO
     hit += heroAt(a) + heroAt(b);
     if (heroAt(a) > 0.) heroW = max(heroW, invZ(uvt));
@@ -330,23 +399,35 @@ void main(){
     wob *= 1. - gFull;
     weight = mix(weight, PEN_WEIGHT, gFull);
 #endif
+#ifdef PEN_FAR
+    // A rail can be "slim" at one pixel and full at the next as the camera
+    // turns. Use one centred nib between those widths for the entire stroke.
+    // PEN_CALM is a compile-time constant, so the slim search drops out.
+    if (PEN_CALM > 0.) {
+      gFull = 1.;
+      wob = vec2(0.);
+      weight = PEN_WEIGHT;
+      rBase *= .75;
+    }
+    // Both sides of a silhouette use the depth of the object in front.
+    // Water and terrain alone keep the original foam and wash widths.
+    float worldPen = PEN_CALM > 0. && hasObject ? distancePen(zOwn) : 1.;
+    bool heroStroke = false;
+#endif
     // optional line boil (off by default): the whole drawing re-wobbles a few times a second
     if (uBoil > 0.) wob += (vnoise4(q * 13. + floor(uBoilTime * 7.) * 5.3).xy - .5) * 2.4 * uSc * uS;
 #ifdef HERO
     // A small hero gets a finer pen, and its lines wander less. A pixel out of that pen's reach of every hero
     // goes round again (world 1) for the world's own lines, drawn as the world draws them.
     float thin = heroW > 0. ? heroPen(1. / heroW) : 1.;
-#ifdef PEN_FAR
-    // a calm sample: as the hero's pen thins, its line stops wandering and swelling (the slim fallback's hand line)
-    float calm = clamp(PEN_CALM * (1. - thin) * 4., 0., 1.);
-    wob *= 1. - calm;
-    weight = mix(weight, PEN_WEIGHT, calm);
-#endif
     float world = 0.;
     vec4 pen;
     float zmin;
     float nk;
     for (int turn = 0; turn < 2; turn++) {
+#ifdef PEN_FAR
+    heroStroke = heroW > 0. && world == 0.;
+#endif
     vec2 uv = aUv + wob * thin * apx;
 #else
     const float thin = 1.;
@@ -367,15 +448,27 @@ void main(){
     // as wide on the far side of the edge as on the near: the owner's distance sets the width, not the pixel's own
     r = mix(r, rBase * mix(.62, 1.3, 1. - smoothstep(5., 110., zOwn)) * (.52 + .74 * PEN_WEIGHT) * PEN_WIDTH, gFull);
 #endif
+#ifdef PEN_FAR
+    float scale = heroStroke ? 1. : worldPen;
+    r *= scale;
+    // A subtexel radius would put every tap back on its own texel. Keep
+    // the requested coverage before clamping the sampling radius.
+    float coverage = PEN_CALM > 0. ? min(1., r * thin) : 1.;
+    // On a small drawing at 1x a distant outline still needs a visible edge.
+    if (!heroStroke && hasObject) coverage = max(coverage, .34);
+#endif
 #ifdef HERO
     // a thinned pen never goes under one ink texel: under that its taps would land on the texel they started from
     if (thin < 1.) r = max(r * thin, min(r, 1.));
 #endif
+#ifdef PEN_FAR
+    if (PEN_CALM > 0.) r = max(1., r);
+#endif
     // far away, seams inside an object fade so it reads as one washed shape with a clean silhouette
     float inner = mix(1., .2, smoothstep(16., 70., zq));
 #ifdef PEN_FAR
-    // a calm sample: seams inside a small hero fade with its pen, so its parts keep their colour
-    inner *= mix(1., thin, PEN_CALM);
+    // Seams fade with the stroke so the smallest pieces retain their colour.
+    inner *= mix(1., thin * scale, PEN_CALM);
 #endif
     vec4 de;
     zmin = zq;
@@ -394,6 +487,9 @@ void main(){
     } else {
       pen = penAt(uv, apx, r, de, inner, weight, nk, world);
     }
+#ifdef PEN_FAR
+    pen.x *= coverage;
+#endif
 #ifdef HERO
     if (thin >= 1. || pen.w > 0.) break;
     thin = 1.;
@@ -403,8 +499,9 @@ void main(){
     float distFade = mix(1., .3, smoothstep(45., 420., zmin));
 #ifndef PEN_NO_FOG
     // Lines go into the mist as the fills do (palette.js: fog = 1 - exp(-d density)), past what a clear day's mist
-    // already takes, which the fade and the mist's tint above stand for. A clear day keeps every line as it was.
-    float fogFade = exp(-rayK * zmin * extraMist);
+    // already takes. The shared horizon wash also softens ink and foam in clear weather.
+    float metres = rayK * zmin;
+    float fogFade = exp(-metres * extraMist) * (1. - horizonMist(metres));
     distFade *= fogFade;
 #endif
     float dry = .8 + .4 * weight;                      // a heavier stroke is a wetter one
@@ -417,6 +514,14 @@ void main(){
     }
 #ifndef PEN_NO_FOG
     pen.y *= fogFade;
+#endif
+#ifdef PEN_FAR
+    // Let distant trees merge into the same blue wash as the ridge behind them.
+    if (PEN_CALM > 0.) {
+      vec3 farInk = mix(uInk, vec3(.12, .247, .286), smoothstep(22., 105., zmin) * smoothstep(.22, .78, uMist.g));
+      float mass = 1. - .77 * smoothstep(70., 340., zmin);
+      col = mix(col, mix(farInk, uMist * .79, smoothstep(70., 560., zmin) * .9), ink * mass);
+    } else
 #endif
     col = mix(col, mix(uInk, uMist * .6, smoothstep(50., 520., zmin) * .85), ink);
     col = mix(col, uFoam, pen.y);
@@ -568,6 +673,7 @@ export function createPost(renderer, camera, pen = DEFAULT_PEN) {
     tNoise: GU.tNoise,
     uSc: GU.uSc,
     uLineW: { value: 1.3 },
+    uPortrait: { value: false },
     uWobble: { value: 1.5 }, // pixels (at 1080p) a line may sit off the true edge
     uBoil: { value: 0 }, // off, always: the 7-a-second re-wobble of the whole frame made Luc motion sick. Only ?boil=1 turns it on, to prove the steadiness test can fail.
     uBoilTime: { value: 0 },
@@ -656,9 +762,22 @@ export function createPost(renderer, camera, pen = DEFAULT_PEN) {
     depthWrite: true,
   });
   const blitMaterial = new THREE.ShaderMaterial({
-    uniforms: { tSheet: { value: sheet.texture } },
+    uniforms: { tSheet: { value: sheet.texture }, uTap: { value: new THREE.Vector2() } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = position.xy * .5 + .5; gl_Position = vec4(position.xy, 0., 1.); }',
-    fragmentShader: 'uniform sampler2D tSheet; varying vec2 vUv; void main(){ gl_FragColor = vec4(texture2D(tSheet, vUv).rgb, 1.); }',
+    fragmentShader: /* glsl */ `
+      uniform sampler2D tSheet;
+      uniform vec2 uTap;
+      varying vec2 vUv;
+      void main(){
+        if (uTap.x == 0.) {
+          gl_FragColor = vec4(texture2D(tSheet, vUv).rgb, 1.);
+        } else {
+          vec2 other = vec2(uTap.x, -uTap.y);
+          vec3 c = texture2D(tSheet, vUv + uTap).rgb + texture2D(tSheet, vUv - uTap).rgb
+                 + texture2D(tSheet, vUv + other).rgb + texture2D(tSheet, vUv - other).rgb;
+          gl_FragColor = vec4(c * .25, 1.);
+        }
+      }`,
     depthTest: false,
     depthWrite: false,
   });
@@ -819,6 +938,11 @@ export function createPost(renderer, camera, pen = DEFAULT_PEN) {
       aux.setSize(iw, ih);
       refl.setSize(Math.max(2, Math.round(w * reflScale)), Math.max(2, Math.round(h * reflScale)));
       if (w !== sheetW || h !== sheetH) sheet.setSize(w, h);
+      // Only still portraits shrink a sheet. A linear tap covers 2x2 already.
+      // For 3x and 4x, four taps average every sample (at 3x the centre is
+      // shared by the adjacent taps). In play the single tap stays unchanged.
+      const offset = w === sheetW * 4 ? 1 : w === sheetW * 3 ? 2 / 3 : 0;
+      blitMaterial.uniforms.uTap.value.set(offset / w, offset / h);
       uniforms.uRes.value.set(w, h);
       uniforms.uARes.value.set(iw, ih);
       uniforms.uPx.value.set(1 / w, 1 / h);
@@ -846,6 +970,7 @@ export function createPost(renderer, camera, pen = DEFAULT_PEN) {
       GU.uSc.value = state.h / 1080;
       GU.uPxK.value = tangent / state.h;
       GU.uFine.value = state.fine;
+      GU.uSteadyInk.value = PENS[state.pen]?.calm ?? 0;
       if (heroes && prefill.parent !== heroes) heroes.add(prefill);
 
       if (reflect) {

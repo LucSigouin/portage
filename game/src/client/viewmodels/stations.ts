@@ -2,7 +2,7 @@
  * The boat's menu (key B) and the stations (Luc's list, Round 3).
  *
  * B opens one panel with a row of icons across its top: the canoe builder, then one for each crafting attachment
- * built on the canoe (the firebox, the workbench, the smoker, the forge). An icon shows that station's own menu:
+ * built on the canoe (the firebox). An icon shows that station's own menu:
  * its recipes and nothing else. The menus work wherever the canoe is, afloat too, for anyone aboard or beside it.
  *
  * A crafting list never shows a recipe whose station is out of reach. So that hiding never strands anyone, the
@@ -11,16 +11,17 @@
  */
 import { ATTACHMENTS, ATTACHMENT_IDS, ISLANDS, ITEMS, RECIPES, RECIPE_IDS, STATIONS } from '../../data/index.ts';
 import type { AttachmentId, ItemId, StationId } from '../../data/index.ts';
-import { canoeStations, playerOf, selectBuildOptions } from '../../sim/index.ts';
+import { atCanoe, canoeStations, playerOf, selectBuildOptions } from '../../sim/index.ts';
 import type { GameState, PlayerId } from '../../sim/index.ts';
 import type { InterfaceIntent } from '../intents.ts';
+import { benchStep, opensCamp } from '../camp-guide.ts';
 import type { BoatTabId } from '../panels.ts';
 import type { RecipeRowModel } from './types.ts';
 
 /** One icon of the row across the top of the boat's menu. */
 export interface BoatTabModel {
   tab: BoatTabId;
-  /** "Canoe builder", "Firebox", "Workbench". */
+  /** "Canoe builder" or "Firebox". */
   label: string;
   /** What the menu is for, in a few words: the icon's tooltip. */
   about: string;
@@ -56,14 +57,19 @@ export interface CraftElsewhereModel {
   questText: string;
 }
 
-/**
- * The menu the boat's panel opens on. On the water the canoe cannot be built on, so it opens on the first station
- * aboard. Beached, or with no station to use, it opens on the canoe builder. Read once, when the panel opens
- * (`panels.ts`): after that only a click changes the menu.
- */
+/** Pick the page once on opening. A landing hint always leads to its action.
+ * Once camp is set up beside the hull, B gets straight back to fitting upgrades. */
 export function boatOpensOn(state: GameState, playerId: PlayerId = 0): BoatTabId {
+  const player = playerOf(state, playerId);
+  if (player.mode === 'foot') {
+    const own = state.camp.filter((piece) => piece.owner === playerId);
+    const next = benchStep(state, player);
+    if (next === 'fit' && atCanoe(state, player) && state.canoe.beached) return 'builder';
+    if (!atCanoe(state, player) || own.some((piece) => !piece.position)
+      || opensCamp(next) || (!own.length && state.quests.first_haul.status === 'active')) return 'camp';
+  }
   if (state.canoe.beached) return 'builder';
-  return canoeStations(state, playerOf(state, playerId)).find((entry) => entry.inReach)?.attachmentId ?? 'builder';
+  return canoeStations(state, player).find((entry) => entry.inReach)?.attachmentId ?? 'builder';
 }
 
 const STATION_ABOUT: Record<StationId, string> = {
@@ -131,9 +137,7 @@ export function buildBoatTabs(state: GameState, playerId: PlayerId, selected: Bo
 /** The line under the icons while the canoe carries no station: what would put one there. Empty once it carries one. */
 export function boatStationsHint(state: GameState, playerId: PlayerId): string {
   if (canoeStations(state, playerOf(state, playerId)).length > 0) return '';
-  const names = ATTACHMENT_IDS.filter((attachmentId) => ATTACHMENTS[attachmentId].station !== null)
-    .map((attachmentId) => lower(ATTACHMENTS[attachmentId].name));
-  return `No station aboard yet. Build a ${names.slice(0, -1).join(', a ')} or a ${names[names.length - 1]}, and it gets its own menu here, to use on the water.`;
+  return 'Fit a firebox to cook and stay warm afloat. Set up the workbench, smoker and forge in Shore camp.';
 }
 
 /** The station a boat tab stands for, when it is one that is built. */
@@ -146,12 +150,12 @@ export const stationAbout = (stationId: StationId): string => STATION_ABOUT[stat
 
 /**
  * Where a kind of station is: the camps that have one, and the part that carries it aboard.
- * "any camp, or a firebox built on the canoe"; "the camp on Home Knoll, or the workbench on the canoe".
+ * "any camp, or a firebox built on the canoe"; "a workbench at shore camp".
  */
 export function stationPlaces(state: GameState, stationId: StationId): string {
   const camps = ISLANDS.filter((island) => island.camp?.stations.includes(stationId)).map((island) => island.name);
   const everyCamp = camps.length === ISLANDS.filter((island) => island.camp).length;
-  const places: string[] = [];
+  const places: string[] = stationId === 'hands' ? [] : [`a ${stationId === 'bench' ? 'workbench' : stationId === 'fire' ? 'campfire' : stationId} in Shore camp`];
   if (camps.length > 0) places.push(everyCamp ? 'any camp' : `the camp on ${listOf(camps)}`);
   for (const attachmentId of ATTACHMENT_IDS) {
     if (ATTACHMENTS[attachmentId].station !== stationId) continue;

@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Portage · Save and ending fixes</title>
+<link rel="icon" href="art/seal.svg">
+<link rel="stylesheet" href="workbench.css">
+<style>
+.top .jump{margin-left:auto}
+.intro{margin-bottom:0}
+.cards article .kicker{color:var(--teal)}
+.cards .jump{margin-top:10px}
+.cards h3{font-size:clamp(24px,2.05vw,32px)}
+.photo>span:after{content:"↗";position:absolute;right:9px;top:9px;border-radius:50%;background:#132c28cb;color:#fff;width:29px;height:29px;text-align:center;line-height:29px}
+.next{border-top:1px solid var(--line);margin:26px 0 0;padding:22px 0 0;display:grid;grid-template-columns:minmax(156px,19%) 1.38fr 1fr;align-items:center;gap:28px}
+.next .kicker{margin-bottom:7px}
+.next p{margin-bottom:0}
+.aside{border-left:1px solid var(--line);padding:6px 0 6px 26px}
+.aside p{font-size:14px}
+.fold summary{font-size:15px}
+.lightHead button{font-size:24px}
+@media(max-width:1040px){.next{grid-template-columns:25% auto}.aside{grid-column:1/-1;border:none;padding:0}.cards{grid-template-columns:repeat(3,1fr);gap:18px}.cards p{font-size:14px}}
+@media(max-width:760px){.next,.cards{grid-template-columns:1fr;gap:18px}.next img{max-height:210px}.top .jump{font-size:13px}.top time,.brand span{display:none}.next .aside{border-top:1px solid var(--line);padding-top:18px}.intro p{max-width:100%}}
+</style>
+</head>
+<body>
+<header><div class="wrap top">
+<a class="brand" href="index.html"><img src="art/seal.svg" alt="">Portage<span>Workbench</span></a>
+<a class="jump" href="index.html#issues/0">Original audit ↗</a>
+<time datetime="2026-12-18">18 Dec 2026</time>
+</div></header>
+<main class="wrap">
+<div class="intro"><div><div class="kicker flag">Local playtest</div><h1>Three fixes verified</h1></div>
+<p>Issues 01, 02 and 04 passed in Chromium. The story in 03 stays as written. No deployment.</p></div>
+<section class="cards" aria-label="Verified changes">
+<article>
+<button class="photo"><span><img src="verified/retry.png" alt="Retry after a failed save"></span></button>
+<div class="kicker">01 &nbsp; / &nbsp; Write refused</div>
+<h3>Retry keeps the canoe dry</h3>
+<p>The game stays open if saving fails. After retrying and reloading, the canoe held 0% water. Previously it went back to 30%.</p>
+<a class="jump" href="index.html#issues/0">Original failure →</a>
+</article>
+<article>
+<button class="photo"><span><img src="verified/temporary.png" alt="Pause menu with Export save"></span></button>
+<div class="kicker">02 &nbsp; / &nbsp; Storage blocked</div>
+<h3>Take the save with you</h3>
+<p>Temporary saves last until reload. Choose <b>Pause → Export save</b> first. After reloading, use <b>New Game → Import save</b> to fill an empty slot.</p>
+<div style="display:flex;gap:20px"><button class="jump" data-shot="lobby">Lobby warning ↗</button><button class="jump" data-shot="slots">Import screen ↗</button></div>
+</article>
+<article>
+<button class="photo"><span><img src="verified/late-card.png" alt="Ending restored from a late save · spoilers"></span></button>
+<div class="kicker">04 &nbsp; / &nbsp; Flyover</div>
+<h3>The ending survives reload</h3>
+<p>Reloads at 42, 45, 50 and 53 seconds all reached the credits at 54 seconds. After dismissal, reloading returned to free play.</p>
+<a class="jump" href="index.html#issues/3">Original failure →</a>
+</article>
+</section>
+<section class="next">
+<button class="photo"><span><img src="frames/carry.jpg" alt="Carrying the canoe on the trail"></span></button>
+<div><div class="kicker flag">My next playtest</div><h2>Give players a reason to carry early</h2>
+<p>The main route can end without a single portage. Put a useful reward in sight across a short trail at Pointer Landing and see who takes the detour.</p></div>
+<div class="aside"><div class="kicker">Five browser checks revisited</div><p>All five passed on retest. The camp test now dismisses the hull repair screen before opening the map. The other four passed unchanged.</p></div>
+</section>
+<details class="fold"><summary>Test evidence <i class="plus"></i></summary><div>
+<p>The full game suite passed 4,104 checks. Two additional tests then passed for host recovery and file imports. TypeScript passed. Browser runs used local Chromium and a local relay for co-op.</p>
+<p>Restoring a save after a refused write preserved the latest progress. The blocked-storage test downloaded the game, reloaded with no slots and restored the file through the menu. An occupied slot stayed intact.</p>
+<p>The finale test used a staged save. In a browser, Continue worked two seconds before the credits. Closing the card, reloading and continuing opened the game again. The simulation replay below uses seconds since ignition.</p>
+<div class="scroll"><table><thead><tr><th>Reload</th><th>17 December</th><th>18 December</th></tr></thead>
+<tbody><tr><td>42 s</td><td>Credits at 54 s</td><td>Credits at 54 s</td></tr>
+<tr><td>45, 50, 53 s</td><td>No card by 59 s</td><td>Credits at 54 s</td></tr>
+<tr><td>Uninterrupted</td><td>Credits at 54 s</td><td>Credits at 54 s</td></tr></tbody></table></div>
+</div></details>
+</main>
+<dialog id="viewer" aria-labelledby="caption"><div class="lightbox"><div class="lightHead"><b id="caption"></b><button aria-label="Close">×</button></div><div class="canvas"><img alt=""></div></div></dialog>
+<script>
+const modal = document.querySelector('dialog');
+for (const control of document.querySelectorAll('.photo, [data-shot]')) {
+  control.addEventListener('click', () => {
+    const source = control.querySelector('img');
+    const name = source?.alt || control.textContent.replace(' ↗', '');
+    const image = modal.querySelector('img');
+    image.src = source?.src || 'verified/' + control.dataset.shot + '.png';
+    image.alt = name;
+    document.querySelector('#caption').textContent = name;
+    modal.showModal();
+  });
+}
+modal.addEventListener('click', e => { if (e.target === modal || e.target.closest('button')) modal.close(); });
+</script>
+</body></html>

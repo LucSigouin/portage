@@ -10,6 +10,8 @@
 |---|---|
 | `b2/*.js` (+ `.d.ts`) | B2's code, moved: `post` (pen, paper), `palette` (washes, shared uniforms `GU`), `detail` (pen marks by material), `geo` (`Builder`), `water`, `sky`, `waves`, `canoe`, `flora` |
 | `world-view.ts` | The `WorldView`. Builds the scene, syncs it each frame, culls, renders |
+| `art/`, `art/places/` | Drawings from Redraws, Field Notes and the 25 Atlas studies. The game builds these meshes directly |
+| `close-art.ts`, `forest.ts` | Nearby detail, harvested variants and forest visibility |
 | `canoe/*.ts` | The 22 attachments and what they are drawn with. Guide: `LOOK-canoe.md` |
 | `world/*.ts` | Landmark drawings by region, island dressing, detail by distance, the node material. Guide: `LOOK-world.md` |
 | `presets.ts`, `scatter.ts`, `props.ts`, `terrain.ts` | Region presets, seeded placement, instanced props, the ground |
@@ -18,11 +20,21 @@
 | `crew.ts`, `hero-windows.ts` | Who the players are (`crewOf`), what each wears (`outfitOf`), and where each hero is on the window |
 | `weather.ts`, `rain.ts`, `lamps.ts` | The rules' weather as eased numbers, the rain's pen strokes, the lights and their glows |
 
+## Finding the drawings in play
+
+The galleries in `docs/mockups/` are design records. Edit the playable models in `src/look/art/`. The game loads no gallery pages or screenshots.
+
+- `field.js` picks the drawing for each plant and find. `CloseArt` moves instances between distant, ready and spent batches. Keep the same transform and ink across a move. A floating find also needs the current wave height. The return trip has a 22% distance margin so a bobbing camera cannot make the drawing flicker.
+- `nature.js` keeps the trunks and low branches of distant trees lined up with the detailed trees. Forest tiles can be set aside only when their trees, shadows and reflections are all out of view. Check `tests/look/forest.test.ts` and the island approaches in `e2e/tests/world.spec.ts`.
+- `places/index.js` aligns the landmarks to the island table. The two landings and the log rests on the carries have their own drawings. Check the ground under new feet, the landing approach and the walking clearances in `tests/look/solids.test.ts`.
+- `residents.js` and `wildlife.js` supply the figures and their moving parts. Keep the animal budget in `tests/look/animals.test.ts` when changing a rig.
+- `outfit.js` supplies the canoe fittings. `stow.js` ties down a pack for each crew member carrying camp. Check the seats, parked paddles and chest lid with `tests/look/camp.test.ts`.
+
 ## Heroes: the crew and the canoe never go soft
 
 Luc's rule: the player never goes blurry and never loses drawn detail, at any zoom and any window size. It holds for every crew member and for the canoe with its attachments. These are the **heroes**. Everything else is the **world**, and may shed detail.
 
-- **The canvas is always the window's own pixels** (`windowPixelRatio`). The pixel budget, the render scale and the ladder only shrink the world, which is then stretched to the canvas.
+- **The canvas is always the window's own pixels** (`windowPixelRatio`). At 100% the world matches the canvas, including on high-density screens. The render scale controls the world independently of the heroes. Supersampling has a pixel cap.
 - **The world's passes leave the heroes out.** They are still in the mirrored pass, so they reflect.
 - **The hero pass draws them apart** (`b2/post.js`, "The hero pass"). Each hero gets a window: a rectangle of the canvas round it (`hero-windows.ts`). Inside it:
   1. The world's depth is copied in, then the heroes are drawn at one sample per canvas pixel, 4x multisampled. So a tree in front still hides them.
@@ -32,29 +44,29 @@ Luc's rule: the player never goes blurry and never loses drawn detail, at any zo
 - **At rung 0 with the world at full size the picture is the old one.** Only pixels on a hero differ, by sub-pixel rounding (0.1% of the frame).
 - The heroes always get the full pen and fine strokes, whatever the settings or the ladder say.
 - A hero is: `CanoeView.group` (the canoe and all aboard), and each figure ashore. To make something else a hero, put it under the world view's `heroes` group and return it from `CanoeView.heroes()`.
-- **A small hero gets a finer pen** (`heroPen` in `b2/post.js`). The pen's width is in pixels, so the full pen round an 80-pixel figure was a black blob, and round a canoe a little way off it swelled, broke and went missing (Luc: "as soon as you zoom out a bit or you change the angle the outline gets all weird"). The share of its width the pen keeps comes from how many metres of world the window's height covers at the hero's depth:
+- **Small shapes get a finer pen.** In `b2/post.js`, `distancePen` measures the vertical field of view in metres at the depth of the object. Both passes use this one curve for people, the boat, wildlife, trees, rocks, equipment and buildings.
   - the numbers are the game's pen's own: `PENS['calm-hull'].hero` in `b2/pens.js`. All of the width up to `start` = 6 m (the camera all the way in sees about 5), then less, smoothly (`fall` 1.2), settling on `floor` = 0.3.
-  - as it thins it calms (`calm: 1`): the line stops wandering and swelling, and the seams inside the hero fade with it, so a small canoe is one steady line round parts that keep their colour.
-  - a thinned pen never goes under one ink texel.
-  - It is worked out per pixel, from the depth of the nearest hero texel in the pen's reach. So it does not depend on which window a hero is in, and two heroes side by side at one depth get one line weight.
+  - the steady pen (`calm: 1`) stays centred through the whole zoom. As the canoe gets smaller, the interior seams fade with the line.
+  - The pen samples at least one ink texel away. Below that width, opacity carries the remaining fraction. Scenery keeps a minimum of 34% coverage before the distance and fog fades so a low-resolution drawing still has visible outlines.
+  - The nearest surface sets the width for both sides of an edge. A post against the sky gets the same weight as a post against a hillside. A hero takes its depth from the nearest hero texel in reach, independent of the window it falls in.
   - Only pen points within the thinned pen's reach of a hero use it. The rest of the window goes round a second time for the world's own lines at the world's width, with the hero's texels left out.
   - Raise `start` and a hero a little way off gets heavier again. `?pen=bold` is the old thinning: `HERO_PEN` in `b2/post.js` (from 16.5 m, no calming), read by `bold`, `full` and `near` alone.
 - **A figure's edge is always a full line** (`CREW_LAYER` in `b2/post.js`, Luc's list item 10). Every mesh of a figure (body, paddle, the tin or tool in hand) is also on the crew layer. The hero pass draws the crew a second time into its ink buffer with `uHero` 2, so their texels are marked 4 higher, and the pen draws the edge between a figure and anything that is not it as a contour. Before, a contour needed a hard step in depth: against the ground a figure stands on, or the hull it sits in, the edge was an interior seam (64% ink, a fifth of that far off), grey and broken. Seams inside a figure (a sleeve over the coat) stay interior lines. Tests: `tests/look/outline.test.ts`.
-- **The pen is C up close, calmer on a small hero** (round 4, Luc: "full border on the outline i think it was C"; round pen-far, his pick `calm-hull`). `DEFAULT_PEN` in `b2/pens.js` is `calm-hull`:
-  - the line sits on the true edge and keeps one weight along it (no swell and thin, no wander), 1.6 times as wide as the old line's middle.
-  - it closes where a thing stands on the ground, and a seam inside a thing (a sleeve over a coat, one log on the next) is .8 ink, not .64.
-  - a canoe or figure that is small on screen gets a thinner, steadier line: the point above.
-  - where a hero meets the water (the hull, a float, a figure wading) the ink contour carries on along the waterline, under the white foam line. Heroes only (`keelWorld: 0`): shores, rocks and docks are drawn as C drew them, not a pixel changed.
-  - one pen everywhere: the world, the crew, the canoe and the pick screen's cards. `createPost(renderer, camera, pen)` starts both pens (world and heroes) with it. The cards (`cast-sketch.ts`) read the same `?pen=` and draw at the game's width (`castPenWidth`). A card is drawn by the world's pen alone, so the thinning never touches it: a card is C's.
+- **The pen stays on the silhouette at every zoom** (round 4, Luc: "full border on the outline i think it was C"; round pen-far, his pick `calm-hull`). `DEFAULT_PEN` in `b2/pens.js` is `calm-hull`:
+  - the steady pen uses 75% of the bold radius at every angle. The old fallback switched widths at individual pixels on narrow pieces. It could leave gaps along the rails and on the figure’s arms.
+  - Ground contact closes the outline. Interior seams start at .8 ink. An object retains 20% of its colour along the inside of the stroke. When opposite samples both leave the piece, that rises to 85%. A paddle shaft, a spruce tip and a heron's leg all keep a coloured centre.
+  - The steady pen skips the two noise samples for line wobble. In the blue channel of the ink buffer, objects add .25 and contact with water adds .5. The marks are independent, so the pen can distinguish a tree from the ground even if their ink ids coincide. Sky, open water, terrain and pieces tagged `THIN` carry no object mark.
+  - where a hero meets the water (the hull, a float, a figure wading) the ink contour carries on along the waterline, under the white foam line. This applies only to heroes (`keelWorld: 0`). Shores, rocks and docks keep their foam line.
+  - one pen everywhere: the world, the crew, the canoe and the pick screen's cards. `createPost(renderer, camera, pen)` starts both pens (world and heroes) with it. The cards (`cast-sketch.ts`) read the same `?pen=` and draw at the game's width (`castPenWidth`). The cards use the world's pen and skip the distance adjustment for heroes.
   - the old pens, by the address: `?pen=bold` is C as it was live before the pick, to the letter (its compiled shader's SHA-256 is held in `tests/look/pens.test.ts`: every line of the newer pen sits in an `#ifdef PEN_FAR` block that `bold` never defines). `?pen=today` is the pen before C, to the letter: no `PEN_*` define at all, and the cards keep their old 0.8 width.
   - samples, kept one more round for a before-and-after and not the game's: `?pen=full`, `?pen=near` (round 4), `?pen=soon`, `?pen=calm`, `?pen=fine`, `?pen=calm-keel` (round pen-far).
-  - it costs about 0.9 ms a frame more than the old pen on Ultra in a busy view on land, nothing on the water (`scratch/r4-outline/measure.json`).
+  - `e2e/tests/look.spec.ts` renders thin shafts through both passes using `tests/look/pen-strip.ts`. It compares both edges, the fill and the clear margins across angles, distances, backgrounds and drawing resolutions.
 
 ## The crew
 
 Every player is drawn from their own state by `CanoeView` (`canoe.ts`), the local one the same way as the rest. It reads players through `crewOf` only.
 
-- **The seat's colours follow the player id**: `outfitOf(id)` is that player's row of `CREW_MARKS` (coat, toque, legs). Of it, a figure wears only the toque colour, on the headgear; the coat and trousers are the character's own (`CAST_COATS`, below). Player 0 is B2's paddler. A person looks the same on every screen. Figures are kept by player id, and player 0's is made first so its pen seeds are the lone paddler's.
+- **Headgear follows the player ID.** `outfitOf(id)` supplies the player's crew colour. Coats and trousers follow the character. The same person looks the same on every screen. Figures are kept by player ID, with player 0 made first so its pen seeds match the solo game.
 - **Seats come from the rules**: `seatTransformForHull(tier, player.seat)`, on every hull tier. Seats 0 (stern) and 1 (bow) sit on the cane seats. Seats 2 and 3 kneel between them. A player aboard with no seat (the rules never make one; a staged shot does) takes the first seat nobody holds.
 - **The starter kit makes room**: on the two bare hulls, with someone kneeling amidships, the pack, the tin and the small things are drawn shoved up to the thwart (`buildStarterKit(shape, true)`).
 - **What each one does is their own flag**: `paddling` (a stroke), `bailing` (a tin, bilge to gunwale, the paddle laid down), `asleep` (slumped aboard, laid on their back ashore), else at rest. Each eases in and out. Never the canoe's speed: a drifting canoe shows nobody paddling.
@@ -72,14 +84,14 @@ Every player is drawn from their own state by `CanoeView` (`canoe.ts`), the loca
 - **Ashore the picked tool is in the right hand** (item 16): `player.selectedTool`, drawn by `hand-tools.ts` the first time it is picked, its working end carried ahead and up (`TOOL_CARRY`). Nothing with none picked, nothing aboard (the paddle wins), nothing asleep. Each crewmate's tools draw in ink ids of their own, outside the shared counter's range, so a tool never merges into the mitt that holds it (`tests/look/ashore.test.ts`).
 - **Standing still is still**: no breath, no turn of the shoulders. Only walking and jumping move a figure ashore.
 - **A jump is drawn from the state's count alone** (Luc's list, Round 3). `player.leap.steps` says how far into a jump a player is, and `leapHeight` how high: `CanoeView.sync` lifts the figure by that (`figures().lift`) and never touches the state's own height, so the camera, the name and the prompts stay level. `look/jump-pose.ts` turns the count into four numbers for `stand(..., jump)`: `trail` (the legs behind from the push, early in the rise), `tuck` (the knees drawn up over the top), `arms` (both swung up to the chest; the hand with a tool less), `crouch` (the knees giving over planted feet for 0.15 s after the landing). All four are 0 outside a jump, so nothing here moves by itself, and no clock is used: every screen draws the same jump. The stride waits in the air. There is no crouch before take-off: the feet leave the ground on the step the key arrives. Tests: `tests/look/jump.test.ts`.
-- New pose: add it to `createCrew` in `b2/canoe.js` (`paddle(..., more)` for seated ones, `stand(..., lying, holding, jump)` ashore), drive it from a player flag in `CanoeView.sync`, and report it in `figures()`.
+- New pose: add it to `createCrew` in `b2/canoe.js` (`paddle(..., more)` for seated ones, `stand(..., lying, holding, jump, sole)` ashore), drive it from a player flag in `CanoeView.sync`, and report it in `figures()`.
 
 ## The ladder
 
 `FrameLadder` in `quality.ts` moves the world's quality one change at a time. The heroes are not on it.
 
-- **Order**: rung 1 sheds the weather's fine work (rain rings, whitecaps, half the rain strokes). Then reflections (2, 3), fine strokes (4), the pen's anti-aliasing (5, 6), and last the resolution: 90%, 80%, 72%, 60%, 50% (7 to 11). Twelve rungs, 0 to 11.
-- **The floor is half size** (`WORLD_FLOOR`). At 40% the land's pen lines break into dots. Only the player's own render scale goes lower, and then the ladder takes nothing more.
+- The first six steps reduce weather detail, reflections, fine strokes and pen anti-aliasing. With the default fixed render scale, rung 7 simplifies the forest and leaves the pixel dimensions alone.
+- **Lower resolution when frames slow down** in Graphics enables dynamic resolution. In this mode rungs 7 through 11 reduce the resolution to 90%, 80%, 72%, 60% and 50% of the budgeted drawing size. The final rung also simplifies the forest. Both the startup test and subsequent changes use the selected mode.
 - **The chip test** (`startOnFittingRung` in `world-view.ts`): on the first frame, before anything is shown, the frame is drawn back to back on a few rungs and the chip waited for. Before the first timing two frames are drawn and thrown away, and one before every other (`FIRST_WARM_UP_FRAMES`, `WARM_UP_FRAMES`): the frame after the one that compiles the shaders still runs long. The game starts on the best rung whose frame fits (`fittingRung`): 90% of the gap, so 15 ms on a 60 Hz screen. Rung 0 fits up to what the ladder itself calls on time (17.5 ms, `topFitMilliseconds`): the margin never takes a pixel from a machine at the line. This Mac on a 5120×2160 window is such a machine (about 17 ms). Up to five rungs are timed, then the top once more if there is time, inside half a second (`CHIP_TEST_MILLISECONDS`; the rung being timed when it runs out is finished). A chip too slow to finish starts on the last rung. `&chiptest=0`, `&rung=N` and `&hold=1` leave it out.
 - **Long** is judged against the gap the frame was meant to have (`FrameInfo.dueSeconds`, never under a 60th): half a second of frames is long when they come over 5% further apart than meant. On a 60 Hz screen that is 17.5 ms, under 57 a second. A 30 Hz screen or a 30 cap is not a slow chip. A 144 Hz screen sheds nothing to chase 144.
 - **Warm-up**: the first 3 seconds by the clock count for nothing.
@@ -139,6 +151,8 @@ Call these before the view mounts. Each replaces the stand-in drawn today.
 
 `paletteAt(hour, overcast, storm)`: a storm pulls the greyed sky and water down to slate and takes a quarter of the light. The foam stays bright.
 
+In `b2/sky.js`, the camera crosses from −π to +π looking north. Features painted by azimuth must repeat after one turn. `skyWash` fits an integer number of noise cells into each octave, and `skyNoise` blends the last cell into the first. Apply the same wrap to edge displacement, mist and tree heights. `e2e/tests/sky-wrap.spec.ts` compares the join with neighbouring columns on the rendered dome as the clouds drift.
+
 ## Weather and night
 
 The rules own the weather. `weather.ts` turns `state.weather` into a handful of numbers (`weatherGoals`) and eases them on paint time (`easeWeather`), so a paused game holds them still. `world-view.ts` (`syncLight`, `syncLamps`) copies them into `GU`. Nothing has a clock of its own. Nothing flashes: there is no lightning.
@@ -173,8 +187,8 @@ When the player builds from the canoe builder, the client holds one still, frame
 
 ## The arrival card
 
-- **Asked for by Luc** (bugfix list, Round 3; it was the one exception to the old "nothing moves by itself" rule, lifted 2026-11-17): the first time the crew reaches a place, a card in the upper middle of the screen draws a brush stroke under the place's name and presses a seal beside it (`interface/arrival.ts`, clock in `client/viewmodels/arrival.ts`, places in `data/places.ts`).
-- **It is gentle by rule**: once per place per save, 1.3 s to arrive, 2 s held, 0.5 s to leave. The words stand whole and still from the first frame to the last. Only the ink moves. Nothing loops, crosses the screen, flashes or scales, and the camera and the world do not move for it.
+- **Asked for by Luc** (bugfix list, Round 3; it was the one exception to the old "nothing moves by itself" rule, lifted 2026-11-17): the first time the crew reaches a place, a paper print in the upper middle of the screen reveals a landscape and the place's name. A brush stroke runs under the name and a red seal settles beside it (`interface/arrival.ts`, clock in `client/viewmodels/arrival.ts`, places in `data/places.ts`).
+- **It is gentle by rule**: once per place per save, 1.3 s to arrive, 2 s held, 0.5 s to leave. The lettering stays the same size as the print appears, holds and fades. Only the seal changes size as it lands. Nothing loops, flashes or moves the camera or the world.
 - **Settings, Accessibility, "Arrival cards"**: Animated, Still (written whole, taken away whole) or Off. A browser that asks for less motion starts on Still. `arrival.css` holds no transition and no animation, and a test keeps it so. Do not use this card as leave to animate anything else.
 
 ## Water and ground
@@ -228,22 +242,25 @@ PORTAGE_URL=http://localhost:5221 npm --prefix e2e test       # browser: bot, ke
 
 ## The cast
 
-Four people a player can be (`data/cast.ts`). Who a player is drawn as is `characterOf(player)`: their pick, or one by player id when nobody picked. `CanoeView.member()` builds the figure for that, and builds it again when the pick changes (the old one is taken out and its drawings freed; the shared ink material stays).
+The paddle, the shore poses and the character picker all use the same figures. `characterOf(player)` reads the saved pick, falling back to the player ID for an older save. `CanoeView.member()` replaces a figure when that pick changes and releases its geometry. All four share the ink material.
 
-- **One rig.** All four are `createPaddler` in `b2/canoe.js`. It calls `dressAs` (`look/cast.ts`) once, which redraws the torso's mesh and each limb's mesh. The joints, limb lengths, poses and mesh count are the paddler's, so every pose works for all four. `b2/canoe.js` holds five lines of this: nothing in `pose`, `ik` or the stroke.
-- **The voyageur is the paddler, untouched.** `dressAs` leaves `createPaddler`'s drawing as it is, and only turns a seat's coat and trousers to the voyageur's own (in seat 1 they are the same, so nothing is touched). Proof: `tests/look/cast.test.ts` (vertex for vertex), `tests/look/coats.test.ts` (seat 1 colour for colour), and a staged view before and after with 0 pixels different.
-- **Build without touching a pose**: `CAST_BUILD[id].scale` scales the torso group (the pose reads the shoulders through the torso's matrix), and limb thickness is drawn into each limb's unit mesh. Drawings are written in real metres from the hips. Lower shoulders than the paddler's fail today's stroke: go narrower or taller.
-- **Told apart by outline first**, the way the survivors are. Trapper: fur hat with ear flaps, beard, short thick jacket, bedroll across the back. Angler: rain hat with the brim longer behind, coat to the knee, tall boots, creel at the small of the back. Scout: pointed hood, short cape, fringe and braid, map case low across the back.
-- **Four coats, one seat mark** (Luc, 2026-11-14: "Yes to the coats"). Each wears their own coat and trousers in every seat (`CAST_COATS` in `look/cast.ts`, colours from `PAL`): the voyageur an ochre wool coat with blue-grey trousers, the trapper a blue jacket (`barrelBlue`) with brown trousers (`bark`), the angler a sage-green oilskin (`sageDeep`) with iron-grey trousers, the scout a terracotta tunic and cape (`rustLight`) with blue-grey trousers. Each is the coat its player number wore before (player 1 stood for the trapper, and so on), so a first crew of four looks as it always has. Only the headgear takes `CREW_MARKS[seat].toque`: the voyageur's toque, the trapper's hat crown, the angler's rain hat, the scout's hood. So the HUD's colour still finds a player by the head, and four who pick the same person are four. Tests: `tests/look/coats.test.ts`.
-- **What sticks out is listed**: `CAST_BUILD[id].solids` are capsules for the bedroll, creel, brims, map case, hood point. `tests/look/cast-clearance.ts` holds them clear of the figure's own arms, legs and paddle and of the crew, on every hull and seat. If you move a carried thing, move its capsule with it.
-- **Tight places**, all three found by tests:
-  - The kneeler in seat 3 is 0.65 m behind the bow paddler, so nothing stands further back at hip height than the paddler's own coat.
-  - On the fully fitted long canoe there is 23 to 30 cm from a spine back to the gear behind a seat. Nothing carried reaches past 24 cm (`tests/look/cast-fitted.test.ts`: each of the four in every seat, by points on the figure's own surface).
-  - Today's stroke folds the upper hand's elbow in behind the shoulder blade late in the pull. So the bedroll is thin and the map case lies low, under the shoulder blades.
-- No cloth swings and no braid sways today (built under the old "nothing moves by itself" rule, lifted 2026-11-17: they may).
-- **The pick screen's pictures**: `drawCastSketches` in `look/cast-sketch.ts`. One 3D context a call, one camera for all four (`castFrame`: one scale, feet on one line), the game's frame pipeline, see-through. The line has no wander (`uWobble` 0) and one weight (`evenPen`: the look's noise is one flat value while the ink buffer is drawn). No change to the pen. `tests/look/cast-sketch.test.ts` reads the pen's two lines of shader and fails if they change: look at the cards again then.
-- **To see them**: `&cast=<id>` dresses a staged game's local player, `&cast=mix` makes a crew of four with one of each (`?shot=island&cast=mix`).
-- New character: add the id in `data/cast.ts`, a drawing and a `CAST_BUILD` row in `look/cast.ts`. The looped tests (`cast`, `cast-fitted`, `crew`, `stroke`, `jump`, `ashore`, `outline`) pick it up from `CHARACTER_IDS`.
+| Character | Silhouette and clothing | Detail visible from behind |
+|---|---|---|
+| Voyageur | Slouching toque with a patterned band, ochre toggle coat, one hand at the hip | Two tails of a knotted scarf |
+| Trapper | Wide fur collar, earflaps, heavy beard, blue jacket, broad stance | Rolled blanket with two leather straps |
+| Angler | Swept rain brim, silver moustache, long green oilskin, tall boots | Wicker creel on a diagonal strap |
+| Scout | Pointed hood, copper braid, short terracotta cape, forward lean | Map case across the cape |
+
+### Building and posing a figure
+
+- `createPaddler` in `b2/canoe.js` calls `dressAs` in `look/cast.ts` once. Faces live in `cast-faces.ts`, garments in `cast-outfits.ts` and the shared drawing functions in `cast-shapes.ts`. Use metres measured from the hips, with +z toward the face. `CAST_BUILD` sets shoulder scale and limb thickness. Each moving part remains a single mesh.
+- `CAST_COATS` keeps the coat and trousers with the character. The headgear takes the player's colour from `CREW_MARKS`, so four people can pick the same character and still match their marks on the HUD. `tests/look/coats.test.ts` checks the colours on the actual meshes.
+- `STANCES` sets the rest pose. The arms blend into the shared stride and release the right hand for a tool. On land, `CanoeView.groundNormal` samples a half-metre patch under the walker. Each ankle follows that plane, the knee takes half the height difference and the boots come level during a jump. See `ashore.test.ts` and `jump.test.ts`.
+- For a change in headgear, check the carrying pose. `HEAD_SPAN`, `HEAD_HALF_WIDTH` and `CROWN_Z` in `look/portage.ts` describe the reach and height of a hat under the overturned canoe. `tests/look/portage.test.ts` measures the leaning figure and checks every hull.
+- Keep the clearance capsules in `CAST_BUILD[id].solids` with their gear. The bow kneeler has little room behind the bow paddler. The upper elbow folds back late in a stroke. Check the blanket, creel, map case and hat brims against the crew, the paddle and the fittings with `cast.test.ts`, `cast-fitted.test.ts` and `attachments.test.ts`.
+- `drawCastSketches` in `look/cast-sketch.ts` frames the four figures at one scale with their feet on one line. The picker renders transparent pictures through the game's pen. Preview the picker at `?shot=cast`, or use `?shot=island&cast=mix` and `?shot=play&cast=mix` to compare the four in the world.
+- `portraitScale` gives the stills extra samples before `b2/post.js` reduces them to the card size. The portrait pen keeps buttons, freckles and seams inside a single ink region from sprouting extra outlines. The moving crew use the regular pen. Check the actual transparent edges at standard and high pixel densities with `e2e/tests/cast.spec.ts`.
+
 
 ## Debug switches
 

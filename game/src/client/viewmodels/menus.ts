@@ -66,23 +66,31 @@ export function buildSaveSlot(summary: SlotSummary, now: number, currentSlot: nu
   };
 }
 
-export function buildSaveSlotsPanel(summaries: readonly SlotSummary[], now: number, currentSlot: number | null): PanelBody<'save_slots'> {
-  return { id: 'save_slots', slots: summaries.map((summary) => buildSaveSlot(summary, now, currentSlot)) };
+const TEMPORARY_WARNING = 'Temporary saves vanish when you reload or close this tab.';
+
+export function buildSaveSlotsPanel(summaries: readonly SlotSummary[], now: number, currentSlot: number | null, temporary = false): PanelBody<'save_slots'> {
+  const empty = summaries.find((s) => s.empty);
+  return {
+    id: 'save_slots', slots: summaries.map((summary) => buildSaveSlot(summary, now, currentSlot)),
+    ...(temporary ? { warning: TEMPORARY_WARNING } : {}),
+    ...(empty && currentSlot === null ? { importButton: button(`Import save into slot ${empty.slot + 1}`, { type: 'import_save', slot: empty.slot }) } : {}),
+  };
 }
 
 /** `crew` is the crew lobby's state, or null in a game built without a relay: then the menu has no crew entries at all. */
-export function buildLobbyModel(summaries: readonly SlotSummary[], latestSlot: number | null, crew: CrewView | null = null): LobbyModel {
+export function buildLobbyModel(summaries: readonly SlotSummary[], latestSlot: number | null, crew: CrewView | null = null, temporary = false): LobbyModel {
   const latest = summaries.find((summary) => summary.slot === latestSlot);
   return {
     title: 'Portage',
-    tagline: 'Your brother is a week overdue. You have Dad’s leaky canoe.',
+    tagline: 'Tom hasn’t come home. Follow the jars he left at each camp.',
     buttons: [
       button('Continue', { type: 'continue_game' }, latest !== undefined,
-        latest ? `Slot ${latest.slot + 1}: day ${latest.day}, ${questText(latest.mainQuestId)}` : nothingToContinueText(summaries)),
+        temporary ? 'Saves vanish on reload' : latest ? `Slot ${latest.slot + 1}: day ${latest.day}, ${questText(latest.mainQuestId)}` : nothingToContinueText(summaries)),
       button('New Game', { type: 'open_panel', panel: 'save_slots' }, true, 'Pick one of three save slots'),
       ...(crew ? buildCrewLobbyButtons(crew) : []),
       button('Settings', { type: 'open_panel', panel: 'settings' }),
       button('How to Play', { type: 'open_panel', panel: 'how_to_play' }),
+      button('Changelog', { type: 'open_panel', panel: 'changelog' }),
       button('Credits', { type: 'open_panel', panel: 'credits' }),
     ],
   };
@@ -92,17 +100,20 @@ export function buildLobbyModel(summaries: readonly SlotSummary[], latestSlot: n
  * `guest` is true on the screen of a guest in someone else's game. A guest saves nothing: the game is the host's.
  * What a guest does is leave, and the host keeps their seat for them.
  */
-export function buildPausePanel(summary: string, crew: CrewView | null = null, guest = false): PanelBody<'pause'> {
+export function buildPausePanel(summary: string, crew: CrewView | null = null, guest = false, temporary = false, unsaved = false): PanelBody<'pause'> {
   const crewButton = crew ? buildCrewPauseButton(crew) : null;
+  const warning = guest ? '' : temporary ? TEMPORARY_WARNING : unsaved ? 'Save failed. Export a copy before leaving.' : '';
   return {
     id: 'pause',
-    summary,
+    summary: warning || summary,
     buttons: [
       button('Resume', { type: 'resume' }),
       ...(crewButton ? [crewButton] : []),
       button('Settings', { type: 'open_panel', panel: 'settings' }),
       button('How to Play', { type: 'open_panel', panel: 'how_to_play' }),
-      button(guest ? 'Leave the crew' : 'Save and quit to the lobby', { type: 'quit_to_lobby' }),
+      button('Changelog', { type: 'open_panel', panel: 'changelog' }),
+      ...(warning ? [button('Export save', { type: 'export_save' })] : []),
+      button(guest ? 'Leave the crew' : temporary ? 'Return to the lobby' : 'Save and quit to the lobby', { type: 'quit_to_lobby' }),
     ],
   };
 }
@@ -133,7 +144,8 @@ export function buildHowToPlayPanel(settings: Settings): PanelBody<'how_to_play'
         heading: 'The loop',
         lines: [
           'Paddle to a shore, land, scavenge on foot, haul it back, craft and cook, and bolt what you build onto the canoe.',
-          'Quests steer the order. The main line ends when you light Dad’s fire.',
+          'Follow Tom’s trail. The journey ends when you light Dad’s signal fire at the Cairn.',
+          'Open the quest log to pin supplies for the next step. Follow the ??? clues to meet people and explore. Side quests earn lasting perks for your crew.',
         ],
         controls: [],
       },
@@ -152,20 +164,26 @@ export function buildHowToPlayPanel(settings: Settings): PanelBody<'how_to_play'
       },
       {
         heading: 'On foot',
-        lines: ['Walking follows the camera. One press scavenges, picks up, talks or sleeps. Stand by the canoe and press it to board.'],
+        lines: [
+          'Follow the path from the parked wagon to Dad’s canoe. Inspect the seams and bail from shore. Look across the bay for the lean-to, then board and paddle straight ahead.',
+          'Walking follows the camera. One press scavenges, picks up, talks or sleeps. Stand by the canoe and press it to board.',
+          'Choose Shore camp in the builder or backpack. At a named landing, face a clearing to build or unpack. Anyone can craft within 6 m. Pack your stations within 12 m.',
+        ],
         controls: [
           control('Walk', 'moveForward', 'moveBack', 'moveLeft', 'moveRight'),
           control('Run (costs energy)', 'run'),
           control('Jump', 'jump'),
           control('Interact, scavenge, board', 'interact'),
           // The portage (`sim/portage.ts`): one trip, everything stays in the canoe.
-          control('Carry the beached canoe over land, set it down. Others take hold to go faster', 'portage'),
-          control('Tools 1 to 5', 'tool1', 'tool2', 'tool3', 'tool4', 'tool5'),
+          control('Lift the beached canoe, take hold or set it down', 'portage'),
         ],
       },
       {
         heading: 'Panels and camera',
-        lines: ['Drag with the mouse to look around, wheel to zoom. Full panels pause the game.'],
+        lines: [
+          'Drag with the mouse to look around, wheel to zoom. Full panels pause the game when playing alone.',
+          'Drag food or water into a quick slot, or click the stack and then the slot. The whole stack moves. Tools work automatically from the belt.',
+        ],
         // What round 3 added and the page did not say (the master review, finding 6), each beside the panel it
         // belongs to. Shift+click, the drop key and the take-back key are fixed, not bound.
         controls: [
@@ -177,24 +195,25 @@ export function buildHowToPlayPanel(settings: Settings): PanelBody<'how_to_play'
           { label: `Take a drop back, within ${TOAST_SECONDS.warning} s`, keys: keyLabel(TAKE_BACK_KEY_CODE) },
           // Round 4: the crafting key lists hand crafts. A camp's stations are cards on it; the canoe's are the next line.
           control(HOW_TO_PLAY_CRAFT_LABEL, 'craft'),
-          control('The canoe: its builder (beached), its stations (afloat too)', 'canoeBuilder'),
+          control('Shore camp, canoe builder and stations', 'canoeBuilder'),
           control(`Quest log: track up to ${NUMBER_WORDS[MAXIMUM_TRACKED] ?? MAXIMUM_TRACKED} quests`, 'questLog'),
           control('Map: a click marks a spot for the crew', 'map'),
           // The notebook was taught only by the keycap on a jar's card and in Settings (review-lore1, fix 12).
-          control('Notebook: the trip plan and every jar of Tom’s found', 'notebook'),
+          control('Notebook with the trip plan, jars and visited Places', 'notebook'),
           control('Pause, or close a panel', 'pause'),
         ],
       },
       {
         heading: 'Staying alive',
         lines: [
-          'Hunger and thirst fall slowly; hard paddling and running speed them up. Eat and drink from the inventory. Boil water at a fire first.',
-          // A bed, not a camp: the fire warms and cooks, only a bed sleeps (the lean-to, a bedroll, the keeper's hut).
+          'Hunger and thirst fall faster when you paddle hard or run. Boil lake water at a fire.',
+          'Press a quick slot key or click its icon to use one serving. Drag the stack back to your pack or canoe, or clear the slot to put it away.',
           `Energy comes back when you rest. Sleep at a bed (the lean-to, or a bedroll) after ${SLEEP_FROM_TEXT} to refill it and skip the night.`,
+          'Build a portable bed in Shore camp or fit a canopy to sleep aboard. Choose Sleep in the canoe builder. The whole crew must sleep to reach dawn.',
           'Each region is rougher than the last. Stability is 1, plus 1 for each outrigger. Roughness above stability floods the canoe.',
-          'Run out of energy or swamp the canoe and you wake at your last camp, six hours later, with half of every cargo stack gone. Tools and the canoe are never lost.',
+          'If the canoe sinks, everyone aboard returns to the last landing six hours later. You lose half of each cargo stack, or a quarter with the salvage perk. Crewmates left ashore can wade in and interact to board.',
         ],
-        controls: [],
+        controls: [control('Quick slots for food and water', 'tool1', 'tool2', 'tool3', 'tool4', 'tool5')],
       },
     ],
   };
@@ -205,12 +224,12 @@ export function buildHowToPlayPanel(settings: Settings): PanelBody<'how_to_play'
  * on the rock until it comes down; jar 24 for the stones, Tom's last line for next year). Shown once the plane has gone on.
  */
 export const ENDING_LINES: readonly string[] = [
-  'The fire is lit. The plane rocked its wings.',
+  'At the Cairn, you remembered Dad’s words and lit the signal fire.',
   '',
   'Tom is alive on Whistle Rock, his ankle splinted with a paddle shaft.',
   'The plane comes down for him in the morning.',
   'Dad’s stone is on the cairn. Thirty-one now.',
-  'Next year you go together. You carry.',
+  'Next year, you and Tom go together. You carry.',
   '',
 ];
 
@@ -218,13 +237,20 @@ export function buildCreditsPanel(completed: boolean): PanelBody<'credits'> {
   return {
     id: 'credits',
     completed,
+    films: [
+      ...(!completed ? [button('Watch First Light', { type: 'replay_intro' })] : []),
+      button('Watch Last Light', { type: 'replay_outro' }),
+    ],
     lines: [
       ...(completed ? ENDING_LINES : []),
       'Portage',
       'A chain of lakes, a leaky canoe, a brother overdue.',
       '',
       'Design: Luc Sigouin',
-      'Rules, world, client, sound and art: drawn in code, no asset packs',
+      'Story by Ike Chandler',
+      'World and characters drawn in code',
+      'First Light & Last Light · Voices by ElevenLabs',
+      'Orchestral samples · Versilian Studios, VSCO 2 Community Edition',
       'Built with Three.js, TypeScript and Vite',
       '',
       ...(completed ? ['The lakes are still yours. Close this to keep paddling.'] : []),
@@ -248,7 +274,24 @@ const CONFIRM_TEXT: Record<ConfirmAction['type'], (slot: number, name: string) =
 const LEAVE_CREW_TEXT = { title: 'Leave the crew?', message: 'Your seat is kept.', accept: 'Leave the crew' };
 
 /** `guest` is true on the screen of a guest in someone else's game: quitting is leaving, and says so. */
-export function buildConfirmModel(action: ConfirmAction, guest = false): ConfirmModel {
+export function buildConfirmModel(action: ConfirmAction, guest = false, temporary = false): ConfirmModel {
+  if (!guest && action.type === 'quit_to_lobby' && action.retry) {
+    return {
+      title: 'Could not save',
+      message: 'Your game is still open. Retry, or cancel to export a copy. Quitting now loses unsaved progress.',
+      accept: button('Retry', { type: 'answer_confirm', accepted: true }),
+      cancel: button('Cancel', { type: 'answer_confirm', accepted: false }),
+      discard: button('Quit without saving', { type: 'quit_without_saving' }),
+    };
+  }
+  if (temporary && !guest && action.type === 'quit_to_lobby') {
+    return {
+      title: 'Return to the lobby?',
+      message: TEMPORARY_WARNING + ' Export a copy from Pause to keep it.',
+      accept: button('Return to lobby', { type: 'answer_confirm', accepted: true }),
+      cancel: button('Cancel', { type: 'answer_confirm', accepted: false }),
+    };
+  }
   const text = guest && action.type === 'quit_to_lobby' ? LEAVE_CREW_TEXT : CONFIRM_TEXT[action.type]('slot' in action ? action.slot : 0, 'name' in action ? action.name : '');
   return {
     title: text.title,

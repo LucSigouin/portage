@@ -13,10 +13,9 @@ import type { IslandId } from './types.ts';
 export const COUNTRY: LakeLayout = LAKE_LAYOUTS_BY_ID.c;
 
 /**
- * The name of this world in a save. A save carrying another name is refused, never loaded: its people would stand
- * in a hillside. Raise the number whenever a place moves or the ground changes.
+ * The name of this world in a save. Older maps need an explicit migration before loading. Raise the number whenever a place moves or the ground changes.
  */
-export const WORLD_ID = 'lakes-c-3';
+export const WORLD_ID = 'lakes-c-4';
 
 /** A hill a tall place stands on: a smooth dome added to the lake country's ground, never moving a shore. */
 export interface SeatRise {
@@ -63,8 +62,8 @@ const degrees = (angle: number): number => (angle * Math.PI) / 180;
 export const SEATS: Readonly<Record<IslandId, Seat>> = {
   // c-foot
   home_knoll: { slot: 'c-01', inland: 52, inlandTurn: degrees(20), room: 58 },
-  cabin_roofs: { slot: 'c-02', inland: 40, room: 46 },
   // c-braid-south
+  cabin_roofs: { slot: 's-03', inland: 40, room: 46 },
   birch_islet: { slot: 'c-06', inland: 32, room: 42 },
   orchard_hill: { slot: 'c-04', inland: 64, inlandTurn: degrees(-20), room: 72 },
   the_boathouse: { slot: 'c-05', inland: 44, room: 52 },
@@ -129,12 +128,13 @@ export const SEATS: Readonly<Record<IslandId, Seat>> = {
 
 /**
  * Seats of our own, where the lake data has no slot to give: a spot on dry ground and its landing on the water, as the
- * lake data writes a slot. The ten slots on water a Reach hull can cross (`c-foot`, `c-braid-south`, `c-waist`) hold
- * ten places, and Truss Bridge is the eleventh that must be reached in such a hull.
+ * lake data writes a slot.
  * - `s-01`: the south bank of the narrows `c-n3`, 160 m from its waist end, where its water is still the Reach's.
  * - `s-02`: the north shore of the waist, 90 m west of `c-09`: far enough past the Reach's door for the chop to gate it.
+ * - `s-03`: Chopping Block on the west shore between Birch Point and Pointer Landing. The old c-02 is bare.
  */
 export const OWN_SLOTS: readonly LakePlace[] = [
+  { id: 's-03', waterId: 'c-braid-south', x: -68, z: 805, room: 14, landing: { x: -42, z: 805 } },
   { id: 's-01', waterId: 'c-waist', x: -242.5, z: 71.5, room: 16, landing: { x: -252.1, z: 41 } },
   { id: 's-02', waterId: 'c-waist', x: -333, z: 438.7, room: 14, landing: { x: -318, z: 412.7 } },
 ];

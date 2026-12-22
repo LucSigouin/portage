@@ -55,7 +55,7 @@ function ashoreGame(): GameState {
 }
 
 const controller = (): InputController => new InputController({ keyBindings: cloneKeyBindings(DEFAULT_KEY_BINDINGS), mouseSensitivity: 1, invertY: false });
-const snapshot = (mode: 'canoe' | 'foot'): InputSnapshot => ({ mode, interactable: null, sailRaised: false, tools: [], selectedTool: null });
+const snapshot = (mode: 'canoe' | 'foot'): InputSnapshot => ({ mode, interactable: null, sailRaised: false, quick: [] });
 
 describe('the jump key', () => {
   it('is Space, an action of its own, on foot only, with a row in Settings and in How to Play', () => {

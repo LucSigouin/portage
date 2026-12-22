@@ -4,7 +4,7 @@
  * - Each of the four wears their own coat and trousers, the same in every seat.
  * - The headgear is the seat's colour (`CREW_MARKS`, the toque), in every seat: four who pick the same person are
  *   still four, and the HUD's toque still finds each one.
- * - The voyageur in seat 1 is the paddler of old, colour for colour.
+ * - The voyageur in seat 1 keeps the ochre, red and blue-grey with a knitted band and stitched trim.
  * - In a crew, a player who picks someone wears that someone's coat, not their seat's.
  */
 import * as THREE from 'three';
@@ -77,11 +77,15 @@ describe('four coats', () => {
     }
   });
 
-  it('the voyageur in seat 1 is the paddler of old: ochre coat, red toque, blue-grey legs, and nothing else changed', () => {
-    // (The wool's colours are the paddler's own, each cloth piece a shade off its base: rust scarf, cream band.)
-    const figure = createCrew(seatOutfit(0), 'voyageur');
-    const colours = coloursOf(figure);
-    expect([...colours.keys()].sort()).toEqual(['#2a2b33', '#454d5c', '#57697b', '#5a4538', '#6b4f1e', '#a57f2e', '#a9483a', '#b7563b', '#b8573b', '#d5a542', '#e8c7a6', '#eae1cb', '#f1e8d1']);
+  it('the voyageur in seat 1 has the full wool, leather and portrait palette', () => {
+    const colours = coloursOf(createCrew(seatOutfit(0), 'voyageur'));
+    // Keep the complete swatch, including each shade of the cloth panels, in addition to the identity checks above.
+    expect([...colours.keys()].sort()).toEqual([
+      '#272332', '#302d32', '#354353', '#493834', '#4c322b', '#57697b', '#64402e', '#65402f', '#712f2b', '#73422d',
+      '#8b3f2e', '#952f28', '#963029', '#973029', '#a16825', '#a16926', '#a46b26', '#a9483a', '#aa632b', '#aa772d',
+      '#b73727', '#bc3d2a', '#bd3d2a', '#be3d2a', '#c03e2b', '#c13e2b', '#cb882c', '#d5a542', '#d98465', '#e6b76f',
+      '#e8c7a6', '#f1b641', '#f1e1ba', '#f2e2bb', '#f6e6be', '#f7c651', '#fff3d2',
+    ]);
   });
 });
 

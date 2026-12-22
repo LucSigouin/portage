@@ -20,10 +20,12 @@
  * | guest | `ping` | Still here, and what I have. The host sends it straight back. |
  * | both | `leave` | Going, or (from the host) why you cannot stay. |
  */
-import { ATTACHMENTS, ITEMS, NPCS, QUESTS, RECIPES, TOOL_IDS, isCharacterId } from '../data/index.ts';
+import { ATTACHMENTS, ITEMS, NODES_BY_ID, NPCS, QUESTS, RECIPES, TOOL_IDS, isCharacterId } from '../data/index.ts';
 import type { CharacterId } from '../data/index.ts';
+import { isFinish } from '../data/finishes.ts';
+import { isPilotPage } from '../data/pilot.ts';
 import type { Command, CommandResult, GameEvent, GameState, PlayerId, StepInput } from '../sim/index.ts';
-import { isBuildPiece } from '../sim/index.ts';
+import { isBuildPiece, isCampStation, validQuickSlot } from '../sim/index.ts';
 import { WALK_RUNS_SENT, readWalkRun } from './walk.ts';
 import { readCarry } from './carry.ts';
 import type { Carry } from './carry.ts';
@@ -55,8 +57,16 @@ import type { WireRun } from './walk.ts';
  *     neither aboard nor ashore and draw the hull on the ground, so it must reload.
  * 14: the side lakes (wave 7): the state is save version 8 (`WORLD_ID` lakes-c-3), with five places, six quests and
  *     five keepsakes a tab on 13 has no words or ground for, and Trout Dam stands on Hourglass Pond. It must reload.
+ * 15: save version 9 adds `camp` and the commands to build, pack and unpack it.
+ * 16: guests can paint the canoe and read the pilot's pages. A tab on 15 would drop those commands and all later ones.
+ * 17: exact camp positions, per-station packing, and Dad at the Cairn.
+ * 18: workshop preview. 19: delayed salvage and bearing targets on the old canoe.
+ * 20: both changes together. Hosts and guests must agree on the target, perk rates and available parts.
+ * 21: a guest can assign a quick slot and carry the five shortcuts between crews.
+ * 22: shore beds, ringing the bell, moving stacks, personal quick supplies and eating or drinking from one stack.
+ * 23: Chopping Block moved, Birch Point has a camp, and Tom's second and third jars traded numbers.
  */
-export const PROTOCOL_VERSION = 14;
+export const PROTOCOL_VERSION = 23;
 
 export interface JoinMessage {
   v: number; type: 'join'; name: string; key: string;
@@ -71,6 +81,7 @@ export interface InputMessage {
   step: number;
   /** The last few stretches of those steps, oldest first: where each began and what was held on foot. */
   walk: WireRun[];
+  fireRest?: true;
 }
 export interface CommandMessage {
   v: number; type: 'command'; id: number; command: Command;
@@ -94,6 +105,8 @@ export type ClientMessage = JoinMessage | InputMessage | CommandMessage | PingMe
 export type LeaveReason = 'full' | 'version' | 'replaced' | 'closed' | 'removed';
 
 export interface WelcomeMessage {
+  /** Old hosts reject unknown input fields, so wait for this before asking to sit. */
+  fireRest?: true;
   v: number;
   type: 'welcome';
   /** One number per host session. A new one means a new game on the host: forget everything. */
@@ -113,6 +126,8 @@ export interface WelcomeMessage {
   walked: number;
 }
 export interface StateMessage {
+  /** Cosmetic only, one bit per player. Never part of the saved or hashed state. */
+  fireSeats?: number;
   v: number;
   type: 'state';
   id: number;
@@ -195,6 +210,19 @@ const COMMAND_READERS: { [Type in Command['type']]: (raw: Raw) => Command | null
   // The portage (`src/sim/portage.ts`): no fields. Which canoe, and who leads, is the host's to say.
   portage_lift: bare('portage_lift'),
   portage_set_down: bare('portage_set_down'),
+  // Only the station is chosen by the guest. The host knows whose camp it is and where they stand.
+  build_camp: (raw) => (hasOnly(raw, ['type', 'station']) && isCampStation(raw.station)
+    ? { type: 'build_camp', station: raw.station } : null),
+  paint_canoe: (raw) => hasOnly(raw, ['type', 'finish']) && isFinish(raw.finish)
+    ? { type: 'paint_canoe', finish: raw.finish } : null,
+  read_pilot: (raw) => hasOnly(raw, ['type', 'page']) && isPilotPage(raw.page)
+    ? { type: 'read_pilot', page: raw.page } : null,
+  pack_camp: (raw) => hasOnly(raw, ['type']) ? { type: 'pack_camp' }
+    : hasOnly(raw, ['type', 'station']) && isCampStation(raw.station) ? { type: 'pack_camp', station: raw.station } : null,
+  place_camp: (raw) => hasOnly(raw, ['type', 'station', 'build', 'x', 'z', 'heading']) && isCampStation(raw.station)
+    && typeof raw.build === 'boolean' && isAxis(raw.x) && isAxis(raw.z) && isAxis(raw.heading) && Math.abs(raw.heading) <= 2 * Math.PI
+    ? { type: 'place_camp', station: raw.station, build: raw.build, x: raw.x, z: raw.z, heading: raw.heading } : null,
+  unpack_camp: bare('unpack_camp'),
   build_attachment: (raw) => (hasOnly(raw, ['type', 'attachmentId']) && isIdOf(ATTACHMENTS, raw.attachmentId)
     ? { type: 'build_attachment', attachmentId: raw.attachmentId } as Command : null),
   // A yes or a no and nothing else: which vote, and whose answer counts, is the host's to say (`src/sim/vote.ts`).
@@ -209,8 +237,18 @@ const COMMAND_READERS: { [Type in Command['type']]: (raw: Raw) => Command | null
     ? { type: 'give', to: raw.to, itemId: raw.itemId, count: raw.count } as Command : null),
   eat: (raw) => (hasOnly(raw, ['type', 'itemId']) && isIdOf(ITEMS, raw.itemId) ? { type: 'eat', itemId: raw.itemId } as Command : null),
   drink: (raw) => (hasOnly(raw, ['type', 'itemId']) && isIdOf(ITEMS, raw.itemId) ? { type: 'drink', itemId: raw.itemId } as Command : null),
+  ring_bell: bare('ring_bell'),
+  move_stack: (raw) => hasOnly(raw, ['type', 'from', 'slot', 'to', 'itemId'])
+    && (raw.from === 'backpack' || raw.from === 'cargo') && isWhole(raw.slot, 0, COUNT_LIMIT)
+    && isWhole(raw.to, 0, COUNT_LIMIT) && isIdOf(ITEMS, raw.itemId)
+    ? { type: 'move_stack', from: raw.from, slot: raw.slot, to: raw.to, itemId: raw.itemId } as Command : null,
+  consume_stack: (raw) => hasOnly(raw, ['type', 'from', 'slot', 'itemId'])
+    && (raw.from === 'backpack' || raw.from === 'cargo') && isWhole(raw.slot, 0, COUNT_LIMIT) && isIdOf(ITEMS, raw.itemId)
+    ? { type: 'consume_stack', from: raw.from, slot: raw.slot, itemId: raw.itemId } as Command : null,
   fill_water: (raw) => (hasOnly(raw, ['type', 'count']) && isWhole(raw.count, 1, COUNT_LIMIT) ? { type: 'fill_water', count: raw.count } : null),
-  scavenge: bare('scavenge'),
+  scavenge: (raw) => hasOnly(raw, ['type']) ? { type: 'scavenge' }
+    : hasOnly(raw, ['type', 'expectedNode']) && isIdOf(NODES_BY_ID, raw.expectedNode)
+      ? { type: 'scavenge', expectedNode: raw.expectedNode as string } : null,
   sleep: bare('sleep'),
   wake: bare('wake'),
   board: bare('board'),
@@ -227,6 +265,14 @@ const COMMAND_READERS: { [Type in Command['type']]: (raw: Raw) => Command | null
   toggle_lantern: bare('toggle_lantern'),
   select_tool: (raw) => (hasOnly(raw, ['type', 'toolId']) && (raw.toolId === null || (TOOL_IDS as unknown[]).includes(raw.toolId))
     ? { type: 'select_tool', toolId: raw.toolId } as Command : null),
+  assign_quick: (raw) => validQuickSlot(raw.slot, raw.itemId) && (hasOnly(raw, ['type', 'itemId', 'slot'])
+    || (raw.itemId !== null && hasOnly(raw, ['type', 'itemId', 'slot', 'from', 'index'])
+      && (raw.from === 'backpack' || raw.from === 'cargo') && isWhole(raw.index, 0, COUNT_LIMIT)))
+    ? { ...raw } as Command : null,
+  use_quick: (raw) => hasOnly(raw, ['type', 'itemId', 'slot']) && raw.itemId !== null && validQuickSlot(raw.slot, raw.itemId)
+    ? { ...raw } as Command : null,
+  move_quick: (raw) => hasOnly(raw, ['type', 'itemId', 'slot', 'to']) && raw.itemId !== null && validQuickSlot(raw.slot, raw.itemId)
+    && (raw.to === 'backpack' || raw.to === 'cargo' || validQuickSlot(raw.to, raw.itemId)) ? { ...raw } as Command : null,
   move_tool: (raw) => (hasOnly(raw, ['type', 'toolId', 'slot']) && (TOOL_IDS as unknown[]).includes(raw.toolId) && isWhole(raw.slot, 0, TOOL_IDS.length - 1)
     ? { type: 'move_tool', toolId: raw.toolId, slot: raw.slot } as Command : null),
   set_sail: (raw) => (hasOnly(raw, ['type', 'raised']) && typeof raw.raised === 'boolean' ? { type: 'set_sail', raised: raw.raised } : null),
@@ -301,7 +347,8 @@ export function readClientMessage(raw: unknown): ClientMessage | null {
         return { v, type: 'join', name: raw.name, key: raw.key, character: raw.character, ...(carry ? { carry } : {}) };
       }
     case 'input': {
-      if (!hasOnly(raw, ['v', 'type', 'seq', 'have', 'events', 'input', 'step', 'walk'])) return null;
+      if (!hasOnly(raw, ['v', 'type', 'seq', 'have', 'events', 'input', 'step', 'walk'], ['fireRest'])) return null;
+      if (raw.fireRest !== undefined && raw.fireRest !== true) return null;
       const input = readInput(raw.input);
       if (!input || !isWhole(raw.seq, 0, Number.MAX_SAFE_INTEGER)) return null;
       if (!isWhole(raw.have, -1, Number.MAX_SAFE_INTEGER) || !isWhole(raw.events, 0, Number.MAX_SAFE_INTEGER)) return null;
@@ -313,7 +360,7 @@ export function readClientMessage(raw: unknown): ClientMessage | null {
         if (!run || run[0] >= raw.step || (walk.length > 0 && run[0] <= walk.at(-1)![0])) return null;
         walk.push(run);
       }
-      return { v, type: 'input', seq: raw.seq, have: raw.have, events: raw.events, input, step: raw.step, walk };
+      return { v, type: 'input', seq: raw.seq, have: raw.have, events: raw.events, input, step: raw.step, walk, ...(raw.fireRest ? { fireRest: true as const } : {}) };
     }
     case 'command': {
       if (!hasOnly(raw, ['v', 'type', 'id', 'command', 'at'])) return null;
@@ -353,6 +400,7 @@ export function readHostMessage(raw: unknown): HostMessage | null {
     case 'state':
       return whole(raw.id) && whole(raw.step) && typeof raw.hash === 'string' && isWhole(raw.ack, -1, Number.MAX_SAFE_INTEGER)
         && (raw.base === null || whole(raw.base)) && isRecord(raw.changed) && whole(raw.walked)
+        && (raw.fireSeats === undefined || isWhole(raw.fireSeats, 0, 15))
         ? raw as unknown as StateMessage : null;
     case 'events':
       return whole(raw.first) && whole(raw.step) && Array.isArray(raw.events) ? raw as unknown as EventsMessage : null;

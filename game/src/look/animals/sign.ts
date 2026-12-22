@@ -4,12 +4,14 @@
  * stumps and peeled sticks, the otters' mud slide with its fish heads, the moose's split-heart tracks in the mud,
  * and the gulls' white rock. Each is one still part, drawn lying on the ground (y = 0), facing -z: down the bank.
  */
+import * as THREE from 'three';
 import { THIN, nextId } from '../b2/geo.js';
 import { KIND } from '../b2/detail.js';
 import { PAL } from '../b2/palette.js';
+import { nearGroundAt } from '../ground.ts';
 import { WILD } from '../world/wilds.ts';
-import { Parts, buildModel, hash01, oval } from './rig.ts';
-import type { Model } from './rig.ts';
+import { Parts, buildModel, hash01, oval, placementMatrix } from './rig.ts';
+import type { Model, Placement } from './rig.ts';
 
 /** The loon's nest: a low ring of flattened reeds and mud right at the waterline, empty in late August. */
 export function loonNestModel(): Model {
@@ -46,15 +48,55 @@ export function beaverStumpsModel(): Model {
 /** The otters' slide: a smooth dark lane of wet mud down the bank into the water, fish heads and crayfish shells beside it. */
 export function otterSlideModel(): Model {
   return buildModel('otterSlide', 93, new Parts().add('body', null, [0, 0, 0], (builder) => {
-    // Flat on the ground: never outlined, or the pen draws each mark as a dark ring.
-    const id = THIN;
-    for (let step = 0; step < 4; step += 1) {
-      builder.box(0.42 - step * 0.03, 0.02, 0.9, step % 2 ? '#4f4338' : '#5a4c3f', { pos: [Math.sin(step * 1.3) * 0.06, 0.01, -step * 0.85], id, flat: true, kind: KIND.SOIL });
+    // The sign's anchor is already at the wet sand. Start uphill, widening
+    // into a dark, polished hollow with two ragged rims of lighter silt.
+    const lane = [ // along the bank, centre, half-width
+      [2.4, -.12, .025], [2.17, -.09, .12], [1.92, -.11, .16], [1.63, -.10, .14],
+      [1.34, -.05, .2], [1.02, .035, .23], [.7, .065, .19], [.39, .08, .255],
+      [.07, .04, .235], [-.24, -.025, .19], [-.6, -.06, .15], [-.98, -.04, .03],
+    ];
+    const rows = [-1, -.61, .51, 1].map((side, i) => lane.map(([z, x, width], j) => {
+      const rim = Math.abs(side) === 1;
+      const ragged = (hash01(j, i + 5) - .5) * (rim ? .4 : .16);
+      const lift = (rim ? -.004 : .014) * Math.min(1, width / .15);
+      return new THREE.Vector3(x + (side + ragged) * width, lift, z + ragged * width);
+    }));
+    // Keep the tapered bank fit and shell fragments within the 108-triangle limit.
+    const washes = ['#916444', '#67412d', '#54372c', '#956039'];
+    builder.grid(rows, (i, j) => import.meta.env?.MODE === 'beta'
+      ? washes[i === 1 ? (j < 4 ? 1 : 2) : i === 0 ? 0 : 3]
+      : i === 1 ? (j < 4 ? '#77604b' : '#58483a') : j % 3 === i ? '#91745a' : '#a18562',
+      () => THIN, { kind: KIND.SOIL });
+    const shell = new THREE.OctahedronGeometry(1);
+    for (const [i, [x, z]] of [[.16, 1.78], [-.29, 1.31], [.34, 1.08], [.32, .96], [-.21, .53]].entries()) {
+      builder.add(shell, i % 2 ? PAL.rustLight : PAL.tin, {
+        pos: [x, .006, z], scale: [.038, .018, .022], rot: [0, hash01(i, 10) * 3, 0], flat: true, kind: KIND.PLAIN,
+      });
     }
-    for (let bit = 0; bit < 5; bit += 1) {
-      builder.box(0.05, 0.02, 0.025, bit % 2 ? PAL.rustLight : PAL.tin, { pos: [0.35 + hash01(bit, 8) * 0.3, 0.012, -0.4 - hash01(bit, 9) * 1.2], rot: [0, hash01(bit, 10) * 3, 0], flat: true, kind: KIND.PLAIN });
-    }
+    shell.dispose();
   }).specs);
+}
+
+/** Fit a still slide once, in the same local frame the animal batch will
+ * pose. The bank can bend across several ground triangles in both axes. */
+export function fitOtterSlide(model: Model, at: Placement): Model {
+  const flat = placementMatrix({ ...at, pitch: 0, roll: 0 }, new THREE.Matrix4());
+  const local = placementMatrix(at, new THREE.Matrix4()).invert();
+  const position = model.position.slice();
+  const point = new THREE.Vector3();
+  let radius = 0;
+  for (let i = 0; i < position.length; i += 3) {
+    point.fromArray(position, i).applyMatrix4(flat);
+    point.y += nearGroundAt(point.x, point.z) - at.y;
+    point.applyMatrix4(local).toArray(position, i);
+    radius = Math.max(radius, point.length());
+  }
+  const surface = new THREE.BufferGeometry();
+  surface.setAttribute('position', new THREE.BufferAttribute(position, 3));
+  surface.computeVertexNormals();
+  const normal = surface.getAttribute('normal').array as Float32Array;
+  surface.dispose();
+  return { ...model, position, normal, radius };
 }
 
 /** Moose tracks: split hearts sunk in the mud, two by two, walking up out of the water. */

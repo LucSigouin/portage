@@ -16,6 +16,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import type { Browser, BrowserContext, Page } from '@playwright/test';
+import { boardAtPutIn, skipOpening, waitForLobby } from './put-in.ts';
 
 const BASE = process.env.PORTAGE_URL ?? 'http://localhost:5220';
 const BARE = process.env.PORTAGE_BARE_URL ?? '';
@@ -40,6 +41,7 @@ interface Snapshot {
   localPlayerId: number;
   canoeX: number;
   canoeZ: number;
+  canoeBeached: boolean;
   players: PlayerView[];
   mismatches: number;
   /** How the crew lobby sees its lines. */
@@ -58,6 +60,7 @@ function read(page: Page): Promise<Snapshot> {
       localPlayerId: session.localPlayerId,
       canoeX: game ? game.canoe.position.x : 0,
       canoeZ: game ? game.canoe.position.z : 0,
+      canoeBeached: game?.canoe.beached ?? false,
       players: game ? game.players.map((player: any) => ({
         id: player.id, name: player.name, connected: player.connected, mode: player.mode, seat: player.seat,
         x: player.position.x, z: player.position.z, paddling: player.paddling,
@@ -114,11 +117,7 @@ async function arrive(context: BrowserContext, address: string, problems: string
   });
   page.on('pageerror', (error) => problems.push(`${who} pageerror: ${error.message}`));
   await page.goto(address);
-  await page.waitForFunction(() => (window as unknown as { portage?: unknown }).portage !== undefined);
-  await page.evaluate(() => document.fonts.ready);
-  // The page's handle is there one frame before the lobby is drawn. A key sent in between lands on nothing:
-  // wait for the menu a player would see (an invite link's card is drawn, and given the caret, in the same frame).
-  await page.locator('.iw-lobby-col .iw-mi').first().waitFor();
+  await waitForLobby(page);
   return { page, sockets, sent };
 }
 
@@ -145,6 +144,7 @@ async function hostByClicks(page: Page, name: string, startGame = true): Promise
     await card.getByRole('button', { name: 'New Game' }).click();
     await page.locator('.iw-panel-save_slots').getByRole('button', { name: 'New game here' }).first().click();
     await pick(page);
+    await skipOpening(page);
     await inGame(page);
   }
   return shown;
@@ -196,11 +196,21 @@ test('friends join by a link: host, copy, open, name, in the canoe; they move, d
   await card.getByRole('button', { name: 'New Game' }).click();
   await host.page.locator('.iw-panel-save_slots').getByRole('button', { name: 'New game here' }).first().click();
   await pick(host.page);
+  await skipOpening(host.page);
   await inGame(host.page);
   expect(await read(host.page)).toMatchObject({ role: 'host', hosting: 'open' });
   expect(host.sockets.filter((address) => address.includes('/room/')), 'the host dialled the relay once, for its room').toEqual([
     `${BASE.replace(/^http/, 'ws')}/relay/room/${code}?role=host`,
   ]);
+
+  // A friend joining before launch starts on the island too. Launch first for the shared paddling check.
+  await boardAtPutIn(host.page);
+  await host.page.keyboard.down('KeyW');
+  try {
+    await expect.poll(async () => (await read(host.page)).canoeBeached, { timeout: 15_000 }).toBe(false);
+  } finally {
+    await host.page.keyboard.up('KeyW');
+  }
 
   // --- A second profile opens the link, types a name, and is in the canoe ---------------
   const samContext = await open(SMALL);
@@ -228,6 +238,8 @@ test('friends join by a link: host, copy, open, name, in the canoe; they move, d
 
   // --- Each sees the other move -------------------------------------------------------------
   const afloat = await read(host.page);
+  expect(afloat.players.map((player) => player.mode)).toEqual(['canoe', 'canoe']);
+  expect((await read(sam.page)).players.map((player) => player.mode)).toEqual(['canoe', 'canoe']);
   await hold(host.page, 'w', 2500);
   await host.page.waitForTimeout(400);
   let onHost = await read(host.page);
@@ -466,6 +478,7 @@ test('a relay that cannot be reached is said so, to a guest and to a host', asyn
   await guest.page.getByRole('button', { name: 'New Game' }).click();
   await guest.page.locator('.iw-panel-save_slots').getByRole('button', { name: 'New game here' }).first().click();
   await pick(guest.page);
+  await skipOpening(guest.page);
   await inGame(guest.page);
   expect(await read(guest.page)).toMatchObject({ role: 'solo', hosting: 'failed' });
   await context.close();
@@ -504,12 +517,15 @@ test('pictures of the crew lobby at 1920x1080', async ({ browser }) => {
   await host.page.locator('.iw-panel-crew_host').getByRole('button', { name: 'New Game' }).click();
   await host.page.locator('.iw-panel-save_slots').getByRole('button', { name: 'New game here' }).first().click();
   await pick(host.page);
+  await skipOpening(host.page);
   await inGame(host.page);
   await inGame(guest.page);
   await expect(guest.page.locator('.iw-crew .iw-mate')).toHaveCount(2);
+  expect((await read(host.page)).players.map((player) => player.mode)).toEqual(['foot', 'foot']);
+  expect((await read(guest.page)).players.map((player) => player.mode)).toEqual(['foot', 'foot']);
   await guest.page.waitForTimeout(1500);
-  await host.page.screenshot({ path: `${SHOTS}/7-in-the-canoe-host.png` });
-  await guest.page.screenshot({ path: `${SHOTS}/8-in-the-canoe-guest.png` });
+  await host.page.screenshot({ path: `${SHOTS}/7-on-the-island-host.png` });
+  await guest.page.screenshot({ path: `${SHOTS}/8-on-the-island-guest.png` });
   await host.page.keyboard.press('Escape');
   await host.page.screenshot({ path: `${SHOTS}/9-pause-with-crew-room.png` });
   await host.page.getByRole('button', { name: 'Crew room' }).click();
@@ -547,7 +563,7 @@ test('a build made with no relay has no crew entries, opens no socket, and ignor
   // It is a built game being looked at, not a dev server that happens to sit on that port.
   expect(await player.page.locator('script[src*="/assets/"]').count(), 'a built page').toBeGreaterThan(0);
   await expect(player.page.locator('.iw-lobby-col .iw-mi')).toHaveCount(7);
-  expect(await player.page.locator('.iw-lobby-col .iw-mi .iw-label').allInnerTexts()).toEqual(['Continue', 'New Game', 'Settings', 'Full screen', 'How to Play', 'Feedback', 'Credits']);
+  expect(await player.page.locator('.iw-lobby-col .iw-mi .iw-label').allInnerTexts()).toEqual(['Continue', 'New Game', 'Settings', 'Full screen', 'How to Play', 'Changelog', 'Feedback', 'Credits']);
   await expect(player.page.locator('.iw-panel')).toHaveCount(0);
   // (The build drops the crew lobby whole: the session does not even keep a place for one.)
   expect(await player.page.evaluate(() => (window as unknown as { portage: { session: any } }).portage.session.crew ?? null)).toBeNull();
@@ -564,10 +580,11 @@ test('a build made with no relay has no crew entries, opens no socket, and ignor
   await player.page.getByRole('button', { name: 'New Game' }).click();
   await player.page.locator('.iw-panel-save_slots').getByRole('button', { name: 'New game here' }).first().click();
   await pick(player.page);
+  await skipOpening(player.page);
   await inGame(player.page);
   await player.page.keyboard.press('Escape');
   // (The menu is drawn on the frame after the key: look until it is there.)
-  await expect(player.page.locator('.iw-panel-pause .iw-mi .iw-label')).toHaveText(['Resume', 'Settings', 'Full screen', 'How to Play', 'Feedback', 'Save and quit to the lobby']);
+  await expect(player.page.locator('.iw-panel-pause .iw-mi .iw-label')).toHaveText(['Resume', 'Settings', 'Full screen', 'How to Play', 'Changelog', 'Feedback', 'Save and quit to the lobby']);
   expect(await player.page.evaluate(() => (window as unknown as { socketsMade: string[] }).socketsMade), 'sockets the page made').toEqual([]);
   expect(player.sockets).toEqual([]);
   expect(problems).toEqual([]);
@@ -622,4 +639,132 @@ test('under the live site\'s security policy, a relay on the site\'s own host wo
   await expect(stopped.page.locator('.iw-panel-crew_host .iw-crew-status')).toHaveText('The relay cannot be reached. Check your connection and try again.', { timeout: 30_000 });
   expect(blocked.some((line) => /Content Security Policy|connect-src/.test(line)), 'the browser says the policy stopped it').toBe(true);
   for (const context of [hostContext, guestContext, blockedContext]) await context.close();
+});
+
+test('neighbouring camps in one room pack independently and move together after a reconnect', async ({ browser }) => {
+  const problems: string[] = [];
+  const contexts = await Promise.all([profile(browser), profile(browser)]);
+  try {
+    const [{ page: host }, { page: guest }] = await Promise.all(contexts.map((context, i) =>
+      arrive(context, BASE, problems, i ? 'Sam' : 'Luc')));
+    for (const page of [host, guest]) page.setDefaultTimeout(15000);
+    const code = await hostByClicks(host, 'Luc');
+    await boardAtPutIn(host);
+    await hold(host, 'KeyW', 2800);
+    await expect.poll(async () => (await read(host)).canoeBeached).toBe(false);
+    await joinByClicks(guest, code, 'Sam');
+    await inGame(guest);
+    await expect.poll(async () => (await read(host)).players.length).toBe(2);
+    const pages = [host, guest];
+    const both = async (action: (page: Page) => Promise<unknown>) => { await Promise.all(pages.map(action)); };
+    const press = (key: string) => both((page) => page.keyboard.press(key));
+    const gear = (page: Page) => stage(page, `return portage.session.game.camp
+      .map((p) => [p.owner, p.station, p.islandId]).sort();`);
+    const check = async (islandId: string | null) => both((page) =>
+      expect.poll(() => gear(page), { timeout: 12000 }).toEqual([[0, 'bench', islandId], [1, 'fire', islandId]]));
+    // Skip the two paddles. Only the host sets the beach and starting supplies.
+    // The crew members land and each click their own build, pack and unpack controls.
+    const beach = async (id: 'home_knoll' | 'cabin_roofs') => {
+      await stage(host, `
+        const g = portage.session.game;
+        const b = sim.landingBerth('${id}', g.canoe.hullTier);
+        Object.assign(g.canoe, { position: { x: b.x, y: 0, z: b.z }, heading: b.heading,
+          speed: 0, beached: true, waterLevel: 0, lastBeached: { ...b, islandId: '${id}' } });
+        if (!g.camp.length) for (const p of g.players) {
+          p.backpack = sim.CAMP_COSTS[p.id ? 'fire' : 'bench'].map((s) => ({...s}));
+        }`);
+      await both((page) => expect.poll(async () => (await read(page)).canoeBeached).toBe(true));
+      // A guest can already have the new canoe position while still showing
+      // the previous interaction. Wait for both paddlers to see the landing.
+      await both((page) => expect(page.locator('.iw-prompt-text').first()).toHaveText('Land', { timeout: 12000 }));
+      await press('KeyF');
+      await both((page) => expect.poll(async () => (await read(page)).players.map((p) => p.mode)).toEqual(['foot', 'foot']));
+      await press('KeyB');
+      await both((page) => expect(page.locator('.iw-fieldpack')).toBeVisible());
+    };
+    const finish = async (title: RegExp) => {
+      await both((page) => expect(page.locator('.iw-shown-title')).toHaveText(title));
+      await press('Space');
+      await both((page) => expect(page.locator('.iw-shown-title')).toHaveCount(0));
+    };
+    await beach('home_knoll');
+    await Promise.all(pages.map((page, i) => page.locator(i ? '[data-shore=fire]' : '[data-shore=bench]')
+      .getByRole('button', { name: 'Build', exact: true }).click()));
+    await finish(/built/);
+    await check('home_knoll');
+    await press('KeyM');
+    await both((page) => expect(page.locator('.iw-site-pin')).toHaveCount(1));
+    const mapView = (page: Page) => page.locator('.iw-chart').evaluate(card => {
+      const window = card.querySelector('canvas')!.getBoundingClientRect();
+      const sheet = card.querySelector('.iw-chart-layer')!.getBoundingClientRect();
+      return {
+        zoom: sheet.width / Math.min(window.width, window.height * 3000 / 2200),
+        x: (window.top + window.height / 2 - sheet.top) / sheet.height * 2200 - 1100,
+      };
+    });
+    await both(async page => {
+      const local = await read(page);
+      await page.locator('.iw-panel-map:not([data-turning]) [data-chart-tool="locate"]').click();
+      const view = await mapView(page);
+      expect(view.zoom).toBeCloseTo(5, 3);
+      expect(view.x).toBeCloseTo(local.players.find(player => player.id === local.localPlayerId)!.x, 1);
+    });
+    await guest.keyboard.press('0');
+    await expect(guest.locator('.iw-chart')).not.toHaveAttribute('data-zoomed', '');
+    await expect(host.locator('.iw-chart')).toHaveAttribute('data-zoomed', '');
+    const names = async (page: Page, first: string, second: string) => {
+      const card = page.locator('[data-camp-zoom="home_knoll"]');
+      await expect(card).toContainText(first);
+      await expect(card).toContainText(second);
+    };
+    await names(host, 'You · Workbench', 'Sam · Campfire');
+    await names(guest, 'Luc · Workbench', 'You · Campfire');
+    if (SHOTS) {
+      await host.mouse.move(5, 5);
+      await host.waitForTimeout(1100);
+      await host.screenshot({ path: `${SHOTS}/camp-crew.jpg`, quality: 94 });
+    }
+    await host.locator('.iw-site-pin').click();
+    expect((await mapView(host)).zoom).toBeCloseTo(6, 3);
+    await expect(guest.locator('.iw-chart')).not.toHaveAttribute('data-zoomed', '');
+    if (SHOTS) {
+      await host.waitForTimeout(550);
+      await host.screenshot({ path: `${SHOTS}/camp-close.jpg`, quality: 94 });
+    }
+    await host.keyboard.press('0');
+    await press('KeyB');
+    await both((page) => page.getByRole('button', { name: 'Shore camp', exact: true }).first().click());
+    await both((page) => page.getByRole('button', { name: 'Pack camp (1)' }).click());
+    await finish(/Camp packed/);
+    await check(null);
+    await press('Escape');
+    await both((page) => expect(page.locator('.iw-fieldpack')).toHaveCount(0));
+    await stage(guest, 'portage.session.crew.wire.socket.close();');
+    await expect(guest.locator('.iw-toast', { hasText: 'Back with the crew.' })).toBeVisible({ timeout: 20000 });
+    await expect(guest.locator('.iw-toast', { hasText: 'Trying again.' })).toHaveCount(0);
+    await expect(host.locator('.iw-toast', { hasText: 'Sam is away' })).toHaveCount(0);
+    await check(null);
+    await both((page) => expect(page.locator('.iw-prompt-text').first()).toHaveText('Board the canoe', { timeout: 12000 }));
+    await press('KeyF');
+    await both((page) => expect.poll(async () => (await read(page)).players.map((p) => p.mode)).toEqual(['canoe', 'canoe']));
+    await beach('cabin_roofs');
+    await both((page) => page.getByRole('button', { name: /^Unpack camp/ }).click());
+    await finish(/Camp set up/);
+    await check('cabin_roofs');
+    await press('KeyM');
+    await both(async (page) => {
+      await expect(page.locator('[data-camp-zoom="home_knoll"]')).toHaveCount(0);
+      await expect(page.locator('[data-camp-zoom="cabin_roofs"]')).toContainText('Workbench');
+      await expect(page.locator('.iw-site-pin')).toHaveCount(1);
+    });
+    if (SHOTS) {
+      await guest.mouse.move(5, 5);
+      await guest.waitForTimeout(1100);
+      await guest.screenshot({ path: `${SHOTS}/camp-rejoined.jpg`, quality: 94 });
+    }
+    expect((await read(guest)).mismatches).toBe(0);
+    expect(problems).toEqual([]);
+  } finally {
+    await Promise.all(contexts.map((context) => context.close()));
+  }
 });

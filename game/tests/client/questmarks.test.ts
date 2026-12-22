@@ -59,8 +59,8 @@ const marks = (nodes: ViewNode[]): ViewNode[] =>
 describe('the red ! on what an open quest asks for', () => {
   it('marks the tools and the hull "Ribs and rails" asks for, and nothing a later quest wants', () => {
     const state = atQuest('ribs_and_rails');
-    // Saw and hammer are made at the bench. The pry bar is found, not made: there is no recipe to mark.
-    expect(marked(state)).toEqual(['hammer', 'saw']);
+    // The crew can make all three tools at the bench, or collect the depot's pry bar.
+    expect(marked(state)).toEqual(['hammer', 'pry_bar', 'saw']);
     expect(craftRows(state).find((recipe) => recipe.recipeId === 'saw')!.questText).toBe('For Ribs and rails');
     // The ribbed hull is the next hull: marked. The port outrigger is the next quest's: not yet.
     expect(markedParts(state)).toEqual(['hull']);
@@ -73,7 +73,7 @@ describe('the red ! on what an open quest asks for', () => {
     const hammerStep = QUEST_LIST.find((quest) => quest.id === 'ribs_and_rails')!.objectives
       .findIndex((objective) => objective.type === 'have_tool' && objective.toolId === 'hammer');
     state.quests.ribs_and_rails.progress[hammerStep] = 1;
-    expect(marked(state)).toEqual(['saw']);
+    expect(marked(state)).toEqual(['pry_bar', 'saw']);
     state.quests.ribs_and_rails.status = 'completed';
     state.quests.steady_now.status = 'active';
     expect(marked(state)).toEqual([]);
@@ -99,7 +99,7 @@ describe('the red ! on what an open quest asks for', () => {
   it('is the crew\'s: a guest sees the same marks as the host', () => {
     const state = atQuest('ribs_and_rails', 3);
     expect(marked(state, 1)).toEqual(marked(state, 0));
-    expect(marked(state, 2)).toEqual(['hammer', 'saw']);
+    expect(marked(state, 2)).toEqual(['hammer', 'pry_bar', 'saw']);
     expect(markedParts(state, 1)).toEqual(markedParts(state, 0));
   });
 
@@ -108,16 +108,25 @@ describe('the red ! on what an open quest asks for', () => {
     // On C the stump bench's card carries it: the hands make nothing this quest asks for (Round 4).
     const crafting = panelView({ ...buildCraftingPanel(state), title: 'Crafting', close: CLOSE });
     expect(marks(crafting).length).toBe(1);
-    // On the stump bench's own menu: its card, the saw and the hammer.
+    // On the stump bench's own menu, its card and the three tools.
     const bench = panelView({ ...buildCraftingPanel(state, 0, undefined, 'bench'), title: 'Stump bench', close: CLOSE });
     const drawn = [...marks(crafting), ...marks(bench)];
-    expect(drawn.length).toBe(4);
+    expect(drawn.length).toBe(5);
     for (const mark of drawn) {
       expect(collectText([mark])).toBe('!');
       expect(mark.attributes.title).toBe('For Ribs and rails');
     }
-    // One on the hull's row, and one on the canoe builder's own card in the row of icons.
+    // The guide marks the builder tab, group and hull. The list marks the tab and the hull.
     const builder = panelView({ ...buildCanoeBuilderPanel(state), title: 'Canoe builder', close: CLOSE });
-    expect(marks(builder).length).toBe(2);
+    const list = panelView({
+      ...buildCanoeBuilderPanel(state, 0, 'builder', undefined, undefined, undefined, { id: 'hull-2', view: 'list' }),
+      title: 'Canoe builder', close: CLOSE,
+    });
+    expect(marks(builder)).toHaveLength(3);
+    expect(marks(list)).toHaveLength(2);
+    for (const mark of [...marks(builder), ...marks(list)]) {
+      expect(collectText([mark])).toBe('!');
+      expect(mark.attributes.title).toBe('For Ribs and rails');
+    }
   });
 });

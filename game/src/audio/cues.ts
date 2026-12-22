@@ -16,7 +16,7 @@ import { noteFrequency } from './graph.ts';
 import {
   bowed, bubble, creak, glass, gravel, hullThump, metalPing, pad, pluck, rustle, waterSplash, woodKnock,
 } from './instruments.ts';
-import { COUNTRY_CUES } from './country.ts';
+import { BELL_PULL, COUNTRY_CUES } from './country.ts';
 import type { CountryCueName } from './country.ts';
 import type { VoiceBuilder } from './voices.ts';
 
@@ -28,10 +28,10 @@ export type CueName =
   | 'scavenge_chop' | 'scavenge_pry' | 'scavenge_rummage' | 'scavenge_pick' | 'scavenge_splash'
   | 'harvest_blocked' | 'node_depleted'
   | 'craft_hands' | 'craft_fire' | 'craft_bench' | 'craft_smoker' | 'craft_forge'
-  | 'eat' | 'drink' | 'bail'
+  | 'eat' | 'drink' | 'bail' | 'bell_pull'
   | 'attachment_built' | 'hull_upgraded'
   | 'quest_started' | 'quest_advanced' | 'quest_ready' | 'quest_completed'
-  | 'bottle_found' | 'cache_hauled'
+  | 'bottle_found' | 'cache_hauled' | 'paper_turn' | 'map_case'
   | 'storm_warning' | 'rough_water' | 'swamping_warning'
   | 'capsized' | 'exhausted' | 'washed_ashore'
   | 'beached' | 'launched' | 'boarded' | 'landed' | 'slept'
@@ -406,6 +406,25 @@ export const CUES: Record<CueName, CueDefinition> = {
   },
 
   // --- Finds ---------------------------------------------------------------------
+  // The page brushes across the binding. On the plane it follows the snap of the catch.
+  paper_turn: {
+    priority: 2, minimumInterval: .4, reverb: .09,
+    play(voice) {
+      rustle(voice, { at: .13, gain: .055, seconds: .09, brightness: 1.42 });
+      rustle(voice, { at: .24, gain: .108, seconds: .28, brightness: 1.19 });
+      woodKnock(voice, { at: .47, frequency: 492, gain: .055, decay: .055 });
+    },
+  },
+  map_case: {
+    priority: 3, minimumInterval: .6, reverb: .32,
+    play(voice) {
+      metalPing(voice, { frequency: 1340, gain: .108, decay: .074 });
+      woodKnock(voice, { at: .085, frequency: 430, gain: .115, decay: .058 });
+      metalPing(voice, { at: .102, frequency: 1948, gain: .062, decay: .22 });
+      glass(voice, { at: .58, frequency: pitch('A6'), gain: .047, decay: 1.3 });
+      glass(voice, { at: .73, frequency: pitch('E6'), gain: .049, decay: 1.6 });
+    },
+  },
   // The jar under its flat stone: the stone lifted off grit, the tin lid turned three times, the seal letting go,
   // the paper unfolded, and the small sparkle of a find.
   bottle_found: {
@@ -959,6 +978,7 @@ export const CUES: Record<CueName, CueDefinition> = {
   },
 
   // --- The country (`country.ts`): played from the clock and the place, here so the lab can play each one ------
+  bell_pull: BELL_PULL,
   ...COUNTRY_CUES,
 };
 
@@ -1034,6 +1054,7 @@ type EventOf<Type extends GameEventType> = Extract<GameEvent, { type: Type }>;
 /** State the engine saw last, for the few cues that need more than the event. */
 export interface CueLookup {
   state: GameState | null;
+  bellDistance?: number;
 }
 
 type CueResolver<Type extends GameEventType> = (event: EventOf<Type>, lookup: CueLookup) => CueRequest | null;
@@ -1070,11 +1091,16 @@ export const EVENT_CUES: EventCueTable = {
   bottle_found: 'bottle_found',
   cache_hauled: 'cache_hauled',
   quest_started: 'quest_started',
-  quest_advanced: 'quest_advanced',
+  quest_advanced: (event) => ({ cue: event.tinkSignal ? 'country_clicks' : 'quest_advanced' }),
   quest_ready: 'quest_ready',
   quest_completed: 'quest_completed',
   hull_upgraded: 'hull_upgraded',
   attachment_built: 'attachment_built',
+  finish_earned: (event) => ({ cue: event.finish === 'pilot' ? 'map_case' : 'bottle_found' }),
+  pilot_read: 'paper_turn',
+  bell_rung: (_, { bellDistance }) => ({ cue: 'bell_pull', distance: bellDistance }),
+  canoe_painted: 'item_gained',
+  camp_changed: (event) => ({ cue: event.action === 'pack' ? 'item_gained' : 'attachment_built' }),
   // Silent: the rain, wind and storm layers follow the weather itself and cross-fade.
   weather_changed: null,
   storm_warning: 'storm_warning',
@@ -1095,7 +1121,7 @@ export const EVENT_CUES: EventCueTable = {
   slept: 'slept',
   region_entered: (event) => ({ cue: 'region_entered', regionId: event.regionId }),
   island_discovered: 'island_discovered',
-  // Silent: the arrival card is a thing to see. With the cards switched off, nothing at all marks the moment.
+  // The discovery sound follows the banner, which may wait behind a panel.
   place_reached: null,
   fog_turned_back: 'fog_turned_back',
   meter_low: (event) => ({

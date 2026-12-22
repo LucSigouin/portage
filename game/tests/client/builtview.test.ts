@@ -1,8 +1,4 @@
-/**
- * The built view: building from the canoe builder steps the panel aside and holds one still, framed view of the
- * canoe for six seconds, then gives the screen back. In a crew every player gets it. Checked here with no browser: when it begins and for whom,
- * what ends it, that the camera pose is one pose and frames the canoe, and that the screen comes back as it was.
- */
+/** Live build zoom, camera framing, return to the builder and crew votes. */
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../../src/client/app.ts';
 import type { App } from '../../src/client/app.ts';
@@ -11,7 +7,6 @@ import {
   askEnded, crewBuilt, ownBuilt,
 } from '../../src/client/builtview.ts';
 import type { CanoeBounds } from '../../src/client/builtview.ts';
-import { surfaceFromState } from '../../src/client/camera.ts';
 import type { CameraPose } from '../../src/client/camera.ts';
 import { createSilentAudio } from '../../src/client/contracts.ts';
 import type { FrameInfo, GameInterface, InterfaceModel, WorldView } from '../../src/client/contracts.ts';
@@ -79,28 +74,39 @@ const run = (app: App, seconds: number, frame = FIXED_STEP): void => {
 };
 
 describe('the built view begins when the player builds from the canoe builder', () => {
-  it('holds the screen for six seconds, with the panel still open behind it and the game still frozen', () => {
+  it('runs the game during a brief zoom and restores the builder afterwards', () => {
     const { app, models } = atBuilder(readyToPatch());
     const session = app.session;
+    session.game!.canoe.waterLevel = 22;
     session.handleIntent({ type: 'command', command: { type: 'upgrade_hull' } });
     expect(session.game!.canoe.hullTier).toBe(1);
+    expect(session.game!.canoe.waterLevel).toBe(0);
     expect(session.builtView).toEqual({ piece: { kind: 'hull', tier: 1 }, secondsLeft: BUILT_VIEW_SECONDS });
-    // Six seconds: Luc asked for three to five more than the old two.
-    expect(BUILT_VIEW_SECONDS).toBeGreaterThanOrEqual(5);
-    expect(BUILT_VIEW_SECONDS).toBeLessThanOrEqual(7);
+    expect(BUILT_VIEW_SECONDS).toBeLessThan(3);
     expect(session.panels.stack).toEqual(['canoe_builder']);
-    expect(session.paused).toBe(true);
+    expect(session.paused).toBe(false);
+    const start = session.game!.tick;
     run(app, BUILT_VIEW_SECONDS - 0.2);
+    expect(session.game!.tick).toBeGreaterThan(start);
     expect(session.builtView).not.toBeNull();
     // The model says what was built, in the builder's own words, and keeps the panel it will give back.
     expect(models.at(-1)!.built).toEqual({
-      kicker: 'Hull rebuilt', title: 'Patched canoe', text: HULL_TIERS[1].description, hint: 'Any key', dismiss: { type: 'end_built_view' },
+      kicker: 'Hull rebuilt', title: 'Patched canoe', text: expect.stringContaining('Both seams are dry'), hint: 'Any key', dismiss: { type: 'end_built_view' },
     });
     expect(models.at(-1)!.panel?.id).toBe('canoe_builder');
     run(app, 0.3);
     expect(session.builtView).toBeNull();
     expect(models.at(-1)!.built).toBeNull();
     expect(session.panels.stack).toEqual(['canoe_builder']);
+  });
+
+  it('keeps the builder visible with reduced camera motion', () => {
+    const { app } = atBuilder(readyToPatch());
+    app.session.settings.accessibility.reduceCameraMotion = true;
+    app.session.handleIntent({ type: 'command', command: { type: 'upgrade_hull' } });
+    expect(app.session.game!.canoe.hullTier).toBe(1);
+    expect(app.session.builtView).toBeNull();
+    expect(app.session.paused).toBe(true);
   });
 
   it('shows an attachment by its own name', () => {
@@ -153,8 +159,17 @@ describe('the built view ends', () => {
     return made;
   };
 
-  it('at once on any key, and the key does nothing else', () => {
-    for (const key of ['Escape', 'KeyB', 'Tab', 'Space', 'KeyW', 'ShiftLeft']) {
+  it('lets a fresh movement key walk out of the zoom without waiting for the builder', () => {
+    const { app } = building();
+    app.session.keyDown('KeyW');
+    expect(app.session.builtView).toBeNull();
+    expect(app.session.panels.stack).toEqual([]);
+    app.frame(FIXED_STEP);
+    expect(app.session.lastInput.moveY).toBe(1);
+  });
+
+  it('returns to the builder on a menu or action key without triggering a second action', () => {
+    for (const key of ['Escape', 'KeyB', 'Tab', 'Space']) {
       const { app } = building();
       app.session.keyDown(key);
       expect(app.session.builtView, key).toBeNull();
@@ -196,8 +211,8 @@ describe('the built view ends', () => {
   });
 });
 
-describe('the built view is a cut to one still pose, and a cut back', () => {
-  it('hands the look one pose for as long as it lasts, then the chase camera\'s pose from before, unchanged', () => {
+describe('the camera zooms into the build and returns', () => {
+  it('eases the lens in and out while the world keeps running', () => {
     const made = atBuilder(readyToPatch());
     const { app, poses, frames } = made;
     // The player has turned the camera their own way: that is the view to come back to.
@@ -209,21 +224,22 @@ describe('the built view is a cut to one still pose, and a cut back', () => {
     const from = poses.length;
     run(app, BUILT_VIEW_SECONDS - 0.2);
     const held = poses.slice(from);
-    expect(held.length).toBeGreaterThan(60);
-    // One pose: the very first frame is already it (a cut, no travel), and every frame after is the same.
-    for (const pose of held) expect(pose).toEqual(held[0]);
-    expect(held[0]).not.toEqual(before);
-    expect(held[0]).toEqual(builtViewPose(app.session.game!, { kind: 'hull', tier: 1 }, made.bounds.value, surfaceFromState(app.session.game!)));
-    // Through its own lens, not the game's.
-    expect(held[0].fieldOfView).toBe(BUILT_VIEW_FIELD);
-    expect(before.fieldOfView).not.toBe(BUILT_VIEW_FIELD);
-    // The look is told no panel covers the view while it lasts.
-    expect(frames.slice(from).every((frame) => frame.panelOpen === false && frame.paused)).toBe(true);
+    const lenses = held.map(pose => pose.fieldOfView);
+    expect(lenses[0]).toBeCloseTo(before.fieldOfView, 0);
+    expect(Math.min(...lenses)).toBeCloseTo(BUILT_VIEW_FIELD, 0);
+    expect(lenses.at(-1)).toBeGreaterThan(BUILT_VIEW_FIELD + 10);
+    for (let i = 1; i < held.length; i++) {
+      expect(Math.abs(lenses[i] - lenses[i-1])).toBeLessThan(3);
+      const a = held[i-1].position, b = held[i].position;
+      expect(Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)).toBeLessThan(1);
+    }
+    expect(frames.slice(from).every(frame => !frame.panelOpen && !frame.paused)).toBe(true);
+    expect(frames.slice(from).every(frame => frame.inspectingBuild)).toBe(true);
     run(app, 0.4);
     expect(app.session.builtView).toBeNull();
-    // Cut back: the first frame after is the view the player left, to the last digit.
     expect(poses.at(-1)).toEqual(before);
     expect(frames.at(-1)!.panelOpen).toBe(true);
+    expect(frames.at(-1)!.inspectingBuild).toBe(false);
   });
 
   it('does not let the mouse turn the held view, nor leave the chase camera turned when it ends', () => {
@@ -241,7 +257,8 @@ describe('the built view is a cut to one still pose, and a cut back', () => {
     app.session.input.wheel(300);
     app.session.input.pointerUp();
     app.frame(FIXED_STEP);
-    expect(poses.at(-1)).toEqual(held);
+    expect(poses.at(-1)!.fieldOfView).toBeLessThan(held.fieldOfView);
+    expect(app.camera.yaw).toBeCloseTo(-0.4);
     app.session.keyDown('Space');
     app.frame(FIXED_STEP);
     expect(poses.at(-1)).toEqual(before);
@@ -444,10 +461,8 @@ describe('in a crew the built view is everyone\'s', () => {
     expect(app.session.builtView).toEqual({ piece: { kind: 'hull', tier: 1 }, secondsLeft: BUILT_VIEW_SECONDS, by });
     run(app, 0.5);
     expect(models.at(-1)!.built).toMatchObject({ kicker: `Hull rebuilt by ${by}`, title: 'Patched canoe', hint: 'Any key' });
-    // One still pose, and not the chase camera's.
-    expect(poses.at(-1)!.fieldOfView).toBe(BUILT_VIEW_FIELD);
-    expect(poses.at(-1)).toEqual(poses.at(-2));
-    // Six seconds, then the screen is theirs again: the panel they had, the camera they had.
+    expect(poses.at(-1)!.fieldOfView).toBeLessThan(before.fieldOfView);
+    expect(poses.at(-1)!.fieldOfView).toBeGreaterThan(BUILT_VIEW_FIELD);
     run(app, BUILT_VIEW_SECONDS - 0.7);
     expect(app.session.builtView).not.toBeNull();
     run(app, 0.3);
@@ -471,7 +486,7 @@ describe('in a crew the built view is everyone\'s', () => {
     return { made, game, mateId: mate.id };
   };
 
-  it('a crewmate who was walking stands still through the view and after it, until they press again', () => {
+  it('a crewmate who was walking keeps moving when the vote succeeds', () => {
     const { made: { app }, game, mateId } = withMate();
     const walking = (): boolean => app.session.lastInput.moveX !== 0 || app.session.lastInput.moveY !== 0;
     app.session.keyDown('KeyW');
@@ -484,22 +499,12 @@ describe('in a crew the built view is everyone\'s', () => {
     expect(walking()).toBe(true);
     expect(dispatch(game, { type: 'vote_build', yes: true }, 0).ok).toBe(true);
     app.frame(FIXED_STEP);
-    expect(app.session.builtView?.by).toBe(crewName(game, mateId));
-    // The key is still down under their finger: its repeats are not presses, and nothing walks.
-    app.session.keyDown('KeyW', true);
-    run(app, 0.5);
-    expect(app.session.builtView).not.toBeNull();
-    expect(walking()).toBe(false);
-    run(app, BUILT_VIEW_SECONDS);
     expect(app.session.builtView).toBeNull();
-    app.session.keyDown('KeyW', true);
+    run(app, 0.5);
+    expect(walking()).toBe(true);
+    app.session.keyUp('KeyW');
     run(app, 0.2);
     expect(walking()).toBe(false);
-    // Let go and press again: they walk.
-    app.session.keyUp('KeyW');
-    app.session.keyDown('KeyW');
-    run(app, 0.2);
-    expect(walking()).toBe(true);
   });
 
   it('the bot\'s screen is left alone, and so is a hidden tab', () => {
@@ -629,7 +634,7 @@ describe('in a crew the built view is everyone\'s', () => {
     tick(1);
     expect(game.canoe.hullTier).toBe(0);
     expect(guest.app.session.builtView).toBeNull();
-    // A hull the host then rebuilds is shown to the guest as the host's, over the wire, for its six seconds.
+    // A hull the host then rebuilds is shown to the guest as the host's, over the wire, for its full duration.
     for (const { itemId, count } of HULL_TIERS[1].cost) give(game, itemId, count, 'cargo');
     expect(dispatch(game, { type: 'upgrade_hull' }, 0).ok).toBe(true);
     // In a crew the host asks too (`sim/vote.ts`, round 7): the guest says yes on their own screen.
@@ -746,7 +751,7 @@ describe('the built view and the crew\'s vote', () => {
     expect(host.app.session.builtView?.by).toBeUndefined();
     expect(host.models.at(-1)!.built?.kicker).toBe('Hull rebuilt');
     expect(guest.app.session.builtView).toMatchObject({ piece: { kind: 'hull', tier: 1 }, by: crewName(game, 0) });
-    // Its six seconds, with no panel under it, then the screen is theirs.
+    // The full reveal, with no panel under it, then the screen is theirs.
     tick(BUILT_VIEW_SECONDS - 1.5);
     expect(host.app.session.builtView).not.toBeNull();
     tick(1.5);
@@ -859,5 +864,165 @@ describe('the built view and the crew\'s vote', () => {
     expect(game.canoe.hullTier).toBe(1);
     expect(host.app.session.builtView).toEqual({ piece: { kind: 'hull', tier: 1 }, secondsLeft: BUILT_VIEW_SECONDS });
     void guest;
+  });
+});
+
+describe('the shore camp view', () => {
+  function ashore(): GameState {
+    const state = readyToPatch();
+    expect(dispatch(state, { type: 'board' }).ok).toBe(true);
+    expect(dispatch(state, { type: 'disembark' }).ok).toBe(true);
+    return state;
+  }
+
+  it('shows each successful change from the open camp plan and gives back the same panel and chase view', () => {
+    const state = ashore();
+    give(state, 'stone', 2);
+    give(state, 'driftwood', 2);
+    const { app, poses, models } = atBuilder(state);
+    const session = app.session;
+    const yaw = app.camera.yaw;
+    session.handleIntent({ type: 'select_boat_tab', tab: 'camp' });
+    session.handleIntent({ type: 'command', command: { type: 'build_camp', station: 'fire' } });
+    app.frame(FIXED_STEP);
+    expect(models.at(-1)!.built).toMatchObject({ shore: true, title: 'Campfire built' });
+    expect(poses.at(-1)?.fieldOfView).toBe(56);
+    run(app, 1.6);
+    expect(session.builtView).toBeNull();
+    expect(session.panels.boatTab).toBe('camp');
+    session.handleIntent({ type: 'command', command: { type: 'pack_camp' } });
+    app.frame(FIXED_STEP);
+    expect(models.at(-1)!.built).toMatchObject({ title: 'Camp packed', text: 'Campfire' });
+    session.keyDown('Escape');
+    expect(session.builtView).toBeNull();
+    expect(session.panels.stack).toEqual(['canoe_builder']);
+    session.handleIntent({ type: 'command', command: { type: 'unpack_camp' } });
+    app.frame(FIXED_STEP);
+    expect(models.at(-1)!.built).toMatchObject({ title: 'Camp set up', text: 'Campfire' });
+    run(app, 2.6);
+    expect(session.builtView).toBeNull();
+    expect(app.camera.yaw).toBeCloseTo(yaw);
+  });
+
+  it('walks straight out of the camp reveal on a new movement key, including a remapped one', () => {
+    const state = ashore();
+    give(state, 'stone', 2);
+    give(state, 'driftwood', 2);
+    const { app, models } = atBuilder(state);
+    const session = app.session;
+    const bindings = session.settings.controls.keyBindings;
+    bindings.moveForward = ['KeyG', 'ArrowUp'];
+    session.input.configure({ keyBindings: bindings });
+    session.handleIntent({ type: 'select_boat_tab', tab: 'camp' });
+    session.handleIntent({ type: 'command', command: { type: 'build_camp', station: 'fire' } });
+    app.frame(FIXED_STEP);
+    expect(models.at(-1)!.built?.hint).toBe('G to walk · Esc for camp');
+    session.keyDown('KeyG', true);
+    expect(session.builtView).not.toBeNull();
+    const { x, z } = state.players[0].position;
+    session.keyDown('KeyG');
+    expect(session.builtView).toBeNull();
+    expect(session.panels.stack).toEqual([]);
+    run(app, .18);
+    session.keyUp('KeyG');
+    const after = state.players[0].position;
+    expect(Math.hypot(after.x - x, after.z - z)).toBeGreaterThan(.15);
+  });
+
+  function turnedAway(action: 'pack_camp' | 'unpack_camp') {
+    const state = ashore();
+    give(state, 'stone', 2);
+    give(state, 'driftwood', 2);
+    expect(dispatch(state, { type: 'build_camp', station: 'fire' }).ok).toBe(true);
+    if (action === 'unpack_camp') expect(dispatch(state, { type: 'pack_camp' }).ok).toBe(true);
+    drainEvents(state);
+    const { app, poses } = atBuilder(state);
+    const player = state.players[0];
+    const yaw = player.heading > 0 ? player.heading - Math.PI : player.heading + Math.PI;
+    app.camera.setOrbit({ yaw, pitch: .42, distance: 6.5 });
+    const { session } = app;
+    session.handleIntent({ type: 'select_boat_tab', tab: 'camp' });
+    session.handleIntent({ type: 'command', command: { type: action } });
+    app.frame(FIXED_STEP);
+    expect(session.builtView?.piece.kind).toBe('camp');
+    const { position, target } = poses.at(-1)!;
+    const shown = Math.atan2(target.x - position.x, position.z - target.z);
+    expect(Math.cos(shown - app.camera.yaw)).toBeCloseTo(-1);
+    return { app, session, player, shown, yaw };
+  }
+
+  it('waits for a fresh direction after Shift and runs out of a packed camp', () => {
+    const { app, session, player, shown } = turnedAway('pack_camp');
+    session.keyDown('ShiftLeft');
+    run(app, .1);
+    session.keyDown('KeyW', true);
+    expect(session.builtView).not.toBeNull();
+    expect(session.panels.stack).toEqual(['canoe_builder']);
+    session.keyDown('KeyW');
+    app.frame(FIXED_STEP);
+    expect(session.panels.stack).toEqual([]);
+    expect(session.lastInput).toMatchObject({ moveY: 1, run: true });
+    expect(session.lastInput.cameraYaw).toBeCloseTo(shown);
+    expect(player.running).toBe(true);
+    session.keyUp('ShiftLeft');
+    app.frame(FIXED_STEP);
+    expect(session.lastInput.run).toBe(false);
+  });
+
+  it('walks forward along the visible unpack view from the first step and keeps zoom and pitch', () => {
+    const { app, session, player, shown } = turnedAway('unpack_camp');
+    const { x, z } = player.position;
+    session.keyDown('KeyW');
+    app.frame(FIXED_STEP);
+    expect(session.lastInput.cameraYaw).toBeCloseTo(shown);
+    run(app, .15);
+    expect((player.position.x - x) * Math.sin(shown) - (player.position.z - z) * Math.cos(shown)).toBeGreaterThan(.15);
+    expect(app.camera.yaw).toBeCloseTo(shown);
+    expect(app.camera.pitch).toBeCloseTo(.42);
+    expect(app.camera.distance).toBeCloseTo(6.5);
+  });
+
+  it('uses the bound run key, including a release before moving sideways', () => {
+    const { app, session, shown } = turnedAway('pack_camp');
+    session.input.configure({ keyBindings: { ...session.input.keyBindings, run: ['KeyG'] } });
+    session.keyDown('KeyG');
+    session.keyUp('KeyG');
+    expect(session.builtView).not.toBeNull();
+    session.keyDown('KeyD');
+    app.frame(FIXED_STEP);
+    expect(session.lastInput).toMatchObject({ moveX: 1, moveY: 0, run: false });
+    expect(session.lastInput.cameraYaw).toBeCloseTo(shown);
+  });
+
+  it.each(['Escape', 'click', 'timeout'])('keeps the orbit and releases pending run on %s', (exit) => {
+    const { app, session, yaw } = turnedAway('pack_camp');
+    session.keyDown('ShiftRight');
+    if (exit === 'timeout') run(app, 2.6);
+    else if (exit === 'click') session.handleIntent({ type: 'end_built_view' });
+    else session.keyDown('Escape');
+    app.frame(FIXED_STEP);
+    expect(session.builtView).toBeNull();
+    expect(session.panels.stack).toEqual(['canoe_builder']);
+    expect(session.input.isHeld('run')).toBe(false);
+    expect(app.camera.yaw).toBeCloseTo(yaw);
+  });
+
+  it('skips the cut for reduced camera motion and never shows a failed build', () => {
+    const state = ashore();
+    const { app } = atBuilder(state);
+    const session = app.session;
+    session.handleIntent({ type: 'select_boat_tab', tab: 'camp' });
+    const build = () => {
+      session.handleIntent({ type: 'command', command: { type: 'build_camp', station: 'fire' } });
+      app.frame(FIXED_STEP);
+      expect(session.builtView).toBeNull();
+    };
+    build();
+    expect(state.camp).toHaveLength(0);
+    session.settings.accessibility.reduceCameraMotion = true;
+    give(state, 'stone', 2);
+    give(state, 'driftwood', 2);
+    build();
+    expect(state.camp).toHaveLength(1);
   });
 });

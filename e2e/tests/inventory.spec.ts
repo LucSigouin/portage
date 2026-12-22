@@ -2,7 +2,7 @@
  * The inventory grid in a real browser, headless (Luc's bugfix list, round 3).
  *
  * - the bag and a boat of 40 stacks fit the sheet at 1920x1080 and 1366x768: no page scroll, nothing cut, no mark;
- * - a tool is moved to another number by two clicks, and that number's key then takes it in hand;
+ * - the tool belt and supply shortcuts work independently, by keyboard and pointer;
  * - Shift+click sends a stack to the boat and back, and opens no menu;
  * - Q with the pointer on a tile drops that stack, refuses a tool with a line, and never switches the auto-paddle;
  * - Q with the pointer on no tile does nothing;
@@ -192,26 +192,99 @@ test('the bag and a boat of 40 stacks fit the sheet at 1920x1080 and 1366x768, a
   expect(problems).toEqual([]);
 });
 
-test('a tool goes to another number by two clicks, and that number\'s key then takes it in hand', async ({ page }) => {
+test('tools stay on the inventory belt and the quick keys leave the held tool alone', async ({ page }) => {
   const problems = watch(page);
   await showInventory(page, 8);
   const belt = (): Promise<(string | null)[]> => read(page, 'portage.app.lastModel.panel.belt.map((slot) => slot.toolId)');
   expect(await belt()).toEqual(['bailing_can', 'stone_knife', 'hatchet', null, null]);
   await page.locator('.iw-item-pick[data-detail="belt:hatchet:0"]').click();
-  await page.locator('.iw-tile-menu button', { hasText: 'To 5' }).click();
+  await page.locator('.iw-tile-menu button', { hasText: 'To V' }).click();
   await frames(page);
   expect(await belt()).toEqual(['bailing_can', 'stone_knife', null, null, 'hatchet']);
-  expect(await read(page, 'portage.app.lastModel.hud.hotbar.map((slot) => slot.toolId)')).toEqual(['bailing_can', 'stone_knife', null, null, 'hatchet']);
-  // Back in play: key 3, where it was, picks nothing; key 5 takes it in hand.
+  expect(await read(page, 'portage.app.lastModel.hud.hotbar.map((slot) => slot.itemId)')).toEqual([null, null, null, null, null]);
+  await page.locator('.iw-item-pick[data-detail="belt:hatchet:0"]').click();
+  await page.locator('.iw-tile-menu button', { hasText: 'Hold' }).click();
   await page.keyboard.press('Tab');
   await frames(page);
   expect(await read(page, 'portage.session.isOpen("inventory")')).toBe(false);
-  await page.keyboard.press('Digit3');
-  await frames(page);
-  expect(await read(page, 'player.selectedTool')).toBeNull();
   await page.keyboard.press('Digit5');
   await frames(page);
   expect(await read(page, 'player.selectedTool')).toBe('hatchet');
+  expect(problems).toEqual([]);
+});
+
+test('personal quick slots assign, swap, replace, drink and eat with live meters and warnings', async ({ page }) => {
+  const problems = watch(page);
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await showInventory(page, 8);
+  await read(page, `Object.assign(player, {
+    hunger: 10, thirst: 40, energy: 24,
+    backpack: [{ itemId: 'clean_water', count: 2 }, { itemId: 'berries', count: 4 }]
+  })`);
+  await read(page, "game.canoe.cargo = [{ itemId: 'stew', count: 2 }]");
+  const pick = (detail: string) => page.locator(`.iw-item-pick[data-detail="${detail}:0"]`).click();
+  const slot = (i: number) => page.locator(`.iw-supplies [data-slot="${i}"]`);
+  const values = page.locator('.iw-supply-value');
+  await expect(values).toHaveText(['10 / 100', '40 / 100', '24 / 100']);
+  await expect(page.locator('.iw-supplies .iw-slot')).toHaveCount(5);
+  await expect(page.locator('.iw-hotbar')).toBeHidden();
+  await pick('backpack:clean_water');
+  await page.keyboard.press('Digit1');
+  await expect(slot(0)).toContainText('×2');
+  await pick('backpack:berries');
+  await slot(1).click();
+  await expect(slot(1)).toContainText('×4');
+  expect(await read(page, 'player.backpack')).toEqual([]);
+  await slot(0).dragTo(slot(1));
+  await expect(slot(0)).toContainText('×4');
+  await expect(slot(1)).toContainText('×2');
+  await pick('cargo:stew');
+  await page.keyboard.press('Digit1');
+  await expect(slot(0)).toContainText('×2');
+  expect(await read(page, 'player.quickSlots')).toEqual([{ itemId: 'stew', count: 2 }, { itemId: 'clean_water', count: 2 }, null, null, null]);
+  expect(await read(page, 'game.canoe.cargo')).toEqual([{ itemId: 'berries', count: 4 }]);
+  await page.keyboard.press('Digit2');
+  await expect(values).toHaveText(['10 / 100', '80 / 100', '24 / 100']);
+  await page.keyboard.press('Escape');
+  const warning = page.locator('.iw-survival-warning');
+  await expect(warning).toContainText('Hungry');
+  await expect(page.locator('.iw-hotbar')).toBeVisible();
+  await page.keyboard.press('Digit1');
+  await expect(page.locator('.iw-hotbar .iw-supply-count')).toHaveText(['×1', '×1']);
+  await expect(warning).toHaveCount(0);
+  await page.keyboard.press('Tab');
+  await expect(values.nth(0)).toHaveText('55 / 100');
+  await expect(values.nth(1)).toHaveText('100 / 100');
+  await page.locator('.iw-clear-one').first().click();
+  await expect(slot(0)).toBeDisabled();
+  await page.locator('.iw-clear-slots').click();
+  await expect(slot(1)).toBeDisabled();
+  expect(await read(page, 'player.quickSlots ?? null')).toBeNull();
+  expect(await read(page, 'player.backpack')).toEqual([{ itemId: 'stew', count: 1 }, { itemId: 'clean_water', count: 1 }]);
+  expect(problems).toEqual([]);
+});
+
+test('all three survival warnings stay clear of meters and quick slots at maximum text size', async ({ page }) => {
+  const problems = watch(page);
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await showInventory(page, 8);
+  await read(page, "portage.session.handleIntent({ type: 'change_setting', setting: 'accessibility.uiScale', value: 1.5 })");
+  await frames(page);
+  const clear = await page.locator('.iw-clear-slots').boundingBox();
+  const meters = await page.locator('.iw-supply-meters').boundingBox();
+  expect(clear!.x + clear!.width).toBeLessThan(meters!.x);
+  await page.keyboard.press('Escape');
+  for (const [meter, text] of [['thirst', 'Thirsty'], ['hunger', 'Hungry'], ['energy', 'Worn out']]) {
+    await read(page, `Object.assign(player, { hunger: 80, thirst: 80, energy: 80, ${meter}: 8 })`);
+    const banner = page.locator('.iw-survival-warning');
+    await expect(banner).toContainText(text);
+    const box = await banner.boundingBox();
+    const slots = await page.locator('.iw-hotbar').boundingBox();
+    const vitals = await page.locator('.iw-vitals').boundingBox();
+    expect(box!.y + box!.height).toBeLessThan(slots!.y);
+    expect(box!.x).toBeGreaterThan(vitals!.x + vitals!.width);
+    await expect(banner).toHaveCSS('color', 'rgb(255, 212, 132)');
+  }
   expect(problems).toEqual([]);
 });
 
@@ -390,7 +463,7 @@ test('a click on a tile opens a small menu beside it, at every tile, and it clos
     await frames(page, 1);
     return shown!.lines;
   };
-  expect(await linesOf('backpack:berries:0')).toEqual(['Eat', 'Stow', 'Drop']);
+  expect(await linesOf('backpack:berries:0')).toEqual(['Eat', 'Eat until full', 'Stow', 'Drop']);
   // The staged boat is full of stacks, so stone fits only on the boat's own stone stack. The Stow line says how
   // many still fit there, and Stow moves that many. The number is counted here from the game's state, not read
   // off the line: a stack holds 99 (round 7, it was 20), and the bag's stone is made a full stack here so it is
@@ -408,8 +481,8 @@ test('a click on a tile opens a small menu beside it, at every tile, and it clos
   expect(stone.held).toBeGreaterThan(99 - stone.aboard);
   expect(await linesOf('backpack:stone:0')).toEqual([`Stow [Room for ${99 - stone.aboard}]`, 'Drop']);
   const boatKey = await page.evaluate(() => document.querySelector<HTMLElement>('.iw-inv-boat .iw-item-pick')!.dataset.detail!);
-  expect((await linesOf(boatKey)).filter((line) => line !== 'Eat' && line !== 'Drink')).toEqual(['Take', 'Drop']);
-  expect(await linesOf('belt:hatchet:0')).toEqual(['Hold', 'To 1', 'To 2', 'To 4', 'To 5', 'Drop (off) [Tools stay on the belt. They are never dropped]']);
+  expect((await linesOf(boatKey)).filter((line) => !/^(Eat|Drink)( until full)?$/.test(line))).toEqual(['Take', 'Drop']);
+  expect(await linesOf('belt:hatchet:0')).toEqual(['Hold', 'To I', 'To II', 'To IV', 'To V', 'Drop (off) [Tools stay on the belt. They are never dropped]']);
   // Alone, no line offers a give.
   for (const key of ['backpack:berries:0', boatKey, 'belt:hatchet:0']) expect((await linesOf(key)).some((line) => line.startsWith('Give'))).toBe(false);
 
@@ -437,7 +510,7 @@ test('a click on a tile opens a small menu beside it, at every tile, and it clos
   // A pick does it and closes the menu.
   await tile(page, 'backpack:berries:0').click();
   await frames(page);
-  await page.locator('.iw-tile-menu button', { hasText: 'Eat' }).click();
+  await page.getByRole('menuitem', { name: 'Eat', exact: true }).click();
   await frames(page, 6);
   expect(await menuSeen(page)).toBeNull();
   expect(await read(page, 'player.backpack.find((stack) => stack.itemId === "berries").count')).toBe(2);
@@ -535,6 +608,51 @@ async function crewOfTwo(browser: Browser): Promise<{ host: Page; guest: Page; c
   return { host, guest, close: () => context.close() };
 }
 
+test('crew quick slots stay personal through rejoin and never spend a shared serving twice', async ({ browser }) => {
+  const { host, guest, close } = await crewOfTwo(browser);
+  const hostProblems = watch(host);
+  const guestProblems = watch(guest);
+  try {
+    await read(host, `(game.canoe.cargo = [{ itemId: 'clean_water', count: 1 }],
+      game.players[0].thirst = 36, game.players[1].thirst = 54)`);
+    for (const [seat, digit] of [[host, 1], [guest, 5]] as const) {
+      if (seat === guest) {
+        expect(await read(host, 'game.canoe.cargo')).toEqual([]);
+        await read(host, "game.canoe.cargo = [{ itemId: 'clean_water', count: 2 }]");
+      }
+      await seat.bringToFront();
+      await seat.keyboard.press('Tab');
+      await tile(seat, 'cargo:clean_water:0').click({ timeout: 10000 });
+      await seat.keyboard.press(`Digit${digit}`);
+      await expect(seat.locator(`.iw-supplies [data-slot="${digit - 1}"]`)).toContainText(seat === host ? '×1' : '×2');
+      const thirst = await seat.locator('.iw-supply-value').nth(1).innerText();
+      expect(Number(thirst.split(' ')[0])).toBeCloseTo(seat === host ? 36 : 54, -1);
+    }
+    const layouts = () => read(host, 'game.players.map(p => p.quickSlots ?? null)');
+    const water = (count: number) => ({ itemId: 'clean_water', count });
+    expect(await read(host, 'game.canoe.cargo')).toEqual([]);
+    expect(await layouts()).toEqual([[water(1), null, null, null, null], [null, null, null, null, water(2)]]);
+    await Promise.all([host.keyboard.press('Digit1'), guest.keyboard.press('Digit5')]);
+    await expect(host.locator('.iw-supplies .iw-supply-count')).toHaveCount(0);
+    await expect(guest.locator('.iw-supplies .iw-supply-count')).toHaveText('×1');
+    const expected = [null, [null, null, null, null, water(1)]];
+    expect(await layouts()).toEqual(expected);
+    expect(await read(host, 'game.players.filter((p, i) => p.thirst > (i ? 74 : 56)).length')).toBe(2);
+
+    const address = guest.url();
+    await guest.close({ runBeforeUnload: true });
+    await host.waitForFunction(() => !(window as any).portage.session.game.players[1]?.connected, undefined, { timeout: 15000 });
+    const back = await host.context().newPage();
+    await back.goto(address);
+    await back.waitForFunction(() => (window as any).portage?.session.screen === 'game', undefined, { timeout: 30000 });
+    await expect(back.locator('.iw-hotbar .iw-slot').nth(4)).toContainText('×1');
+    expect(await layouts()).toEqual(expected);
+    expect([...hostProblems, ...guestProblems]).toEqual([]);
+  } finally {
+    await close();
+  }
+});
+
 test('Give: a host and a guest in one canoe each see a line with the other\'s name, and each reads their own note', async ({ browser }) => {
   const { host, guest, close } = await crewOfTwo(browser);
   const problems = [...watch(host), ...watch(guest)];
@@ -598,4 +716,86 @@ test('Give: a host and a guest in one canoe each see a line with the other\'s na
   expect((await menuSeen(host))!.lines).toEqual(['Stow', 'Drop']);
   expect(problems).toEqual([]);
   await close();
+});
+
+test('Tab links to the five other gameplay sheets and pause, then returns to play', async ({ page }) => {
+  const issues = watch(page);
+  await page.goto(BASE + '/?shot=inventory&live=1');
+  await page.locator('#loading').waitFor({ state: 'hidden', timeout: 45000 });
+  await page.evaluate(() => document.fonts.ready);
+  await frames(page);
+  const links = page.getByRole('navigation', { name: 'Game screens' });
+  for (const [name, id] of [
+    ['Crafting', 'crafting'], ['Canoe Builder', 'canoe_builder'], ['Quests', 'quest_log'],
+    ['Map', 'map'], ['Notebook', 'notebook'], ['Menu', 'pause'],
+  ]) {
+    const link = links.getByRole('button', { name, exact: true });
+    await expect(link).toBeVisible({ timeout: 45000 });
+    if (id === 'crafting') { await link.focus(); await page.keyboard.press('Enter'); }
+    else await link.click();
+    await expect.poll(() => read(page, 'portage.app.lastModel.panel?.id')).toBe(id);
+    if (id === 'canoe_builder') await expect(page.locator('.iw-study-tabs').first()).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect.poll(() => read(page, 'portage.app.lastModel.panel == null')).toBe(true);
+    await page.keyboard.press('Tab');
+  }
+  await expect(links).toBeVisible();
+  expect(issues).toEqual([]);
+});
+
+test('drag stacks, tools and quick slots without spending an item or losing the click menu', async ({ page }) => {
+  const issues = watch(page);
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await showInventory(page, 3);
+  await page.locator('#loading').waitFor({ state: 'hidden', timeout: 45000 });
+  await read(page, `Object.assign(player, {
+    hunger: 14, thirst: 34, quickSlots: undefined,
+    backpack: [{ itemId: 'clean_water', count: 2 }, { itemId: 'berries', count: 4 }]
+  })`);
+  await read(page, "game.canoe.cargo = [{ itemId: 'stew', count: 2 }]");
+  const quick = (i: number) => page.locator(`.iw-supplies [data-slot="${i}"]`);
+  const pack = (id: string) => tile(page, 'backpack:' + id + ':0');
+  const cargo = (id: string) => tile(page, 'cargo:' + id + ':0');
+  await pack('berries').dragTo(pack('clean_water'));
+  await expect.poll(() => read(page, 'player.backpack[0].itemId')).toBe('berries');
+  await pack('berries').dragTo(quick(0));
+  await expect(quick(0)).toContainText('×4');
+  await expect(pack('berries')).toHaveCount(0);
+  await quick(0).dragTo(quick(3));
+  await expect(quick(3)).toContainText('×4');
+  await cargo('stew').dragTo(quick(0));
+  await expect(quick(0)).toContainText('×2');
+  await expect(cargo('stew')).toHaveCount(0);
+  expect(await read(page, 'game.canoe.cargo')).toEqual([]);
+  await quick(3).dragTo(page.locator('.iw-inv-boat .iw-blank').first());
+  await expect(cargo('berries')).toBeVisible();
+  await cargo('berries').dragTo(pack('clean_water'));
+  await expect(pack('berries')).toBeVisible();
+  await pack('berries').dragTo(page.locator('.iw-inv-boat .iw-blank').first());
+  await cargo('berries').dragTo(quick(2));
+  await quick(2).dragTo(page.locator('.iw-inv-pack .iw-blank').first());
+  await expect(pack('berries')).toBeVisible();
+  const belt = page.locator('.iw-belt-tiles .iw-tile');
+  await tile(page, 'belt:hatchet:0').dragTo(belt.nth(4));
+  await expect(belt.nth(4).locator('[data-detail]')).toHaveAttribute('data-detail', 'belt:hatchet:0');
+  await pack('berries').dragTo(belt.nth(4));
+  await expect(page.locator('.iw-tile-menu')).toHaveCount(0);
+  expect(await read(page, '[player.hunger, player.thirst, player.backpack[1].count]')).toEqual([14, 34, 4]);
+  expect(await read(page, 'player.quickSlots')).toEqual([{ itemId: 'stew', count: 2 }, null, null, null, null]);
+  const target = await quick(1).boundingBox();
+  await pack('berries').hover();
+  await page.mouse.down();
+  await page.mouse.move(target!.x + 8, target!.y + 8, { steps: 6 });
+  await expect(page.locator('.iw-drag-item')).toBeVisible();
+  await expect(quick(1)).toHaveAttribute('data-receive', '');
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await expect(page.locator('.iw-drag-item')).toHaveCount(0);
+  await pack('berries').click();
+  await expect(page.locator('.iw-tile-menu')).toBeVisible();
+  await quick(1).click();
+  await expect(quick(1)).toContainText('×4');
+  await expect(pack('berries')).toHaveCount(0);
+  expect(await read(page, 'player.hunger')).toBe(14);
+  expect(issues).toEqual([]);
 });

@@ -57,7 +57,7 @@ async function reader(browser, name, javaScriptEnabled) {
       if (url.origin !== 'https://portage.test') return route.abort();
       const relative = url.pathname.slice(1) || 'index.html';
       // Cloudflare Pages serves feedback.html at /feedback.
-      const file = join(target, extname(relative) ? relative : `${relative}.html`);
+      const file = join(target, relative.endsWith('/') ? join(relative, 'index.html') : extname(relative) ? relative : `${relative}.html`);
       if (!existsSync(file)) return route.fulfill({ status: 404, body: 'not found' });
       return route.fulfill({ status: 200, body: readFileSync(file), headers: { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'content-security-policy': policy, 'x-content-type-options': 'nosniff' } });
     });
@@ -105,7 +105,7 @@ const planOf = (page) => page.evaluate((plan) => {
 }, plan);
 const sidewaysOf = (page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless: true, args: ['--mute-audio'] });
 
 // First reading: as a browser reads it.
 const { page, status } = await reader(browser, '', true);

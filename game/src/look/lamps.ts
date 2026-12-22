@@ -7,11 +7,13 @@
  * Every one follows the rules: the lantern by `canoe.lanternLit`, the firebox
  * by being fitted (the rules have it burn whenever it is aboard), a camp fire
  * by its island having a camp (the rules keep it lit), Dad's signal fire by its flag.
- * The signal fire's light grows as it catches and flickers (no motion rule since Luc, 2026-11-17); the rest hold steady.
+ * The signal fire's light grows as it catches. WorldView adds Wren's
+ * porch and pier lights and follows the flames of the nearest camp.
  */
 import * as THREE from 'three';
 import { ISLANDS, NODES_BY_ID, NODE_IDS, spotPosition } from '../data/index.ts';
 import { terrainHeight } from '../sim/index.ts';
+import { campFloor } from './ground.ts';
 import type { GameState } from '../sim/index.ts';
 import { GU, NOISE } from './b2/palette.js';
 import type { Rgb } from './daylight.ts';
@@ -77,13 +79,19 @@ export function lampsOf(state: GameState, aboard: { lantern: Point | null; fireb
     lamp('lantern', aboard.lantern ?? origin, aboard.lantern !== null && state.canoe.lanternLit && state.canoe.attachments.includes('lantern_mast')),
     lamp('firebox', aboard.firebox ?? origin, aboard.firebox !== null && state.canoe.attachments.includes('firebox')),
     { ...lamp('beacon', beaconPoint(), state.flags.beacon_lit === true), strength: signalFireLight(state) },
+    ...state.camp.flatMap(({ station, position }) => {
+      if (!position || station === 'bench') return [];
+      const { x, z } = position;
+      const lift = station === 'forge' ? 0.8 : station === 'fire' ? 0.45 : 0.4;
+      return [lamp(station === 'fire' ? 'campfire' : 'firebox', [x, campFloor(x, z) + lift, z], true)];
+    }),
     ...CAMP_FIRES.map((fire) => lamp('campfire', fire, true)),
   ];
 }
 
 /**
  * The lamps whose pools are drawn: the canoe's two and the Beacon keep their slots, and the last slot goes to the
- * camp fire nearest `x, z`. Camps are hundreds of metres apart, so no two of their pools are ever in one view.
+ * camp fire or pier lantern nearest `x, z`. The closest flame wins.
  */
 export function poolLamps(lamps: readonly Lamp[], x: number, z: number): Lamp[] {
   const fixed = lamps.slice(0, LAMP_SLOTS - 1);
@@ -93,7 +101,7 @@ export function poolLamps(lamps: readonly Lamp[], x: number, z: number): Lamp[] 
   return nearest ? [...fixed, nearest] : fixed;
 }
 
-const GLOW_SLOTS = 16;
+const GLOW_SLOTS = 16 + 4 * 3; // Each player can bring three lit stations.
 
 /**
  * The glow round each flame: two flat washes of its colour on a card that faces the eye, the edge wobbling

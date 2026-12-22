@@ -8,23 +8,26 @@
  */
 import { MAIN_QUESTS, TUNING, isCharacterId } from '../data/index.ts';
 import type { BottleId, CharacterId, StationId } from '../data/index.ts';
-import { LOAD_FAILURE_WORDS, SAVE_SLOT_COUNT, createAutosaver, createSaveStore, isOfAnOldMap } from '../save/index.ts';
+import { LOAD_FAILURE_WORDS, SAVE_SLOT_COUNT, createAutosaver, createSaveStore, deserialize, isOfAnOldMap, serialize } from '../save/index.ts';
 import type { AutosaveReason, Autosaver, SaveStore, SlotSummary, StorageLike } from '../save/index.ts';
 import {
-  DEFAULT_KEY_BINDINGS, ACTION_LABELS, clearBinding, cloneKeyBindings, loadSettings, saveSettings,
+  DEFAULT_KEY_BINDINGS, ACTION_LABELS, actionForKey, clearBinding, cloneKeyBindings, loadSettings, saveSettings,
 } from '../settings/index.ts';
 import type { InputAction, Settings, SettingsStorage } from '../settings/index.ts';
 import {
-  FIXED_STEP, NEUTRAL_INPUT, beltOf, connectedPlayers, createGame, dispatch, drainEvents, playerOf, removePlayer, selectInteractable,
-  setConnected, setPlayerCharacter, setPlayerName, step,
+  FIXED_STEP, NEUTRAL_INPUT, quickSlotsOf, connectedPlayers, createGame, dispatch, drainEvents, playerOf, questWords, removePlayer, selectInteractable,
+  atCanoe, canoeAtPutIn, PutInSequence, setConnected, setPlayerCharacter, setPlayerName, step,
 } from '../sim/index.ts';
 import type { Command, CommandResult, GameEvent, GameState, PlayerId, StepInput } from '../sim/index.ts';
 import { standClear } from '../sim/index.ts';
 import { portageCommand } from '../sim/index.ts';
+import { canoeName } from '../data/canoe-name.ts';
 import { BackdropCanoe } from './backdrop.ts';
-import { BUILT_VIEW_FRAME_CAP, BUILT_VIEW_SECONDS, askEnded, builtPieceOf, crewBuilt, isBuildCommand, ownBuilt } from './builtview.ts';
+import { BUILT_VIEW_FRAME_CAP, BUILT_VIEW_SECONDS, CAMP_BUILD_SECONDS, askEnded, builtPieceOf, crewBuilt, isBuildCommand, ownBuilt } from './builtview.ts';
 import type { BuiltView } from './builtview.ts';
 import { CarryStore } from './carrystore.ts';
+import { adjustWork, prepareBuild, prepareHarvest, stillInReach, workKey } from './fieldwork.ts';
+import type { FieldWork, WorkAction } from './fieldwork.ts';
 import { InputController } from './input.ts';
 import type { InputOutcome, InputSnapshot } from './input.ts';
 import type { InterfaceIntent, InterfaceSound } from './intents.ts';
@@ -34,6 +37,7 @@ import {
 import type { ConfirmAction, PanelAction, PanelEffect, PanelId, PanelState, ScreenId } from './panels.ts';
 import { failureText, keyLabel, refusalText } from './viewmodels/format.ts';
 import { partMovedText } from './viewmodels/inventory.ts';
+import { ExpeditionLog } from './expedition.ts';
 import { jarFoundText } from './viewmodels/notebook.ts';
 import type { NoteId } from '../data/bottles.ts';
 import { LAST_ACT } from '../data/lastact.ts';
@@ -49,9 +53,12 @@ import type { CastDoor, CastView } from './viewmodels/cast.ts';
 import { applySettingChange } from './viewmodels/settings.ts';
 import type { Tone } from './viewmodels/types.ts';
 import { boatOpensOn } from './viewmodels/stations.ts';
-import { stationDoor } from './viewmodels/handcraft.ts';
+import { fireFacing, firesideNote, stationDoor } from './viewmodels/handcraft.ts';
 
-export type SessionStorage = StorageLike & SettingsStorage;
+export type SessionStorage = StorageLike & SettingsStorage & {
+  /** Browser storage is blocked. These slots last only until the tab reloads. */
+  readonly temporarySaves?: true;
+};
 
 export interface SessionOptions {
   storage: SessionStorage;
@@ -75,7 +82,13 @@ export type SessionSignal =
   | { type: 'screen_changed'; screen: ScreenId }
   /** A game was started, loaded or staged: snap the camera, clear the toasts. */
   | { type: 'game_started'; slot: number | null }
-  | { type: 'notice'; text: string; tone: Tone }
+  /** Play the reunion only when the story itself brings up the ending card. */
+  | { type: 'ending_reached' }
+  | { type: 'quest_reading'; description: string }
+  | { type: 'jar_reading'; bottleId: BottleId }
+  /** A fresh direction leaves the zoom along its visible bearing. */
+  | { type: 'walk_from_build' }
+  | { type: 'notice'; text: string; tone: Tone; group?: 'connection' }
   | { type: 'interface_sound'; sound: InterfaceSound }
   | { type: 'saved'; slot: number; reason: AutosaveReason | 'manual' }
   | { type: 'driver_finished' };
@@ -109,6 +122,9 @@ export const MAXIMUM_STEPS_PER_FRAME = 2400;
 const defaultRandomSeed = (): number => Math.floor(Math.random() * 0x7fffffff);
 
 export class Session {
+  work: FieldWork | null = null;
+  private radioClicks = 0;
+  private radioDelay = 0;
   settings: Settings;
   panels: PanelState = createPanelState('lobby');
   /** The game being played, or null in the lobby. */
@@ -171,7 +187,7 @@ export class Session {
   bindingNotice = '';
   /**
    * The built view, while it holds the screen: the player just built this piece from the canoe builder, or a
-   * crewmate did (`by`). The panel has stepped aside and the canoe is shown still, framed, for six seconds
+   * crewmate did (`by`). The panel steps aside during a short zoom
    * (`builtview.ts`). Null the rest of the time.
    */
   builtView: BuiltView | null = null;
@@ -180,8 +196,30 @@ export class Session {
    * or its Close. It is no panel: nothing pauses and the keys stay the game's.
    */
   tripPlan = false;
+  private putIn?: PutInSequence;
+
+  /** Only the player who started the journey guides the inspection. Other crew can still board. */
+  get shore(): PutInSequence | undefined {
+    if (!this.putIn || !this.game || this.guest || this.localPlayerId !== 0) return undefined;
+    return this.putIn.available(this.game, playerOf(this.game, 0)) ? this.putIn : undefined;
+  }
+
+  private shoreAction(bail: boolean): boolean {
+    const shore = this.shore;
+    if (!shore || !this.game || this.paused || this.driver || !allowsGameplayInput(this.panels)) return false;
+    if (bail && this.game.canoe.waterLevel === 0) return false;
+    if (!bail) this.tripPlan = false;
+    if (shore.phase === 'board' || shore.phase === 'look') {
+      this.dispatch({ type: 'board' });
+    } else {
+      shore.press(this.game, playerOf(this.game, 0), bail);
+      this.sound('click');
+    }
+    return true;
+  }
 
   private readonly store: SaveStore;
+  readonly expedition: ExpeditionLog;
   private readonly storage: SessionStorage;
   private readonly now: () => number;
   private readonly randomSeed: () => number;
@@ -191,6 +229,11 @@ export class Session {
    * refused in that stretch says nothing more: the player has been told.
    */
   private saveRefused = false;
+  readonly temporarySaves: boolean;
+
+  get unsaved(): boolean {
+    return this.slot !== null && this.saveRefused;
+  }
   private driver: StepDriver | null = null;
   private driverCarry = 0;
   /** The ending card, waiting for the plane to go on: the fire it belongs to (its lighting time) and when it opens. */
@@ -205,6 +248,8 @@ export class Session {
 
   constructor(options: SessionOptions) {
     this.storage = options.storage;
+    this.expedition = new ExpeditionLog(options.storage);
+    this.temporarySaves = options.storage.temporarySaves === true;
     this.now = options.now ?? (() => Date.now());
     this.randomSeed = options.randomSeed ?? defaultRandomSeed;
     this.store = createSaveStore(options.storage, this.now);
@@ -233,15 +278,14 @@ export class Session {
   }
 
   /**
-   * True while the simulation does not advance. Alone, a hidden tab and every
-   * full panel pause it. With a crew playing nothing does: the panels open
-   * over a world that keeps running.
+   * In solo play the world keeps moving during map reading, conversations
+   * and build inspections. Hiding the tab still pauses it. Crew play runs on.
    */
   get paused(): boolean {
     if (this.screen === 'game' && this.frozen) return true;
     if (this.crewed) return false;
     if (this.hidden) return true;
-    return this.screen === 'game' && pausesSimulation(this.panels);
+    return this.screen === 'game' && (this.work !== null || (!this.builtView && pausesSimulation(this.panels)));
   }
 
   get hasDriver(): boolean {
@@ -290,10 +334,10 @@ export class Session {
    */
   newGame(slot: number, character?: CharacterId): boolean {
     if (!Number.isInteger(slot) || slot < 0 || slot >= SAVE_SLOT_COUNT) return false;
-    const state = createGame(this.randomSeed(), { difficulty: this.settings.gameplay.difficulty, crew: this.crewSize });
+    const state = createGame(this.randomSeed(), { difficulty: this.settings.gameplay.difficulty, crew: this.crewSize, start: 'island' });
     this.onlyLocalPlayerPresent(state);
     if (character) setPlayerCharacter(state, playerOf(state, this.localPlayerId).id, character);
-    this.enterGame(state, slot);
+    this.enterGame(state, slot, false);
     this.saveNow();
     // Tom's trip plan, once, before the paddle: it stands over the start and is the notebook's first page (`notebook.ts`).
     this.tripPlan = !this.driver;
@@ -367,6 +411,7 @@ export class Session {
 
   deleteSave(slot: number): void {
     this.store.remove(slot);
+    this.expedition.remove(slot);
     this.summaries = null;
   }
 
@@ -375,12 +420,14 @@ export class Session {
     this.enterGame(state, null);
   }
 
-  private enterGame(state: GameState, slot: number | null): void {
+  private enterGame(state: GameState, slot: number | null, restoreNotes = true): void {
     // A game of this session's own: no longer anyone's guest, and the old game's guests are let go.
     if (this.guest) this.leaveHost();
     this.stopSharing();
+    this.work = null;
     this.game = state;
     this.joinPick = null;
+    this.putIn = canoeAtPutIn(state) ? new PutInSequence(state) : undefined;
     this.tripPlan = false;
     this.slot = slot;
     this.driver = null;
@@ -390,6 +437,11 @@ export class Session {
     this.builtAsked = false;
     this.autosaver = slot === null ? null : createAutosaver(this.store, slot, this.settings.gameplay.autosaveIntervalSeconds);
     this.saveRefused = false;
+    // A drained plane event won't repeat on load. Older saves beyond the deadline were already in free play.
+    const litAt = state.beaconLitAt;
+    this.endingDue = litAt !== undefined && state.flags.plane_passed && state.endingDismissed !== true
+      && (state.time < litAt + LAST_ACT.endingCardSeconds || state.endingDismissed === false)
+      ? { litAt, at: litAt + LAST_ACT.endingCardSeconds } : null;
     // The difficulty setting is global: it follows the player into every save.
     if (state.difficulty !== this.settings.gameplay.difficulty) {
       dispatch(state, { type: 'set_difficulty', difficulty: this.settings.gameplay.difficulty });
@@ -398,6 +450,7 @@ export class Session {
     this.input.releaseAll();
     this.applyPanels({ type: 'show_screen', screen: 'game' });
     this.signal({ type: 'screen_changed', screen: 'game' });
+    this.expedition.start(state, slot, restoreNotes);
     this.signal({ type: 'game_started', slot });
   }
 
@@ -415,20 +468,66 @@ export class Session {
     this.onShare(this.host);
   }
 
-  /** Tell the player something in a note. */
-  announce(text: string, tone: Tone = 'info'): void {
-    this.notice(text, tone);
+  /** Only the latest connection status is true, even on a quick reconnect. */
+  announceConnection(text: string, tone: Tone): void {
+    this.signal({ type: 'notice', text, tone, group: 'connection' });
   }
 
   /** Save the running game into its slot right now. */
   saveNow(): boolean {
-    if (!this.game || this.slot === null) return false;
-    const saved = this.store.save(this.slot, this.game);
+    return this.writeSave(this.game);
+  }
+
+  private writeSave(game: GameState | null): boolean {
+    if (!game || this.slot === null) return false;
+    const saved = this.store.save(this.slot, game);
     this.summaries = null;
     this.saveRefused = !saved;
-    if (saved) this.signal({ type: 'saved', slot: this.slot, reason: 'manual' });
+    if (saved) {
+      this.expedition.save();
+      this.signal({ type: 'saved', slot: this.slot, reason: 'manual' });
+    }
     else this.notice(SAVE_REFUSED_TEXT, 'danger');
     return saved;
+  }
+
+  /** Only the copy says guests have left. A refused write must leave the live room intact. */
+  private departureState(): GameState | null {
+    if (!this.game || !this.host) return this.game;
+    const state = structuredClone(this.game);
+    this.onlyLocalPlayerPresent(state);
+    return state;
+  }
+
+  exportSave(): string | null {
+    if (this.slot === null || !this.game || this.guest) return null;
+    return serialize(this.departureState()!, this.now());
+  }
+
+  /** The file picker can outlive the menu. Recheck the slot before writing, even if another tab filled it. */
+  importSave(slot: number, text: string): void {
+    if (this.game || topPanel(this.panels) !== 'save_slots') return;
+    this.summaries = null;
+    if (!this.store.list()[slot]?.empty) {
+      this.notice('Choose an empty slot for the import.', 'warning');
+      return;
+    }
+    try {
+      const result = deserialize(text);
+      if (!result.ok) {
+        this.notice(LOAD_FAILURE_WORDS[result.reason] || 'This file is empty.', 'warning');
+        return;
+      }
+      this.onlyLocalPlayerPresent(result.state);
+      standClear(result.state);
+      if (!this.store.save(slot, result.state)) this.notice(SAVE_REFUSED_TEXT, 'danger');
+      else {
+        this.expedition.remove(slot);
+        this.notice(`Imported into slot ${slot + 1}.`, 'good');
+      }
+    } catch {
+      this.notice(LOAD_FAILURE_WORDS.corrupt, 'warning');
+    }
   }
 
   /** Stop sharing the game: every guest is told, and their players stay in the game, away. */
@@ -443,8 +542,11 @@ export class Session {
    * it sends its keys and its commands and shows the host's state. It stays in
    * the lobby until the host answers.
    */
-  joinGame(transport: Transport, options: { name: string; key: string; character?: CharacterId }): GuestLink {
-    if (this.game) this.quitToLobby();
+  joinGame(transport: Transport, options: { name: string; key: string; character?: CharacterId }): GuestLink | null {
+    if (this.game && !this.quitToLobby()) {
+      transport.close();
+      return null;
+    }
     this.guest?.close();
     // The guest's own pack and meters, kept in this browser under the name it plays as.
     this.guest = new GuestLink(transport, { ...options, carry: new CarryStore(options.name, this.storage) });
@@ -471,6 +573,7 @@ export class Session {
     this.hostId = null;
     this.localPlayerId = 0;
     if (!this.game) return;
+    this.work = null;
     this.game = null;
     this.input.releaseAll();
     this.applyPanels({ type: 'show_screen', screen: 'lobby' });
@@ -478,14 +581,22 @@ export class Session {
   }
 
   /** Save and go back to the lobby. */
-  quitToLobby(): void {
+  quitToLobby(): boolean {
     if (this.guest) {
       this.leaveHost();
-      return;
+      return true;
     }
-    // The guests are away from here on, and saved as away.
+    if (this.slot !== null && !this.writeSave(this.departureState())) {
+      this.applyPanels({ type: 'ask_confirm', action: { type: 'quit_to_lobby', retry: true } });
+      return false;
+    }
+    this.returnToLobby();
+    return true;
+  }
+
+  private returnToLobby(): void {
     this.stopSharing();
-    this.saveNow();
+    this.work = null;
     this.game = null;
     this.slot = null;
     this.autosaver = null;
@@ -530,6 +641,7 @@ export class Session {
   advance(frameSeconds: number, cameraYaw: number): GameEvent[] {
     this.simulatedSeconds = 0;
     this.followBuiltView(frameSeconds);
+    this.followWork(frameSeconds);
     if (this.guest) return this.advanceAsGuest(this.guest, frameSeconds, cameraYaw);
     if (!this.game) {
       this.driftBackdrop(frameSeconds);
@@ -543,13 +655,14 @@ export class Session {
     }
     const events = drainEvents(game);
     // The guests get the frame's events and, about 15 times a second, the state.
-    this.host?.afterFrame(events, frameSeconds);
+    this.host?.afterFrame(events, frameSeconds, this.panels.fireFacing !== undefined);
     this.followEvents(game, events);
     this.followCrewBuilds(game, events);
     const reason = this.autosaver?.update(game, events, frameSeconds) ?? null;
     if (reason !== null && this.slot !== null) {
       this.summaries = null;
       this.saveRefused = false;
+      this.expedition.save();
       this.signal({ type: 'saved', slot: this.slot, reason });
     } else if (this.autosaver?.refused && !this.saveRefused) {
       // Said once for the whole bad stretch, in the hand save's words. The autosaver waits a full interval before the clock tries again.
@@ -573,13 +686,27 @@ export class Session {
    */
   private followEvents(game: GameState, events: readonly GameEvent[]): void {
     this.applyPanels({ type: 'sync_dialogue', open: playerOf(game, this.localPlayerId).dialogue !== null }, true);
+    if (this.panels.fireFacing !== undefined) {
+      const { moveX, moveY, jump } = this.lastInput;
+      const facing = moveX || moveY || jump || this.work ? undefined : fireFacing(game, this.localPlayerId);
+      if (facing !== this.panels.fireFacing) this.panels = { ...this.panels, fireFacing: facing };
+    }
+    this.expedition.record(events);
     this.followJars(game, events);
+    // The opening quest belongs to First Light. A chain can also skip
+    // straight through a quest whose objectives the crew already met.
+    if (!this.driver) for (const event of events) {
+      if (event.type !== 'quest_started' || event.questId === 'bail_out') continue;
+      if (game.quests[event.questId].status === 'completed') continue;
+      this.signal({ type: 'quest_reading', description: questWords(game, event.questId).description });
+    }
     if (events.some((event) => event.type === 'game_completed') && game.beaconLitAt === undefined) this.openEndingCard();
     if (events.some((event) => event.type === 'plane_passed') && game.beaconLitAt !== undefined) {
       this.endingDue = { litAt: game.beaconLitAt, at: game.beaconLitAt + LAST_ACT.endingCardSeconds };
     }
     if (this.endingDue !== null && game.beaconLitAt === this.endingDue.litAt && game.time >= this.endingDue.at) {
       this.endingDue = null;
+      if (!this.guest) game.endingDismissed = false;
       this.openEndingCard();
     }
   }
@@ -587,6 +714,7 @@ export class Session {
   private openEndingCard(): void {
     this.applyPanels({ type: 'close_all' }, true);
     this.applyPanels({ type: 'open', panel: 'credits' });
+    this.signal({ type: 'ending_reached' });
   }
 
   /**
@@ -597,7 +725,15 @@ export class Session {
   private followJars(game: GameState, events: readonly GameEvent[]): void {
     let found: BottleId | null = null;
     for (const event of events) if (event.type === 'bottle_found' && event.playerId === this.localPlayerId) found = event.bottleId;
+    // A guest can receive several finds together. The jar still plays if another page gets the card.
+    if (found && !this.driver) this.signal({ type: 'jar_reading', bottleId: found });
     if (this.followDadsTin(events)) return;
+    for (const event of events) {
+      if (event.type !== 'pilot_read' || event.playerId !== this.localPlayerId || this.driver) continue;
+      this.applyPanels({ type: 'show_note', page: event.page, card: true }, true);
+      if (!this.isOpen('notebook')) this.notice('A page from Fishhook is in your notebook.', 'good');
+      return;
+    }
     if (found === null || this.driver) return;
     this.applyPanels({ type: 'show_note', page: found, card: true }, true);
     if (!this.isOpen('notebook')) this.notice(jarFoundText(found, game.bottlesFound.length), 'good');
@@ -612,7 +748,7 @@ export class Session {
       && event.playerId === this.localPlayerId && event.givenBy === undefined && event.dropId === undefined);
     if (!taken || this.driver) return false;
     this.applyPanels({ type: 'show_note', page: 'dads_line', card: true }, true);
-    if (!this.isOpen('notebook')) this.notice('Dad’s tin: a line in his hand. It is in the notebook.', 'good');
+    if (!this.isOpen('notebook')) this.notice('Dad’s letter is in your notebook.', 'good');
     return true;
   }
 
@@ -641,7 +777,7 @@ export class Session {
     // No word from the host: a note stands on the screen for as long as that lasts. When it ends, say so once.
     if (guest.hostQuiet !== this.hostQuiet) {
       this.hostQuiet = guest.hostQuiet;
-      if (!this.hostQuiet && this.game !== null) this.notice(HOST_BACK_TEXT, 'good');
+      if (!this.hostQuiet && this.game !== null) this.announceConnection(HOST_BACK_TEXT, 'good');
     }
     const arrived = this.game === null || this.localPlayerId !== guest.playerId;
     const playedBefore = this.game?.playedSeconds ?? view.playedSeconds;
@@ -650,6 +786,7 @@ export class Session {
     this.joinPick = null;
     this.hostId = guest.hostId;
     if (arrived) {
+      this.endingDue = null;
       this.slot = null;
       this.autosaver = null;
       this.driver = null;
@@ -657,13 +794,14 @@ export class Session {
       this.input.releaseAll();
       this.applyPanels({ type: 'show_screen', screen: 'game' });
       this.signal({ type: 'screen_changed', screen: 'game' });
+      this.expedition.start(view, null);
       this.signal({ type: 'game_started', slot: null });
     }
     this.simulatedSeconds = Math.max(0, Math.min(0.25, view.playedSeconds - playedBefore));
 
     const input = this.input.sample(this.inputSnapshot(), cameraYaw);
     this.lastInput = input;
-    guest.sendInput(input);
+    guest.sendInput(input, this.panels.fireFacing !== undefined);
     // The keys just walked this guest's own figure: draw it, and aim the camera, where it is now and not a frame late.
     const walked = guest.view() ?? view;
     this.game = walked;
@@ -697,7 +835,8 @@ export class Session {
     const inputs = this.host ? this.host.crewInput(input, this.localPlayerId) : this.crewInput(input, this.localPlayerId);
     while (remaining > 1e-9) {
       const chunk = Math.min(remaining, TUNING.maximumFrameSeconds);
-      step(game, inputs, chunk);
+      step(game, inputs, chunk, this.putIn);
+      if (this.putIn && !canoeAtPutIn(game)) this.putIn = undefined;
       remaining -= chunk;
     }
     this.simulatedSeconds = game.playedSeconds - before;
@@ -770,6 +909,56 @@ export class Session {
     return result;
   }
 
+  private startWork(work: FieldWork): void {
+    this.input.releaseAll();
+    this.work = work;
+    this.radioClicks = 0;
+    this.sound('open');
+  }
+
+  private followWork(seconds: number): void {
+    const work = this.work;
+    if (!work) return;
+    if (!this.game || this.builtView || this.screen !== 'game'
+        || topPanel(this.panels) !== (work.command.type === 'scavenge' ? null : 'canoe_builder')) {
+      this.work = null;
+      return;
+    }
+    if (!stillInReach(work, this.game, this.localPlayerId)) {
+      this.work = null;
+      this.notice('The crew moved on. Check the site again.', 'warning');
+      return;
+    }
+    if (this.radioClicks && work.ready && (this.radioDelay -= seconds) <= 0) {
+      this.radioClicks--;
+      this.radioDelay = .19;
+      this.sound('click');
+    }
+  }
+
+  private workAction(action: WorkAction): void {
+    const work = this.work;
+    if (!work || !this.game) return;
+    if (action.move === 'cancel') {
+      this.work = null;
+      this.sound('close');
+    } else if (action.move === 'apply') {
+      if (!work.ready) return;
+      this.work = null;
+      if (!stillInReach(work, this.game, this.localPlayerId)) return;
+      if (this.dispatch(work.command).ok) this.sound('click');
+    } else {
+      const before = work.ready;
+      const position = work.value;
+      adjustWork(work, action);
+      if (before !== work.ready && work.ready && work.kind === 'radio') {
+        this.radioClicks = 2;
+        this.radioDelay = .19;
+        this.sound('click');
+      } else if (position !== work.value) this.sound(work.kind === 'radio' || work.kind === 'sight' ? 'hover' : 'click');
+    }
+  }
+
   // --- The built view ---------------------------------------------------------
 
   /** True for a build the player asks for by their own hand at the canoe builder. The bot's and a staged game's are not. */
@@ -780,7 +969,7 @@ export class Session {
   /** Alone: the rules have just built the piece from the canoe builder, and the built view begins at once. */
   private beginBuiltView(command: Command): void {
     const piece = this.game ? builtPieceOf(command, this.game) : null;
-    if (!piece) return;
+    if (!piece || this.settings.accessibility.reduceCameraMotion) return;
     this.builtView = { piece, secondsLeft: BUILT_VIEW_SECONDS };
     this.input.releaseAll();
   }
@@ -803,22 +992,36 @@ export class Session {
    * A piece was built in a crew: its event has reached this screen, and the built view begins here, whatever this
    * player is doing. A crewmate's piece comes with their name. This player's own comes when they asked for it at
    * the builder and the crew said yes, however long that took: a vote that fails ends the ask and shows nothing.
-   * Every key is let go as the view begins and a held key does not come back by itself (a key's repeats are not
-   * presses), so a walker or a paddler comes out of the view standing still, with nothing stuck. The bot's screen
-   * is left alone.
+   * A player already steering or walking keeps control, with the normal build toast.
    */
   private followCrewBuilds(game: GameState, events: readonly GameEvent[]): void {
     const own = this.builtAsked ? ownBuilt(events, this.localPlayerId) : null;
     if (own || askEnded(events, this.localPlayerId)) this.builtAsked = false;
-    if (this.driver || this.hidden || this.screen !== 'game') return;
+    if (this.driver || this.hidden || this.screen !== 'game' || this.settings.accessibility.reduceCameraMotion) return;
     const built = crewBuilt(events, game, this.localPlayerId);
-    if (!built && !own) return;
+    if (!built && !own) {
+      // Only the builder sees the shore reveal. A crew member can keep working
+      // while another packs. Wait for the authoritative change, never a request.
+      if (topPanel(this.panels) !== 'canoe_builder' || this.panels.boatTab !== 'camp') return;
+      for (const event of events) {
+        if (event.type !== 'camp_changed' || event.playerId !== this.localPlayerId) continue;
+        this.builtView = {
+          piece: { kind: 'camp', action: event.action, stations: event.stations },
+          secondsLeft: event.action === 'build' ? CAMP_BUILD_SECONDS : BUILT_VIEW_SECONDS,
+        };
+        this.input.releaseAll();
+      }
+      return;
+    }
+    const { moveX, moveY, steer, paddle } = this.lastInput;
+    if (allowsGameplayInput(this.panels) && (moveX || moveY || steer || paddle)) return;
     this.builtView = built ? { piece: built.piece, secondsLeft: BUILT_VIEW_SECONDS, by: built.by } : { piece: own!, secondsLeft: BUILT_VIEW_SECONDS, asked: true };
     this.input.releaseAll();
   }
 
-  /** Give the screen back: the panel, the HUD and the camera are as they were. */
-  endBuiltView(): void {
+  /** Only a deliberate step out of a zoom takes a held run key with it. */
+  endBuiltView(walking = false): void {
+    if (this.builtView && !walking) this.input.releaseAll();
     this.builtView = null;
   }
 
@@ -827,7 +1030,7 @@ export class Session {
   /** What the input layer needs from the game, or null when keys do not drive it. */
   inputSnapshot(): InputSnapshot | null {
     const game = this.game;
-    if (!game || this.driver || this.paused || !allowsGameplayInput(this.panels)) return null;
+    if (!game || this.driver || this.work || this.paused || !allowsGameplayInput(this.panels)) return null;
     const player = playerOf(game, this.localPlayerId);
     return {
       // Under the canoe the walk keys walk, the interact key rests, and the portage key sets it down (`sim/portage.ts`).
@@ -835,20 +1038,43 @@ export class Session {
       interactable: player.mode === 'portage' ? null : selectInteractable(game, this.localPlayerId),
       portage: portageCommand(game, this.localPlayerId),
       sailRaised: game.canoe.sailRaised,
-      tools: beltOf(game, player),
-      selectedTool: player.selectedTool,
+      quick: quickSlotsOf(game, player),
     };
   }
 
   keyDown(keyCode: string, repeat = false): void {
-    if (this.builtView) {
-      // Any key gives the screen back at once, and does nothing else. A key still held down from before does not count.
-      if (!repeat) this.endBuiltView();
+    if (this.work) {
+      const action = workKey(this.work.kind, keyCode, repeat);
+      if (action) this.workAction(action);
       return;
+    }
+    if (this.builtView) {
+      // Step or paddle straight out of the zoom. A crew vote may have
+      // finished over a different menu, which keeps its original controls.
+      if (repeat) return;
+      const builder = topPanel(this.panels) === 'canoe_builder';
+      const mode = this.game && playerOf(this.game, this.localPlayerId).mode === 'canoe' ? 'canoe' : 'foot';
+      const step = builder || allowsGameplayInput(this.panels) ? actionForKey(this.input.keyBindings, keyCode, mode) : null;
+      if (step === 'run') {
+        this.input.keyDown(keyCode, false, null);
+        return;
+      }
+      const walking = step === 'moveForward' || step === 'moveBack' || step === 'moveLeft' || step === 'moveRight';
+      const paddling = step === 'paddle' || step === 'backPaddle' || step === 'steerPort' || step === 'steerStarboard';
+      this.endBuiltView(walking || paddling);
+      if (!walking && !paddling) return;
+      if (builder) this.applyPanels({ type: 'close' });
+      if (walking) this.signal({ type: 'walk_from_build' });
     }
     // Aboard with the inventory open, the auto-paddle key still switches the paddle (the master review, finding 2).
     // With the pointer on a tile the key is the drop key, and the interface keeps it: it never gets here.
     const game = this.game;
+    if (!repeat && this.shore && !this.input.capture) {
+      const action = actionForKey(this.input.keyBindings, keyCode, 'foot');
+      // A foot binding always wins. F also bails if the player has rebound R to something else.
+      const bail = action === null && this.input.keyBindings.bail.includes(keyCode);
+      if ((action === 'interact' || bail) && this.shoreAction(bail)) return;
+    }
     if (!repeat && game && !this.driver && !this.frozen && this.screen === 'game' && topPanel(this.panels) === 'inventory'
       && playerOf(game, this.localPlayerId).mode === 'canoe') {
       const switched = this.input.autoPaddleKeyInInventory(keyCode);
@@ -869,6 +1095,10 @@ export class Session {
   private applyOutcome(outcome: InputOutcome): void {
     switch (outcome.type) {
       case 'command':
+        if (outcome.command.type === 'scavenge' && this.game) {
+          const work = prepareHarvest(this.game, this.localPlayerId);
+          if (work) return this.startWork(work);
+        }
         this.dispatch(outcome.command);
         break;
       case 'toggle_panel':
@@ -941,6 +1171,10 @@ export class Session {
         break;
       case 'closed':
         if (effect.panel === 'settings') this.input.cancelCapture();
+        if (effect.panel === 'credits' && !this.guest && this.game?.endingDismissed === false) {
+          this.game.endingDismissed = true;
+          if (this.slot !== null) this.saveNow();
+        }
         if (!quiet) this.sound('close');
         break;
       case 'tab_changed':
@@ -1015,17 +1249,59 @@ export class Session {
   // --- Intents from the UI ----------------------------------------------------
 
   handleIntent(intent: InterfaceIntent): void {
+    if (this.work && intent.type !== 'work' && intent.type !== 'hover'
+      && !(intent.type === 'command' && intent.command.type === 'vote_build')) return;
     switch (intent.type) {
+      case 'prepare_build': {
+        if (!this.game || topPanel(this.panels) !== 'canoe_builder') break;
+        const work = prepareBuild(this.game, this.localPlayerId, intent.kind);
+        if (work) this.startWork(work);
+        break;
+      }
+      case 'work':
+        this.workAction(intent);
+        break;
       case 'hover':
         this.sound('hover');
         break;
-      case 'open_panel':
+      case 'open_panel': {
         // The crew panels belong to the crew lobby: without one they do not open.
         if ((intent.panel === 'crew_host' || intent.panel === 'crew_join') && !this.crew) break;
         if (intent.panel === 'feedback' && !this.feedback) break;
         // The pick screen has two doors, a new game and a join, and no menu line.
         if (intent.panel === 'character_select') break;
+        const fromInventory = topPanel(this.panels) === 'inventory';
+        // Pause belongs at the root. Leaving the pack here keeps Back from stacking another menu.
+        if (fromInventory && intent.panel === 'pause') this.applyPanels({ type: 'close' });
         this.applyPanels({ type: 'open', panel: intent.panel });
+        // The explicit Builder link always opens fittings, even if B would suggest the camp.
+        if (fromInventory && intent.panel === 'canoe_builder' && topPanel(this.panels) === 'canoe_builder') {
+          this.applyPanels({ type: 'select_boat_tab', tab: 'builder' });
+        }
+        // A quest can link straight to a fitting even when B normally opens Shore camp.
+        if (intent.panel === 'canoe_builder' && intent.upgrade && topPanel(this.panels) === 'canoe_builder') {
+          this.applyPanels({ type: 'select_boat_tab', tab: 'builder' });
+          this.applyPanels({ type: 'preview_upgrade', upgrade: intent.upgrade });
+        }
+        break;
+      }
+      case 'aim_camp': {
+        if (topPanel(this.panels) !== 'canoe_builder' || this.panels.boatTab !== 'camp') break;
+        const old = this.panels.campAim ?? { x: 0, y: -.25, turn: 0 };
+        const x = intent.x ?? old.x + (intent.dx ?? 0);
+        const y = intent.y ?? old.y + (intent.dy ?? 0);
+        const turn = (old.turn + (intent.turn ?? 0)) % 360;
+        this.panels = { ...this.panels, campAim: intent.clear ? undefined : {
+          x: Math.max(-1, Math.min(1, x)), y: Math.max(-1, Math.min(1, y)), turn,
+        } };
+        break;
+      }
+      case 'open_camp':
+        this.applyPanels({ type: 'open', panel: 'canoe_builder' });
+        if (topPanel(this.panels) === 'canoe_builder') this.applyPanels({ type: 'select_boat_tab', tab: 'camp' });
+        break;
+      case 'use_station':
+        this.openStation(intent.station);
         break;
       case 'close_panel':
         this.applyPanels({ type: 'close' });
@@ -1042,10 +1318,44 @@ export class Session {
       case 'select_settings_tab':
         this.applyPanels({ type: 'select_settings_tab', tab: intent.tab });
         break;
-      case 'select_boat_tab':
-        if (this.panels.boatTab !== intent.tab) this.sound('tab');
-        this.applyPanels({ type: 'select_boat_tab', tab: intent.tab });
+      case 'preview_upgrade':
+        this.sound('tab');
+        this.applyPanels(intent);
         break;
+      case 'name_canoe': {
+        // The host owns this save. Guests receive the optional name with the usual snapshot.
+        const game = this.game;
+        if (!game || this.guest || !this.isOpen('canoe_builder') || this.panels.boatTab !== 'paint') break;
+        if (!game.canoe.beached || !atCanoe(game, playerOf(game, this.localPlayerId))) {
+          this.notice('Stand by the beached canoe to name it.', 'warning');
+          break;
+        }
+        const name = canoeName(intent.name);
+        if (intent.name.trim() && !name) {
+          this.notice('Choose a name with letters or numbers.', 'warning');
+          break;
+        }
+        if ((game.canoe.name ?? '') === name) break;
+        if (name) game.canoe.name = name;
+        else delete game.canoe.name;
+        this.notice(name ? 'Canoe named ' + name + '.' : 'Canoe name removed.', 'good');
+        if (this.slot !== null) this.saveNow();
+        break;
+      }
+      case 'select_boat_tab':
+        if (this.panels.boatTab !== intent.tab || this.panels.preview !== intent.preview) this.sound('tab');
+        this.applyPanels(intent);
+        break;
+      case 'toggle_fire_rest': {
+        if (!this.game || topPanel(this.panels) !== 'crafting' || this.panels.craftTab !== 'fire') break;
+        const facing = fireFacing(this.game, this.localPlayerId);
+        if (facing === undefined) break;
+        const sitting = this.panels.fireFacing === undefined;
+        this.panels = { ...this.panels, fireFacing: sitting ? facing : undefined };
+        this.applyPanels({ type: 'close' });
+        if (sitting) this.notice(firesideNote(this.game, this.localPlayerId));
+        break;
+      }
       case 'select_craft_tab':
         if ((this.panels.craftTab ?? 'hands') !== intent.tab) this.sound('tab');
         this.applyPanels({ type: 'select_craft_tab', tab: intent.tab });
@@ -1053,21 +1363,34 @@ export class Session {
       case 'answer_confirm':
         this.applyPanels({ type: 'answer_confirm', accepted: intent.accepted });
         break;
+      case 'favourite_place':
+        if (this.game && this.isOpen('notebook') && this.panels.notebook?.placeId === intent.placeId) {
+          this.expedition.toggleFavourite(this.game, intent.placeId);
+        }
+        break;
       case 'notebook_page':
         // From the trip plan over the play (no panel open): the notebook opens, as the book, on that page.
         if (!this.isOpen('notebook')) {
           this.applyPanels({ type: 'show_note', page: intent.page, card: false });
           break;
         }
-        if (this.panels.notebook?.page !== intent.page || this.panels.notebook.card) this.sound('tab');
-        this.applyPanels({ type: 'select_note_page', page: intent.page });
+        if (this.panels.notebook?.page !== intent.page || this.panels.notebook.card
+          || this.panels.notebook.placeId !== intent.placeId || this.panels.notebook.journal !== intent.journal) this.sound('tab');
+        this.applyPanels({ type: 'select_note_page', page: intent.page, placeId: intent.placeId, journal: intent.journal });
+        break;
+      case 'shore_action':
+        this.shoreAction(false);
         break;
       case 'dismiss_note':
         if (this.tripPlan) this.sound('close');
         this.tripPlan = false;
         break;
       case 'command':
-        if (this.dispatch(intent.command).ok) this.sound('click');
+        if (this.dispatch(intent.command).ok) {
+          if (intent.command.type === 'sleep' || intent.command.type === 'wake') this.applyPanels({ type: 'close_all' }, true);
+          if (intent.command.type === 'place_camp') this.panels = { ...this.panels, campAim: undefined };
+          this.sound('click');
+        }
         break;
       case 'change_setting':
         this.updateSettings(applySettingChange(this.settings, intent.setting, intent.value));
@@ -1106,6 +1429,9 @@ export class Session {
         break;
       case 'quit_to_lobby':
         this.applyPanels({ type: 'ask_confirm', action: { type: 'quit_to_lobby' } });
+        break;
+      case 'quit_without_saving':
+        if (this.panels.confirm?.type === 'quit_to_lobby' && this.panels.confirm.retry) this.returnToLobby();
         break;
       case 'end_built_view':
         this.endBuiltView();

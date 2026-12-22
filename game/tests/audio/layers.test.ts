@@ -8,7 +8,7 @@ import {
   loonActivity, nightShare,
 } from '../../src/audio/layers.ts';
 import type { LayerInputs, LayerName } from '../../src/audio/layers.ts';
-import { fakeGain, fakeParam } from './fake-audio-context.ts';
+import { FakeStereoPannerNode, fakeGain, fakeParam } from './fake-audio-context.ts';
 import type { Rig } from './support.ts';
 import { openWater } from '../country-support.ts';
 import { createRig, newGame, nodeOfType } from './support.ts';
@@ -18,6 +18,36 @@ const level = (inputs: Partial<LayerInputs>, name: LayerName): number => compute
 
 /** Where a layer's gain ends up once the glide has finished. */
 const settledLayer = (rig: Rig, name: LayerName): number => fakeGain(rig.nodes.layers[name]).gain.settledValue();
+
+describe('a rustle in the brush', () => {
+  it('sounds once on the correct side and leaves the ambience bus free after the bound', async () => {
+    const { context, engine } = await createRig();
+    const hare = { type: 'brush_rustle', playerId: 0, animal: 'hare', distance: 5, pan: -.68 } as const;
+    const squirrel = { ...hare, animal: 'squirrel', pan: .7 } as const;
+    const pans = () => context.nodes.filter((node) => node instanceof FakeStereoPannerNode).map((node) => node.pan.value);
+    engine.handleEvents([hare]);
+    engine.setScene('game');
+    engine.handleEvents([{ ...hare, distance: 11 }, { ...hare, pan: NaN }, { ...hare, distance: -1 }]);
+    expect(engine.inspector.voicesStarted('brush_hare')).toBe(0);
+    engine.handleEvents([hare, hare, squirrel]);
+    expect(engine.inspector.voicesStarted('brush_hare')).toBe(1);
+    expect(engine.inspector.voiceLabels('ambience')).toContain('brush_hare');
+    expect(engine.inspector.voicesStarted('brush_squirrel')).toBe(0);
+    expect(pans()).toContain(hare.pan);
+    context.advance(.6);
+    engine.setScene('paused');
+    engine.handleEvents([squirrel]);
+    expect(engine.inspector.voicesStarted('brush_squirrel')).toBe(0);
+    engine.setScene('game');
+    engine.handleEvents([squirrel]);
+    expect(engine.inspector.voicesStarted('brush_squirrel')).toBe(1);
+    expect(pans()).toContain(squirrel.pan);
+    context.advance(1);
+    engine.inspector.tick();
+    expect(engine.inspector.voiceLabels('ambience').filter((label) => label.startsWith('brush_'))).toEqual([]);
+    engine.dispose();
+  });
+});
 
 /**
  * Deep water in a region, well clear of every shore. It was a search along the island valley's bands of z
@@ -208,14 +238,14 @@ describe('layers on the graph', () => {
 });
 
 describe('layers from the game state', () => {
-  it('reads the starting state: aboard, afloat, a hull full of water', () => {
+  it('reads the starting state aboard, afloat, with water to bail', () => {
     const state = newGame();
     const inputs = deriveLayerInputs(state, createDeriveMemory(), FIXED_STEP);
     expect(inputs.aboard).toBe(true);
     expect(inputs.onFoot).toBe(false);
     expect(inputs.regionId).toBe('shallows');
     expect(inputs.hullWater).toBeCloseTo(state.canoe.waterLevel / 100, 5);
-    expect(inputs.hullWater).toBeGreaterThan(0.3);
+    expect(inputs.hullWater).toBeCloseTo(0.3, 5);
     expect(inputs.roughness).toBeCloseTo(1, 1);
     expect(inputs.hour).toBeCloseTo(7, 1);
     expect(inputs.paddling).toBe('none');

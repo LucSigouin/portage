@@ -21,8 +21,9 @@ if (process.argv[3] !== 'dev-links') process.env.VITE_PORTAGE_GAME = '/';
 await build({
   root: GAME,
   base: '/viewer/',
+  mode: process.argv[3] === 'dev-links' ? 'production' : 'beta',
   logLevel: 'warn',
-  build: { outDir: out, emptyOutDir: true, rollupOptions: { input: join(GAME, 'viewer.html') } },
+  build: { outDir: out, emptyOutDir: true, rollupOptions: { input: [join(GAME, 'viewer.html'), join(GAME, 'library.html'), ...(process.argv[3] === 'dev-links' ? [join(GAME, 'art-review.html')] : [])] } },
 });
 if (!existsSync(join(out, 'viewer.html'))) {
   console.error('The build made no viewer.html.');

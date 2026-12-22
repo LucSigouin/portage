@@ -1,0 +1,98 @@
+/* Keep the existing meters and crew together above the three equipment tabs. */
+.iw:has(.iw-hud .iw-gear) .iw-vitals,
+.iw:has(.iw-hud .iw-journey) > .iw-toasts { bottom: 7.5rem; }
+.iw:has(.iw-journey) > .iw-debug {
+  top: 1.5rem;
+  bottom: auto;
+  background-image: var(--iw-tex);
+}
+.iw:has(.iw-journey):has(.iw-vote-card) > .iw-debug { visibility: hidden; }
+
+.iw-shortcuts {
+  position: absolute;
+  bottom: 1.5rem;
+  width: 15.6rem;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .56rem;
+}
+.iw-gear { left: 1.6rem; }
+.iw-journey { right: 1.6rem; }
+.iw .iw-shortcut {
+  height: 4.3rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: .18rem;
+  padding-bottom: .24rem;
+  --tilt: -.75deg;
+}
+.iw-shortcut:nth-child(2) { --tilt: 1deg; }
+.iw-shortcut:nth-child(3) { --tilt: -.45deg; }
+.iw-shortcut::before { box-shadow: .08rem .15rem 0 #16232b70, 0 .2rem .55rem #17263250; }
+.iw-shortcut:hover::before, .iw-shortcut:focus-visible::before { background-color: var(--iw-paper-bright); }
+.iw-shortcut:hover::after, .iw-shortcut:focus-visible::after { border-color: var(--iw-rust); }
+.iw-shortcut:active::before { background-color: #f2d59e; }
+.iw-shortcut > i svg { width: 2.26rem; height: 2.26rem; display: block; overflow: visible; }
+.iw-shortcut strong { font: 700 .86rem/1.12 var(--iw-hand); color: #323237; }
+.iw-shortcut kbd {
+  position: absolute;
+  z-index: 2;
+  top: -.64rem;
+  left: 50%;
+  transform: translateX(-50%) rotate(var(--tilt));
+  background: #273e41;
+  color: #fff2d7;
+  border: 1px solid #242629;
+  border-radius: .25rem .17rem .27rem .18rem;
+  box-shadow: 0 .06rem 0 #171f27, inset 0 0 0 1px #f6efda45;
+  padding: .085rem .25rem 0;
+  min-width: 1.28rem;
+  height: 1.12rem;
+  white-space: nowrap;
+  font: 700 .79rem/1.2 var(--iw-hand);
+}
+.iw-shortcut .iw-long-key { font-size: .66rem; line-height: 1.4; }
+
+/* Match the brass key on the hint to the illustrated tab without moving it. */
+.iw-hint.iw-crossing {
+  padding: .32rem .86rem .26rem;
+  font-size: 1.1rem;
+  box-shadow: 0 .16rem .4rem #16232b55;
+}
+.iw-crossing .iw-key {
+  vertical-align: middle;
+  margin: 0 .12rem;
+  background: #ffda83;
+}
+.iw-shortcut.iw-guided::before {
+  background-color: #ffe4a2;
+  box-shadow: 0 0 0 .2rem #ffda83, .08rem .25rem .55rem #16232b99;
+}
+.iw-shortcut.iw-guided kbd {
+  color: var(--iw-ink);
+  background: #ffda83;
+}
+
+/* Below the width of both rows and the five slots, give the slots their own line. */
+.iw:has(.iw-journey) { container: play / inline-size; }
+@container play (width < 57rem) {
+  .iw-shortcuts { width: min(15.6rem, 46vw); gap: .35rem; }
+  .iw-gear { left: 3vw; }
+  .iw-journey { right: 3vw; }
+  .iw-hotbar { bottom: 7.3rem; }
+  .iw:has(.iw-hud .iw-gear) .iw-vitals { bottom: 12.4rem; }
+  .iw-hud { grid-template-rows: 1fr auto minmax(1.65rem, max-content) 12.4rem; }
+  .iw-hud .iw-prompt, .iw-hud .iw-hint {
+    justify-self: end;
+    margin-right: 1.6rem;
+    max-width: calc(100vw - 20rem);
+    white-space: normal;
+  }
+  .iw:has(.iw-hud .iw-journey) > .iw-toasts { bottom: 24rem; }
+}
+@container play (width < 32rem) {
+  .iw-shortcut strong { font-size: .7rem; }
+  .iw-shortcut kbd { font-size: .65rem; }
+}

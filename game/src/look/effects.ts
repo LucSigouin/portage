@@ -9,7 +9,7 @@ import { THIN, piece } from './b2/geo.js';
 const MAXIMUM_PUFFS = 14;
 const PUFF_SECONDS = 0.9;
 
-interface Puff { mesh: THREE.Mesh; age: number; x: number; y: number; z: number }
+interface Puff { mesh: THREE.Mesh; age: number; craft: boolean; x: number; y: number; z: number }
 
 export class Effects {
   readonly group = new THREE.Group();
@@ -23,20 +23,30 @@ export class Effects {
       const mesh = piece(geometry, index % 2 ? '#c3cbcd' : '#d9d6c8', 0, THIN);
       mesh.visible = false;
       this.group.add(mesh);
-      this.puffs.push({ mesh, age: PUFF_SECONDS, x: 0, y: 0, z: 0 });
+      this.puffs.push({ mesh, age: PUFF_SECONDS, craft: false, x: 0, y: 0, z: 0 });
     }
     geometry.dispose();
   }
 
   /** Three small puffs rising from a point. */
-  puff(x: number, y: number, z: number): void {
+  puff(x: number, y: number, z: number, source: 'gather' | 'craft' = 'gather'): void {
     for (let index = 0; index < 3; index += 1) {
       const puff = this.puffs[this.next % MAXIMUM_PUFFS];
       this.next += 1;
+      puff.craft = source === 'craft';
       puff.age = -index * 0.08;
       puff.x = x + (index - 1) * 0.22;
       puff.y = y;
       puff.z = z + ((index * 7) % 3 - 1) * 0.18;
+    }
+  }
+
+  /** The camp close-up can freeze a previous craft over the player's face. */
+  clearCraftSmoke(): void {
+    for (const puff of this.puffs) {
+      if (!puff.craft) continue;
+      puff.age = PUFF_SECONDS;
+      puff.mesh.visible = false;
     }
   }
 

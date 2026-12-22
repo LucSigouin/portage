@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en-CA">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="/favicon.svg">
+  <title>Portage · Art Review</title>
+  <link rel="stylesheet" href="/src/viewer/review/review.css">
+</head>
+<body>
+  <header class="mast">
+    <a class="brand" href="./art-review.html" aria-label="Portage art review home">
+<svg viewBox="0 0 80 77" aria-hidden="true" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round">
+<path d="M38 5Q13 6 8 28T17 62Q39 82 62 62T72 28Q66 7 42 5" stroke-width="1.5"/>
+<path d="M17 24 40 52 64 24M27 14l13 35 13-35" stroke-opacity=".35"/>
+<path d="M20 17Q16 12 14 17L16 21 20 19 49 49Q51 58 60 65Q67 67 67 59Q61 50 52 47L22 18Q25 13 20 13Z" fill="#c88b43" stroke-width="1.8"/>
+<path d="M57 18 28 47Q19 50 13 59Q12 66 20 65Q29 58 31 49L60 19 64 21Q70 18 62 13Q56 11 57 18Z" stroke-width="1.8" fill="#b45b37"/>
+<path d="m61 60-8-8m-35 9 9-10M31 27h18M34 22h12M37 17h6M40 11v16m-6 29q6 3 12 0m-10 6h8" stroke-width="1.7"/>
+</svg>
+      <span>Portage<small>Art Review</small></span>
+    </a>
+    <div class="tabs">
+      <a href="#compare" id="compare-tab">Before &amp; after</a>
+      <a href="#review" id="log-tab">Full review <span id="total"></span></a>
+    </div>
+    <a class="back" href="./library.html"><span data-mark="left"></span>Asset library</a>
+    <div class="lake" aria-hidden="true"><img src="/trip/loon.svg" alt=""></div>
+  </header>
+  <div class="workspace" id="compare">
+    <aside>
+      <div class="sets"><div class="switch" role="group" aria-label="Comparison set">
+        <button id="new-set">New 16</button>
+        <button id="first-set">First 10</button>
+      </div></div>
+      <nav id="studies" aria-label="Redraws"></nav>
+    </aside>
+    <main class="study">
+      <div class="heading">
+        <h1 id="name" aria-live="polite"></h1>
+        <select id="pick" aria-label="Choose a redraw"></select>
+        <div class="arrows">
+          <button data-mark="left" id="previous" aria-label="Previous redraw" title="Previous redraw (←)"></button>
+          <span id="page"></span>
+          <button data-mark="right" id="following" aria-label="Next redraw" title="Next redraw (→)"></button>
+        </div>
+        <div class="switch" role="group" aria-label="Comparison mode">
+          <button data-mode="pair" aria-pressed="true">Side by side</button>
+          <button data-mode="wipe" aria-pressed="false">Wipe</button>
+          <button data-mode="solo" aria-pressed="false">After only</button>
+        </div>
+      </div>
+      <section class="spread" aria-label="Artwork comparison">
+        <div id="view" data-mode="pair">
+          <div class="plate"><canvas id="before" role="img"></canvas></div>
+          <div class="plate"><canvas id="after" role="img"></canvas></div>
+          <span class="label old">Before</span><span class="label new">After</span>
+          <div id="divider"><span>‹ ›</span></div>
+          <input id="wipe" type="range" min="0" max="100" value="50" aria-label="Amount of original visible">
+        </div>
+        <div class="controls">
+          <button id="turn-left" aria-label="Turn left" title="Turn left" data-mark="left"></button>
+          <span id="guide">Drag to turn both</span>
+          <button id="turn-right" aria-label="Turn right" title="Turn right" data-mark="right"></button>
+          <span class="rule"></span>
+          <button id="smaller" aria-label="Zoom out" title="Zoom out" data-mark="minus"></button>
+          <span id="zoom">100%</span>
+          <button id="larger" aria-label="Zoom in" title="Zoom in" data-mark="plus"></button>
+          <button id="home" aria-label="Reset view" title="Reset view" data-mark="reset"></button>
+        </div>
+      </section>
+      <div class="notes">
+        <div><h2>What needs work</h2><p id="issue"></p></div>
+        <div><h2>Proposed redraw</h2><p id="change"></p></div>
+      </div>
+      <footer><a id="source">View original in library <span data-mark="right"></span></a><span>Concepts only · Game art unchanged</span></footer>
+    </main>
+  </div>
+  <main id="log" hidden>
+    <h1>Full asset review</h1>
+    <p id="scope"></p>
+    <div class="filters">
+      <div class="search"><span data-mark="search"></span><input id="query" type="search" placeholder="Search the review…" aria-label="Search the review"><button id="clear" aria-label="Clear search" data-mark="close" hidden></button></div>
+      <select id="verdict" aria-label="Review status"></select>
+      <select id="group" aria-label="Category"><option value="">All categories</option></select>
+      <span id="matches" role="status"></span>
+    </div>
+    <div id="rows"></div>
+    <button id="reset-log" hidden>Clear filters</button>
+  </main>
+  <noscript>Enable JavaScript to compare the artwork.</noscript>
+  <script type="module" src="/src/viewer/review/main.ts"></script>
+</body>
+</html>

@@ -16,7 +16,9 @@
 import * as THREE from 'three';
 import type { NodeTypeId } from '../data/index.ts';
 import { KIND } from './b2/detail.js';
-import { birch, spruce } from './b2/flora.js';
+import { distantTree } from './art/nature.js';
+import { QUEST_PROPS } from './art/quest-props.ts';
+import type { QuestProp } from './art/quest-props.ts';
 import { Builder } from './b2/geo.js';
 import type { PieceOptions, Triple } from './b2/geo.js';
 import { PAL } from './b2/palette.js';
@@ -54,8 +56,8 @@ function fruit(builder: Builder, random: () => number, centre: Triple, radius: T
 const BUILDERS: Record<NodeTypeId, NodeBuilder> = {
   /** Bleached logs stacked by the high water. Used up: the one too big to carry, and a few sticks. */
   driftwood_pile: (builder, stage) => {
-    builder.beam([-1.2, 0.17, 0.1], [1.25, 0.2, -0.2], 0.19, '#cfc7b6', { r2: 0.13, kind: KIND.DRIFT }, 7);
-    builder.beam([0.9, 0.2, -0.2], [1.45, 0.75, -0.55], 0.05, '#cfc7b6', { r2: 0.02, kind: KIND.DRIFT }, 5);
+    builder.beam([-1.2, 0.17, 0.1], [1.25, 0.13, -0.2], 0.19, '#cfc7b6', { r2: 0.13, kind: KIND.DRIFT }, 7);
+    builder.beam([0.9, 0.14, -0.2], [1.45, 0.75, -0.55], 0.05, '#cfc7b6', { r2: 0.02, kind: KIND.DRIFT }, 5);
     stage.fresh(() => {
       const tones = ['#ddd5c4', '#e6dfcf', '#d6cebd', '#dbd3c2'];
       const logs: [number, number, number, number, number, number][] = [
@@ -63,14 +65,15 @@ const BUILDERS: Record<NodeTypeId, NodeBuilder> = {
         [-0.85, 0.3, 0.5, -0.25, 0.1, 1], [-0.35, 0.3, 0.8, -0.1, 0.09, 2], [-0.6, -0.15, 0.3, 0.25, 0.08, 2],
       ];
       logs.forEach(([fromX, fromZ, toX, toZ, radius, layer], index) => {
-        const y = 0.3 + layer * 0.2 + radius * 0.3;
-        builder.beam([fromX, y, fromZ], [toX, y + 0.05, toZ], radius, tones[index % 4], loot({ r2: radius * 0.7, kind: KIND.DRIFT }), 7);
+        // Lay the tapered bottom row on the sand and cross the rest over the snag.
+        const y = layer ? 0.19 + layer * 0.18 : radius;
+        builder.beam([fromX, y, fromZ], [toX, layer ? y - 0.045 : radius * 0.7, toZ], radius, tones[index % 4], loot({ r2: radius * 0.7, kind: KIND.DRIFT }), 7);
       });
       builder.beam([0, 0.5, 0.1], [0.35, 1.45, -0.05], 0.045, '#e6dfcf', loot({ r2: 0.018, kind: KIND.DRIFT }), 5);
       builder.beam([0.15, 0.95, 0.03], [0.5, 1.2, 0.2], 0.02, '#e6dfcf', loot({ r2: 0.01, kind: KIND.DRIFT }), 4);
     });
     stage.spent(() => {
-      for (const [x, z, turn] of [[-0.3, 0.5, 0.4], [0.4, 0.45, -0.9], [0, -0.5, 1.9]]) builder.beam([x, 0.04, z], [x + Math.cos(turn) * 0.45, 0.05, z + Math.sin(turn) * 0.45], 0.025, '#cfc7b6', { kind: KIND.DRIFT }, 4);
+      for (const [x, z, turn] of [[-0.3, 0.5, 0.4], [0.4, 0.45, -0.9], [0, -0.5, 1.9]]) builder.beam([x, 0.025, z], [x + Math.cos(turn) * 0.45, 0.03, z + Math.sin(turn) * 0.45], 0.025, '#cfc7b6', { kind: KIND.DRIFT }, 4);
     });
   },
 
@@ -119,10 +122,14 @@ const BUILDERS: Record<NodeTypeId, NodeBuilder> = {
 
   /** A rotting trunk ringed with brown caps. Used up: the log and the stubs. */
   mushroom_log: (builder, stage) => {
-    builder.beam([-0.8, 0.2, 0], [0.8, 0.22, 0.1], 0.2, '#6f5a47', { r2: 0.17, kind: KIND.BARK }, 8);
-    builder.box(0.7, 0.05, 0.3, PAL.mossDeep, { pos: [0.2, 0.4, 0.04], rot: [0, 0.06, 0], kind: KIND.PLAIN });
-    builder.cyl(0.19, 0.19, 0.02, '#8a735c', { pos: [-0.8, 0.2, 0], rot: [0, 0, Math.PI / 2], flat: true, kind: KIND.PLAIN }, 8);
-    const caps: [number, number, number, number][] = [[-0.5, 0.42, 0.08, 0.11], [-0.28, 0.44, -0.08, 0.08], [-0.05, 0.36, 0.2, 0.1], [0.3, 0.32, 0.22, 0.12], [0.5, 0.43, -0.03, 0.07], [0.62, 0.3, 0.2, 0.09], [-0.62, 0.3, 0.21, 0.08]];
+    // Match the taper and ground contact of the close drawing in art/plants.js.
+    builder.beam([-0.8, 0.195, 0], [0.8, 0.16, 0], 0.3, '#6f5a47', { r2: 0.27, kind: KIND.BARK }, 8);
+    builder.box(0.7, 0.06, 0.26, PAL.mossDeep, { pos: [0.2, 0.435, 0.04], rot: [0, 0.06, -0.04], kind: KIND.PLAIN });
+    builder.cyl(0.25, 0.25, 0.02, '#8a735c', { pos: [-0.8, 0.195, 0], rot: [0, 0, Math.PI / 2], flat: true, kind: KIND.PLAIN }, 8);
+    const caps: [number, number, number, number][] = [
+      [-0.5, 0.46, 0.08, 0.11], [-0.28, 0.46, -0.08, 0.08], [-0.05, 0.36, 0.2, 0.1],
+      [0.3, 0.32, 0.22, 0.12], [0.5, 0.45, -0.03, 0.07], [0.62, 0.35, 0.18, 0.09], [-0.62, 0.39, 0.19, 0.08],
+    ];
     for (const [x, y, z, radius] of caps) {
       builder.cyl(0.022, 0.028, 0.08, PAL.cream, { pos: [x, y - 0.03, z], flat: true, kind: KIND.PLAIN }, 5);
       stage.fresh(() => {
@@ -134,8 +141,7 @@ const BUILDERS: Record<NodeTypeId, NodeBuilder> = {
 
   /** A white birch, its bark curling off in sheets. Used up: a band peeled to the red inner bark. */
   birch: (builder, stage) => {
-    birch(builder, 0, 0, 0, 5.4, seededRandom(17));
-    // The trunk leans as it climbs (flora.js): keep the loot on the foot of it, where it stands straight.
+    distantTree(builder, 'birch', null);
     stage.fresh(() => {
       for (const [y, turn] of [[0.9, 0.3], [1.25, 2.4], [1.6, 4.4]]) {
         builder.box(0.26, 0.34, 0.02, PAL.cream, loot({ pos: [Math.cos(turn) * 0.12, y, Math.sin(turn) * 0.12], rot: [0.5, -turn + Math.PI / 2, 0.2], kind: KIND.BIRCH, glow: 0.3 }));
@@ -146,7 +152,7 @@ const BUILDERS: Record<NodeTypeId, NodeBuilder> = {
 
   /** An old spruce, amber gum beading down its trunk. Used up: scraped scars. */
   spruce: (builder, stage) => {
-    spruce(builder, 0, 0, 0, 7.2, seededRandom(19));
+    distantTree(builder, 'spruce', null);
     const runs: [number, number, number][] = [[1, 0.4, 0.5], [1.35, 2.6, 0.36], [0.75, 4.3, 0.3], [1.2, 5.4, 0.22]];
     for (const [y, turn, long] of runs) {
       const x = Math.cos(turn) * 0.13;
@@ -180,11 +186,11 @@ const BUILDERS: Record<NodeTypeId, NodeBuilder> = {
     builder.sphere(1, '#a89a7f', { pos: [0, 0.05, -0.35], scale: [1.35, 0.62, 0.8], kind: KIND.SOIL }, 9);
     builder.box(1.7, 0.1, 0.9, PAL.moss, { pos: [0, 0.62, -0.42], rot: [0.08, 0, 0], kind: KIND.PLAIN });
     stage.fresh(() => {
-      builder.box(1.9, 0.5, 0.3, '#9aa5ab', loot({ pos: [0, 0.3, 0.2], rot: [-0.25, 0, 0], kind: KIND.SOIL }));
+      builder.box(1.9, 0.56, 0.3, '#9aa5ab', loot({ pos: [0, 0.27, 0.2], rot: [-0.25, 0, 0], kind: KIND.SOIL }));
       for (const [x, z, size] of [[-0.5, 0.62, 0.34], [0.15, 0.7, 0.28], [0.7, 0.58, 0.3]]) builder.sphere(size, '#a7b1b6', loot({ pos: [x, 0.1, z], scale: [1.2, 0.6, 1], kind: KIND.SOIL }), 7);
     });
     stage.spent(() => {
-      builder.box(1.5, 0.42, 0.2, '#5f5a55', { pos: [0, 0.27, 0.13], rot: [-0.25, 0, 0], flat: true, kind: KIND.SOIL });
+      builder.box(1.5, 0.5, 0.2, '#5f5a55', { pos: [0, 0.23, 0.13], rot: [-0.25, 0, 0], flat: true, kind: KIND.SOIL });
       builder.sphere(0.2, '#9aa5ab', { pos: [0.6, 0.06, 0.6], scale: [1.2, 0.5, 1], kind: KIND.SOIL }, 6);
     });
   },
@@ -227,31 +233,141 @@ const BUILDERS: Record<NodeTypeId, NodeBuilder> = {
     });
   },
 
-  /**
-   * The way into an attic: a little cupola with a window on each face, tall enough to stand through the
-   * ridge of the roof the rules put it on (`ATTIC_HEIGHT`: its windows clear a cottage's ridge). A lamp left
-   * burning in it. Used up: dark, a shutter hanging.
-   */
-  attic: (builder, stage) => {
-    const top = ATTIC_HEIGHT;
-    builder.box(1.2, top, 1.2, TONE.board, { pos: [0, top / 2, 0], kind: KIND.SIDING, seed: 0.4 });
-    builder.cone(1.1, 0.75, TONE.shingleDark, { pos: [0, top + 0.37, 0], rot: [0, Math.PI / 4, 0], kind: KIND.SHINGLE }, 4);
-    builder.box(1.5, 0.08, 1.5, TONE.shingle, { pos: [0, top, 0], kind: KIND.SHINGLE });
-    for (const [x, z, turn] of [[0, 0.61, 0], [0, -0.61, Math.PI], [0.61, 0, Math.PI / 2], [-0.61, 0, -Math.PI / 2]] as const) {
-      moved(builder, new THREE.Matrix4().makeRotationY(turn).setPosition(x, top - 0.6, z), () => {
-        builder.box(0.72, 0.08, 0.1, PAL.cream, { pos: [0, -0.36, 0.02], kind: KIND.PAINT });
-        builder.box(0.72, 0.06, 0.1, PAL.cream, { pos: [0, 0.36, 0.02], kind: KIND.PAINT });
-        stage.fresh(() => {
-          builder.box(0.6, 0.66, 0.05, PAL.glow, loot({ pos: [0, 0, 0], glow: 0.55, flat: true, kind: KIND.PLAIN }));
-          builder.box(0.04, 0.66, 0.07, PAL.cream, { pos: [0, 0, 0.02], kind: KIND.PAINT });
-        });
-        stage.spent(() => {
-          builder.box(0.6, 0.66, 0.05, TONE.glassDark, { pos: [0, 0, 0], flat: true, kind: KIND.PLAIN });
-          if (turn === 0) builder.box(0.32, 0.66, 0.04, TONE.boardDark, { pos: [0.5, -0.12, 0.08], rot: [0, 0, -0.35], kind: KIND.WOOD });
-        });
+  /** A winter supply loft. Four peeled posts with tin bear guards, the ladder
+   * left out, and a dry shelf under each half of the green standing-seam roof. */
+  attic: (b, stage) => moved(b, new THREE.Matrix4().makeScale(0.75, ATTIC_HEIGHT / LOFT_RIDGE, 0.75), () => {
+    const sides = [-1, 1];
+    const cedar = '#af6c3a', cut = '#e8b978', pitch = '#58392d', cream = '#f5dfad';
+    const boards = ['#a44732', '#bc5939', '#ad4d32', '#963f30', '#b75434', '#c36b43'];
+    const wood = { kind: KIND.WOOD }, paint = { kind: KIND.PAINT }, tin = { kind: KIND.METAL };
+
+    // The downhill pair needs another handspan of post at Chopping Block.
+    for (const side of sides) {
+      const x = side * 0.73;
+      for (const z of [-0.57, 0.57]) {
+        const id = b.cyl(0.11, 0.135, 1.1, cedar, { pos: [x, 0.3, z], kind: KIND.BARK }, 9);
+        b.cyl(0.145, 0.16, 0.32, pitch, { id, pos: [x, 0.01, z], kind: KIND.BARK }, 9);
+        b.cyl(0.119, 0.213, 0.15, '#889290', { pos: [x, 0.52, z], ...tin }, 10);
+        b.cyl(0.218, 0.219, 0.03, '#c3c0a6', { pos: [x, 0.45, z], ...tin }, 10);
+      }
+      b.box(0.21, 0.18, 1.76, pitch, { pos: [x, 0.79, 0.04], ...wood });
+      b.box(0.16, 0.13, 0.02, cut, { pos: [x, 0.79, 0.925], ...wood });
+      b.beam([x, 0.24, -0.54], [x, 0.78, 0.28], 0.057, '#79452a', wood);
+    }
+    for (let i = 0; i < 8; i++) {
+      b.box(1.98 + (i % 3) * 0.023, 0.116, 0.207, i % 2 ? '#bd8549' : '#cb9555', { pos: [0, 0.93, -0.69 + i * 0.21], ...wood });
+    }
+
+    // A short notched ladder leans against the projecting floorboards.
+    for (const side of sides) {
+      const x = -0.12 + side * 0.31;
+      b.beam([x + side * 0.045, -0.22, 1.36], [x, 1.12, 0.85], 0.059, cedar, { ...wood, r2: 0.05 }, 8);
+      for (const y of [0.86, 0.91]) b.cyl(0.069, 0.069, 0.04, cut, { pos: [x, y, 0.95 - (y - 0.86) * 0.38], rot: [-0.36, 0, 0], kind: KIND.ROPE }, 8);
+    }
+    for (const y of [0.23, 0.48, 0.73]) {
+      b.box(0.75, 0.075, 0.132, '#d59952', { pos: [-0.12, y, 1.31 - y * 0.38], rot: [-0.06, 0, 0.018], ...wood });
+    }
+
+    // Sun-bleached lap siding, with short strokes where the red has worn away.
+    const wall = b.box(1.63, 1.34, 0.09, '#492f2a', { pos: [0, 1.65, -0.605], ...wood });
+    for (let j = 0; j < boards.length; j++) {
+      const y = 1.1 + j * 0.22;
+      b.box(1.67, 0.225, 0.074, boards[j], { id: wall, pos: [0, y, -0.673], rot: [0.1, 0, 0], ...paint });
+      for (const s of sides) {
+        b.box(0.106, 0.225, 1.31, boards[5 - j], { id: wall, pos: [s * 0.802, y, -0.025], rot: [0, 0, s * 0.09], ...paint });
+        if (j % 2 === 0) b.box(0.015, 0.027, 0.39 + j * 0.074, '#da8b59', { id: wall, pos: [s * 0.858, y - 0.074, 0.29 - j * 0.1], rot: [0.028, 0, 0], ...wood });
+      }
+    }
+    for (const s of sides) {
+      for (const z of [-0.64, 0.605]) b.box(0.136, 1.395, 0.155, cedar, { pos: [s * 0.813, 1.67, z], ...wood });
+      // Small square lights let the state read on either approach from the lake.
+      moved(b, new THREE.Matrix4().makeRotationY(s * Math.PI / 2).setPosition(s * 0.87, 1.74, -0.035), () => {
+        b.box(0.68, 0.62, 0.046, pitch, { ...wood });
+        stage.fresh(() => b.box(0.54, 0.46, 0.025, '#ffbb4d', { pos: [0, 0, 0.03], glow: 0.55, kind: KIND.PLAIN }));
+        stage.spent(() => b.box(0.54, 0.46, 0.025, TONE.glassDark, { pos: [0, 0, 0.03], kind: KIND.PLAIN }));
+        for (const edge of sides) {
+          b.box(0.72, 0.07, 0.11, cream, { pos: [0, edge * 0.265, 0.045], ...paint });
+          b.box(0.062, 0.5, 0.09, cream, { pos: [edge * 0.3, 0, 0.045], ...paint });
+        }
+        b.box(0.04, 0.49, 0.045, cream, { pos: [0, 0, 0.061], ...PEN });
+        b.box(0.55, 0.04, 0.04, cream, { pos: [0, 0, 0.059], ...PEN });
       });
     }
-  },
+    b.plank([-0.71, 1.05, -0.739], [0.71, 2.23, -0.739], 0.135, 0.074, cedar, wood);
+    // Coming round the back, a coil of line on its peg gives the same cue.
+    b.beam([0.325, 1.908, -0.68], [0.325, 1.933, -0.966], 0.041, cut, wood, 7);
+    stage.fresh(() => {
+      for (const radius of [0.267, 0.193]) {
+        b.torus(radius, 0.039, cream, loot({ pos: [0.325, 1.62, -0.836], scale: [1, 1.35, 1], kind: KIND.ROPE }), 14, 5);
+      }
+      b.box(0.106, 0.213, 0.106, '#d34425', { pos: [0.325, 1.31, -0.836], kind: KIND.CLOTH });
+    });
+    b.box(1.54, 0.071, 1.22, '#8d542c', { pos: [0, 1.56, 0.035], ...wood });
+    b.box(1.55, 0.064, 0.047, cut, { pos: [0, 1.564, 0.649], ...wood });
+
+    // Each gable carries a little spruce cut from a piece of birch.
+    const peak = LOFT_RIDGE - 0.11, pitchAngle = Math.atan(0.68);
+    for (const s of sides) {
+      b.box(1.93, 0.154, 0.16, pitch, { pos: [0, 2.25, 0.64 * s], ...wood });
+      for (let i = 0; i < 5; i++) {
+        b.box(1.80 - 0.363 * i, 0.128, 0.122, boards[i], { id: wall, pos: [0, 2.38 + i * 0.127, 0.64 * s], ...paint });
+      }
+      const tree = b.box(0.05, 0.12, 0.04, cream, { pos: [0, 2.398, 0.719 * s], ...paint });
+      for (let i = 0; i < 3; i++) {
+        b.cone(0.226 - i * 0.047, 0.195, cream, { id: tree, pos: [0, 2.515 + i * 0.099, 0.72 * s], scale: [1, 1, 0.16], ...paint }, 8);
+      }
+    }
+    // Wide folds of painted tin over a dark timber verge. A worn pale edge
+    // follows the pitch, above the open shelves.
+    for (const s of sides) {
+      const rot: Triple = [0, 0, -s * pitchAngle];
+      const roof = b.box(1.46, 0.105, 2, '#24473c', { pos: [s * 0.6, peak - 0.408, 0.07], rot, ...wood });
+      for (let i = 0; i < 5; i++) {
+        const z = -0.73 + i * 0.4;
+        b.box(1.475, 0.054, 0.402, ['#397263', '#52816b', '#427761'][i % 3], { id: roof, pos: [s * 0.641, peak - 0.345, z], rot, ...tin });
+        b.box(1.484, 0.054, 0.037, '#78a085', { id: roof, pos: [s * 0.662, peak - 0.309, z - 0.19], rot, ...tin });
+      }
+      for (const end of [-0.941, 1.081]) {
+        b.box(1.515, 0.16, 0.093, '#305844', { id: roof, pos: [s * 0.603, peak - 0.422, end], rot, ...paint });
+        b.box(1.524, 0.055, 0.103, cream, { id: roof, pos: [s * 0.657, peak - 0.344, end], rot, ...paint });
+      }
+    }
+    b.beam([0, LOFT_RIDGE - 0.08, -1], [0, LOFT_RIDGE - 0.08, 1.145], 0.086, '#32604e', tin, 8);
+
+    // A red storm lantern on the right post, lit only while the cache is stocked.
+    b.beam([0.8, 2.24, 0.69], [0.8, 2.24, 0.946], 0.026, IRON, tin);
+    b.torus(0.102, 0.013, IRON, { pos: [0.8, 2.14, 0.916], ...PEN }, 10, 4);
+    b.cyl(0.065, 0.13, 0.085, '#b5311c', { pos: [0.8, 2.037, 0.916], ...paint }, 8);
+    b.cyl(0.103, 0.12, 0.068, '#ae351d', { pos: [0.8, 1.806, 0.916], ...paint }, 8);
+    for (const s of sides) b.beam([0.8 + s * 0.11, 1.84, 0.916], [0.8 + s * 0.108, 2, 0.916], 0.014, IRON, PEN);
+
+    stage.fresh(() => {
+      b.cyl(0.076, 0.096, 0.18, '#ffce57', { pos: [0.8, 1.915, 0.916], glow: 0.95, flat: true, kind: KIND.PLAIN }, 9);
+      // A point blanket rolled over the lower shelf and a parcel tied with twine.
+      const blanket = b.box(0.636, 0.374, 0.68, '#bd3822', loot({ pos: [-0.397, 1.176, 0.345], kind: KIND.CLOTH }));
+      for (const x of [-0.645, -0.569, -0.231, -0.155]) {
+        b.box(0.041, 0.38, 0.693, cream, loot({ id: blanket, pos: [x, 1.183, 0.351], kind: KIND.CLOTH }));
+      }
+      b.box(0.65, 0.046, 0.04, '#872c21', { id: blanket, pos: [-0.397, 1.16, 0.69], kind: KIND.CLOTH });
+      b.box(0.658, 0.397, 0.58, '#db943e', loot({ pos: [0.346, 1.192, 0.306], ...wood }));
+      b.box(0.041, 0.414, 0.6, cream, { pos: [0.34, 1.19, 0.306], kind: KIND.ROPE });
+      b.box(0.665, 0.044, 0.6, cream, { pos: [0.34, 1.206, 0.297], kind: KIND.ROPE });
+      const roll = b.cyl(0.206, 0.203, 0.683, '#7e996b', loot({ pos: [0.414, 1.804, 0.242], rot: [Math.PI / 2, 0, 0], kind: KIND.CLOTH }), 12);
+      b.cyl(0.178, 0.178, 0.024, cream, { id: roll, pos: [0.414, 1.804, 0.59], rot: [Math.PI / 2, 0, 0], kind: KIND.CLOTH }, 12);
+      b.torus(0.105, 0.016, '#966b47', { id: roll, pos: [0.414, 1.804, 0.606], kind: KIND.ROPE }, 12, 4);
+      for (const x of [-0.49, -0.136]) {
+        b.cyl(0.14, 0.14, 0.331, x < -0.3 ? PAL.tin : '#bb4130', loot({ pos: [x, 1.76, 0.385], ...tin }), 10);
+        b.cyl(0.149, 0.148, 0.043, IRON, { pos: [x, 1.927, 0.385], ...tin }, 10);
+        b.cyl(0.144, 0.144, 0.1, PAL.canvas, { pos: [x, 1.75, 0.385], kind: KIND.CLOTH }, 10);
+      }
+    });
+    stage.spent(() => {
+      b.cyl(0.076, 0.096, 0.18, TONE.glassDark, { pos: [0.8, 1.915, 0.916], kind: KIND.PLAIN }, 9);
+      // Only a slack binding and the tipped tin lid remain.
+      b.tube([[-0.58, 1.61, 0.51], [-0.55, 1.61, 0.696], [-0.51, 1.43, 0.704], [-0.55, 1.2, 0.706]], 0.018, cut, { ...PEN, steps: 8 }, 5);
+      b.cyl(0.146, 0.146, 0.042, PAL.tin, { pos: [0.34, 1.035, 0.547], rot: [0.12, 0, 0.15], ...tin }, 10);
+    });
+  }),
 
   /** A tool shed, door shut on a latch, a box and a coil left outside. Used up: door swung open on the dark. */
   shed: (builder, stage) => {
@@ -260,18 +376,19 @@ const BUILDERS: Record<NodeTypeId, NodeBuilder> = {
     builder.box(0.7, 2, 0.12, TONE.boatBlue, { pos: [-0.8, 0.95, 1.09], kind: KIND.SIDING, seed: 0.31 });
     builder.box(0.7, 2, 0.12, TONE.boatBlue, { pos: [0.8, 0.95, 1.09], kind: KIND.SIDING, seed: 0.32 });
     builder.box(0.9, 0.3, 0.12, TONE.boatBlue, { pos: [0, 1.8, 1.09], kind: KIND.SIDING });
-    builder.box(2.1, 0.06, 2.1, '#4a4440', { pos: [0, 0.03, 0], flat: true, kind: KIND.PLAIN });
-    builder.box(2.7, 0.1, 2.8, PAL.tin, { pos: [0, 2.1, 0], rot: [0.14, 0, 0], kind: KIND.METAL, axis: 2 });
+    builder.box(2.26, 1.5, 2.25, '#625d58', { pos: [0, -0.69, 0], kind: KIND.STONE });
+    builder.box(1.64, 1.08, 0.31, '#7a7163', { pos: [0.22, -0.505, 1.26], kind: KIND.STONE });
+    builder.box(2.48, 0.1, 2.45, PAL.tin, { pos: [0, 2.1, 0], rot: [0.14, 0, 0], kind: KIND.METAL, axis: 2 });
     builder.box(0.5, 0.02, 1.4, PAL.rustLight, { pos: [0.6, 2.16, 0.3], rot: [0.14, 0, 0], flat: true, kind: KIND.PLAIN });
     stage.fresh(() => {
       builder.box(0.9, 1.66, 0.07, TONE.door, loot({ pos: [0, 0.83, 1.12], kind: KIND.WOOD }));
       builder.plank([-0.4, 0.1, 1.17], [0.4, 1.55, 1.17], 0.1, 0.03, '#5a4838', { kind: KIND.WOOD });
       builder.box(0.14, 0.18, 0.06, PAL.ochre, loot({ pos: [0.36, 0.85, 1.17], kind: KIND.METAL, glow: 0.3 }));
-      builder.box(0.5, 0.36, 0.4, '#e2a84e', loot({ pos: [1.5, 0.18, 0.7], rot: [0, 0.3, 0], kind: KIND.WOOD }));
-      builder.torus(0.2, 0.05, '#d9c79b', loot({ pos: [1.5, 0.42, 0.7], rot: [Math.PI / 2, 0, 0], kind: KIND.ROPE }), 10);
+      builder.box(0.5, 0.36, 0.31, '#e2a84e', loot({ pos: [0.72, 0.21, 1.25], rot: [0, 0.13, 0], kind: KIND.WOOD }));
+      builder.torus(0.16, 0.04, '#d9c79b', loot({ pos: [0.72, 0.43, 1.25], rot: [Math.PI / 2, 0, 0], kind: KIND.ROPE }), 9);
     });
     stage.spent(() => {
-      builder.box(0.9, 1.66, 0.07, TONE.door, { pos: [0.75, 0.83, 1.5], rot: [0, 1.25, 0.04], kind: KIND.WOOD });
+      builder.box(0.75, 1.66, 0.07, TONE.door, { pos: [-0.82, 0.87, 1.188], rot: [0, -3.12, 0], kind: KIND.WOOD });
       builder.box(0.86, 1.6, 0.05, '#2f2d2c', { pos: [0, 0.83, 0.98], flat: true, kind: KIND.PLAIN });
       builder.box(0.9, 0.04, 0.3, '#5a4838', { pos: [0, 1.2, 0.8], kind: KIND.WOOD });
     });
@@ -323,7 +440,8 @@ const BUILDERS: Record<NodeTypeId, NodeBuilder> = {
 
   /** A seized engine on its skid: housing, flywheel, stack, and copper showing through the open side. Used up: gutted. */
   machinery: (builder, stage) => {
-    builder.box(1.7, 0.16, 1.1, IRON, { pos: [0, 0.08, 0], kind: KIND.METAL });
+    for (const x of [-0.58, 0.58]) builder.box(0.23, 1, 1.34, '#625d58', { pos: [x, -0.35, 0], kind: KIND.STONE });
+    builder.box(1.7, 0.12, 1.1, IRON, { pos: [0, 0.2, 0], kind: KIND.METAL });
     builder.box(1.3, 0.85, 0.12, PAL.ochre, { pos: [0, 0.6, -0.4], kind: KIND.METAL });
     for (const side of [-1, 1]) builder.box(0.12, 0.85, 0.9, PAL.ochre, { pos: [side * 0.6, 0.6, 0], kind: KIND.METAL });
     builder.box(1.3, 0.1, 0.9, '#c4962f', { pos: [0, 1.06, 0], kind: KIND.METAL });
@@ -334,14 +452,14 @@ const BUILDERS: Record<NodeTypeId, NodeBuilder> = {
     builder.box(0.02, 0.5, 0.3, PAL.rustLight, { pos: [0.665, 0.5, 0.1], flat: true, kind: KIND.PLAIN });
     stage.fresh(() => {
       builder.cyl(0.3, 0.3, 0.7, '#c9793f', loot({ pos: [0, 0.6, 0.05], rot: [0, 0, Math.PI / 2], kind: KIND.ROPE, glow: 0.3 }), 10);
-      for (const x of [-0.25, 0, 0.25]) builder.torus(0.305, 0.02, '#a85f2e', { pos: [x, 0.6, 0.05], rot: [0, Math.PI / 2, 0], flat: true, kind: KIND.PLAIN }, 10);
+      for (const x of [-0.25, 0, 0.25]) builder.torus(0.305, 0.02, '#a85f2e', { pos: [x, 0.6, 0.05], rot: [0, Math.PI / 2, 0], flat: true, kind: KIND.PLAIN }, 9);
       builder.box(0.5, 0.75, 0.06, PAL.ochre, loot({ pos: [-0.38, 0.6, 0.46], kind: KIND.METAL }));
-      builder.beam([0.1, 0.3, 0.5], [0.75, 0.1, 0.8], 0.02, '#c9793f', PEN, 4);
+      builder.beam([0.1, 0.3, 0.5], [0.62, 0.16, 0.6], 0.02, '#c9793f', PEN, 4);
     });
     stage.spent(() => {
       builder.box(1, 0.7, 0.05, '#34343a', { pos: [0, 0.6, -0.3], flat: true, kind: KIND.PLAIN });
-      builder.box(0.5, 0.75, 0.06, PAL.ochre, { pos: [-0.5, 0.05, 1], rot: [1.5, 0.3, 0], kind: KIND.METAL });
-      for (const [x, z] of [[0.5, 0.8], [0.2, 0.95]]) builder.bolt(x, 0.03, z, '#2f3038', 0.03);
+      builder.box(0.5, 0.75, 0.06, PAL.ochre, { pos: [-0.49, 0.58, 0.54], rot: [-0.17, 0, 0.4], kind: KIND.METAL });
+      for (const x of [0.2, 0.5]) builder.bolt(x, 0.27, 0.49, '#2f3038', 0.03);
     });
   },
 
@@ -391,7 +509,9 @@ const BUILDERS: Record<NodeTypeId, NodeBuilder> = {
       builder.beam([x, tall, -0.5 - tall * 0.4], [x + 0.1, tall + 0.14, -0.5 - tall * 0.4], 0.016, PAL.woodDark, { kind: KIND.BARK }, 4);
     }
     builder.beam([-0.22, 0.42, -0.6], [0.5, 1.75, -2.3], 0.016, PAL.woodLight, { r2: 0.006, kind: KIND.WOOD }, 5);
-    builder.beam([0.5, 1.75, -2.3], [0.52, 0.2, -2.6], 0.004, '#7d7466', PEN, 4);
+    // Same cork and attachment point as the close drawing in art/equipment.js.
+    builder.beam([0.5, 1.75, -2.3], [0.57, 0.27, -2.628], 0.006, '#7d7466', PEN, 4);
+    builder.sphere(0.075, PAL.rust, loot({ pos: [0.57, 0.22, -2.628], kind: KIND.PLAIN, glow: 0.16 }), 6);
     builder.cyl(0.2, 0.17, 0.26, PAL.wood, { pos: [0.75, 0.13, -0.3], kind: KIND.CANE }, 9);
     builder.cyl(0.21, 0.21, 0.03, PAL.woodDark, { pos: [0.75, 0.275, -0.3], kind: KIND.CANE }, 9);
     stage.fresh(() => {
@@ -400,7 +520,6 @@ const BUILDERS: Record<NodeTypeId, NodeBuilder> = {
         builder.cone(0.07, 0.1, '#8fa0a3', loot({ pos: [x, 1.1 - long - 0.03, 0.3], scale: [0.4, 1, 1], kind: KIND.PLAIN }), 4);
         builder.box(0.02, long * 0.6, 0.12, '#6f8a5d', { pos: [x - 0.035, 1.14 - long / 2, 0.3], flat: true, kind: KIND.PLAIN });
       }
-      builder.sphere(0.05, PAL.rust, loot({ pos: [0.52, 0.2, -2.6], kind: KIND.PLAIN, glow: 0.4 }), 6);
     });
   },
 
@@ -450,13 +569,15 @@ const BUILDERS: Record<NodeTypeId, NodeBuilder> = {
   beacon_lamp: (builder, stage) => signalWood(builder, stage),
 };
 
-/** How tall the attic's cupola stands, to its eaves, metres: its windows (0.93 m down from there) clear the ridge of the roof it stands in. */
-export const ATTIC_HEIGHT = 4.9;
+// The two-unit deck is 1.5 m across in the world.
+const LOFT_RIDGE = 3.1;
+/** Height of the supply loft's ridge cap above its site, metres. */
+export const ATTIC_HEIGHT = 2.85;
 
 /** How far above its foot each node's loot mark floats, metres. */
 export const NODE_MARK_HEIGHT: Record<NodeTypeId, number> = {
   driftwood_pile: 1.7, cattail_stand: 2.3, berry_bush: 1.2, apple_tree: 4.6, mushroom_log: 1, birch: 3.2, spruce: 3.6, stone_outcrop: 1.5,
-  clay_bank: 1.2, crate: 1.2, attic: 5.9, shed: 2.9, junk_heap: 1.9, boat_wreck: 1.6, machinery: 2.4, rain_barrel: 2.1, garden_bed: 1.4,
+  clay_bank: 1.2, crate: 1.2, attic: ATTIC_HEIGHT + 0.35, shed: 2.9, junk_heap: 1.9, boat_wreck: 1.6, machinery: 2.4, rain_barrel: 2.1, garden_bed: 1.4,
   fishing_spot: 2.1, wreck_buoy: 2.2, message_bottle: 0.8, cache: 1.2, beacon_lamp: 1.9,
 };
 
@@ -467,11 +588,11 @@ export function registerNode(typeId: NodeTypeId, build: NodeBuilder): void {
   geometries.delete(typeId);
 }
 
-const geometries = new Map<NodeTypeId, THREE.BufferGeometry>();
+const geometries = new Map<NodeTypeId | QuestProp, THREE.BufferGeometry>();
 
 /** Build a node's mesh, marking each vertex with when it shows (`aGone`: 0 always, 1 fresh only, -1 used up only). */
-function build(typeId: NodeTypeId): THREE.BufferGeometry {
-  const builder = new Builder(1500 + Object.keys(BUILDERS).indexOf(typeId));
+function build(typeId: NodeTypeId | QuestProp): THREE.BufferGeometry {
+  const builder = new Builder(1500 + [...Object.keys(BUILDERS), ...Object.keys(QUEST_PROPS)].indexOf(typeId));
   const vertices = (): number => (builder as unknown as { p: number[] }).p.length / 3;
   const spans: [number, number, number][] = [];
   const mark = (value: number) => (draw: () => void): void => {
@@ -479,7 +600,8 @@ function build(typeId: NodeTypeId): THREE.BufferGeometry {
     draw();
     spans.push([from, vertices(), value]);
   };
-  BUILDERS[typeId](builder, { fresh: mark(1), spent: mark(-1) });
+  const draw = typeId === 'office' || typeId === 'hatchet' ? QUEST_PROPS[typeId] : BUILDERS[typeId];
+  draw(builder, { fresh: mark(1), spent: mark(-1) });
   const geometry = builder.geometry();
   const gone = new Float32Array(geometry.getAttribute('position').count);
   for (const [from, to, value] of spans) gone.fill(value, from, to);
@@ -488,7 +610,7 @@ function build(typeId: NodeTypeId): THREE.BufferGeometry {
 }
 
 /** The shared geometry of a node type. */
-export function nodeGeometry(typeId: NodeTypeId): THREE.BufferGeometry {
+export function nodeGeometry(typeId: NodeTypeId | QuestProp): THREE.BufferGeometry {
   let geometry = geometries.get(typeId);
   if (!geometry) {
     geometry = build(typeId);

@@ -1,0 +1,163 @@
+{
+  "done": true,
+  "text": "PORTAGE PERFORMANCE READOUT\nBuild: 5292a0c (2026-12-15) with uncommitted changes, built, three.js 187\nRun: Thu Dec 17 2026 22:26:12 GMT-0500, took 31 s, test switches: none\n\nTHIS COMPUTER\nGraphics chip: ANGLE (Apple, ANGLE Metal Renderer: Apple M5, Unspecified Version)\nChip maker: Google Inc. (Apple)\nDrawn by software, not a chip: no\nBrowser: HeadlessChrome 153 on macOS (version 27.2.1, arm 64-bit)\nProcessors: 10. Memory: 16 GB or more. Power: plugged in.\nWindow: 3840 x 2160. Screen: 3840 x 2160. Screen density: 1.\nCanvas: 3840 x 2160 real pixels. World drawn at 3840 x 2160.\nScreen refresh: 60 Hz, measured (16.7 ms apart).\nWebGL: WebGL 2.0 (OpenGL ES 3.0 Chromium)\nWebGL limits: largest texture 16384, largest buffer 16384, samples 8, targets at once 8.\nWebGL extras: float targets yes, half-float targets yes, shader precision 23 bits, power asked for: high-performance.\n\nTHE GAME BY ITSELF (default settings: High preset, cap 60 a second, 20 seconds)\nFrames a second, every 2 s: 24 27 30 32 23 25 27 27 42 58\nLadder rung, every 2 s: 0 0 0 2 2 4 7 9 11 11\nAverage: 31.5 frames a second. Most the cap lets through on this screen: 60.\nLadder: 7.4 s rung 0 to 2, 10.9 s rung 2 to 4, 13.2 s rung 4 to 7, 15.3 s rung 7 to 9, 17.5 s rung 9 to 11. Ended on rung 11, shed: weather detail off, reflections 67%, fine strokes off, pen anti-aliasing 1×, resolution 50%, forest as shore stands.\nTime between frames: middle 16.7 ms, 95th 50.0 ms, 99th 200 ms, worst 1067 ms.\nFrames over 33 ms: 205 of 624. Over 50 ms: 26.\nThe page's own script in a frame: middle 9.7 ms, 95th 42.4 ms, worst 1069 ms.\nOne frame: 358 draw calls, 1.16 million triangles.\n\nHONEST COST OF ONE FRAME (frames drawn back to back and waited for, not held to the screen)\nTop quality (High, rung 0): 59.8 ms a frame (batches 34.3 to 104), up to 17 a second. 44 frames. World 3840 x 2160.\nLowest rung (High, rung 11): 12.4 ms a frame (batches 10.8 to 20.1), up to 81 a second. 215 frames. World 1920 x 1080.\nLow preset (Low, rung 0): 19.3 ms a frame (batches 18.7 to 26.9), up to 52 a second. 133 frames. World 2880 x 1620.\n\nIN SHORT\nTo hold 60 a second a frame may take 16.7 ms.\nTop quality: 59.8 ms, too slow. Lowest rung: 12.4 ms, fits. Low preset: 19.3 ms, too slow.\nBy itself the game ran at 31 a second and ended on rung 11.\n\nNotes: none.\nBrowser's full name: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/153.0.8010.12 Safari/537.36",
+  "data": {
+    "build": "5292a0c (2026-12-15) with uncommitted changes, built",
+    "three": "187",
+    "when": "Thu Dec 17 2026 22:26:12 GMT-0500",
+    "tookSeconds": 31.06269999998808,
+    "switches": [],
+    "environment": {
+      "chip": "ANGLE (Apple, ANGLE Metal Renderer: Apple M5, Unspecified Version)",
+      "chipMaker": "Google Inc. (Apple)",
+      "softwareDrawing": false,
+      "browser": "HeadlessChrome 153",
+      "system": "macOS (version 27.2.1, arm 64-bit)",
+      "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/153.0.8010.12 Safari/537.36",
+      "processors": 10,
+      "memoryGigabytes": 16,
+      "power": "plugged in",
+      "windowWidth": 3840,
+      "windowHeight": 2160,
+      "screenWidth": 3840,
+      "screenHeight": 2160,
+      "density": 1,
+      "canvasWidth": 3840,
+      "canvasHeight": 2160,
+      "webgl": {
+        "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+        "largestTexture": 16384,
+        "largestBuffer": 16384,
+        "samples": 8,
+        "targetsAtOnce": 8,
+        "floatTargets": true,
+        "halfFloatTargets": true,
+        "precisionBits": 23,
+        "powerPreference": "high-performance"
+      }
+    },
+    "refresh": {
+      "hertz": 59.88023952095874,
+      "milliseconds": 16.699999999999818
+    },
+    "capAllows": 59.88023952095874,
+    "worldWidth": 3840,
+    "worldHeight": 2160,
+    "watched": {
+      "seconds": 20,
+      "preset": "High",
+      "cap": 60,
+      "spanSeconds": 2,
+      "framesPerSecond": [
+        24,
+        26.5,
+        29.5,
+        31.5,
+        23,
+        25,
+        26.5,
+        26.5,
+        41.5,
+        58
+      ],
+      "rungs": [
+        0,
+        0,
+        0,
+        2,
+        2,
+        4,
+        7,
+        9,
+        11,
+        11
+      ],
+      "average": 31.463348224640235,
+      "changes": [
+        {
+          "seconds": 7.3651999999761575,
+          "from": 0,
+          "to": 2
+        },
+        {
+          "seconds": 10.915099999976158,
+          "from": 2,
+          "to": 4
+        },
+        {
+          "seconds": 13.231699999976158,
+          "from": 4,
+          "to": 7
+        },
+        {
+          "seconds": 15.33159999997616,
+          "from": 7,
+          "to": 9
+        },
+        {
+          "seconds": 17.51489999997616,
+          "from": 9,
+          "to": 11
+        }
+      ],
+      "endRung": 11,
+      "shed": "shed: weather detail off, reflections 67%, fine strokes off, pen anti-aliasing 1×, resolution 50%, forest as shore stands",
+      "frameTimes": {
+        "count": 624,
+        "middle": 16.700000000000728,
+        "p95": 50,
+        "p99": 199.89999999999782,
+        "worst": 1066.6000000000022,
+        "over33": 205,
+        "over50": 26
+      },
+      "script": {
+        "count": 625,
+        "middle": 9.699999988079071,
+        "p95": 42.39999997615814,
+        "p99": 200.30000001192093,
+        "worst": 1069.199999988079,
+        "over33": 144,
+        "over50": 19
+      },
+      "drawCalls": 358,
+      "triangles": 1159317
+    },
+    "costs": [
+      {
+        "name": "Top quality",
+        "preset": "High",
+        "rung": 0,
+        "milliseconds": 59.75,
+        "quickest": 34.32500000298023,
+        "slowest": 103.89999997615814,
+        "frames": 44,
+        "worldWidth": 3840,
+        "worldHeight": 2160
+      },
+      {
+        "name": "Lowest rung",
+        "preset": "High",
+        "rung": 11,
+        "milliseconds": 12.40000000099341,
+        "quickest": 10.76923076923077,
+        "slowest": 20.100000023841858,
+        "frames": 215,
+        "worldWidth": 1920,
+        "worldHeight": 1080
+      },
+      {
+        "name": "Low preset",
+        "preset": "Low",
+        "rung": 0,
+        "milliseconds": 19.314285712582723,
+        "quickest": 18.67142856972558,
+        "slowest": 26.900000035762787,
+        "frames": 133,
+        "worldWidth": 2880,
+        "worldHeight": 1620
+      }
+    ],
+    "notes": []
+  }
+}

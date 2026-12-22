@@ -5,6 +5,7 @@
  */
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { skipOpening } from './put-in.ts';
 
 const BASE = process.env.PORTAGE_URL ?? 'http://localhost:5220';
 
@@ -35,7 +36,10 @@ test('sliders, checkboxes and pickers change the game and persist', async ({ pag
   const before = await fontSize(page);
   await page.getByRole('button', { name: 'Settings' }).click();
 
-  // Audio: a slider.
+  // All four sliders start halfway up before a player saves a preference.
+  for (const channel of ['master', 'music', 'effects', 'ambience']) {
+    await expect(page.locator(`[data-setting="audio.${channel}"]`)).toHaveValue('0.5');
+  }
   await page.locator('[data-setting="audio.master"]').fill('0.35');
   expect((await settings(page)).audio.master).toBe(0.35);
   await expect(page.locator('.iw-row', { hasText: 'Master volume' }).locator('output')).toHaveText('35%');
@@ -77,6 +81,7 @@ test('sliders, checkboxes and pickers change the game and persist', async ({ pag
   await page.getByRole('button', { name: 'New game here' }).first().click();
   // The pick screen, at the largest interface size: start as whoever is marked.
   await page.locator('.iw-panel-character_select .cs-start').click();
+  await skipOpening(page);
   await expect(page.locator('.iw-meter .iw-bar.iw-stripes')).toHaveCount(1);
   await expect(page.locator('.iw-debug')).toContainText('fps');
 });

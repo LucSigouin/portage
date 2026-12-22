@@ -34,8 +34,15 @@ export const FOREST_BUDGET = {
   calls: 2,
 } as const;
 
-/** The room kept for animals, none built yet: drawn near only, instanced by kind. */
+/** The room kept for animals, packed in the nearby wildlife drawing. */
 export const ANIMAL_BUDGET = { animals: 60, trianglesEach: 400, calls: 4 } as const;
+
+/** Three two-triangle fans per root. One batch each for wings and chalk.
+ * Allow for two permanent fires near the eye, 16 instances of 96 triangles,
+ * and the smoke at First Fire, a 24-segment strip. */
+export const ISLAND_BUDGET = {
+  roots: 2260, wings: 28, hearths: 2, smokeSegments: 24, ringTriangles: 256, calls: 6,
+} as const;
 
 /** One pass of the whole frame, at most: the scene, the forest and the animals together. */
 export const FRAME_BUDGET = { triangles: 1_350_000, calls: 200 } as const;

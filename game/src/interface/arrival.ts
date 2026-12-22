@@ -1,17 +1,11 @@
-/**
- * The arrival card, drawn: a slip of the notebook's paper in the upper middle of the screen, the place's name set
- * like a chapter title, a brush stroke under it and the red seal beside it.
- *
- * The view is pure, like the others (`views.ts`): one frame of the model in, a description of markup out. What
- * moves is told by the model (`client/viewmodels/arrival.ts`) and written here as two styles: how much of the
- * stroke shows, and how much ink the seal has taken. The words are the same nodes in every frame, so they are
- * never touched after the first. `arrival.css` has no transition and no animation in it: the card's clock is the
- * frame's, so it stops when the frames do and a picture of it is the same every time.
- */
+/** The landscape, lettering and brush stroke stay mounted throughout a visit.
+ * The game clock drives the paper reveal, seal impression and fade so that
+ * pausing the game also pauses the print. */
 import './arrival.css';
 import type { ArrivalModel } from '../client/viewmodels/arrival.ts';
 import { h } from './dom.ts';
 import type { ViewNode } from './dom.ts';
+import { placeInk } from './place-ink.ts';
 import { SEAL } from './icons.ts';
 
 /** The stroke is drawn in a box this wide and this high (its own units), stretched to the name's width. */
@@ -91,10 +85,16 @@ export const sealStyle = (seal: number): string => (seal >= 1 ? '' : seal <= 0 ?
 
 /**
  * The card. It takes no click and no key: it is words on the screen, and the game goes on under it.
- * The kicker, the name and the line are written once. Only the stroke's and the seal's `style` change.
+ * The landscape and lettering stay in the DOM while the paper and ink take their colour.
  */
 export function arrivalView(arrival: ArrivalModel): ViewNode[] {
-  return [h('div.iw-arrival-card.iw-paper', { key: arrival.placeId, role: 'status', 'data-place': arrival.placeId, 'data-motion': arrival.motion },
+  const { ink, lift, seal } = arrival;
+  const edge = Math.min(1, ink * 1.45);
+  const dry = Math.min(1, ink * 4) * (1 - lift * lift * lift);
+  const style = arrival.phase === 'holding' ? '' :
+    `--print-edge:${percent(edge * 1.12)};--dry:${dry.toFixed(3)};--press:${(1 + .42 * (1-seal)**3).toFixed(3)};--settle:${(-.68 * (1-edge)**2 - .36 * lift**3).toFixed(3)}em`;
+  return [h('div.iw-arrival-card.iw-paper', { key: arrival.placeId, role: 'status', 'data-place': arrival.placeId, 'data-motion': arrival.motion, style },
+    h('i.iw-arrival-art', { 'aria-hidden': 'true', html: placeInk(arrival.placeId) }),
     h('small.iw-arrival-kicker', null, arrival.kicker),
     // The name, with its ink: the stroke runs under it and the seal sits beside it, both hung on the name's own box.
     h('span.iw-arrival-name', null,

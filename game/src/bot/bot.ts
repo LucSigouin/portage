@@ -27,6 +27,8 @@ import { isWildNodeId, wildIndex, wildNodesOn } from '../sim/gathering.ts';
 import { distanceToHull } from '../sim/interact.ts';
 import { portageSpeed } from '../sim/portage.ts';
 import { DADS_SPOT_QUESTS } from '../data/quests.ts';
+import { campTargetClear } from '../sim/camp.ts';
+import { CAMP_COSTS } from '../data/camp.ts';
 import { START } from '../data/world.ts';
 import {
   SOLID_CLEARANCE, canCarryTo, canReachIsland, carryBetween, carryLanding, clearGround, clearWater, findFootPath, findWaterPath,
@@ -36,8 +38,6 @@ import type { CarryCrossing, Point, Seaworthiness } from './navigation.ts';
 
 /** Bot extras on top of the quest objectives: attachments a sensible player builds early. */
 const STRATEGY: { questId: QuestId; beforeObjective: number; attachments: AttachmentId[] }[] = [
-  // A bench aboard, so sewing and sawing in the Reach does not mean paddling home.
-  { questId: 'steady_now', beforeObjective: 1, attachments: ['workbench'] },
   // Room for the radio parts and the long hull's timber.
   { questId: 'voices', beforeObjective: 0, attachments: ['cargo_rack'] },
   // Fire aboard: boil water and cook wherever the canoe is.
@@ -237,6 +237,8 @@ for (const npcId of NPC_IDS) {
 const RECIPE_FOR = new Map<ItemId, RecipeDefinition>();
 for (const recipeId of RECIPE_IDS) {
   const recipe = RECIPES[recipeId];
+  // Follow the story's free tools first. The crew can also make the pry bar and wrench at a shore camp.
+  if (ITEMS[recipe.output.itemId].category === 'tool' && (NODE_SOURCES.has(recipe.output.itemId) || GIFT_SOURCES.has(recipe.output.itemId))) continue;
   if (!RECIPE_FOR.has(recipe.output.itemId)) RECIPE_FOR.set(recipe.output.itemId, recipe);
 }
 
@@ -1287,8 +1289,40 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
         best = definition.id;
       }
     }
+    if (station === 'smoker' || (station === 'bench' && best !== here())) {
+      const existing = state.camp.find(piece => piece.station === station);
+      if (existing?.position && existing.islandId) {
+        yield* travelTo(existing.islandId);
+        yield* walkTo(existing.position, 4);
+        return;
+      }
+      if (!existing) yield* ensureItems(CAMP_COSTS[station]);
+      if (!here()) yield* travelTo('home_knoll');
+      // Use the field plan to place just this station. A packed second workshop can stay in the bag.
+      const island = here()!;
+      const { shore, approach } = islandLanding(island);
+      const length = distance(shore, approach) || 1;
+      for (const metres of [0, 3, 6, 10, 14, 20]) {
+        if (metres) {
+          const site = freeSpotNear(shore.x + metres * (shore.x - approach.x) / length,
+            shore.z + metres * (shore.z - approach.z) / length, 4, SOLID_CLEARANCE);
+          if (!site || !findFootPath(island, player.position, site)) continue;
+          yield* walkTo(site, .5);
+        }
+        for (const radius of [3, 2, 4, 5.5]) {
+          for (let i = 0; i < 24; i++) {
+            const heading = i * Math.PI / 12;
+            const target = { x: player.position.x + radius * Math.sin(heading), z: player.position.z - radius * Math.cos(heading), heading };
+            if (!campTargetClear(state, player, target)) continue;
+            must({ type: 'place_camp', station, build: !existing, ...target });
+            return;
+          }
+        }
+      }
+      throw new BotStuck('no clear site for ' + station + ' at ' + island);
+    }
     if (!best) {
-      // No camp offers it: build the attachment that does.
+      // Only the firebox can travel on the canoe.
       const provider = ATTACHMENT_IDS.find((attachmentId) => ATTACHMENTS[attachmentId].station === station);
       if (!provider) throw new BotStuck(`no ${station} station anywhere`);
       yield* ensureAttachment(provider);
@@ -1311,16 +1345,23 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
       // Inputs are consumed, so ask for them on top of what other steps hold back.
       yield* ensureItems(recipe.inputs.map((input) => ({ itemId: input.itemId, count: input.count * times })));
       yield* goToStation(recipe.station);
+      // Stow portable gear while still in reach, including when the build used up an ingredient.
+      const packWorkshop = () => {
+        if (recipe.station !== 'hands' && state.camp.some(p => p.station === recipe.station && p.position)) {
+          must({ type: 'pack_camp', station: recipe.station });
+        }
+      };
       // Inputs sitting in the cargo: go and stand by the canoe.
       if (recipe.inputs.some((input) => isStackable(input.itemId) && inReach(input.itemId) < input.count * times)) {
-        if (recipe.inputs.some((input) => held(input.itemId) < input.count * times)) continue;
-        if (recipe.station !== 'hands' && !hasAttachment(ATTACHMENT_IDS.find((id) => ATTACHMENTS[id].station === recipe.station) ?? 'flag')) {
+        if (recipe.inputs.some((input) => held(input.itemId) < input.count * times)) { packWorkshop(); continue; }
+        if (recipe.station !== 'hands' && !ATTACHMENT_IDS.some(id => ATTACHMENTS[id].station === recipe.station && hasAttachment(id))) {
           throw new BotStuck(`inputs for ${recipe.id} are out of reach of the ${recipe.station}`);
         }
         yield* walkToCanoe();
       }
       if (habits.hesitation > 0) yield* idle(habits.hesitation);
       const result = send({ type: 'craft', recipeId: recipe.id, count: times });
+      packWorkshop();
       if (result.ok) {
         log(`craft ${times} x ${recipe.id}`);
         yield NEUTRAL_INPUT;
@@ -1713,7 +1754,7 @@ export function runBot(options: BotOptions): BotReport {
   return {
     seed: options.seed,
     difficulty,
-    completed: state.flags.beacon_lit === true,
+    completed: state.quests.the_beacon.status === 'completed',
     quests: reports,
     totalSeconds: state.playedSeconds,
     sideQuests,

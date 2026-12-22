@@ -21,13 +21,13 @@ import { trailDistance } from '../../src/sim/lakes.ts';
 import { CanoeView } from '../../src/look/canoe.ts';
 import { crewOf } from '../../src/look/crew.ts';
 import { createCrew, makeHullShape } from '../../src/look/b2/canoe.js';
-import { PORTAGE_STATIONS, gripAhead, gripAt, gripsFor, portageCrew, poseCarrier, shoulderHeight, stationsFor } from '../../src/look/portage.ts';
+import { HEAD_HALF_WIDTH, HEAD_SPAN, PORTAGE_STATIONS, gripAhead, gripAt, gripsFor, headAbove, portageCrew, poseCarrier, shoulderHeight, stationsFor } from '../../src/look/portage.ts';
 import { TRAIL_WANDER } from '../../src/look/portage-trails.ts';
 import { buildGround, nearGroundAt } from '../../src/look/ground.ts';
 import { FINE_GROUND } from '../../src/look/world/distance.ts';
 import { alongTrail, carryAt } from '../../src/client/debug/portagestage.ts';
 import { stageShot } from '../../src/client/debug/staging.ts';
-import { characterOf } from '../../src/data/cast.ts';
+import { CHARACTER_IDS, characterOf } from '../../src/data/cast.ts';
 import { LINEUPS, castAs } from './cast-lineups.ts';
 import { trianglesOf } from './canoe-geometry.ts';
 import type { Triangles } from './canoe-geometry.ts';
@@ -65,24 +65,40 @@ function pointsOf(root: THREE.Object3D): THREE.Vector3[] {
   return points;
 }
 
-/** The heights of every hull triangle straight over or under a point (its vertical line through the skin). */
-function skinAt(triangles: Triangles, x: number, z: number): number[] {
-  const heights: number[] = [];
-  const { corners, boxes } = triangles;
-  for (let triangle = 0; triangle < triangles.count; triangle += 1) {
+/** The lowest intersection of the inverted hull and a vertical line. The cells only discard triangles
+ * whose box cannot contain the query. All heights still come from the exact triangle at each vertex. */
+function undersideOf({ corners, boxes, count }: Triangles): (x: number, z: number) => number {
+  const cell = (v: number) => Math.floor(v * 8);
+  const cells = new Map<string, number[]>();
+  for (let triangle = 0; triangle < count; triangle += 1) {
     const box = triangle * 6;
-    if (x < boxes[box] || x > boxes[box + 3] || z < boxes[box + 2] || z > boxes[box + 5]) continue;
-    const at = triangle * 9;
-    const [ax, ay, az, bx, by, bz, cx, cy, cz] = corners.subarray(at, at + 9);
-    const area = (bx - ax) * (cz - az) - (cx - ax) * (bz - az);
-    if (Math.abs(area) < 1e-12) continue;
-    const u = ((bx - x) * (cz - z) - (cx - x) * (bz - z)) / area;
-    const v = ((cx - x) * (az - z) - (ax - x) * (cz - z)) / area;
-    const w = 1 - u - v;
-    if (u < 0 || v < 0 || w < 0) continue;
-    heights.push(u * ay + v * by + w * cy);
+    for (let i = cell(boxes[box]); i <= cell(boxes[box + 3]); i++) {
+      for (let j = cell(boxes[box + 2]); j <= cell(boxes[box + 5]); j++) {
+        const key = `${i},${j}`;
+        const bin = cells.get(key);
+        if (bin) bin.push(triangle);
+        else cells.set(key, [triangle]);
+      }
+    }
   }
-  return heights;
+  return (x, z) => {
+    let lowest = Infinity;
+    for (const triangle of cells.get(`${cell(x)},${cell(z)}`) ?? []) {
+      const box = triangle * 6;
+      if (x < boxes[box] || x > boxes[box + 3] || z < boxes[box + 2] || z > boxes[box + 5]) continue;
+      const at = triangle * 9;
+      const ax = corners[at], az = corners[at + 2], bx = corners[at + 3], bz = corners[at + 5];
+      const cx = corners[at + 6], cz = corners[at + 8];
+      const area = (bx - ax) * (cz - az) - (cx - ax) * (bz - az);
+      if (Math.abs(area) < 1e-12) continue;
+      const u = ((bx - x) * (cz - z) - (cx - x) * (bz - z)) / area;
+      const v = ((cx - x) * (az - z) - (ax - x) * (cz - z)) / area;
+      const w = 1 - u - v;
+      if (u < 0 || v < 0 || w < 0) continue;
+      lowest = Math.min(lowest, u * corners[at + 1] + v * corners[at + 4] + w * corners[at + 7]);
+    }
+    return lowest;
+  };
 }
 
 /** A carry staged on the first portage trail, a share of the way along it. */
@@ -97,6 +113,23 @@ function staged(count: number, tier: number, lineup = LINEUPS[0], share = 0.45, 
 }
 
 describe('who carries, and where they stand', () => {
+  it.each(CHARACTER_IDS)('allows enough room for the %s’s full hat when leaning under the canoe', (id) => {
+    const carrier = createCrew(undefined, id);
+    poseCarrier(carrier, 0, 0, 0, (at, left, right) => {
+      left.set(0.34, 1.55, at);
+      right.set(-0.34, 1.55, at);
+    }, 0.17, 0);
+    carrier.root.updateMatrixWorld(true);
+    const shoulder = shoulderHeight(id);
+    // Only the torso carries the hat. The blanket roll, collar and straps sit below this cut.
+    const hat = pointsOf(carrier.root.children[0]).filter(p => p.y > shoulder + 0.16);
+    const bounds = new THREE.Box3().setFromPoints(hat);
+    expect(bounds.max.y - shoulder).toBeCloseTo(headAbove(id), 2);
+    expect(bounds.min.z).toBeGreaterThanOrEqual(HEAD_SPAN[id][0]);
+    expect(bounds.max.z).toBeLessThanOrEqual(HEAD_SPAN[id][1]);
+    expect(Math.max(-bounds.min.x, bounds.max.x)).toBeLessThanOrEqual(HEAD_HALF_WIDTH[id]);
+  });
+
   it('reads the carriers from the canoe, leader first, and none on a new game or when nobody holds it', () => {
     const state = createGame(7, { crew: 3 });
     expect(portageCrew(state)).toEqual([]);   // the rules' field is always there since map-s6: a new game carries nothing
@@ -173,7 +206,7 @@ describe('the canoe over the carriers', () => {
     const up = new THREE.Vector3(0, 1, 0).transformDirection(group.matrixWorld);
     expect(up.y).toBeLessThan(-Math.cos(0.3) + 1e-6);
     const shape = makeHullShape(HULL_TIERS[tier].dimensions);
-    const skin = trianglesOf(hullOf(view, tier));
+    const underside = undersideOf(trianglesOf(hullOf(view, tier)));
     const across = new THREE.Vector3(1, 0, 0).transformDirection(group.matrixWorld).setY(0).normalize();
     const reports = view.figures();
     for (const place of plan.carriers) {
@@ -188,15 +221,15 @@ describe('the canoe over the carriers', () => {
       // not the hands (on the rails, which close in toward the ends).
       const grips = gripsFor(shape, tier, place.along, plan.carriers.length === 1).map((grip) => grip.clone().applyMatrix4(group.matrixWorld));
       const shoulder = place.y + shoulderHeight(characterOf(player));
-      const head = points.filter((point) => point.y > shoulder + 0.08 && Math.abs((point.x - place.x) * across.x + (point.z - place.z) * across.z) < 0.22
+      const width = Math.max(0.22, HEAD_HALF_WIDTH[characterOf(player)]);
+      const head = points.filter((point) => point.y > shoulder + 0.08 && Math.abs((point.x - place.x) * across.x + (point.z - place.z) * across.z) <= width
         && grips.every((grip) => grip.distanceTo(point) > 0.13));
       expect(head.length, `head of ${place.id}`).toBeGreaterThan(20);
       let tightest = Infinity;
       for (const point of head) {
-        const over = skinAt(skin, point.x, point.z);
-        // Under the hull, and nothing of the skin below it: below would mean through.
-        expect(over.length, `head of ${place.id} under the hull`).toBeGreaterThan(0);
-        tightest = Math.min(tightest, ...over.map((height) => height - point.y));
+        const over = underside(point.x, point.z);
+        if (!Number.isFinite(over)) throw new Error(`Head of ${place.id} outside the hull at ${point.x}, ${point.z}`);
+        tightest = Math.min(tightest, over - point.y);
       }
       expect(tightest, `head of ${place.id} inside the hull`).toBeGreaterThan(0.005);
       // Hands on the gunwales: a mitt's middle on each rail, a little ahead of the station (back toward it where the

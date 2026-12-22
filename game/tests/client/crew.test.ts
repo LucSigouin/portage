@@ -4,7 +4,7 @@ import { createApp } from '../../src/client/app.ts';
 import type { App } from '../../src/client/app.ts';
 import { subjectFromState } from '../../src/client/camera.ts';
 import { createSilentAudio } from '../../src/client/contracts.ts';
-import type { AudioEngine, GameInterface, InterfaceModel, WorldView } from '../../src/client/contracts.ts';
+import type { AudioEngine, GameInterface, InterfaceModel, SoundEvent, WorldView } from '../../src/client/contracts.ts';
 import { applyDebugParameters } from '../../src/client/debug/index.ts';
 import { parseDebugParameters } from '../../src/client/debug/parameters.ts';
 import { addIdleCrew } from '../../src/client/debug/staging.ts';
@@ -77,13 +77,14 @@ describe('the session plays one local player', () => {
     expect(session.dispatch({ type: 'eat', itemId: 'berries' }).ok).toBe(true);
     expect(second.hunger).toBeGreaterThan(30);
     expect(first.hunger).toBe(30);
-    // The snapshot the keys resolve against is the local player's: on foot, with the crew's belt.
-    session.game!.tools.push('hatchet');
     first.mode = 'canoe';
-    // The keys read the local player's own belt: the crew's tools, slot by slot.
-    expect(session.inputSnapshot()).toMatchObject({ mode: 'foot', tools: ['bailing_can', 'hatchet', null, null, null, null, null, null] });
+    expect(session.dispatch({ type: 'assign_quick', slot: 1, itemId: 'berries' }).ok).toBe(true);
+    expect(session.inputSnapshot()?.mode).toBe('foot');
+    expect(session.inputSnapshot()?.quick[1]).toMatchObject({ itemId: 'berries', count: 1 });
     session.keyDown('Digit2');
-    expect(second.selectedTool).toBe('hatchet');
+    expect(second.backpack).toEqual([]);
+    expect(first.hunger).toBe(30);
+    expect(second.selectedTool).toBeNull();
     expect(first.selectedTool).toBeNull();
   });
 
@@ -112,15 +113,20 @@ describe('the session plays one local player', () => {
     const session = new Session({ storage, now: () => 1000, randomSeed: () => 7 });
     session.crewSize = 4;
     expect(session.newGame(1)).toBe(true);
-    expect(session.game!.players.map((player) => player.seat)).toEqual([0, 1, 2, 3]);
+    const crew = session.game!.players;
+    expect(crew.map((player) => player.seat)).toEqual([null, null, null, null]);
+    expect(crew.every((player) => player.position.y > 0 && player.mode === 'foot')).toBe(true);
+    expect(new Set(crew.map((player) => player.position.x)).size).toBe(4);
     session.keyDown('KeyW');
     frames(session, 2);
+    const positions = crew.map((player) => ({ ...player.position }));
     session.quitToLobby();
     const saved = deserialize(storage.getItem(`${SAVE_KEY_PREFIX}1`));
     expect(saved.ok && saved.state.players).toHaveLength(4);
     expect(session.loadGame(1)).toBe(true);
     expect(session.game!.players).toHaveLength(4);
-    expect(session.game!.players.every((player) => player.mode === 'canoe')).toBe(true);
+    expect(session.game!.players.every((player) => player.mode === 'foot')).toBe(true);
+    expect(session.game!.players.map((player) => player.position)).toEqual(positions);
   });
 });
 
@@ -139,14 +145,14 @@ describe('view-models are the local player\'s', () => {
     const theirs = buildHudModel(state, settings, 0, 2);
     expect(mine.meters[0]).toMatchObject({ id: 'hunger', value: 90, low: false });
     expect(theirs.meters[0]).toMatchObject({ id: 'hunger', value: 12, low: true });
-    // The hotbar and the inventory belt show the crew's tools to everyone; the tool in hand is each player's own.
+    expect(theirs.hintWarning).toBe(true);
+    expect(buildInventoryPanel(state, 0).meters).toEqual(mine.meters);
+    expect(buildInventoryPanel(state, 2).meters).toEqual(theirs.meters);
     for (const playerId of [0, 1, 2]) {
-      expect(buildHudModel(state, settings, 0, playerId).hotbar.map((slot) => slot.toolId), `hotbar ${playerId}`)
-        .toEqual(['bailing_can', 'hatchet', null, null, null]);
+      expect(buildHudModel(state, settings, 0, playerId).hotbar.map((slot) => slot.itemId), `hotbar ${playerId}`)
+        .toEqual([null, null, null, null, null]);
       expect(buildInventoryPanel(state, playerId).belt.map((slot) => slot.toolId), `belt ${playerId}`).toEqual(['bailing_can', 'hatchet', null, null, null]);
     }
-    expect(mine.hotbar[1]).toMatchObject({ toolId: 'hatchet', selected: false });
-    expect(theirs.hotbar[1]).toMatchObject({ toolId: 'hatchet', selected: true });
     expect(buildInventoryPanel(state, 0).belt.map((slot) => slot.selected)).toEqual([false, false, false, false, false]);
     expect(buildInventoryPanel(state, 2).belt.map((slot) => slot.selected)).toEqual([false, true, false, false, false]);
     expect(buildInventoryPanel(state).backpack.label).toContain('Backpack 0 /');
@@ -184,8 +190,8 @@ describe('the look reads the crew through crewOf', () => {
 });
 
 describe('one frame with a crew', () => {
-  function appWith(): { app: App; audioEvents: GameEvent[][]; worldEvents: GameEvent[][]; audioPlayers: (PlayerId | undefined)[]; models: InterfaceModel[] } {
-    const audioEvents: GameEvent[][] = [];
+  function appWith(): { app: App; audioEvents: SoundEvent[][]; worldEvents: GameEvent[][]; audioPlayers: (PlayerId | undefined)[]; models: InterfaceModel[] } {
+    const audioEvents: SoundEvent[][] = [];
     const worldEvents: GameEvent[][] = [];
     const audioPlayers: (PlayerId | undefined)[] = [];
     const models: InterfaceModel[] = [];

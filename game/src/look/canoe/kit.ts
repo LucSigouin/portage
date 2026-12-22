@@ -15,6 +15,7 @@ import { PAL } from '../b2/palette.js';
 
 /** What a builder is told about the hull it bolts onto. Lengths in metres, canoe space. */
 export interface AttachmentContext {
+  finish?: CanoeState['finish'];
   hullTier: number;
   shape: HullShape;
   /** Half the hull's beam amidships. */
@@ -30,7 +31,8 @@ export interface AttachmentContext {
 export interface AttachmentPiece {
   object: THREE.Object3D;
   /** Called every frame: sails fill, lamps light. `time` is the look's paint time in seconds. */
-  update?(canoe: CanoeState, time: number): void;
+  update?(canoe: Pick<CanoeState, 'sailRaised' | 'beached' | 'lanternLit' | 'rainProgress'>
+    & Partial<Pick<CanoeState, 'position' | 'heading'>>, time: number): void;
   /** Where its flame is, in canoe space, if it has one: the look lights the night from there (lamps.ts). */
   lamp?: [number, number, number];
 }

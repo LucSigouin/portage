@@ -107,12 +107,13 @@ describe('the pick screen, drawn', () => {
     }
   });
 
-  it('is walked card, card, card, card, the button that starts, Back: and each sends the model\'s own intent', () => {
+  it('is walked through the four cards, Start, Back and the local reading control', () => {
     const panel = panelOf('scout', { kind: 'join' });
     const view = panelView(panel);
     const stops = find(view, (node) => node.tag === 'button');
+    expect(stops.at(-1)?.attributes['data-trip-reading']).toBe('cast_scout');
     expect(stops.map((stop) => stop.attributes['data-character'] ?? stop.classes)).toEqual([
-      'voyageur', 'trapper', 'angler', 'scout', 'iw-btn iw-go cs-start', 'iw-btn cs-back',
+      'voyageur', 'trapper', 'angler', 'scout', 'iw-btn iw-go cs-start', 'iw-btn cs-back', 'iw-trip-listen',
     ]);
     // Nothing takes itself out of the walk or jumps the queue.
     for (const stop of stops) {

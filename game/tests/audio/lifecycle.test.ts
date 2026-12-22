@@ -51,7 +51,7 @@ describe('lifecycle', () => {
   it('ships exactly the frozen interface', () => {
     const engine = createAudioEngine();
     expect(Object.keys(engine).sort()).toEqual([
-      'dispose', 'handleEvents', 'playInterface', 'resume', 'setScene', 'setVolumes', 'suspend', 'unlock', 'update',
+      'dispose', 'handleEvents', 'playDiscovery', 'playInterface', 'resume', 'setScene', 'setVolumes', 'suspend', 'unlock', 'update',
     ]);
     for (const method of Object.values(engine)) expect(typeof method).toBe('function');
     expect(engine.unlock()).toBeInstanceOf(Promise);

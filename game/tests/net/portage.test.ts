@@ -1,14 +1,13 @@
 /**
  * The portage over the wire (stage 6a, `src/sim/portage.ts`, co-op version 13): a guest lifts and leads the carry by
- * its own walk, the host takes hold and it goes faster, the guest's screen keeps the hull over its own figure, and a
+ * its own walk, the host takes hold, the guest's screen keeps the hull over its own figure, and a
  * guest who drops out sets the canoe down at once on the host.
  */
 import { describe, expect, it } from 'vitest';
 import { COUNTRY } from '../../src/data/country.ts';
 import type { LakePortage } from '../../src/data/lakes.ts';
-import { TUNING } from '../../src/data/index.ts';
 import { PROTOCOL_VERSION, readCommand } from '../../src/net/messages.ts';
-import { FIXED_STEP, NEUTRAL_INPUT, dispatch, drainEvents, terrainHeight } from '../../src/sim/index.ts';
+import { FIXED_STEP, NEUTRAL_INPUT, dispatch, drainEvents, portageSpeed, terrainHeight } from '../../src/sim/index.ts';
 import type { GameState } from '../../src/sim/index.ts';
 import { newGame } from '../support.ts';
 import { createRig } from './rig.ts';
@@ -95,10 +94,10 @@ describe('the portage on the wire', () => {
     sam.input = {};
     rig.run(0.5);
     expect(rig.settle()).toBe(true);
-    // The host walked the guest at the carry's speed: about 1.4 m a second, never a walk's 2.6.
+    // The guest gets the lone-carrier bonus while the host is on foot.
     const moved = Math.hypot(rig.game.canoe.position.x - start.x, rig.game.canoe.position.z - start.z);
-    expect(moved).toBeGreaterThan(4 * TUNING.portage.speedByCarriers[0] * 0.75);
-    expect(moved).toBeLessThan(4 * TUNING.portage.speedByCarriers[0] * 1.15);
+    expect(moved).toBeGreaterThan(4 * portageSpeed(1, 0) * 0.75);
+    expect(moved).toBeLessThan(4 * portageSpeed(1, 0) * 1.15);
     expect(rig.game.canoe.beached).toBe(false);
   });
 

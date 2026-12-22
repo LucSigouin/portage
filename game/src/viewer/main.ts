@@ -7,9 +7,9 @@
 import * as THREE from 'three';
 import '../interface/fonts.css';
 import '../interface/theme.css';
-import './viewer.css';
+import logo from '../../public/favicon.svg?raw';
+import { thumbnail } from './library/thumbnail.ts';
 import { FILTER_DEFINITIONS } from '../interface/icons.ts';
-import { paperTexture } from '../interface/paper.ts';
 import { GROUPS, catalogue, cleanOptions, defaultsOf, entryById } from './catalogue.ts';
 import { rasterizeIcon } from './icon-save.ts';
 import { ROOMS, SCREENS, THIS_ROOM, TOOLS } from './rooms.ts';
@@ -38,7 +38,7 @@ const VIEW_BUTTONS: { name: ViewName; label: string; key: string }[] = [
   { name: 'front', label: 'Front', key: 'F' },
   { name: 'side', label: 'Side', key: 'S' },
   { name: 'top', label: 'Top', key: 'T' },
-  { name: 'paddle', label: 'Paddling camera', key: 'P' },
+  { name: 'paddle', label: 'Paddle', key: 'P' },
 ];
 const BACKGROUND_LABELS: Record<Background, string> = { paper: 'Paper', checker: 'See-through', dark: 'Dark' };
 const metres = (value: number): string => (value >= 100 ? value.toFixed(0) : value >= 10 ? value.toFixed(1) : value.toFixed(2));
@@ -65,8 +65,7 @@ class Viewer {
 
   constructor(root: HTMLElement) {
     this.root = root;
-    root.classList.add('vw', 'iw');
-    root.style.setProperty('--iw-tex', `url(${paperTexture()})`);
+    root.classList.add('vw');
     root.insertAdjacentHTML('beforeend', FILTER_DEFINITIONS);
     root.insertAdjacentHTML('beforeend', this.skeleton());
     this.host = query(root, '.vw-stage');
@@ -85,6 +84,28 @@ class Viewer {
     this.state.options = cleanOptions(entry, this.state.options);
 
     this.buildList();
+    const picker = query<HTMLButtonElement>(root, '.vw-picker');
+    const browser = query<HTMLElement>(root, '.vw-things');
+    const setPicker = (open: boolean) => {
+      picker.setAttribute('aria-expanded', String(open));
+      if (open) this.search.focus();
+      else picker.focus();
+    };
+    picker.addEventListener('click', () => setPicker(picker.getAttribute('aria-expanded') !== 'true'));
+    const screens = query<HTMLDetailsElement>(root, '.vw-screens');
+    document.addEventListener('click', (event) => {
+      const target = event.target as Element;
+      if (!screens.contains(target)) screens.open = false;
+      if (target.closest('.vw-item') && picker.offsetWidth) setPicker(false);
+      else if (!browser.contains(target)) picker.setAttribute('aria-expanded', 'false');
+    });
+    root.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape') return;
+      if (screens.open) {
+        screens.open = false;
+        query<HTMLElement>(screens, 'summary').focus();
+      } else if (picker.getAttribute('aria-expanded') === 'true') setPicker(false);
+    });
     this.buildToolbar();
     this.bindStage();
     new ResizeObserver(() => this.resize()).observe(this.host);
@@ -92,7 +113,8 @@ class Viewer {
     window.addEventListener('keydown', (event) => {
       if (event.key === '/' && document.activeElement !== this.search && !(document.activeElement instanceof HTMLSelectElement)) {
         event.preventDefault();
-        this.search.focus();
+        if (picker.offsetWidth) setPicker(true);
+        else this.search.focus();
       }
     });
     this.resize();
@@ -102,33 +124,45 @@ class Viewer {
   // --- The skeleton ------------------------------------------------------------------------------------------------
 
   private skeleton(): string {
-    const rooms = ROOMS.map((room) => `<a class="iw-tab${room.id === THIS_ROOM ? ' iw-on' : ''}" href="${room.href}" title="${room.note}"${room.id === THIS_ROOM ? ' aria-current="page"' : ''}>${room.label}</a>`).join('');
+    const live = import.meta.env.VITE_PORTAGE_GAME;
+    const home = live ?? '/';
+    const beta = live ?? 'https://portage.sigouin.net/';
+    const rooms = ROOMS.filter(room => room.id !== THIS_ROOM).map(room => `<a href="${room.href}" title="${room.note}">${room.label}</a>`).join('');
     const tools = TOOLS.map((tool) => `<a class="vw-link" href="${tool.href}" title="${tool.note}">${tool.label}</a>`).join('');
     const screens = SCREENS.map((screen) => `<li><a href="${screen.href}" title="${screen.note}">${screen.label}</a></li>`).join('');
     return `
-      <header class="vw-bar">
-        <div class="vw-brand"><span class="vw-logo">Portage</span><span class="vw-sub">workshop</span></div>
-        <nav class="vw-rooms" aria-label="Rooms">${rooms}</nav>
-        <nav class="vw-tools" aria-label="Tools">${tools}
-          <details class="vw-screens"><summary class="vw-link">Game screens</summary><ul>${screens}</ul></details>
+      <header class="site-head"><div>
+        <a class="brand" href="${home}">${logo}Portage</a>
+        <nav aria-label="Beta pages">
+          <a aria-current="page" href="${live === undefined ? '/viewer.html' : './'}">Asset Viewer</a>
+          <a href="${beta}workbench">Workbench</a><a href="${beta}feedback">Feedback</a>
         </nav>
-      </header>
+        <a class="play" href="${home}">Play beta</a>
+      </div></header>
       <main class="vw-main">
-        <section class="vw-things iw-paper" aria-label="The list">
-          <i class="iw-tape iw-a"></i>
-          <h2>Things</h2>
-          <label class="vw-find"><span>Search</span><input class="vw-search" type="search" placeholder="canoe, sail, odile…" autocomplete="off" spellcheck="false"></label>
-          <p class="vw-count" aria-live="polite"></p>
-          <div class="vw-items" role="group" aria-label="Every drawn thing"></div>
+        <section class="vw-things" aria-label="Asset browser">
+          <button class="vw-picker" aria-controls="browser" aria-expanded="false">Browse assets</button>
+          <div id="browser">
+            <div class="vw-index"><h2>Assets</h2><span class="vw-count" aria-live="polite"></span></div>
+            <input class="vw-search" type="search" aria-label="Search assets" placeholder="Search assets" autocomplete="off" spellcheck="false">
+            <p class="vw-empty" hidden>No matching assets</p>
+            <div class="vw-items" role="group" aria-label="Assets"></div>
+          </div>
         </section>
-        <section class="vw-centre" aria-label="The stage">
-          <div class="vw-toolbar" role="toolbar" aria-label="Views and background"></div>
-          <div class="vw-stage" tabindex="0" role="img" aria-label="The chosen thing, alone"><div class="vw-flat" aria-hidden="true"></div></div>
+        <nav class="vw-tools" aria-label="More tools">${rooms}${tools}
+          ${live !== undefined ? '<a href="/art-comparisons">Art comparisons</a>' : ''}
+          <details class="vw-screens"><summary>Game screens</summary><ul>${screens}</ul></details>
+        </nav>
+        <section class="vw-centre" aria-label="Preview">
+          <div class="vw-title"><h1></h1><div class="vw-actions"></div></div>
+          <div class="vw-stage" tabindex="0" role="img"><div class="vw-flat" aria-hidden="true"></div></div>
+          <div class="vw-toolbar" role="group" aria-label="Camera"></div>
           <p class="vw-caption"></p>
         </section>
-        <aside class="vw-side" aria-label="About this thing">
-          <section class="vw-facts-card iw-paper"><i class="iw-tape iw-b"></i><div class="vw-facts"></div></section>
-          <section class="vw-choices-card iw-paper"><i class="iw-tape iw-a"></i><h2>Choices</h2><div class="vw-choices"></div></section>
+        <aside class="vw-side" aria-label="Asset settings and details">
+          <div class="vw-choices"></div>
+          <div class="vw-display"></div>
+          <div class="vw-facts"></div>
         </aside>
       </main>`;
   }
@@ -148,6 +182,14 @@ class Viewer {
         const button = make('button', 'vw-item', entry.name);
         button.type = 'button';
         button.dataset.id = entry.id;
+        const src = thumbnail(entry.id);
+        if (src) {
+          const preview = make('img');
+          preview.loading = 'lazy';
+          preview.alt = '';
+          preview.src = src;
+          button.prepend(preview);
+        }
         button.title = `${entry.id}${entry.description ? ` — ${entry.description}` : ''}`;
         button.addEventListener('click', () => this.choose(entry.id));
         section.append(button);
@@ -179,10 +221,14 @@ class Viewer {
       button.hidden = !match;
       if (match) shown += 1;
     }
+    query(this.root, '.vw-count').textContent = shown === this.entries.length ? String(shown) : `${shown} of ${this.entries.length}`;
+    this.list.scrollTop = 0;
+    query<HTMLElement>(this.root, '.vw-empty').hidden = shown !== 0;
     for (const section of this.list.querySelectorAll<HTMLElement>('.vw-group')) {
-      section.hidden = section.querySelectorAll('.vw-item:not([hidden])').length === 0;
+      const count = section.querySelectorAll('.vw-item:not([hidden])').length;
+      section.hidden = !count;
+      query(section, '.vw-n').textContent = String(count);
     }
-    query(this.root, '.vw-count').textContent = shown === this.entries.length ? `${shown} things` : `${shown} of ${this.entries.length} things`;
     this.markCurrent();
   }
 
@@ -232,15 +278,15 @@ class Viewer {
 
   private buildToolbar(): void {
     const bar = query<HTMLElement>(this.root, '.vw-toolbar');
-    const group = (label: string): HTMLElement => {
+    const group = (label: string, parent = bar): HTMLElement => {
       const node = make('div', 'vw-segment');
       node.setAttribute('role', 'group');
       node.setAttribute('aria-label', label);
-      bar.append(node);
+      parent.append(node);
       return node;
     };
     const button = (parent: HTMLElement, label: string, onPress: () => void, extra = ''): HTMLButtonElement => {
-      const node = make('button', `iw-btn iw-small vw-btn ${extra}`.trim(), label);
+      const node = make('button', `vw-btn ${extra}`.trim(), label);
       node.type = 'button';
       node.addEventListener('click', onPress);
       parent.append(node);
@@ -248,15 +294,19 @@ class Viewer {
     };
     const views = group('View');
     for (const view of VIEW_BUTTONS) button(views, view.label, () => this.setView(view.name), `vw-view vw-view-${view.name}`).title = `${view.label} (${view.key})`;
+    const paddle = query<HTMLButtonElement>(views, '.vw-view-paddle');
+    paddle.title = 'Paddling camera (P)';
+    paddle.setAttribute('aria-label', 'Paddling camera');
     button(views, 'Reset', () => this.setView('home'), 'vw-reset').title = 'Back to the opening view (0)';
     const ground = group('Ground');
     button(ground, 'Grid', () => this.update({ grid: !this.state.grid }), 'vw-grid').title = 'Grid floor in metres (G)';
-    const backgrounds = group('Background');
+    const display = query<HTMLElement>(this.root, '.vw-display');
+    const backgrounds = group('Background', display);
     for (const name of BACKGROUNDS) button(backgrounds, BACKGROUND_LABELS[name], () => this.update({ background: name }), `vw-bg vw-bg-${name}`);
-    const light = group('Light');
+    const light = group('Light', display);
     for (const name of LIGHTS) button(light, name === 'day' ? 'Day' : 'Night', () => this.update({ light: name }), `vw-light vw-light-${name}`);
-    const actions = group('Share');
-    button(actions, 'Save picture', () => void this.save(), 'vw-save iw-go').title = 'A PNG of the thing alone, with a see-through background';
+    const actions = group('Share', query<HTMLElement>(this.root, '.vw-actions'));
+    button(actions, 'Save picture', () => void this.save(), 'vw-save').title = 'A PNG of the thing alone, with a see-through background';
     button(actions, 'Copy link', () => void this.copyLink(), 'vw-link-copy').title = 'The address holds this exact picture';
   }
 
@@ -277,8 +327,9 @@ class Viewer {
   private refresh(): void {
     const { state } = this;
     for (const node of this.root.querySelectorAll<HTMLButtonElement>('.vw-view')) node.setAttribute('aria-pressed', String(node.classList.contains(`vw-view-${state.view}`)));
-    query<HTMLButtonElement>(this.root, '.vw-view-paddle').disabled = !this.subject?.paddle;
-    for (const node of this.root.querySelectorAll<HTMLButtonElement>('.vw-view, .vw-reset')) node.disabled = node.disabled || (this.entry.flat && node.classList.contains('vw-view'));
+    for (const node of this.root.querySelectorAll<HTMLButtonElement>('.vw-view')) {
+      node.disabled = this.entry.flat || (node.classList.contains('vw-view-paddle') && !this.subject?.paddle);
+    }
     const grid = query<HTMLButtonElement>(this.root, '.vw-grid');
     grid.setAttribute('aria-pressed', String(state.grid));
     grid.disabled = this.entry.flat;
@@ -346,10 +397,12 @@ class Viewer {
     if (!this.entry.flat) {
       const view = this.currentView();
       parts.push(`${metres(view.distance)} m out`);
-      if (spacing !== null) parts.push(`grid squares ${spacing >= 1 ? spacing : spacing.toFixed(2)} m, bold line every ${spacing * 5 >= 1 ? spacing * 5 : (spacing * 5).toFixed(2)} m`);
-      else parts.push('grid off');
-    } else parts.push('flat drawing: turning does not apply');
-    this.caption.textContent = parts.join(' · ');
+      if (spacing !== null) parts.push(`grid ${spacing >= 1 ? spacing : spacing.toFixed(2)} m, major lines every ${spacing * 5 >= 1 ? spacing * 5 : (spacing * 5).toFixed(2)} m`);
+    } else parts.splice(0, 1, 'Flat drawing');
+    this.caption.textContent = parts.slice(0, 2).join(' · ');
+    this.caption.title = parts.join(' · ');
+    const scale = this.facts.querySelector('.vw-scale');
+    if (scale) scale.textContent = parts[2] ?? '';
     this.host.setAttribute('aria-label', `${this.entry.name}, alone. ${parts.join('. ')}.`);
   }
 
@@ -473,8 +526,11 @@ class Viewer {
     const { entry, subject } = this;
     const group = GROUPS.find((candidate) => candidate.id === entry.group);
     this.facts.replaceChildren();
-    this.facts.append(make('h2', '', entry.name));
-    this.facts.append(make('p', 'vw-kind', `${group?.label ?? ''} · `), make('code', 'vw-id', entry.id));
+    query(this.root, 'h1').textContent = entry.name;
+    this.host.setAttribute('aria-label', entry.name);
+    const technical = make('details', 'vw-technical');
+    technical.append(make('summary', '', 'Technical details'));
+    technical.append(make('span', 'vw-kind', `${group?.label ?? ''} · `), make('code', 'vw-id', entry.id));
     if (entry.description) this.facts.append(make('p', 'vw-about', entry.description));
     if (entry.guide) this.facts.append(this.guide(entry.guide()));
     if (this.failure) {
@@ -496,11 +552,12 @@ class Viewer {
       row.append(make('dt', '', name), make('dd', '', value));
       list.append(row);
     }
-    this.facts.append(list);
+    technical.append(list, make('p', 'vw-scale'));
     const source = make('div', 'vw-source');
     source.append(make('h3', '', 'Drawn by'));
     for (const file of entry.source) source.append(make('code', '', file));
-    this.facts.append(source);
+    technical.append(source);
+    this.facts.append(technical);
     for (const note of subject.notes) this.facts.append(make('p', 'vw-note', note));
   }
 
@@ -528,10 +585,6 @@ class Viewer {
 
   private buildChoices(): void {
     this.choices.replaceChildren();
-    if (this.entry.controls.length === 0) {
-      this.choices.append(make('p', 'vw-note', 'Nothing to choose: this one is drawn one way.'));
-      return;
-    }
     for (const control of this.entry.controls) {
       if (control.when && this.state.options[control.when.key] !== control.when.is) continue;
       this.choices.append(this.choiceRow(control));
@@ -632,10 +685,22 @@ declare global {
   }
 }
 
+// Old bookmarks for canoe stations now open their working Shore Camp models.
+// The bellows disappeared as a separate item when the forge moved ashore.
+const campReplacement = new Map([
+  ['attachment/workbench', 'camp/bench'], ['attachment/smoker', 'camp/smoker'],
+  ['attachment/forge', 'camp/forge'], ['icon/bellows', 'camp/forge'],
+]).get(new URLSearchParams(location.search).get('thing') ?? '');
+
 // The country room (`country.ts`): on the dev server at `?room=country`, and the whole page in the beta's country-only
 // copy (VITE_PORTAGE_COUNTRY=only, read-only). The live asset viewer's published copy (VITE_PORTAGE_GAME set) never loads it.
 if (import.meta.env.VITE_PORTAGE_COUNTRY === 'only' || (import.meta.env.VITE_PORTAGE_GAME === undefined && new URLSearchParams(window.location.search).get('room') === 'country')) {
   void import('./country.ts').then(({ openCountryRoom }) => openCountryRoom(query(document, '#app')));
+} else if (campReplacement && import.meta.env.VITE_PORTAGE_GAME !== undefined) {
+  location.replace('./library?' + new URLSearchParams({ asset: campReplacement }));
 } else {
-  window.viewer = new Viewer(query(document, '#app'));
+  // The separate map room keeps its original layout.
+  void import('./studio.css').then(() => {
+    window.viewer = new Viewer(query(document, '#app'));
+  });
 }

@@ -2,11 +2,16 @@ import { isCharacterId } from '../data/cast.ts';
 import type { Difficulty } from '../data/types.ts';
 import { TUNING } from '../data/tuning.ts';
 import { WORLD_ID } from '../data/country.ts';
-import { ISLANDS, START } from '../data/world.ts';
+import { START } from '../data/world.ts';
 import type { CrewMember } from './canoe.ts';
+import { leaveCamp } from './camp.ts';
 import { stepOnFoot } from './foot.ts';
+import { canoeAtPutIn, standOnFirstIsland, startAtPutIn } from './putin.ts';
+import type { PutInSequence } from './putin.ts';
 import { addToStacks, cargoSlots, connectedPlayers, emit, freeSeat, playerOf } from './inventory.ts';
 import { refillLostFinds } from './keepsakes.ts';
+import { listenForStroke } from './lodge.ts';
+import { noticeFinishes } from './finishes.ts';
 import { updatePlaces } from './places.ts';
 import { createQuestStates, updateQuests } from './quests.ts';
 import { seedToRandomState } from './random.ts';
@@ -18,9 +23,8 @@ import { createWeather, rollNextWeather, updateWeather } from './weather.ts';
 import { updatePings } from './pings.ts';
 import { settleVote } from './vote.ts';
 import { defaultTracking } from './tracking.ts';
-import { placeAt } from './country.ts';
-import { placesNamedNow } from './charted.ts';
-import { landingBerth, regionAt, waterRoughnessAt, waveHeight } from './world.ts';
+import { updateChart } from './charted.ts';
+import { islandAt, landingBerth, regionAt, waterRoughnessAt, waveHeight } from './world.ts';
 import { drainPortageEnergy, releasePortage, standBesideCarry, stepPortage } from './portage.ts';
 import { stepLastAct } from './lastact.ts';
 
@@ -69,7 +73,8 @@ export function addPlayer(state: GameState): PlayerState | null {
   state.players.push(player);
   state.players.sort((first, second) => first.id - second.id);
   // Joining while the canoe is carried: beside the leader, on foot (`portage.ts`).
-  standBesideCarry(state, player);
+  if (canoeAtPutIn(state) && !state.players.some((other) => other !== player && other.mode === 'canoe')) standOnFirstIsland(player);
+  else standBesideCarry(state, player);
   return player;
 }
 
@@ -136,6 +141,7 @@ export function removePlayer(state: GameState, playerId: PlayerId): number | nul
   releasePortage(state, playerId);
   const [player] = state.players.splice(index, 1);
   const others = [...state.players].sort((first, second) => Number(second.connected) - Number(first.connected));
+  leaveCamp(state, playerId, others);
   let lost = 0;
   for (const stack of player!.backpack) {
     let left = addToStacks(state.canoe.cargo, cargoSlots(state), stack.itemId, stack.count);
@@ -171,6 +177,7 @@ export function createGame(seed: number, options: GameOptions = {}): GameState {
     time: TUNING.time.startHour * TUNING.time.hourSeconds,
     playedSeconds: 0,
     players: [],
+    camp: [],
     canoe: {
       position: { x: start.x, y: 0, z: start.z },
       heading: start.heading,
@@ -214,11 +221,10 @@ export function createGame(seed: number, options: GameOptions = {}): GameState {
   state.canoe.position.y = waveHeight(start.x, start.z, state.time, waterRoughnessAt(start.x, start.z, 0));
   const crew = Math.max(1, Math.min(MAXIMUM_PLAYERS, Math.floor(options.crew ?? 1)));
   for (let count = 0; count < crew; count += 1) addPlayer(state);
+  if (options.start === 'island') startAtPutIn(state);
   emit(state, { type: 'quest_started', questId: 'bail_out' });
   return state;
 }
-
-const PLACE_IDS = ISLANDS.map((definition) => definition.id);
 
 /** One player's region, island underfoot and the places whose names the crew writes. Cheap, run a few times a second. */
 function updateSurroundings(state: GameState, player: PlayerState): void {
@@ -229,22 +235,15 @@ function updateSurroundings(state: GameState, player: PlayerState): void {
     // walker's region changes with the nearest water, without a word and without credit ("Cross into the Reach").
     if (player.mode === 'canoe' && !state.canoe.beached) emit(state, { type: 'region_entered', regionId }, player);
   }
-  if (player.mode !== 'canoe') player.islandId = placeAt(player.position.x, player.position.z);
-  // A place's name goes on the crew's map when someone lands there, or, with the map table aboard, when the canoe
-  // comes within sight of it (Luc's ruling, `sim/charted.ts`). A crewmate who is away writes nothing.
-  if (player.connected && state.discoveredIslands.length < ISLANDS.length) {
-    for (const islandId of placesNamedNow(state, player, PLACE_IDS)) {
-      state.discoveredIslands.push(islandId);
-      emit(state, { type: 'island_discovered', islandId });
-    }
-  }
+  if (player.mode !== 'canoe') player.islandId = islandAt(player.position.x, player.position.z);
+  updateChart(state, player);
 }
 
 /**
  * One fixed step. `inputs` is indexed by player id. Players are stepped in
  * id order, so the same inputs always give the same state.
  */
-function fixedStep(state: GameState, inputs: readonly (StepInput | undefined)[]): void {
+function fixedStep(state: GameState, inputs: readonly (StepInput | undefined)[], opening?: PutInSequence): void {
   const deltaSeconds = FIXED_STEP;
   const timeBefore = state.time;
   state.tick += 1;
@@ -261,6 +260,7 @@ function fixedStep(state: GameState, inputs: readonly (StepInput | undefined)[])
   const aboard = crew.filter((member) => member.player.mode === 'canoe');
   if (aboard.some((member) => member.player.connected)) {
     stepCanoe(state, aboard, deltaSeconds);
+    listenForStroke(state);
   } else if (aboard.length > 0) {
     // Only away players aboard: the canoe waits where it is. No drift, no leak, nothing to capsize.
     state.canoe.speed = 0;
@@ -291,8 +291,9 @@ function fixedStep(state: GameState, inputs: readonly (StepInput | undefined)[])
       // Nobody is in the air aboard: a jump cut short by boarding is over.
       if (player.leap !== undefined) delete player.leap;
     } else {
-      stepOnFoot(state, player, input, deltaSeconds);
-      moving = Math.hypot(input.moveX, input.moveY) > 0.01;
+      const inspecting = player.id === 0 && opening?.step(state, player, input, deltaSeconds);
+      if (!inspecting) stepOnFoot(state, player, input, deltaSeconds);
+      moving = Math.hypot(input.moveX, input.moveY) > 0.01 || !!(inspecting && player.gait?.speed);
     }
     updateSurvival(state, player, { moving }, deltaSeconds);
   }
@@ -300,9 +301,15 @@ function fixedStep(state: GameState, inputs: readonly (StepInput | undefined)[])
   if (state.tick % 10 === 0) {
     for (const player of state.players) updateSurroundings(state, player);
     updatePlaces(state);
+    noticeFinishes(state);
     refillLostFinds(state);
     updateQuests(state);
     updatePings(state);
+  } else if (state.canoe.waterLevel <= TUNING.canoe.firstBailLevel
+    && state.quests.bail_out.status === 'active' && !state.quests.bail_out.progress[0]) {
+    // Latch the crossing on this very stroke. The leak can take it back
+    // above the line before the next ten-tick poll if the player lets go.
+    updateQuests(state);
   }
   // The crew's vote on a canoe build: its clock, and anyone who went away (`vote.ts`).
   if (state.vote !== undefined) settleVote(state);
@@ -327,12 +334,12 @@ function fixedStep(state: GameState, inputs: readonly (StepInput | undefined)[])
  * the simulation runs whole fixed steps of 1/60 s out of it and keeps the
  * rest in `state.stepAccumulator`. Mutates and returns `state`.
  */
-export function step(state: GameState, input: CrewInput, deltaSeconds: number): GameState {
+export function step(state: GameState, input: CrewInput, deltaSeconds: number, opening?: PutInSequence): GameState {
   if (!(deltaSeconds > 0)) return state;
   const inputs: readonly (StepInput | undefined)[] = Array.isArray(input) ? input : [input as StepInput];
   state.stepAccumulator += Math.min(deltaSeconds, TUNING.maximumFrameSeconds);
   while (state.stepAccumulator >= FIXED_STEP - 1e-9) {
-    fixedStep(state, inputs);
+    fixedStep(state, inputs, opening);
     state.stepAccumulator -= FIXED_STEP;
   }
   if (state.stepAccumulator < 0) state.stepAccumulator = 0;

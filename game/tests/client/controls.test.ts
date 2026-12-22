@@ -42,6 +42,7 @@ describe('F is the main action key', () => {
     const { session, game } = playing();
     const player = game.players[0];
     // Land: the canoe just off Home Knoll's beach.
+    expect(session.dispatch({ type: 'board' }).ok).toBe(true);
     const landing = islandLanding('home_knoll');
     game.canoe.position = { x: landing.shore.x, y: 0, z: landing.shore.z - 2 };
     game.canoe.heading = landing.bearing;

@@ -1,0 +1,122 @@
+/* First Light lives in the browser's top layer. The controls stay on the matte when there is room. */
+.iw-cinema {
+  --gutter: max(14px, 2.6vw);
+  --gold: #f3c36e;
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  overflow: hidden;
+  background: transparent;
+  color: #fff5db;
+  font: clamp(15px, min(1.45vw, 2.15vh), 30px) / 1.2 'IM Fell English', Georgia, serif;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.iw-cinema::backdrop { background: transparent; }
+.iw-cinema .fl-picture { position: absolute; inset: 0; background: #0b1215; }
+.iw-cinema .fl-coat { background: #0b1215; }
+.iw-cinema [hidden] { display: none !important; }
+.iw-cinema video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  outline: none;
+  cursor: pointer;
+}
+.iw-cinema button, .iw-cinema nav {
+  display: flex;
+  align-items: center;
+  gap: .68em;
+}
+.iw-cinema button {
+  appearance: none;
+  min-height: max(42px, 2.5em);
+  min-width: max(42px, 2.5em);
+  font: inherit;
+  color: inherit;
+  border: none;
+  border-radius: 3px;
+  padding: 0;
+  background: none;
+  justify-content: center;
+  cursor: pointer;
+}
+.iw-cinema button:hover, .iw-cinema button[aria-pressed="true"] { color: var(--gold); }
+.iw-cinema :is(button,input):focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.iw-cinema svg { width: 1.24em; height: 1.24em; }
+.iw-cinema .fl-skip, .iw-cinema nav { position: absolute; transition: opacity .28s; }
+.iw-cinema .fl-skip { background: #0b1e21cd; padding: 0 .9em; top: max(10px, 2.5vh); right: var(--gutter); }
+.iw-cinema nav {
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: linear-gradient(transparent, #030b0fdf);
+  padding: 5vh var(--gutter) max(7px, 1.8vh);
+}
+.iw-cinema time { font: 1em/1.2 Kalam, cursive; margin-top: .23em; min-width: 2.3em; text-align: center; }
+.iw-cinema .fl-cc { font-weight: bold; letter-spacing: -.05em; }
+.iw-cinema .fl-cc[aria-pressed="true"] { text-decoration: underline; text-underline-offset: .32em; }
+.iw-cinema input {
+  --pct: 0%;
+  appearance: none;
+  cursor: pointer;
+  min-width: 0;
+  height: max(34px, 2.16em);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: linear-gradient(90deg, var(--gold) var(--pct), #fff7df69 var(--pct)) center/100% 3px no-repeat;
+}
+.iw-cinema input::-webkit-slider-thumb { appearance: none; width: 12px; height: 12px; border-radius: 50%; background: var(--gold); }
+.iw-cinema input::-moz-range-thumb { border: 0; width: 12px; height: 12px; border-radius: 50%; background: var(--gold); }
+.iw-cinema .fl-volume { width: min(9vw, 6em); }
+.iw-cinema .fl-seek { flex: 1; }
+.iw-cinema:is(.fl-idle,.fl-arriving):not(:has(:is(button,input):focus-visible)) :is(nav,.fl-skip) { opacity: 0; pointer-events: none; }
+.iw-cinema:is(.fl-idle,.fl-arriving) video { cursor: none; }
+.fl-caption {
+  position: absolute;
+  bottom: max(60px, 10.4vh);
+  left: 50%;
+  width: min(88%, 39em);
+  transform: translateX(-50%);
+  text-align: center;
+  pointer-events: none;
+  color: #fffaee;
+  font: 1.24em/1.42 'IM Fell English', Georgia, serif;
+  text-wrap: balance;
+}
+.fl-caption > span { background: #091819dc; padding: .09em .5em; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.fl-caption b { color: var(--gold); font: .81em/1.15 Kalam, sans-serif; margin-right: .56em; }
+.fl-caption b:empty { display: none; }
+.fl-gate {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  text-align: center;
+  background: #081415b5;
+}
+.fl-gate p { font-size: 1.38em; max-width: 22em; margin: 0 0 .8em; }
+.iw-cinema .fl-gate button { color: #1c2826; background: #fff3d8; padding: .5em 1.2em; }
+.iw-cinema .fl-gate button:hover { background: var(--gold); }
+@media (max-width: 660px), (max-height: 440px) {
+  .iw-cinema nav { gap: .26em; }
+  .iw-cinema .fl-volume { display: none; }
+  .fl-caption { font-size: 1.04em; max-width: 84vw; }
+}
+@media (max-width: 430px) {
+  .iw-cinema time:last-of-type { display: none; }
+  .iw-cinema button { min-width: 38px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .iw-cinema .fl-skip, .iw-cinema nav { transition: none; }
+}

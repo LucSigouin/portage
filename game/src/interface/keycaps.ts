@@ -55,7 +55,8 @@ export function keyFace(label: string): ViewChild {
 /** A lone Z or I: no letter, digit, apostrophe, plus or hyphen on either side. */
 const KEY_LETTER = /(?<![A-Za-z0-9'’+-])([ZI])(?![A-Za-z0-9'’+-])/;
 /** Someone's own words, in quotation marks, closed or running to the end of the line. */
-const QUOTED = /("[^"]*"?|“[^”]*”?)/;
+// A quoted letter after a colon can itself contain quotes, even across paragraphs.
+const QUOTED = /((?<=: )"[\s\S]*"$|"[^"]*"?|“[^”]*”?)/;
 
 /**
  * A sentence in the hand that names keys ("Hold Z to bail.", "Paddling on. Q, W or Z to stop."): the same words,

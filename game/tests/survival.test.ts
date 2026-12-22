@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TUNING } from '../src/data/index.ts';
-import { dispatch, selectMeters, selectTimeOfDay } from '../src/sim/index.ts';
+import { dispatch, selectInteractable, selectMeters, selectTimeOfDay } from '../src/sim/index.ts';
 import { build, countIn, floatCanoeAt, give, newGame, run, standOn, teleport, teleportToBed } from './support.ts';
 
 const DAY = TUNING.time.daySeconds;
@@ -215,7 +215,7 @@ describe('sleep', () => {
     expect(state.events).toContainEqual({ type: 'autosave_requested', reason: 'sleeping' });
   });
 
-  it('works aboard a beached canoe with the canopy, not afloat and not without it', () => {
+  it('requires a canopy and lets the crew sleep aboard, beached or afloat', () => {
     const state = newGame();
     state.canoe.hullTier = 2;
     standOn(state, 'cabin_roofs');
@@ -224,7 +224,17 @@ describe('sleep', () => {
     build(state, 'canopy');
     expect(dispatch(state, { type: 'sleep' }).ok).toBe(true);
     floatCanoeAt(state, 0, 880);
+    const previousLanding = structuredClone(state.canoe.lastBeached);
+    expect(selectTimeOfDay(state).sleepBlocked).toBe('not_tired');
     state.time = 23 * 60;
+    expect(selectInteractable(state)).toMatchObject({ kind: 'bed', command: { type: 'sleep' } });
+    expect(dispatch(state, { type: 'sleep' }).ok).toBe(true);
+    expect(selectTimeOfDay(state).clock).toBe('06:00');
+    expect(state.canoe).toMatchObject({ position: { x: 0, z: 880 }, beached: false, lastBeached: previousLanding });
+    expect(state.players[0].mode).toBe('canoe');
+    state.canoe.attachments = [];
+    state.time = 21 * 60;
+    expect(selectInteractable(state)?.kind).not.toBe('bed');
     expect(dispatch(state, { type: 'sleep' })).toMatchObject({ ok: false, reason: 'no_bed_in_reach' });
   });
 });

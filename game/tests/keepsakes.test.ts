@@ -74,7 +74,7 @@ describe('one-time items', () => {
   it('lists every item a player can find or be given only once', () => {
     // Dad's five keepsakes came with the side lakes (wave 7, BUILD.md section 6).
     expect([...ONE_TIME_ITEMS].sort()).toEqual([
-      'beacon_bearing', 'bellows', 'berry_pail', 'carved_figurehead', 'chain_link', 'dads_spoon', 'dads_tin', 'hatchet_head',
+      'beacon_bearing', 'berry_pail', 'carved_figurehead', 'chain_link', 'dads_spoon', 'dads_tin', 'hatchet_head',
       'lens', 'lodestone', 'pilot_compass', 'pry_bar', 'radio_crystal', 'saw_blade', 'signal_flag', 'wrench',
     ]);
     // Each one has a place it came from: a cache, or a survivor.
@@ -175,7 +175,7 @@ describe('a one-time item that is gone all the same', () => {
     standOn(state, 'scrapyard_bar');
     standBeside(state, 'tink');
     dispatch(state, { type: 'talk', npcId: 'tink' });
-    expect(state.keyItems.bellows ?? 0).toBe(0);
+    expect(state.keyItems).not.toHaveProperty('bellows');
     expect(state.keyItems.carved_figurehead ?? 0).toBe(0);
   });
 });

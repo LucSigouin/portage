@@ -19,13 +19,13 @@ const RECIPE_LIST: RecipeDefinition[] = [
   // hands
   recipe('stone_knife', 'Stone knife', 'hands',
     [amount('stone', 2), amount('driftwood', 1), amount('fiber', 2)], amount('stone_knife', 1),
-    'Flake a stone and bind it to a grip.'),
+    'Bind the stone to driftwood, a log or a plank.'),
   recipe('rope', 'Rope', 'hands',
     [amount('fiber', 3)], amount('rope', 1),
     'Twist cattail fiber into three-strand cord.'),
   recipe('hatchet', 'Hatchet', 'hands',
     [amount('hatchet_head', 1), amount('driftwood', 1), amount('rope', 1)], amount('hatchet', 1),
-    'Whittle a handle and lash the head on.', ['stone_knife']),
+    'Whittle a handle from driftwood, a log or a plank.', ['stone_knife']),
   recipe('fishing_rod', 'Fishing rod', 'hands',
     [amount('driftwood', 2), amount('rope', 1), amount('nails', 1)], amount('fishing_rod', 1),
     'A pole, a line, and a nail bent into a hook.', ['stone_knife']),
@@ -60,7 +60,10 @@ const RECIPE_LIST: RecipeDefinition[] = [
     'Fit the blade to a frame.', ['stone_knife']),
   recipe('hammer', 'Hammer', 'bench',
     [amount('scrap_metal', 2), amount('driftwood', 1), amount('rope', 1)], amount('hammer', 1),
-    'A lump of iron wedged and lashed to a handle.'),
+    'Lash the iron to driftwood, a log or a plank.'),
+  recipe('pry_bar', 'Pry bar', 'bench',
+    [amount('scrap_metal', 2), amount('wire', 1)], amount('pry_bar', 1),
+    'A bent iron bar with a wire grip. Opens crates and the depot’s tool chest.', ['hammer']),
   recipe('plank', 'Plank', 'bench',
     [amount('log', 1)], amount('plank', 2),
     'Rip a log into two boards.', ['saw']),
@@ -70,7 +73,7 @@ const RECIPE_LIST: RecipeDefinition[] = [
   // smoker
   recipe('smoked_fish', 'Smoked fish', 'smoker',
     [amount('raw_fish', 1), amount('driftwood', 1)], amount('smoked_fish', 1),
-    'Low smoke, half a day. Keeps for weeks.'),
+    'Dry the fish over low smoke for the crossing.'),
   recipe('dried_apple', 'Dried apple', 'smoker',
     [amount('apple', 2), amount('driftwood', 1)], amount('dried_apple', 1),
     'Slice into rings and dry over the smoke.'),
@@ -81,6 +84,10 @@ const RECIPE_LIST: RecipeDefinition[] = [
   recipe('hardware', 'Hardware', 'forge',
     [amount('scrap_metal', 1), amount('nails', 2), amount('charcoal', 1)], amount('hardware', 2),
     'Bolts and brackets from whatever is left.'),
+  // Wren teaches sailcloth in the Reach. A crew can make this before meeting Tink, without stripping machinery.
+  recipe('wrench', 'Wrench', 'forge',
+    [amount('scrap_metal', 2), amount('hardware', 1), amount('sailcloth', 1)], amount('wrench', 1),
+    'Forge a pair of jaws and wrap the grip in Wren’s sailcloth.', ['hammer']),
 ];
 
 export const RECIPES: Record<RecipeId, RecipeDefinition> = Object.fromEntries(
@@ -88,3 +95,19 @@ export const RECIPES: Record<RecipeId, RecipeDefinition> = Object.fromEntries(
 ) as Record<RecipeId, RecipeDefinition>;
 
 export const RECIPE_IDS: RecipeId[] = RECIPE_LIST.map((definition) => definition.id);
+
+/** Only a handle may use spare lumber. The order is also the spending priority. */
+export const HANDLE_WOOD: readonly ItemId[] = ['driftwood', 'log', 'plank'];
+
+export function woodenHandle(recipeId: RecipeId): boolean {
+  return recipeId === 'stone_knife' || recipeId === 'hatchet' || recipeId === 'hammer';
+}
+
+/** Keep the canonical driftwood input for an empty pack so pins can still find a source. */
+export function recipeInputs(recipeId: RecipeId, have: (id: ItemId) => number): ItemAmount[] {
+  const inputs = RECIPES[recipeId].inputs;
+  if (!woodenHandle(recipeId)) return inputs;
+  const wood = HANDLE_WOOD.find(id => have(id) > 0);
+  if (!wood || wood === 'driftwood') return inputs;
+  return inputs.map(item => item.itemId === 'driftwood' ? { itemId: wood, count: item.count } : item);
+}

@@ -46,6 +46,7 @@ export function stageLastAct(name: ShotName, seed: number): StagedShot {
   // The fire, lit a while ago by the clock: the quest done, the wood used up, as the rules leave them.
   const since = name === 'plane' ? LAST_ACT.planeOverSeconds - 3 : name === 'ending' ? LAST_ACT.endingCardSeconds + 1 : 30;
   state.quests.the_beacon = { status: 'completed', progress: [12, 1, 1, 1] };
+  state.flags.dad_found = true;
   state.flags.beacon_lit = true;
   state.beaconLitAt = state.time - since;
   if (since >= LAST_ACT.planeOverSeconds) state.flags.plane_passed = true;

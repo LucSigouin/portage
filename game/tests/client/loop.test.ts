@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../../src/client/app.ts';
 import type { App } from '../../src/client/app.ts';
-import type { AudioEngine, CameraPose, FrameInfo, GameInterface, InterfaceModel, WorldView } from '../../src/client/contracts.ts';
+import type { AudioEngine, CameraPose, FrameInfo, GameInterface, InterfaceModel, SoundEvent, WorldView } from '../../src/client/contracts.ts';
 import { SCREEN_WATCH_FRAMES, createFrameLoop } from '../../src/client/loop.ts';
 import type { FrameLoop, LoopClock } from '../../src/client/loop.ts';
 import type { GameEvent } from '../../src/sim/index.ts';
-import { START } from '../../src/data/index.ts';
-import { islandLanding } from '../../src/sim/index.ts';
+import { PUT_IN, islandLanding } from '../../src/sim/index.ts';
+import { createDefaultSettings } from '../../src/settings/index.ts';
 import { FakeStorage } from '../support.ts';
 
 /** A display that calls back when told to. Time only moves when a test moves it. */
@@ -222,7 +222,7 @@ describe('the frame loop', () => {
 function fakes() {
   const calls: string[] = [];
   const seen = {
-    audioEvents: [] as GameEvent[][],
+    audioEvents: [] as SoundEvent[][],
     worldEvents: [] as GameEvent[][],
     frames: [] as FrameInfo[],
     poses: [] as CameraPose[],
@@ -274,6 +274,7 @@ function fakes() {
       seen.audioEvents.push([...events]);
     },
     update: () => calls.push('audio.update'),
+    playDiscovery: () => {},
     playInterface: (sound) => {
       seen.sounds.push(sound);
     },
@@ -297,6 +298,22 @@ function appWith(): { app: App } & ReturnType<typeof fakes> {
 }
 
 describe('one frame of the app', () => {
+  it('offers Continue with the saved day, slot and quest until the last save is deleted', () => {
+    const { app, seen } = appWith();
+    const { session } = app;
+    const resume = () => {
+      app.frame(1 / 60);
+      return seen.models.at(-1)!.lobby?.buttons.find(button => button.intent.type === 'continue_game');
+    };
+    expect(resume()).toMatchObject({ enabled: false, note: 'No saved game yet' });
+    session.newGame(2);
+    expect(resume()).toBeUndefined();
+    session.quitToLobby();
+    expect(resume()).toMatchObject({ enabled: true, note: 'Slot 3: day 1, Quest 1: Bail out' });
+    session.deleteSave(2);
+    expect(resume()).toMatchObject({ enabled: false, note: 'No saved game yet' });
+  });
+
   it('calls the three contracts in the documented order', () => {
     const { app, calls } = appWith();
     app.frame(1 / 60);
@@ -310,6 +327,7 @@ describe('one frame of the app', () => {
     app.session.newGame(0);
     const game = app.session.game!;
     // The start of a game queues its first event; land to queue more.
+    expect(app.session.dispatch({ type: 'board' }).ok).toBe(true);
     const landing = islandLanding('home_knoll');
     game.canoe.position = { x: landing.shore.x, y: 0, z: landing.shore.z - 2 };
     game.canoe.heading = landing.bearing;
@@ -322,12 +340,40 @@ describe('one frame of the app', () => {
     expect(seen.worldEvents.at(-1)).toEqual(events);
     expect(game.events).toEqual([]); // drained
     const toasts = seen.models.at(-1)!.toasts.map((toast) => toast.text);
-    expect(toasts).toEqual(expect.arrayContaining(['New quest: Bail out', 'Ashore on First Fire', 'Game saved']));
+    expect(toasts).toEqual(expect.arrayContaining(['Ashore on First Fire', 'Game saved']));
+    expect(toasts).not.toContain('New quest: Bail out');
 
     // The next frame has nothing left to hand out.
     app.frame(1 / 60);
     expect(seen.audioEvents.at(-1)).toEqual([]);
     expect(seen.worldEvents.at(-1)).toEqual([]);
+  });
+
+  it('hears wildlife from the walker’s side of the path, with left and right following the camera', () => {
+    const { app, seen } = appWith();
+    app.session.newGame(0);
+    app.session.tripPlan = false;
+    app.frame(1 / 60);
+    const game = app.session.game!;
+    const { x, z } = game.players[0].position;
+    const startle = seen.frames.at(-1)!.onStartle!;
+    for (const yaw of [0, Math.PI, Math.PI / 2]) {
+      app.camera.yaw = yaw;
+      startle('hare', x + 4, z);
+      expect(seen.audioEvents.at(-1)).toEqual([{
+        type: 'brush_rustle', animal: 'hare', playerId: 0, distance: 4, pan: expect.closeTo(.8 * Math.cos(yaw), 6),
+      }]);
+      startle('squirrel', x, z + 3);
+      expect(seen.audioEvents.at(-1)![0]).toMatchObject({ pan: expect.closeTo(.8 * Math.sin(yaw), 6) });
+    }
+    expect(game.events).toEqual([]);
+    expect(app.session.dispatch({ type: 'board' }).ok).toBe(true);
+    const before = seen.audioEvents.length;
+    startle('hare', x, z);
+    expect(seen.audioEvents.length).toBe(before);
+    app.session.keyDown('Escape');
+    app.frame(1 / 60);
+    expect(seen.frames.at(-1)!.onStartle).toBeUndefined();
   });
 
   it('tells the world view how much time passed, and that it stopped when paused', () => {
@@ -384,7 +430,7 @@ describe('one frame of the app', () => {
 
   it('applies settings to the sound and the world at start and on every change', () => {
     const { app, seen } = appWith();
-    expect(seen.volumes).toEqual([0.8]);
+    expect(seen.volumes).toEqual([createDefaultSettings().audio.master]);
     expect(seen.renderScales).toEqual([1]);
     app.session.handleIntent({ type: 'change_setting', setting: 'audio.master', value: 0.2 });
     app.session.handleIntent({ type: 'change_setting', setting: 'graphics.qualityPreset', value: 'low' });
@@ -393,25 +439,28 @@ describe('one frame of the app', () => {
     expect(seen.sounds).toEqual(['click', 'click']);
   });
 
-  it('puts the camera behind the canoe and gives the field of view from the settings', () => {
+  it('continues the film on the first island and yields to the selected field of view and the mouse', () => {
     const { app, seen } = appWith();
     app.session.handleIntent({ type: 'change_setting', setting: 'graphics.fieldOfView', value: 75 });
     app.session.newGame(0);
     app.frame(1 / 60);
     const pose = seen.poses.at(-1)!;
     const canoe = app.session.game!.canoe;
-    expect(pose.fieldOfView).toBe(75);
-    // The new game starts off the launch with the bow out onto the lake (`START`; it was due south, pi, in the island
-    // valley): the camera is behind the canoe, more than 5 m astern along the bow's own line, looking the bow's way.
-    expect(canoe.heading).toBeCloseTo(START.canoe.heading);
+    expect(pose.fieldOfView).toBeCloseTo(46.7 * 75 / 60);
+    // The final shot frames the family wagon, the crew and the canoe from the gravel turnout.
+    expect(canoe.heading).toBeCloseTo(PUT_IN.canoe.heading);
+    expect(pose.position.y - app.session.game!.players[0].position.y).toBeCloseTo(2.97);
     const astern = (pose.position.x - canoe.position.x) * Math.sin(canoe.heading) - (pose.position.z - canoe.position.z) * Math.cos(canoe.heading);
-    expect(astern).toBeLessThan(-5);
-    expect(app.camera.yaw).toBeCloseTo(START.canoe.heading);
+    expect(astern).toBeLessThan(-4);
+    const opening = app.camera.yaw;
+    expect(opening).toBeCloseTo(148 * Math.PI / 180);
     // Dragging the mouse turns it; a paused game does not swing it back.
     app.session.input.pointerDown();
     app.session.input.pointerMove(200, 0);
     app.frame(1 / 60);
-    expect(app.camera.yaw).not.toBeCloseTo(START.canoe.heading);
+    expect(app.camera.yaw).not.toBeCloseTo(opening);
+    for (let index = 0; index < 30; index++) app.frame(1 / 60);
+    expect(seen.poses.at(-1)!.fieldOfView).toBe(75);
   });
 
   it('quiets the sound and pauses when the tab is hidden', () => {

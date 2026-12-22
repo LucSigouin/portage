@@ -1,0 +1,25 @@
+{
+  "$schema": "https://opengame.io/schema/opengame.json",
+  "title": "Portage",
+  "tagline": "auto",
+  "description": "Paddle through flooded forests in search of your missing brother, Tom. Follow his letters across the lakes, gather supplies, build camps on shore and repair your canoe for the next crossing.",
+  "genre": "simulation-management",
+  "kind": "game",
+  "build": {
+    "command": "npm run build -- --mode opengame --outDir dist/opengame",
+    "output": "dist/opengame"
+  },
+  "controls": [
+    "keyboard",
+    "mouse"
+  ],
+  "players": {
+    "mode": "private",
+    "min": 1,
+    "max": 4
+  },
+  "requires": {
+    "renderer": "webgl2",
+    "desktopOnly": true
+  }
+}

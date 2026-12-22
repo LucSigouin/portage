@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { ISLANDS_BY_ID, spotPosition } from '../../src/data/index.ts';
+import { duskClicks, nearRadio } from '../../src/sim/signals.ts';
 import { FIXED_STEP } from '../../src/sim/index.ts';
 import {
   BELL_HOURS, CLICK_HOURS, QUIET_COUNTRY, callGain, callRates, clockPassed, countryAt, radioHearsTom,
@@ -22,6 +23,20 @@ const conditions = (hour: number, country: Partial<CountryInputs>, more: Partial
 });
 
 describe('the clock', () => {
+  it('keeps the visual and audible radio cues on the same clock and within earshot', () => {
+    expect(duskClicks(19.74, 19.75, 0.4)).toBe(true);
+    expect(duskClicks(19.75, 19.76, 0)).toBe(false);
+    expect(duskClicks(20.24, 20.26, 0.9)).toBe(false);
+    expect(duskClicks(19, 21, 0)).toBe(false);
+    const state = newGame();
+    const player = state.players[0];
+    player.mode = 'foot';
+    player.position = { ...state.canoe.position, x: state.canoe.position.x + 7.9 };
+    expect(nearRadio(player, state.canoe)).toBe(true);
+    player.position.x += .2;
+    expect(nearRadio(player, state.canoe)).toBe(false);
+  });
+
   it('passes a mark once, across midnight too, and never across a sleep', () => {
     expect(clockPassed(6.95, 7.01, 7)).toBe(true);
     expect(clockPassed(7, 7.05, 7)).toBe(false);
@@ -206,6 +221,18 @@ describe('the engine plays them', () => {
     engine.inspector.applyLayerInputs(at(20.7, { radio: true }, { nearCanoe: false, aboard: false, onFoot: true }), 0.05);
     engine.inspector.applyLayerInputs(at(20.8, { radio: true }, { nearCanoe: false, aboard: false, onFoot: true }), 0.05);
     expect(started()).toBe(1);
+    engine.dispose();
+  });
+
+  it('at Trout Dam a quiet arrival is silent, and the common slap time sounds once', async () => {
+    const { engine } = await createRig();
+    const heard = () => engine.inspector.voicesStarted('country_beaver');
+    const apply = (lodge: LayerInputs['lodge']) => engine.inspector.applyLayerInputs(at(19, { beaver: 10 }, { lodge }), .05);
+    apply({});
+    expect(heard()).toBe(0);
+    apply({ slap: 1120, distance: 18 });
+    apply({ slap: 1120, distance: 19 });
+    expect(heard()).toBe(1);
     engine.dispose();
   });
 

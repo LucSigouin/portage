@@ -12,16 +12,16 @@ describe('canoe stats', () => {
     const state = newGame();
     expect(selectCanoeStats(state)).toMatchObject({
       hullTier: 0, hullName: 'Leaky canoe', stability: 1, roughnessHere: 1, cargoSlots: 8, cargoUsed: 0,
-      paddleSpeed: 3.2, powerStrokeSpeed: 4.2, sailMaximumSpeed: 5, hasSail: false, leakPerSecond: 0.25,
+      paddleSpeed: 3.2, powerStrokeSpeed: 4.2, sailMaximumSpeed: 7.5, hasSail: false, leakPerSecond: 0.25,
       floodPerSecond: 0, bailPerSecond: 3, canCrossFog: false, stations: [],
     });
     state.canoe.hullTier = 3;
-    build(state, 'outrigger_port', 'outrigger_starboard', 'cargo_rack', 'firebox', 'workbench', 'mast_sail', 'rudder', 'lantern_mast', 'radio');
+    build(state, 'outrigger_port', 'outrigger_starboard', 'cargo_rack', 'firebox', 'mast_sail', 'rudder', 'lantern_mast', 'radio');
     give(state, 'plank', 20, 'cargo');
     give(state, 'plank', 10, 'cargo');
     expect(selectCanoeStats(state)).toMatchObject({
       hullTier: 3, hullName: 'Long canoe', stability: 3, cargoSlots: 22, cargoUsed: 2, hasSail: true,
-      leakPerSecond: 0, canCrossFog: true, stations: ['fire', 'bench'], turnRate: TUNING.canoe.rudderTurnRate,
+      leakPerSecond: 0, canCrossFog: true, stations: ['fire'], turnRate: TUNING.canoe.rudderTurnRate,
     });
   });
 });

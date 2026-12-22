@@ -26,7 +26,7 @@ const frames = (page: Page, count = 3): Promise<void> => page.evaluate((wanted) 
   step(wanted);
 }), count);
 
-test('How to Play has the round\'s new lines and fits its panel at 1920x1080 and 1366x768', async ({ page }) => {
+test('How to Play teaches the first island and fits its panel at 1920x1080 and 1366x768', async ({ page }) => {
   const problems: string[] = [];
   page.on('console', (message) => {
     if ((message.type() === 'error' || message.type() === 'warning') && !message.text().includes('GL Driver Message')) problems.push(message.text());
@@ -38,9 +38,16 @@ test('How to Play has the round\'s new lines and fits its panel at 1920x1080 and
     await page.goto(`${BASE}/`);
     await page.waitForFunction(() => (window as any).portage?.app?.lastModel?.lobby);
     await page.evaluate(() => document.fonts.ready);
-    await page.evaluate(() => (window as any).portage.session.handleIntent({ type: 'open_panel', panel: 'how_to_play' }));
+    await page.getByRole('button', { name: 'How to Play' }).click();
     await page.waitForSelector(PANEL);
+    const onFoot = page.locator(`${PANEL} section`).filter({ has: page.getByRole('heading', { name: 'On foot' }) });
+    await expect(onFoot).toContainText('Follow the path from the parked wagon to Dad’s canoe. Inspect the seams and bail from shore.');
+    await expect(onFoot).toContainText('Look across the bay for the lean-to, then board and paddle straight ahead.');
+    await expect(page.locator(PANEL)).toContainText('Quick slots for food and water');
     await frames(page, 4);
+    // The first-visit desk and the card both come to rest.
+    await expect(page.locator('.iw-trip-compass')).toBeVisible();
+    await expect.poll(() => page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').length)).toBe(0);
 
     const read = () => page.evaluate((selector) => {
       const panel = document.querySelector<HTMLElement>(selector)!;
@@ -81,8 +88,8 @@ test('How to Play has the round\'s new lines and fits its panel at 1920x1080 and
     expect(top.addedKeys, where).toEqual(['Tab', 'Click', 'Shift+click', 'Q', 'Z', 'C', 'B', 'J', 'M', 'K', 'Esc']);
     expect(top.addedLabels, where).toEqual([
       'Inventory', 'A stack: eat, drop, give to crew', 'A stack to the other side', 'Pointer on a stack: drop it', 'Take a drop back, within 5 s', "Crafting by hand. A camp's fire and bench are on it too",
-      'The canoe: its builder (beached), its stations (afloat too)', 'Quest log: track up to three quests', 'Map: a click marks a spot for the crew',
-      'Notebook: the trip plan and every jar of Tom’s found', 'Pause, or close a panel',
+      'Shore camp, canoe builder and stations', 'Quest log: track up to three quests', 'Map: a click marks a spot for the crew',
+      'Notebook with the trip plan, jars and visited Places', 'Pause, or close a panel',
     ]);
     expect({ cut: top.cut, sideways: top.sideways, broken: top.broken, columns: top.columns, addedColumn: top.addedColumn, panelInside: top.panelInside, pageScrolls: top.pageScrolls, running: top.running }, where)
       .toEqual({ cut: [], sideways: 0, broken: [], columns: 2, addedColumn: 1, panelInside: true, pageScrolls: false, running: 0 });

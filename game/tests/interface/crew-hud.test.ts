@@ -10,6 +10,7 @@ import { CREW_MARKS, ISLANDS_BY_ID, QUEST_IDS } from '../../src/data/index.ts';
 import type { IslandId } from '../../src/data/index.ts';
 import { collectText } from '../../src/interface/dom.ts';
 import type { ViewNode } from '../../src/interface/dom.ts';
+import { mapSymbol } from '../../src/interface/mapicons.ts';
 import { itemIcon, toqueIcon } from '../../src/interface/icons.ts';
 import { crewView, panelView, vitalsView } from '../../src/interface/views.ts';
 import { createDefaultSettings } from '../../src/settings/index.ts';
@@ -172,9 +173,10 @@ describe('crewmates on the map', () => {
     expect(drawn).toHaveLength(models.length);
     drawn.forEach((marker, index) => {
       const model = models[index]!;
-      expect(marker.attributes.style).toBe(`left:${(model.left * 100).toFixed(2)}%;top:${(model.top * 100).toFixed(2)}%;--n:${model.crewIndex}`);
+      expect(marker.attributes.style).toBe(`left:${((1 - model.top) * 100).toFixed(2)}%;top:${(model.left * 100).toFixed(2)}%;--n:${model.crewIndex}`);
       expect(marker.attributes.title).toBe(model.label);
-      expect(marker.children[0]!.html).toBe(toqueIcon(model.color!));
+      expect(marker.children[0]!.html).toBe(mapSymbol(model));
+      expect(marker.children[0]!.html).toContain(`class="iw-wash" fill="${model.color}"`);
     });
     // On two islands: two different places on the chart.
     expect(drawn[0]!.attributes.style).not.toBe(drawn[1]!.attributes.style);
@@ -183,7 +185,7 @@ describe('crewmates on the map', () => {
   it('names them in the legend, beside the same toque', () => {
     const legend = withClass(views, 'iw-legend-crew');
     expect(legend.map((row) => collectText([row]))).toEqual(['Player 2', 'Player 3']);
-    expect(legend.map((row) => row.children[0]!.html)).toEqual([toqueIcon(CREW_MARKS[1]!.toque), toqueIcon(CREW_MARKS[2]!.toque)]);
+    expect(legend.map((row) => row.children[0]!.html)).toEqual(panel.markers.filter(marker => marker.kind === 'crew').map(mapSymbol));
   });
 
   it('alone, the map has no toque on it', () => {

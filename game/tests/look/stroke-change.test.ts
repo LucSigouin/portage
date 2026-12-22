@@ -167,8 +167,8 @@ describe('short of room to carry a paddle across, the crew keeps its sides', () 
     });
   }
 
-  it('a mast, a canopy or a forge standing ahead of a lone paddler: they keep their side', () => {
-    for (const fitting of ['mast_sail', 'canopy', 'forge']) {
+  it('a mast or canopy standing ahead of a lone paddler: they keep their side', () => {
+    for (const fitting of ['mast_sail', 'canopy']) {
       const { state, view } = afloat(3, 1, [fitting]);
       film(view, state, 60, 12, (frame) => expect(frame.member.cross, fitting).toBe(1));
       expect(inside(view).strokes, fitting).toBeGreaterThan(6);

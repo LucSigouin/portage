@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { createGame } from '../../src/sim/index.ts';
-import { inkMaterial, wearMaterials } from '../../src/look/b2/palette.js';
+import { canopyMaterial, inkMaterial, wearMaterials } from '../../src/look/b2/palette.js';
 import { CanoeView } from '../../src/look/canoe.ts';
 import { crewOf } from '../../src/look/crew.ts';
 import { heroMargin, heroWindow, heroWindows } from '../../src/look/hero-windows.ts';
@@ -153,14 +153,36 @@ describe('who the heroes are', () => {
 describe('material twins', () => {
   it('only the mirror twin can discard, so the colour and ink passes shade each pixel once', () => {
     const mirror = inkMaterial.userData.mirror as THREE.ShaderMaterial;
-    expect(inkMaterial.defines.MIRROR).toBeUndefined();
-    expect(mirror.defines.MIRROR).toBe(1);
+    expect(inkMaterial.defines).toEqual({});
+    expect(mirror.defines).toEqual({ MIRROR: 1 });
     expect(mirror.uniforms).toBe(inkMaterial.uniforms);
-    // Every discard in the surface shader sits inside the mirror's own block.
-    const source = inkMaterial.fragmentShader;
+    // The same GLSL also draws cutaway scenery, tree crowns and foliage. Neither hero variant
+    // defines those flags. Only omit entire, unbranched blocks that both compile out.
+    const source = inkMaterial.fragmentShader
+      .replace(/#ifdef (?:UNDERGROWTH|DEPOT)\n[^#]*#endif/g, '')
+      .replace(/#if defined\((?:CUTAWAY|CANOPY)\) && !defined\(MIRROR\)\n[^#]*#endif/g, '');
     const guarded = source.slice(source.indexOf('#ifdef MIRROR'), source.indexOf('#endif', source.indexOf('#ifdef MIRROR')));
     expect(source.indexOf('#ifdef MIRROR')).toBeGreaterThan(0);
+    expect(guarded).toContain('discard;');
     expect(source.split('discard;').length).toBe(guarded.split('discard;').length);
+  });
+
+  it('cuts only the part of a canopy between the eye and the walker, without shrinking the tree', () => {
+    expect(canopyMaterial.defines).toEqual({ CANOPY: 1 });
+    expect(canopyMaterial.userData.mirror.defines).toEqual({ CANOPY: 1, MIRROR: 1 });
+    const mask = canopyMaterial.fragmentShader.match(/#if defined\(CANOPY\) && !defined\(MIRROR\)\n[^#]*#endif/)?.[0];
+    expect(mask).toContain('vWorld - uWalker.xyz');
+    expect(mask).toContain('discard;');
+    expect(canopyMaterial.vertexShader).not.toContain('mix(wp.xyz, M[3].xyz, brush');
+    // The same vertex source builds the low-bank trees and shrubs. Keep
+    // the draw-distance fade, but never scale them as the camera passes.
+    const plants = canopyMaterial.vertexShader.split('float coverage =')[1].split('vec3 brush =')[0];
+    expect(plants).toContain('vec4 wp = M * vec4(stem, 1.);');
+    expect(plants).not.toMatch(/stem\s*\*=\s*coverage|stem\.y\s*\*=\s*(?!\s*rise;)[^\s]/);
+    expect(canopyMaterial.vertexShader).toContain('walkThrough ? 1. : 0., coverage)');
+    expect(canopyMaterial.fragmentShader).toContain('if (hash12(texel) >= vInfo.w) discard;');
+    expect(plants).toContain('walkThrough = uWalker.w > 0.');
+    expect(canopyMaterial.vertexShader).not.toContain('tremble');
   });
 
   it('wearMaterials swaps every mesh to its twin and back', () => {

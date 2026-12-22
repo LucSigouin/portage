@@ -14,7 +14,7 @@ import type { Crew as Figure } from '../../src/look/b2/canoe.js';
 import { GU } from '../../src/look/b2/palette.js';
 import { SKETCH_HOUR, sketchLight } from '../../src/look/canoe-sketch.ts';
 import {
-  CAST_PEN, CAST_VIEW, castFrame, disposeFigure, drawCastSketches, evenPen, holdWhile, penValueFor, standingCast, standingFigure,
+  CAST_PEN, CAST_VIEW, castFrame, disposeFigure, drawCastSketches, evenPen, holdWhile, penValueFor, portraitScale, standingCast, standingFigure,
 } from '../../src/look/cast-sketch.ts';
 import { paletteAt } from '../../src/look/daylight.ts';
 
@@ -173,6 +173,14 @@ describe('one camera for all four: one scale, the feet on one line, everything i
 });
 
 describe('the line of the cards: no wander, one weight', () => {
+  it('resolves both paint and pen at whole multiples of the output without allocating a giant surface', () => {
+    for (const [width, height, expected] of [[176, 244, 4], [400, 558, 3], [512, 712, 2], [1030, 1400, 1], [2048, 3072, 1]]) {
+      const samples = portraitScale(width, height);
+      expect(samples).toBe(expected);
+      expect(width * height * samples ** 2).toBeLessThanOrEqual(Math.max(width * height, 1920 * 1080));
+    }
+  });
+
   /** The pen's own reading of the number a surface carries for it (b2/post.js, the pen). */
   const weightOf = (value: number): number => {
     const carried = value * 0.45;

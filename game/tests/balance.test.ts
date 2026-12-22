@@ -144,7 +144,7 @@ describe('a carry is a few minutes\' walk, not a wall (wave 8: the bot portages)
    * Measured on wave 8 (\`scratch/map/wave8/bot/logs/carry-cost.txt\`): 3.2, 3.2, 2.6 and 2.4 minutes under the
    * canoe, 25 to 44 energy each, and never under 36 at the end of one, because the bot rests before it lifts.
    */
-  it('takes two to four minutes under the canoe and no more than half a full meter of energy, ending above the warning', () => {
+  it('takes about one to two minutes solo and no more than half a full meter of energy, ending above the warning', () => {
     const state = createGame(3);
     const player = state.players[0];
     const driver = createBotDriver(state, { sideQuests: true, untilQuest: 'a_proper_edge' });
@@ -167,30 +167,26 @@ describe('a carry is a few minutes\' walk, not a wall (wave 8: the bot portages)
     }
     expect(carries).toHaveLength(4);
     for (const carry of carries) {
-      // The trail's own walk at 1.3 m/s on the first hull, and the wade into the next lake: 2.4 to 3.2 measured.
-      expect(carry.minutes).toBeGreaterThan(2);
-      expect(carry.minutes).toBeLessThan(4);
-      // 25 to 44 measured; half a meter is the line a player must never have to cross for one carry.
+      // Allow for the approach and the wade on either trail at the new solo speed.
+      expect(carry.minutes * 60).toBeGreaterThan(53);
+      expect(carry.minutes * 60).toBeLessThan(107);
+      // One carry should never cost more than half the energy meter.
       expect(carry.spent).toBeGreaterThan(10);
       expect(carry.spent).toBeLessThanOrEqual(50);
       expect(carry.lowest).toBeGreaterThan(TUNING.survival.lowMeterWarning);
     }
   });
 
-  /**
-   * What Dad's spots cost: the bot's minutes for the whole game with the side quests and without, on its own seed.
-   * Measured on wave 8: 88.5 minutes for the main line, 187.1 with all six side quests (98.6 more; over the six
-   * seeds 50 to 107 more, 81 on average). Pinned: the side trips add between three quarters of an hour and two hours,
-   * the measured spread with the weather's room on both ends.
-   */
-  it('adds three quarters of an hour to two hours of the bot\'s play for all six of Dad\'s side quests', () => {
+  // With Chopping Block by Hourglass Carry the six detours on seed 3 add
+  // 39 minutes (77 min to 117 min). Keep room for different weather.
+  it("adds half an hour to two hours of play for all six of Dad's side quests", () => {
     const without = runBot({ seed: 3 });
     const withSpots = runBot({ seed: 3, sideQuests: true });
     expect(without.completed && withSpots.completed).toBe(true);
     expect(withSpots.sideQuests).toHaveLength(6);
     const extra = (withSpots.totalSeconds - without.totalSeconds) / 60;
     console.log(`side quests on seed 3: ${extra.toFixed(1)} minutes more (${(without.totalSeconds / 60).toFixed(1)} and ${(withSpots.totalSeconds / 60).toFixed(1)})`);
-    expect(extra).toBeGreaterThan(45);
+    expect(extra).toBeGreaterThan(30);
     expect(extra).toBeLessThan(120);
   });
 });

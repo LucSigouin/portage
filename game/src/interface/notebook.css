@@ -4,8 +4,7 @@
    the note written on the rules in Kalam. The heading is the notebook's serif with a brush stroke under it, as the
    arrival card's is. Nothing here moves: no transition, no animation.
 
-   The note's words never shrink below 15 px, whatever the window: the interface's rem is about 9 px on a phone,
-   too small for 130 words of handwriting. */
+   The page and its index stay side by side. Keep the handwriting at least 15 px at every UI scale. */
 
 .iw-panel-notebook {
   --nb-text: max(1.12rem, 15px);
@@ -23,6 +22,7 @@
 }
 
 /* The head: kicker, heading, stroke. */
+.iw-nb-kicker .iw-item-ico { margin-right: .35rem; }
 .iw-nb-kicker {
   margin: 0;
   font-family: var(--iw-hand);
@@ -86,6 +86,7 @@
 }
 /* A blank rule between paragraphs, so every line still sits on a rule. */
 .iw-nb-text p {
+  white-space: pre-line;
   margin: 0 0 var(--nb-line);
 }
 .iw-nb-text p:last-child {
@@ -95,7 +96,115 @@
   margin-top: 0.7rem;
 }
 
+.iw-nb-text p:has(+ .iw-pilot-slip) {
+  margin-bottom: .4rem;
+}
+.iw-pilot-slip {
+  margin: .35rem auto 0;
+  width: min(100%, 35rem);
+  font-family: var(--iw-hand);
+}
+.iw-pilot-slip svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.iw-pilot-slip figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .25rem .8rem;
+  margin-top: .6rem;
+  padding: .38rem 0 .1rem;
+  border-top: 1.5px dashed var(--nb-margin);
+  font-size: max(1rem, 15px);
+  line-height: 1.5;
+}
+.iw-pilot-slip strong {
+  color: #854025;
+}
+.iw-pilot-slip kbd {
+  border: 1.5px solid;
+  padding: .05rem .33rem;
+  border-radius: .26rem .4rem;
+  font: inherit;
+}
+
+.iw-nb-tip {
+  margin: .85rem 0 .1rem .75rem;
+  padding: .55rem 0 0;
+  border-block-start: 1.5px dashed var(--nb-margin);
+  font: max(16px, 1.02rem)/1.45 var(--iw-serif);
+  color: var(--iw-ink);
+}
+.iw-nb-tip strong {
+  display: block;
+  font: small-caps 1.08em/1.35 var(--iw-serif);
+  color: var(--iw-rust-deep);
+}
+
+.iw-nb-recipe {
+  margin: .9rem 0 .15rem .75rem;
+  border-block-start: 1.5px dashed var(--nb-margin);
+  padding: .75rem .1rem 0;
+  display: flex;
+  align-items: center;
+  gap: .85rem;
+  font: max(14px, .93rem)/1.35 var(--iw-hand);
+  color: var(--iw-ink);
+}
+.iw-nb-recipe .iw-nb-sketch {
+  flex: none;
+  width: 3.45rem;
+  height: 3.45rem;
+  transform: rotate(-9deg);
+}
+.iw-nb-sketch .iw-ico {
+  width: 100%;
+  height: 100%;
+}
+.iw-nb-recipe-copy {
+  flex: 1;
+}
+.iw-nb-recipe-title,
+.iw-nb-recipe ul,
+.iw-nb-recipe li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 0;
+  margin: 0;
+  gap: .18rem .9rem;
+}
+.iw-nb-recipe-title {
+  justify-content: space-between;
+  color: var(--iw-sage-deep);
+}
+.iw-nb-recipe-title strong {
+  font: italic max(20px, 1.3rem)/1.25 var(--iw-serif);
+  color: var(--iw-rust-deep);
+}
+.iw-nb-recipe kbd {
+  margin-left: .4rem;
+  padding: 0 .34rem;
+  font: inherit;
+  border: 1px solid currentColor;
+  border-radius: .28rem;
+}
+.iw-nb-recipe ul {
+  margin-top: .28rem;
+}
+.iw-nb-recipe li {
+  gap: .24rem;
+}
+.iw-nb-recipe li .iw-i {
+  width: 1.55rem;
+  height: 1.55rem;
+}
+
 .iw-nb-foot {
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.8rem;
 }
@@ -201,67 +310,6 @@ button.iw-nb-line:focus-visible,
   font-weight: 700;
 }
 
-/* A narrow window (a phone): the index folds under the page into a strip of numbers, every one a tap. */
-@media (max-width: 700px) {
-  /* One column: the body scrolls as one again, the page then the strip of numbers. */
-  .iw-nb-spread {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 1rem;
-    height: auto;
-    overflow: visible;
-  }
-  .iw-nb-page,
-  .iw-nb-index {
-    overflow: visible;
-  }
-  /* A finger's worth of button, and words a phone can read. */
-  .iw-panel-notebook footer .iw-btn {
-    min-height: 40px;
-    min-width: 64px;
-    font-size: 15px;
-  }
-  .iw-panel-notebook header .iw-sub,
-  .iw-nb-count {
-    font-size: 13px;
-  }
-  .iw-nb-index {
-    border-left: 0;
-    border-top: 1.5px solid var(--iw-ink-faint);
-    padding: 0.7rem 0 0;
-  }
-  .iw-nb-index ol {
-    grid-template-columns: repeat(auto-fill, minmax(34px, 1fr));
-    gap: 4px;
-  }
-  .iw-nb-line {
-    justify-content: center;
-    min-height: 34px;
-    padding: 0;
-    font-size: 14px;
-    border: 1.5px solid var(--iw-ink-faint);
-  }
-  .iw-nb-num {
-    flex: none;
-    text-align: center;
-  }
-  .iw-nb-label,
-  .iw-nb-rule {
-    display: none;
-  }
-  .iw-nb-num-blank::before {
-    content: '\2022';
-  }
-  .iw-nb-missing .iw-nb-line {
-    border-style: dashed;
-  }
-  .iw-nb-current .iw-nb-line {
-    border-color: var(--iw-rust);
-  }
-  .iw-nb-foot {
-    flex-wrap: wrap;
-  }
-}
-
 /* The trip plan over the start of a new game: the card alone, high in the window, the play going on round it. */
 .iw-nb-layer {
   position: absolute;
@@ -295,4 +343,421 @@ button.iw-nb-line:focus-visible,
   text-align: center;
   vertical-align: 0.1em;
   color: var(--iw-ink-soft);
+}
+
+/* Tom's loose trip plan. Only the controls and the unfolded sheet receive pointer input. The shore between
+   the field notes and this slip stays open for walking and camera drags. A crew vote gets this corner first. */
+.iw-vote:not(:empty) ~ .iw-nb-layer {
+  visibility: hidden;
+}
+.iw-nb-layer .iw-trip-card {
+  position: absolute;
+  top: var(--trip-inset, 1.6rem);
+  right: var(--trip-inset, 1.6rem);
+  width: min(30vw, max(22rem, 270px));
+  padding: 0.85rem 0.85rem 0.65rem;
+  --tilt: -0.55deg;
+  pointer-events: none;
+}
+/* Match the objective slip and reserve a row for the two shore actions under the player. */
+.iw:has(.iw-put-in) .iw-trip-card {
+  --trip-inset: clamp(12px, 2.7vmin, 44px);
+  max-height: min(80vh, 100vh - 2 * var(--trip-inset) - max(54px, 3.8rem));
+}
+.iw-trip-card .iw-nb-head {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.iw-trip-card .iw-trip-fold {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  text-align: left;
+}
+.iw-trip-fold .iw-caret {
+  width: max(1rem, 13px);
+  stroke: currentColor;
+  stroke-width: 1.5;
+  margin-left: 0.25rem;
+}
+.iw-trip-fold:hover {
+  color: var(--iw-rust-deep);
+}
+.iw-trip-fold[aria-expanded="true"] .iw-caret {
+  transform: rotate(180deg);
+}
+.iw-trip-card .iw-trip-photo {
+  width: 4.6rem;
+  height: 3.3rem;
+  object-fit: cover;
+  border: 0.16rem solid var(--iw-paper-bright);
+  box-shadow: 0.05rem 0.09rem 0.18rem #362e2745;
+  transform: rotate(-3deg);
+}
+.iw-trip-card .iw-trip-title {
+  flex: 1;
+}
+.iw-trip-card .iw-nb-kicker {
+  display: block;
+  font-size: max(0.84rem, 12px);
+  font-style: normal;
+  letter-spacing: 0.01em;
+}
+.iw-trip-card h2.iw-nb-heading {
+  font-size: max(1.46rem, 18px);
+  line-height: 1.05;
+}
+.iw-trip-close {
+  display: grid;
+  place-items: center;
+  min-width: max(2.3rem, 32px);
+  min-height: max(2.3rem, 32px);
+  margin: -0.2rem -0.3rem 0 0;
+  align-self: start;
+}
+.iw-trip-close svg {
+  stroke: var(--iw-ink-soft);
+  width: max(1.35rem, 17px);
+  height: max(1.35rem, 17px);
+  stroke-width: 1.45;
+}
+.iw-trip-close:hover svg {
+  stroke: var(--iw-rust-deep);
+}
+.iw-trip-card:not([data-unfolded]) .iw-nb-body {
+  display: none;
+}
+.iw-trip-card .iw-nb-body {
+  pointer-events: auto;
+  overscroll-behavior: contain;
+  padding-right: 0.2rem;
+}
+.iw-trip-card .iw-nb-text {
+  padding-left: 1.1rem;
+  --nb-text: max(1.02rem, 15px);
+  --nb-line: calc(var(--nb-text) * 1.5);
+}
+.iw-trip-card .iw-nb-text p {
+  padding-left: 0.3rem;
+}
+.iw-trip-card .iw-trip-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 0.55rem;
+  padding-top: 0.35rem;
+  border-top: 1px dashed var(--iw-ink-faint);
+  gap: 0.3rem;
+  flex-wrap: nowrap;
+}
+.iw .iw-trip-card .iw-trip-open {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: max(2.24rem, 32px);
+  padding: 0.26rem 0.58rem;
+  font-size: max(1rem, 14px);
+  line-height: 1;
+}
+.iw-trip-card .iw-trip-open .iw-note {
+  line-height: 1.12;
+  padding-top: 0.09rem;
+  margin-left: 0.35rem;
+}
+.iw .iw-trip-listen {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: max(2.36rem, 34px);
+  gap: 0.38rem;
+  padding-inline: 0.2rem;
+  font: italic max(1.13rem, 15px)/1.1 var(--iw-serif);
+  color: #29483e;
+  white-space: nowrap;
+}
+.iw .iw-trip-listen:disabled {
+  color: var(--iw-ink-soft);
+}
+.iw .iw-trip-listen:enabled:hover,
+.iw .iw-trip-listen:focus-visible {
+  color: var(--iw-rust-deep);
+}
+.iw-trip-listen svg {
+  width: max(1.8rem, 22px);
+  height: max(1.8rem, 22px);
+  overflow: visible;
+}
+.iw-trip-listen circle {
+  stroke: var(--iw-rust);
+  stroke-width: 4;
+  fill: none;
+  stroke-linecap: round;
+  stroke-dasharray: 100 100;
+  stroke-dashoffset: var(--trip-remaining, 100);
+}
+.iw-trip-pause,
+.iw-trip-quiet,
+.iw-trip-listen:is([data-state="playing"], [data-state="quiet"]) .iw-trip-play {
+  display: none;
+}
+.iw-trip-listen[data-state="playing"] .iw-trip-pause,
+.iw-trip-listen[data-state="quiet"] .iw-trip-quiet {
+  display: block;
+}
+
+/* Separate the reader's handwriting from Tom’s letter without changing the ruling. */
+.iw-nb-reaction {
+  color: #21594e;
+  font: italic 1.03em/var(--nb-line) var(--iw-serif);
+}
+.iw-nb-reaction span, .iw-nb-reverse {
+  display: block;
+  color: #863e22;
+  font: small-caps 1em/var(--nb-line) var(--iw-serif);
+  letter-spacing: .06em;
+}
+
+.iw-trip-book .iw-nb-text {
+  user-select: text;
+  -webkit-user-select: text;
+}
+.iw-trip-book .iw-arrival-brush path {
+  fill: var(--iw-rust-deep);
+}
+.iw-trip-print {
+  position: relative;
+  width: min(82%, 30rem);
+  margin: 1.4rem auto 0.75rem 1.85rem;
+  padding: 0.4rem;
+  background: var(--iw-paper-bright);
+  color: var(--iw-ink-soft);
+  box-shadow: 0.06rem 0.16rem 0.3rem #32291752;
+  transform: rotate(-2deg);
+}
+.iw-trip-print::before {
+  content: '';
+  position: absolute;
+  top: -0.45rem;
+  left: 32%;
+  height: 1.05rem;
+  width: 36%;
+  background: #d5a5426b;
+  transform: rotate(4deg);
+}
+.iw-trip-print img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 2.2;
+  object-fit: cover;
+  object-position: 50% 67%;
+}
+.iw-trip-print figcaption {
+  padding-top: 0.35rem;
+  text-align: center;
+  font: max(0.97rem, 13px)/1.2 var(--iw-hand);
+}
+
+/* On short windows keep both columns, the whole reading control, and a usable paragraph in view together. */
+@media (max-width: 820px), (max-height: 440px) {
+  .iw-nb-layer .iw-trip-card {
+    width: max(30vw, 206px);
+    max-width: 40vw;
+    padding: 0.55rem 0.8rem;
+  }
+  .iw-trip-card .iw-trip-photo {
+    display: none;
+  }
+  .iw-trip-card h2.iw-nb-heading {
+    font-size: max(1.32rem, 16px);
+  }
+  .iw-trip-card .iw-nb-kicker {
+    font-size: 12px;
+  }
+  .iw-trip-card .iw-trip-actions {
+    margin-top: 0.28rem;
+    padding-top: 0.18rem;
+  }
+  .iw .iw-trip-card .iw-trip-open {
+    padding-inline: 0.45rem;
+  }
+  .iw-panel-notebook.iw-nb-book {
+    padding: 1.05rem 1.45rem;
+  }
+  .iw-nb-book .iw-nb-spread {
+    grid-template-columns: minmax(0,1fr) minmax(130px, 27%);
+    gap: 1rem;
+    margin-top: 0.45rem;
+  }
+  .iw-nb-book .iw-nb-index {
+    padding-left: 0.45rem;
+  }
+  .iw-nb-book .iw-nb-line {
+    min-height: 25px;
+    align-items: center;
+  }
+  .iw-nb-book .iw-sub {
+    font-size: max(0.94rem, 12px);
+  }
+  .iw .iw-nb-book > footer {
+    margin-top: 0.45rem;
+  }
+  .iw .iw-nb-book .iw-btn {
+    min-height: 30px;
+    padding-inline: max(0.85rem, 9px);
+    font-size: max(1.1rem, 14px);
+  }
+}
+@media (pointer: coarse) {
+  .iw .iw-trip-listen,
+  .iw .iw-trip-fold,
+  .iw .iw-trip-card .iw-trip-open,
+  .iw .iw-trip-close,
+  .iw .iw-nb-book .iw-btn {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+@media (max-width: 540px) {
+  .iw-nb-layer .iw-trip-card,
+  .iw-nb-layer .iw-trip-card[data-unfolded] {
+    top: var(--trip-inset, 12px);
+    right: var(--trip-inset, 12px);
+    max-width: 46vw;
+    width: 218px;
+    max-height: 41vh;
+    padding-inline: 6px;
+  }
+  .iw-trip-card h2.iw-nb-heading {
+    font-size: 16px;
+  }
+  .iw-trip-card .iw-nb-kicker,
+  .iw-trip-card .iw-trip-open .iw-note {
+    display: none;
+  }
+  .iw .iw-trip-card .iw-trip-listen,
+  .iw .iw-trip-card .iw-trip-open {
+    font-size: 13px;
+  }
+  .iw-nb-book .iw-nb-spread {
+    grid-template-columns: minmax(0,1fr) 31%;
+  }
+}
+.iw-nb-milestone {
+  display: block;
+  color: var(--iw-sage-deep);
+  font: 700 1.06rem/1.3 var(--iw-hand);
+}
+
+/* Keep the player in reach while long pages scroll under the heading. */
+.iw-nb-head > .iw-trip-listen,
+.iw-journal .iw-listen-compact {
+  float: right;
+  margin-left: .55rem;
+}
+.iw-nb-book > header,
+.iw-panel-dialogue > header {
+  align-items: center;
+}
+.iw-nb-book .iw-sub,
+.iw-panel-dialogue .iw-trip-listen {
+  margin-right: auto;
+}
+.iw-journal .iw-listen-compact .iw-trip-label {
+  display: none;
+}
+.iw-journal .iw-listen-compact svg {
+  width: max(1.45rem, 21px);
+  height: max(1.45rem, 21px);
+}
+.iw-journal .iw-listen-compact[data-state="failed"] .iw-trip-label {
+  display: inline;
+}
+@media (max-width: 540px) {
+  .iw-nb-book .iw-trip-label,
+  .cs-foot .iw-trip-label,
+  .iw-panel-dialogue .iw-trip-label {
+    display: none;
+  }
+}
+
+/* Reuse the completed print with its illustration even in a narrow notebook. */
+.iw-place-page {
+  display: grid;
+  align-items: center;
+  justify-items: center;
+  padding: 1.5rem .6rem;
+}
+.iw-place-page .iw-arrival-card {
+  --tilt: -.5deg;
+  display: flex;
+  width: min(100%, 28rem);
+  flex-direction: column;
+  gap: .45em;
+  padding: 1.45em 1em;
+  font-size: max(.95rem, 14px);
+}
+.iw-place-page .iw-arrival-art {
+  display: block;
+  position: static;
+  width: min(75%, 14em);
+  transform: none;
+}
+.iw-place-page .iw-arrival-art svg { display: block; width: 100%; }
+.iw-place-page .iw-arrival-kicker { margin: 0; }
+.iw-place-page .iw-arrival-name { margin: 0 2.6em 0 0; }
+.iw-place-page .iw-arrival-title { white-space: normal; font-size: clamp(1.45em, 3.5vw, 2.35em); }
+.iw-place-page .iw-arrival-line { border: 0; padding: 0; text-align: center; max-width: 28ch; }
+
+/* The crew's expedition spread. Leave the jar card and the original Places index intact. */
+.iw-nb-book > header {flex-wrap:wrap; row-gap:.45rem}
+.iw-expedition .iw-body {height:min(38rem, calc(88vh - 10rem)); font:var(--nb-text)/1.45 var(--iw-hand)}
+.iw-expedition :is(p, ol, dl, dd, figure) {margin:0}
+.iw-expedition .iw-exp-caption {font-size:max(.97rem, 14px); color:var(--iw-ink-soft); padding:.9rem 0}
+.iw-expedition .iw-exp-stats {
+  display:grid; grid-template-columns:repeat(6,1fr); list-style:none; padding:.8rem 0 1.1rem;
+  border-block:1px solid var(--iw-ink-faint); text-align:center;
+}
+.iw-exp-stats div {display:flex;flex-direction:column-reverse;gap:.4rem}
+.iw-exp-stats dt {font-size:max(.98rem,14px);color:var(--iw-ink-soft)}
+.iw-exp-stats dd {font:italic 2rem/1.1 var(--iw-serif);color:var(--iw-sage-deep);font-variant-numeric:tabular-nums}
+.iw-expedition .iw-exp-card {display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:1.2rem 0;line-height:1.35}
+.iw-exp-card button {flex-shrink:0}
+.iw-exp-empty {text-align:center}
+.iw-exp-empty img {display:block;max-width:17rem;width:70%;height:auto;margin:1.6rem auto 1rem}
+.iw-exp-route,.iw-exp-guide {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));list-style:none;gap:1.2rem .65rem;padding:.8rem 0}
+.iw-exp-route button {background:none;width:100%;min-height:100%;font:1.16rem/1.25 var(--iw-serif);color:inherit;cursor:pointer;padding:.6rem .25rem;border:none}
+.iw-exp-route button:is(:hover,:focus-visible) {background:rgba(213,165,66,.2);outline:1px solid var(--iw-sage-deep)}
+.iw-exp-route small {font:var(--nb-text)/1 var(--iw-hand);color:var(--iw-rust);margin-right:.36rem}
+.iw-exp-route span,.iw-exp-route svg {display:block;width:100%}
+.iw-exp-route span {width:95%;max-width:10.4rem;margin:0 auto .6rem}
+.iw-expedition .iw-exp-guide {grid-template-columns:repeat(2,minmax(0,1fr));gap:0 1.65rem}
+.iw-exp-guide li {display:grid;grid-template-columns:31% 1fr;align-items:center;gap:1rem;padding:1rem 0;border-top:1px solid var(--iw-ink-faint)}
+.iw-exp-route b {color:var(--iw-rust)}
+/* CSS defers these existing sketches until a sighting appears in the open book. */
+.iw-exp-animal {display:block;aspect-ratio:136 / 108;mix-blend-mode:multiply;background:center / contain no-repeat}
+.iw-exp-animal[data-species="loon"] {background-image:url('../viewer/library/thumbs/animal-loon.webp')}
+.iw-exp-animal[data-species="heron"] {background-image:url('../viewer/library/thumbs/animal-heron.webp')}
+.iw-exp-animal[data-species="beaver"] {background-image:url('../viewer/library/thumbs/animal-beaver.webp')}
+.iw-exp-animal[data-species="otter"] {background-image:url('../viewer/library/thumbs/animal-otter.webp')}
+.iw-exp-animal[data-species="moose"] {background-image:url('../viewer/library/thumbs/animal-moose.webp')}
+.iw-exp-animal[data-species="gull"] {background-image:url('../viewer/library/thumbs/animal-gull.webp')}
+.iw-exp-animal[data-species="jay"] {background-image:url('../viewer/library/thumbs/animal-jay.webp')}
+.iw-exp-animal[data-species="raven"] {background-image:url('../viewer/library/thumbs/animal-raven.webp')}
+.iw-exp-animal[data-species="squirrel"] {background-image:url('../viewer/library/thumbs/animal-squirrel.webp')}
+.iw-exp-animal[data-species="hare"] {background-image:url('../viewer/library/thumbs/animal-hare.webp')}
+.iw-exp-guide .iw-exp-when {color:var(--iw-rust);font-size:max(.94rem,14px);margin-bottom:.3rem}
+.iw .iw-exp-guide h3 {font:italic 1.45rem/1.15 var(--iw-serif);margin:0}
+.iw .iw-exp-guide h3::after {display:none}
+@media(max-width:850px) {
+  .iw-expedition .iw-exp-stats {grid-template-columns:repeat(3,1fr);gap:.8rem}
+  .iw-expedition .iw-exp-route {grid-template-columns:repeat(3,minmax(0,1fr))}
+  .iw-expedition .iw-exp-guide {grid-template-columns:1fr}
+}
+@media(max-width:560px) {
+  .iw-expedition .iw-exp-route {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .iw-expedition .iw-exp-card {flex-wrap:wrap}
+  .iw-expedition .iw-exp-stats dd {font-size:1.5rem}
 }

@@ -14,6 +14,8 @@ import { createGame } from '../../src/sim/index.ts';
 import type { GameState } from '../../src/sim/index.ts';
 import { GU, inkMaterial } from '../../src/look/b2/palette.js';
 import { CREW_LAYER, createPost } from '../../src/look/b2/post.js';
+import { HULL_TIERS } from '../../src/data/canoe.ts';
+import { buildStarterKit, makeHullShape } from '../../src/look/b2/canoe.js';
 import type { Crew as Figure } from '../../src/look/b2/canoe.js';
 import { CanoeView } from '../../src/look/canoe.ts';
 import { crewOf } from '../../src/look/crew.ts';
@@ -164,4 +166,25 @@ describe('the hero pass marks the crew in its ink buffer', () => {
     expect(branch).toContain('inkS += edge;');
     expect(branch).toContain('inkI += max(ne, ie) * (1. - edge);');
   });
+});
+
+it('the bow rope starts on the curved deck for every hull, regardless of the cargo floor', () => {
+  for (const { dimensions } of HULL_TIERS) {
+    const shape = makeHullShape(dimensions);
+    for (const floor of [shape.HULL.floor, 0.05]) {
+      shape.HULL.floor = floor;
+      const kit = buildStarterKit(shape);
+      const position = kit.geometry.getAttribute('position');
+      let gap = Infinity;
+      for (let i = 0; i < position.count; i++) {
+        const z = position.getZ(i);
+        // Only the painter reaches the last tenth of the bow.
+        if (z > shape.HL * 0.9 && z <= shape.HL * 0.992 && Math.abs(position.getX(i)) < shape.halfBeamAt(z)) {
+          gap = Math.min(gap, Math.abs(position.getY(i) - shape.sheerAt(z) - 0.032));
+        }
+      }
+      expect(gap).toBeLessThan(0.014);
+      kit.geometry.dispose();
+    }
+  }
 });

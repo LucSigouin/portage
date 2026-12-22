@@ -73,7 +73,7 @@ export const TUNING = {
     backPaddleSpeed: 1.7,
     /** Every paddler after the strongest adds this share of their own stroke. Four paddlers: 1.75x. */
     extraPaddlerShare: 0.25,
-    sailMaximumSpeed: 5,
+    sailMaximumSpeed: 7.5,
     /** Speed closes on its target at this rate per second. */
     thrustResponse: 1.2,
     coastResponse: 0.5,
@@ -83,7 +83,7 @@ export const TUNING = {
     turnAtRestShare: 0.35,
     turnFullSpeed: 1.5,
     /** Sail drive per metre per second of wind. */
-    sailDrivePerWind: 0.75,
+    sailDrivePerWind: 1.125,
     /** Without a rudder the sail only pulls downwind. */
     rudderReachShare: 0.45,
     /**
@@ -112,13 +112,13 @@ export const TUNING = {
     /** How far from the hull the player can step ashore, metres. */
     disembarkReach: 3.5,
     boardRange: 3.2,
-    /** In a crew, a player wading may board a canoe that is further from them than this, metres (`sim/swimout.ts`). */
-    swimOutRange: 30,
     /** Cargo and aboard stations can be used within this distance, metres. */
     accessRange: 8,
     buoyancyResponse: 6,
     fogTurnRate: 1.2,
-    startWaterLevel: 60,
+    /** The first crossing teaches the leak. Keep the same bail rate for the rest of the trip. */
+    startWaterLevel: 30,
+    firstBailLevel: 10,
     rainCatcherSecondsPerWater: 45,
     fishingRigSecondsPerFish: 180,
     planterBerries: 3,
@@ -178,8 +178,6 @@ export const TUNING = {
     disembarkDepth: 0.5,
     /** The interact key offers "Use the bench" this close to a camp's stump bench, metres. */
     benchRange: 2.5,
-    /** And this close to the workbench on the canoe's port deck, so the rest of the hull still offers boarding. */
-    workbenchRange: 1.8,
   },
 
   /**
@@ -187,12 +185,14 @@ export const TUNING = {
    * (Luc, 2026-11-15), so the hull's weight is all that slows a carry.
    */
   portage: {
-    /** Walking speed under the canoe, metres per second, by how many hold it: one, two, three or four. A walk is 2.6. */
-    speedByCarriers: [1.4, 1.9, 2.2, 2.2],
+    /** Base speed in metres per second for one, two, three or four carriers. */
+    speedByCarriers: [2.1, 2.85, 3.3, 3.3],
+    /** Applied after hull weight whenever one person carries, including in co-op. */
+    soloSpeedMultiplier: 1.5,
     /** Each hull tier above the first takes this much off the speed: the hull's weight. */
-    speedLostPerHullTier: 0.1,
+    speedLostPerHullTier: 0.15,
     /** Never slower than this, whatever the hull. */
-    slowestSpeed: 0.8,
+    slowestSpeed: 1.2,
     /** Turning under the canoe, radians per second: a right angle in a little over a second. A walker turns 720 degrees a second. */
     turnRate: 1.4,
     /**

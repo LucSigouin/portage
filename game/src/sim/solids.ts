@@ -14,17 +14,22 @@
  * never on the state, so a guest's own screen (`net/walk.ts`) gets the same answer as the host.
  */
 import type { IslandDefinition, IslandId, LandmarkKind, NodeDefinition } from '../data/types.ts';
+import { CAMP_RADIUS } from '../data/camp.ts';
+import { roadBlocked } from '../data/road.ts';
+import { PUT_IN, SHORE_SOLIDS } from '../data/putin.ts';
+import type { GameState } from './types.ts';
 import { NPCS, NPC_IDS } from '../data/dialogue.ts';
 import { HERON_RADIUS, LANDMARK_FOOTPRINTS, NODE_SOLIDS, SURVIVOR_RADIUS } from '../data/footprints.ts';
 import type { Footprint } from '../data/footprints.ts';
 import { FOOTPRINT_CELL } from '../data/footprints.ts';
 import { floraMixFor, floraPresetFor } from '../data/flora.ts';
-import { NODES_BY_ISLAND } from '../data/nodes.ts';
+import { NODES_BY_ISLAND, NODE_IDS } from '../data/nodes.ts';
 import { TUNING } from '../data/tuning.ts';
 import { ISLANDS, REGIONS_BY_ID, START, spotPosition } from '../data/world.ts';
 import { hashText, keepOutCircles, scatterIsland, seededRandom, shoreLength } from './scatter.ts';
 import type { Placement } from './scatter.ts';
 import { walkable } from './country.ts';
+import { trailSigns } from './footways.ts';
 import { terrainHeight } from './world.ts';
 
 /** A solid circle on the ground, world metres. */
@@ -110,7 +115,7 @@ function scatterSolids(island: IslandDefinition, placements: readonly Placement[
 
 /** One solid piece of the look's dressing where it stands: as the look places its instance. */
 export interface DressingAnchor {
-  kind: 'crag' | 'skerry' | 'snag' | 'heron' | 'signal_pine';
+  kind: 'crag' | 'skerry' | 'snag' | 'heron' | 'signal_pine' | 'trail_sign';
   /** The shape: which crag, or which snag. */
   variant: number;
   x: number;
@@ -221,11 +226,20 @@ export function dressingAnchors(island: IslandDefinition): DressingAnchor[] {
     const top = spotPosition(island, { along: 0.02, across: 0.05 });
     anchors.push({ kind: 'signal_pine', variant: 0, x: top.x, z: top.z, yaw: 0.4, scale: 1.7 });
   }
+  for (const { x, z, yaw, scale } of trailSigns(island)) {
+    anchors.push({ kind: 'trail_sign', variant: 0, x, z, yaw, scale });
+  }
   return anchors;
 }
 
 /** One piece of the look's dressing as circles: a crag block by block, a snag or the great pine by its trunk, a heron by its body. */
 export function anchorSolids(anchor: DressingAnchor, islandId: IslandId): SolidCircle[] {
+  if (anchor.kind === 'trail_sign') {
+    return [-.485, 0, .5].map(x => ({
+      ...placed(anchor.x, anchor.z, anchor.yaw, anchor.scale, x, 0),
+      radius: (x ? .16 : .21) * anchor.scale, kind: anchor.kind, islandId,
+    }));
+  }
   if (anchor.kind === 'crag' || anchor.kind === 'skerry') {
     return CRAG_BLOCKS[anchor.variant].map((block) => ({
       ...placed(anchor.x, anchor.z, anchor.yaw, anchor.scale, block.x, block.z), radius: block.radius * anchor.scale, kind: anchor.kind, islandId,
@@ -240,21 +254,35 @@ export function dressingSolids(island: IslandDefinition): SolidCircle[] {
   return dressingAnchors(island).flatMap((anchor) => anchorSolids(anchor, island.id));
 }
 
-/** How a scavenge spot is turned where it stands, radians: the look's own rule (`buildIsland` in `look/world-view.ts`). */
-export const nodeYaw = (nodeId: string): number => (hashText(nodeId) % 628) / 100;
+/** Shared by collision and drawing. Most spots can take any bearing.
+ * Angle the rods on the inside bends toward the open channel. */
+export function nodeYaw(nodeId: string): number {
+  switch (nodeId) {
+    case 'silo_twins.fishing_spot.1': return 4.54;
+    case 'boom_bay.fishing_spot.1': return 5.61;
+    case 'quarry_face.fishing_spot.1': return 5.37;
+    case 'fire_tower_ridge.fishing_spot.1': return .83;
+    default: return (hashText(nodeId) % 628) / 100;
+  }
+}
+
+// The one-room radio office has the same search action as a case. Its
+// walls stand 2.6 m by 2.1 m, leaving a walkable doorstep at local +Z.
+const OFFICE_WALLS = [-.736, 0, .736].flatMap(x => [-.534, .534].map(z => [x, z, .674] as const));
 
 /** One scavenge spot as solid circles, where it stands: none for a soft, flat or floating kind (`NODE_SOLIDS`). */
 export function nodeSolids(node: NodeDefinition): SolidCircle[] {
   if (node.reach !== 'foot') return [];
   const yaw = nodeYaw(node.id);
-  return NODE_SOLIDS[node.typeId].map(([x, z, radius]) => ({
+  const outline = node.id === NODE_IDS.signalHut ? OFFICE_WALLS : NODE_SOLIDS[node.typeId];
+  return outline.map(([x, z, radius]) => ({
     ...placed(node.position.x, node.position.z, yaw, 1, x, z), radius, kind: `spot:${node.typeId}`, islandId: node.islandId,
   }));
 }
 
 /** The survivors of one island, each a body where they stand. */
 export function survivorSolids(island: IslandDefinition): SolidCircle[] {
-  return NPC_IDS.filter((npcId) => NPCS[npcId].islandId === island.id).map((npcId) => ({
+  return NPC_IDS.filter((npcId) => npcId !== 'dad' && NPCS[npcId].islandId === island.id).map((npcId) => ({
     ...spotPosition(island, NPCS[npcId].spot), radius: SURVIVOR_RADIUS, kind: 'survivor', islandId: island.id,
   }));
 }
@@ -358,6 +386,13 @@ const RIM = Array.from({ length: 8 }, (_, step) => [Math.sin((step / 8) * Math.P
  * in a tree, a rock, a landmark, a hard scavenge spot or a survivor. A radius past `bodyRadius + FILE_MARGIN` is not supported.
  */
 export function bodyBlocked(x: number, z: number, radius: number = TUNING.foot.bodyRadius): boolean {
+  if (roadBlocked(x, z, radius)) return true;
+  // The put-in is on an unnamed islet, outside the named islands' landmark index.
+  if (Math.abs(x - PUT_IN.edge.x) < 17 && Math.abs(z - PUT_IN.edge.z) < 15) {
+    for (const rock of SHORE_SOLIDS) {
+      if ((x - rock.x) ** 2 + (z - rock.z) ** 2 < (radius + rock.radius) ** 2) return true;
+    }
+  }
   const index = solidIndex();
   const entry = index.cells.get(cellKey(Math.floor(x / FILE_CELL), Math.floor(z / FILE_CELL)));
   if (!entry) return false;
@@ -377,6 +412,18 @@ export function bodyBlocked(x: number, z: number, radius: number = TUNING.foot.b
 }
 
 const approaches = new Map<string, { x: number; z: number; depth: number }>();
+
+/** Stations move when the camp is packed. Keep them out of the permanent world index. */
+export function campBlocks(state: GameState, x: number, z: number): boolean {
+  const reach = CAMP_RADIUS + TUNING.foot.bodyRadius;
+  for (const { position } of state.camp) {
+    if (!position) continue;
+    const dx = position.x - x;
+    const dz = position.z - z;
+    if (dx * dx + dz * dz < reach * reach) return true;
+  }
+  return false;
+}
 
 /** Clear ground behind a spot, looking away from what it approaches: it is on the outside, not in a pocket. */
 const OPEN_BEHIND = [0.5, 1, 1.5, 2];

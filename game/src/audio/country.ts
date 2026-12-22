@@ -22,9 +22,9 @@
  */
 import { ISLANDS_BY_ID, spotPosition } from '../data/index.ts';
 import type { IslandId, LandmarkKind } from '../data/index.ts';
-import { hasAttachment } from '../sim/inventory.ts';
+import { clockPassed, duskClicks } from '../sim/signals.ts';
 import { placeShoreGap } from '../sim/country.ts';
-import type { GameState } from '../sim/index.ts';
+import { BELL_HOURS, TOLLS, TOLL_INTERVAL } from '../sim/finishes.ts';
 import type { CueDefinition, CueRequest } from './cues.ts';
 import { clamp, noteFrequency, smoothStep } from './graph.ts';
 import { hullThump, waterSplash } from './instruments.ts';
@@ -105,30 +105,8 @@ export function countryAt(x: number, z: number, radio: boolean): CountryInputs {
   };
 }
 
-/**
- * The radio still has clicks to give: it is aboard, Dad's fire is not lit, and Tom has not been found. `tom_found` is
- * the tom part's flag (wave 7); it is read by name so this file builds before that part is merged.
- */
-export function radioHearsTom(state: GameState): boolean {
-  const flags = state.flags as Readonly<Record<string, boolean | undefined>>;
-  return hasAttachment(state, 'radio') && flags.beacon_lit !== true && flags.tom_found !== true;
-}
-
-// --- When --------------------------------------------------------------------------
-
-/** Wren rings the bell morning and night. Game hours. */
-export const BELL_HOURS: readonly number[] = [7, 21];
-/** "Three whistles at dawn, three clicks at dusk." Three times through the dusk. */
-export const CLICK_HOURS: readonly number[] = [19.75, 20.25, 20.75];
-/** A step of the clock longer than this is a sleep or a load: what fell inside it was slept through. */
-const LONGEST_HEARD_STEP = 0.5;
-
-/** True when the clock passed `mark` going from `before` to `after` (hours, 0 to 24), in one ordinary step. */
-export function clockPassed(before: number, after: number, mark: number): boolean {
-  const step = after >= before ? after - before : after + 24 - before;
-  if (step <= 0 || step > LONGEST_HEARD_STEP) return false;
-  return after >= before ? before < mark && mark <= after : before < mark || mark <= after;
-}
+export { BELL_HOURS };
+export { CLICK_HOURS, clockPassed, radioHearsTom } from '../sim/signals.ts';
 
 /** 0 by day to 1 at night (the same edges as the night sky). */
 export function nightAt(hour: number): number {
@@ -316,14 +294,22 @@ function gullNote(voice: VoiceBuilder, at: number, base: number, length: number,
   }
 }
 
+// A pull on the rope strikes once, independently of the clock's seven-beat toll.
+export const BELL_PULL: CueDefinition = {
+  priority: 3, minimumInterval: .45, reverb: .55, gain: .42,
+  play(voice, request) {
+    bellStroke(voice, 0, .2 * callGain('country_bell', request.distance ?? 0), far(request));
+  },
+};
+
 export const COUNTRY_CUES: Record<CountryCueName, CueDefinition> = {
   // Wren's toll: seven strokes, swinging, the odd ones a little stronger.
   country_bell: {
     priority: 3, minimumInterval: 20, reverb: 0.55, gain: 0.42,
     play(voice, request) {
       const bright = far(request);
-      for (let stroke = 0; stroke < 7; stroke += 1) {
-        const at = stroke * 1.75 + voice.random() * 0.08;
+      for (let stroke = 0; stroke < TOLLS; stroke += 1) {
+        const at = stroke * TOLL_INTERVAL + voice.random() * 0.08;
         bellStroke(voice, at, (stroke % 2 === 0 ? 0.2 : 0.16) * (0.95 + voice.random() * 0.1), bright);
       }
     },
@@ -448,6 +434,7 @@ export function callGain(cue: CountryCueName, distance: number): number {
 /** What the country follows each frame: the call conditions, and whether the radio aboard is in earshot. */
 export interface CountryFrame extends CallConditions {
   nearCanoe: boolean;
+  lodge?: { slap?: number; distance?: number };
 }
 
 export interface CountrySounds {
@@ -487,6 +474,7 @@ export function createCountrySounds(
   let frame: CountryFrame | null = null;
   let previousHour: number | null = null;
   let lodgeWasNear = false;
+  let heardSlap: number | undefined;
   let lastAlarmAt = -Infinity;
   const clocks: Record<CallFamily, { next: number; rate: number }> = {
     wolves: { next: 0, rate: 0 }, raven: { next: 0, rate: 0 }, jay: { next: 0, rate: 0 }, gulls: { next: 0, rate: 0 },
@@ -514,8 +502,7 @@ export function createCountrySounds(
         if (BELL_HOURS.some((mark) => clockPassed(previousHour as number, hour, mark))) {
           call('country_bell', next.country.bell, 0);
         }
-        if (next.country.radio && next.nearCanoe && next.stormLevel < 0.9
-          && CLICK_HOURS.some((mark) => clockPassed(previousHour as number, hour, mark))) {
+        if (next.country.radio && next.nearCanoe && duskClicks(previousHour, hour, next.stormLevel)) {
           // The radio sits in the stern: it is heard at the canoe, louder the nearer the rock the clicks come from.
           const signal = (0.45 + 0.55 * closeness(next.country.whistle, 150, 3000)) * (COUNTRY_CUES.country_clicks.gain ?? 1);
           const voice = pool.open({ bus: 'effects', label: 'country_clicks', priority: 3, gain: signal, reverb: 0.05, pan: 0.3 });
@@ -523,7 +510,11 @@ export function createCountrySounds(
         }
       }
       previousHour = hour;
-      const lodgeNear = next.country.beaver < BEAVER_ALARM_METRES;
+      if (next.lodge?.slap !== undefined && next.lodge.slap !== heardSlap) {
+        call('country_beaver', next.lodge.distance ?? next.country.beaver, 0, 'effects');
+        heardSlap = next.lodge.slap;
+      }
+      const lodgeNear = !next.lodge && next.country.beaver < BEAVER_ALARM_METRES;
       const now = graph.now();
       if (lodgeNear && !lodgeWasNear && now - lastAlarmAt > BEAVER_ALARM_REST && next.stormLevel < 0.9) {
         lastAlarmAt = now;
@@ -538,7 +529,7 @@ export function createCountrySounds(
       const now = graph.now();
       for (const family of Object.keys(clocks) as CallFamily[]) {
         const clock = clocks[family];
-        const rate = rates[family];
+        const rate = family === 'beaver' && frame.lodge ? 0 : rates[family];
         if (rate < 0.02) {
           clock.next = 0;
           clock.rate = 0;

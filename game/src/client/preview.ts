@@ -10,15 +10,21 @@
  * Reading only: nothing in here writes to a save. No DOM and no drawing.
  */
 import { ATTACHMENT_IDS, HULL_TIERS } from '../data/index.ts';
+import { isFinish } from '../data/finishes.ts';
+import type { FinishId } from '../data/finishes.ts';
 import type { AttachmentId } from '../data/index.ts';
 import type { LoadResult } from '../save/index.ts';
+import { isCharacterId } from '../data/cast.ts';
+import type { CharacterId } from '../data/cast.ts';
 
 /**
  * What of a canoe is its look and nothing else. Everything the look reads off a canoe is either here or is where
  * the canoe is and how it sits (position, heading, tilt, water aboard, beached).
  */
 export interface CanoeDress {
+  character?: CharacterId;
   hullTier: number;
+  finish?: FinishId;
   /** In the order they were built, as the game draws them. */
   attachments: AttachmentId[];
   sailRaised: boolean;
@@ -41,7 +47,7 @@ export function savedDress(canoe: unknown): CanoeDress | null {
   const attachments = (canoe.attachments as unknown[]).filter((entry, index, all): entry is AttachmentId =>
     (ATTACHMENT_IDS as unknown[]).includes(entry) && all.indexOf(entry) === index);
   const rain = typeof canoe.rainProgress === 'number' && Number.isFinite(canoe.rainProgress) ? Math.max(0, Math.min(1, canoe.rainProgress)) : 0;
-  return { hullTier: tier, attachments, sailRaised: canoe.sailRaised === true, lanternLit: canoe.lanternLit === true, rainProgress: rain };
+  return { hullTier: tier, ...(isFinish(canoe.finish) ? { finish: canoe.finish } : {}), attachments, sailRaised: canoe.sailRaised === true, lanternLit: canoe.lanternLit === true, rainProgress: rain };
 }
 
 /**
@@ -52,7 +58,11 @@ export function lastPlayedDress(latestSlot: number | null, load: (slot: number) 
   try {
     if (latestSlot === null) return null;
     const loaded = load(latestSlot);
-    return loaded.ok ? savedDress(loaded.state.canoe) : null;
+    if (!loaded.ok) return null;
+    const dress = savedDress(loaded.state.canoe);
+    const pick = loaded.state.players?.find(player => player.id === 0)?.character;
+    if (dress && isCharacterId(pick)) dress.character = pick;
+    return dress;
   } catch {
     return null;
   }

@@ -155,7 +155,7 @@ const byWater = (placeId: IslandId): ((x: number, z: number) => boolean) => SIDE
 describe('the seats of the 25 places', () => {
   it('seats every place on its own slot of the layout Luc picked', () => {
     expect(COUNTRY.id).toBe('c');
-    expect(WORLD_ID).toBe('lakes-c-3');
+    expect(WORLD_ID).toBe('lakes-c-4');
     expect(Object.keys(SEATS).sort()).toEqual(ISLANDS.map((definition) => definition.id).sort());
     const slots = ISLANDS.map((definition) => SEATS[definition.id].slot);
     expect(new Set(slots).size).toBe(25);
@@ -246,7 +246,10 @@ describe('the seats of the 25 places', () => {
           continue;
         }
         onFoot += 1;
-        expect(terrainHeight(x, z), `${node.id}: dry`).toBeGreaterThan(0.3);
+        // Rods and reeds stand on the low bank. Their dry approaches are
+        // exercised separately against both the terrain and the drawn mesh.
+        const lowBank = node.typeId === 'fishing_spot' || node.typeId === 'cattail_stand';
+        expect(terrainHeight(x, z), `${node.id}: dry`).toBeGreaterThan(lowBank ? 0.2 : 0.3);
         expect(placeAt(x, z), `${node.id}: its place`).toBe(definition.id);
         expect(reached(x, z), `${node.id}: a walker from the landing`).toBe(true);
       }
@@ -472,10 +475,10 @@ describe('the ground of the lake country', () => {
     // 29 landmarks that take a pad and the 6 camps. It was 30 and 6; the lore's places made it 23 and 6: they took two
     // cabin roofs, two silos, three pylons, the keeper's hut and the Beacon's fire, and Dad's Lean-To brought its
     // lean-to and its fire (and the camp The Beacon had). The merge seated six more that take a pad: the beaver lodge,
-    // the struck pine, the blaze, the drying rack, the ranger's hut and the red canoe (the beaver dam lies on the
-    // ground as it is, `PAD_NONE`). The side lakes (wave 7) brought six: Supper Rock's campfire, bedroll and camp,
+    // the struck pine, the blaze, the drying rack, the ranger's hut and the red canoe. The dam now shares
+    // the lodge's pool. The side lakes (wave 7) brought six: Supper Rock's campfire, bedroll and camp,
     // the burn's snags, the boom logs and the bush plane (the leaning pine stands on its bank as it is, `PAD_NONE`).
-    expect(stood).toBe(41);
+    expect(stood).toBe(45); // Birch Point adds the camp, its fire and its lean-to.
     // No waterline moves: within 6 m of a shore, on either side, the ground is the lake data's own, to the lattice's
     // blend (the same 0.5 m the check above allows), on every node of every terrace's box.
     let byShore = 0;

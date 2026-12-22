@@ -22,7 +22,7 @@
   padding: 0 0.3rem 0.6rem;
   border-bottom: 0.115rem solid var(--iw-ink);
 }
-.iw .iw-boat-tab {
+.iw :is(.iw-boat-tab, .iw-camp-tab, .iw-paint-tab) {
   position: relative;
   display: grid;
   grid-template-rows: auto auto;
@@ -38,17 +38,17 @@
   border: 0.115rem solid var(--iw-ink-faint);
   border-radius: 0.6rem 0.4rem 0.7rem 0.36rem;
 }
-.iw-boat-tab .iw-boat-ico .iw-ico {
+:is(.iw-boat-tab, .iw-camp-tab, .iw-paint-tab) .iw-boat-ico .iw-ico {
   width: 3rem;
   height: 3rem;
 }
-.iw .iw-boat-tab.iw-on {
+.iw :is(.iw-boat-tab, .iw-camp-tab, .iw-paint-tab).iw-on {
   color: var(--iw-ink);
   background: var(--iw-paper);
   border-color: var(--iw-ink);
 }
 /* The open menu's card is underlined in rust, as the settings tab is. */
-.iw-boat-tab.iw-on::after {
+:is(.iw-boat-tab, .iw-camp-tab, .iw-paint-tab).iw-on::after {
   content: '';
   position: absolute;
   left: 0.9rem;
@@ -59,20 +59,20 @@
   border-radius: 50%;
 }
 /* A station built but out of reach: still part of the picture of the boat, and not to be pressed. */
-.iw .iw-boat-tab:disabled {
+.iw :is(.iw-boat-tab, .iw-camp-tab, .iw-paint-tab):disabled {
   border-style: dashed;
   background: transparent;
 }
-.iw-boat-tab:disabled .iw-boat-ico,
-.iw-boat-tab:disabled .iw-label {
+:is(.iw-boat-tab, .iw-camp-tab, .iw-paint-tab):disabled .iw-boat-ico,
+:is(.iw-boat-tab, .iw-camp-tab, .iw-paint-tab):disabled .iw-label {
   opacity: 0.45;
 }
-.iw-boat-tab .iw-note {
+:is(.iw-boat-tab, .iw-camp-tab, .iw-paint-tab) .iw-note {
   font-family: var(--iw-hand);
   font-size: 0.78rem;
   color: var(--iw-rust-deep);
 }
-.iw-boat-tab .iw-quest-mark {
+:is(.iw-boat-tab, .iw-camp-tab, .iw-paint-tab) .iw-quest-mark {
   position: absolute;
   top: 0.1rem;
   right: 0.4rem;

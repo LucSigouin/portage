@@ -38,6 +38,7 @@ export const ROOMS: Room[] = COUNTRY_ONLY
   : [
     { id: 'assets', label: 'Assets', href: LIVE_GAME === undefined ? '/viewer.html' : './', note: 'Every drawn thing in the game, alone' },
     ...(LIVE_GAME === undefined ? [{ id: 'country', label: 'Country', href: '/viewer.html?room=country', note: 'The whole lake country as the game draws it: fly round it and pin spots' }] : []),
+    { id: 'library', label: 'Asset library', href: LIVE_GAME === undefined ? './library.html' : './library', note: 'Browse models, artwork and audio' },
   ];
 
 /** The room this page is. */

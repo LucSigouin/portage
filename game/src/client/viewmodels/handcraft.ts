@@ -12,8 +12,12 @@
  *   show, and one line that says where the canoe's stations are.
  */
 import { ATTACHMENTS, CAMP_LAYOUTS, ITEMS, RECIPES, RECIPE_IDS, STATIONS } from '../../data/index.ts';
-import type { AttachmentId, StationId } from '../../data/index.ts';
+import type { AttachmentId, IslandId, StationId } from '../../data/index.ts';
 import { canoeStations, playerOf, selectInventory } from '../../sim/index.ts';
+export { fireFacing } from '../../sim/fire-rest.ts';
+import { TUNING } from '../../data/tuning.ts';
+import { approachTo } from '../../sim/solids.ts';
+import { campInReach, portableInReach } from '../../sim/inventory.ts';
 import type { GameState, PlayerId, RecipeAvailability } from '../../sim/index.ts';
 import type { KeyBindings } from '../../settings/index.ts';
 import type { InterfaceIntent } from '../intents.ts';
@@ -74,16 +78,46 @@ export function craftTabShown(state: GameState, playerId: PlayerId, tab: CraftTa
   return tab && tab !== 'hands' && campStationsHere(state, playerId).includes(tab) ? tab : 'hands';
 }
 
+/** Traces at the old camps, read only when the paddler sits down. */
+const FIRE_NOTES: Partial<Record<IslandId, string>> = {
+  home_knoll: 'Two sets of initials cut into the log. I still know Dad’s.',
+  birch_islet: 'Someone tucked dry birch bark under the woodpile for the next crew.',
+  orchard_hill: 'The pot still smells of apples and cloves.',
+  supper_rock: 'A spoon in a crack in the rock. The handle’s worn paper thin.',
+  steeple_rock: 'Someone sketched the bell tower in charcoal on a flat stone.',
+  fire_tower_ridge: 'A tally of clear days on the log. Six marks, then a long gap.',
+  dads_lean_to: 'Dad always stacked the split ends out. Tom did it the same way.',
+};
+
+export function firesideNote(state: GameState, playerId: PlayerId): string {
+  const player = playerOf(state, playerId);
+  const camp = campInReach(player);
+  if (camp) {
+    const ring = CAMP_LAYOUTS[camp.id]?.landmarks.find(site => site.kind === 'campfire');
+    if (ring && Math.hypot(player.position.x - ring.x, player.position.z - ring.z)
+      <= TUNING.foot.benchRange + approachTo(ring.x, ring.z).depth) {
+      return FIRE_NOTES[camp.id] ?? 'Move to stand up.';
+    }
+  }
+  return 'Move to stand up.';
+}
+
 /** What a menu's card shows in the camp the player stands in. Only Tink's yard has a hearth for its fire. */
 export function craftDoorKind(state: GameState, playerId: PlayerId, tab: CraftTabId): CraftDoorKind {
   if (tab !== 'fire') return tab;
-  const islandId = playerOf(state, playerId).islandId;
+  const player = playerOf(state, playerId);
+  if (state.camp.some(piece => piece.station === 'fire' && portableInReach(player, piece))) return 'campfire';
+  const islandId = player.islandId;
   const campfire = islandId !== null && CAMP_LAYOUTS[islandId]?.landmarks.some((landmark) => landmark.kind === 'campfire');
   return campfire ? 'campfire' : 'hearth';
 }
 
 /** "Campfire", "Stump bench": the name of a menu in the camp the player stands in. */
-export const craftTabName = (state: GameState, playerId: PlayerId, tab: CraftTabId): string => DOOR_NAME[craftDoorKind(state, playerId, tab)];
+export function craftTabName(state: GameState, playerId: PlayerId, tab: CraftTabId): string {
+  const player = playerOf(state, playerId);
+  if (tab === 'bench' && state.camp.some(piece => piece.station === tab && portableInReach(player, piece))) return 'Workbench';
+  return DOOR_NAME[craftDoorKind(state, playerId, tab)];
+}
 
 /**
  * The hand recipes C lists: every one whose tools the crew owns. One that only lacks materials stays, and so does
@@ -118,7 +152,7 @@ export function buildCraftDoors(state: GameState, playerId: PlayerId, shown: Cra
   if (stations.length === 0) return [];
   const door = (tab: CraftTabId, questText: string): CraftDoorModel => {
     const kind = craftDoorKind(state, playerId, tab);
-    return { tab, kind, label: DOOR_NAME[kind], about: stationAbout(tab), selected: tab === shown, questText, intent: { type: 'select_craft_tab', tab } };
+    return { tab, kind, label: craftTabName(state, playerId, tab), about: stationAbout(tab), selected: tab === shown, questText, intent: { type: 'select_craft_tab', tab } };
   };
   return [door('hands', ''), ...stations.map((stationId) => door(stationId, wantedAt(state, stationId, wants).questText))];
 }
@@ -182,7 +216,7 @@ const everyStation = (order: readonly StationId[]): string => {
 
 /**
  * The quiet line under the hand crafts: where the rest is made. `shown` is how many hand recipes the list holds.
- * - With a station on the canoe in reach: "The firebox and the workbench have their own menus on the boat (B)."
+ * - With a station on the canoe in reach: "The firebox has its own menu on the boat (B)."
  * - With nothing to make by hand it always speaks, and starts "Nothing to make by hand yet."
  * - Otherwise it is empty: a camp's stations have their cards in the row, and the list speaks for itself.
  */
@@ -197,7 +231,7 @@ export function craftRestText(
   if (shown === 0 && camp.length > 0) parts.push(`${ownMenu(camp)}, above.`);
   if (aboard.length > 0) parts.push(`${ownMenu(aboard)} on the boat (${primaryKey(bindings, 'canoeBuilder')}).`);
   if (shown === 0 && camp.length === 0 && aboard.length === 0) {
-    parts.push(`The rest is made at ${everyStation(order)}: at a camp, or built on the canoe.`);
+    parts.push(`The rest is made at ${everyStation(order)} in camp. The firebox also works afloat.`);
   }
   return parts.join(' ');
 }

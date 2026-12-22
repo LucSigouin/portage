@@ -1,0 +1,134 @@
+/* First Light opens up into the actual game. In this small bay keep the middle clear of everything
+   except the boat and the player. The full HUD comes back at the first boarding. */
+body:has(.iw-put-in) #world { touch-action: none; }
+.iw-hud:has(.iw-put-in) > :not(:has(.iw-put-in, .iw-crew:not([hidden]), .iw-meter.iw-low)) { display: none; }
+.iw-hud:has(.iw-crew:not([hidden]), .iw-meter.iw-low) .iw-steps { display: none; }
+.iw-put-in {
+  --shore-pad: clamp(12px, 2.7vmin, 44px);
+  position: absolute;
+  inset: 0;
+  font-size: clamp(14px, 1.12rem, 32px);
+  line-height: 1.2;
+  color: var(--iw-paper-bright);
+  pointer-events: none;
+}
+.iw-first-camp {
+  position: absolute;
+  top: var(--shore-pad);
+  left: var(--shore-pad);
+  padding: .82em 1.75em .8em 1.2em;
+  color: #293839;
+  max-width: 44vw;
+}
+.iw-first-camp::after {
+  content: '';
+  position: absolute;
+  left: .57em;
+  top: .55em;
+  bottom: .55em;
+  border-left: 1px solid #95432969;
+}
+.iw-first-camp small {
+  font: 700 .76em / 1.2 var(--iw-hand);
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--iw-rust-deep);
+}
+.iw-first-camp h2 { font-size: 1.51em; line-height: 1.13; margin: .13em 0; letter-spacing: -.01em; }
+.iw-first-camp p { font: .98em / 1.24 var(--iw-hand); color: #344d46; }
+.iw-bail-level { display: flex; gap: .55em; margin-top: .47em; align-items: center; font: 700 .86em/1 var(--iw-hand); color: #28515b; }
+.iw-bail-level span { flex: 1; min-width: 4em; height: .48em; border-radius: .17em; overflow: hidden; background: #bcbaa7; }
+.iw-bail-level i { display: block; background: #39717f; height: 100%; }
+.iw-shore-actions, .iw-steps {
+  position: absolute;
+  left: 50%;
+  bottom: var(--shore-pad);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: .46em;
+  filter: drop-shadow(0 .1em .25em #13181455);
+}
+.iw-shore-actions button, .iw-steps span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .57em;
+  white-space: nowrap;
+}
+.iw-shore-actions button {
+  min-height: max(44px, 2.7em);
+  padding: .5em .96em;
+  font: 1.05em/1.15 var(--iw-serif);
+  background: #1d3437f5;
+  clip-path: polygon(0 8%,22% 1%,40% 4%,74% 0,97% 6%,99% 15%,100% 42%,99% 85%,97% 94%,73% 100%,48% 97%,17% 100%,1% 94%,0 72%,1.5% 36%);
+}
+.iw-shore-actions button:enabled:is(:hover,:focus-visible) { background: #0c1e22; color: #fff4cc; }
+.iw-shore-actions button:focus-visible { box-shadow: inset 0 0 0 .15em #edb066; }
+.iw-put-in .iw-key {
+  display: inline-flex;
+  align-items: center;
+  min-width: 1.75em;
+  padding: .13em .33em;
+  height: 1.7em;
+  background: var(--iw-paper-bright);
+  font: 700 .88em / 1.2 var(--iw-hand);
+  text-shadow: none;
+  color: var(--iw-ink);
+}
+.iw-put-in .iw-shore-step .iw-key { background: #ebba67; }
+.iw-steps {
+  left: var(--shore-pad);
+  bottom: calc(var(--shore-pad) + .6em);
+  transform: none;
+  text-shadow: 0 2px 3px #162b28, 0 0 6px #0e2523;
+  gap: 1.2em;
+}
+.iw-steps::before {
+  content: '';
+  z-index: -1;
+  position: absolute;
+  inset: -1em -3em -1em calc(-1 * var(--shore-pad));
+  background: linear-gradient(90deg, #15292996, #16282448 72%, transparent);
+  mask-image: linear-gradient(transparent,#000 24%,#000 70%,transparent);
+}
+.iw-drag { display: inline-flex; justify-content: center; width: .87em; height: 1.36em; border: .105em solid; border-radius: .6em; }
+.iw-drag::before { content: ''; height: .32em; width: .1em; border-radius: .1em; margin-top: .21em; background: currentColor; }
+.iw-sighting {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 8.8em;
+  height: 5em;
+  border: 2px solid var(--iw-paper-bright);
+  border-radius: .75em;
+  transform: translate(-50%,-50%);
+  text-align: center;
+  filter: drop-shadow(0 2px 2px #102225c9);
+  animation: iw-sight-camp .25s 1.12s both;
+}
+@keyframes iw-sight-camp { from { opacity: 0; } to { opacity: 1; } }
+.iw-sighting span {
+  display: inline-block;
+  position: relative;
+  top: calc(100% + .45em);
+  padding: .18em .52em;
+  background: #132b2bd9;
+  border-radius: .2em;
+  text-shadow: 0 1px 3px #102225;
+}
+@media (prefers-reduced-motion: reduce) {
+  .iw-sighting { animation: none; }
+}
+@media (max-width: 1050px), (max-aspect-ratio: 3/2) {
+  .iw-steps { left: 50%; transform: translateX(-50%); bottom: calc(var(--shore-pad) + 3.9em); }
+  .iw-steps::before { inset: -.6em -1.5em; background: radial-gradient(ellipse, #102823bc, transparent); mask-image: none; }
+}
+@media (max-height: 480px), (max-width: 540px) {
+  .iw-steps { display: none; }
+  .iw-first-camp { padding: .65em 1em .68em .85em; }
+  .iw-first-camp h2 { font-size: 1.32em; }
+  .iw-first-camp::after { left: .36em; }
+  .iw-first-camp small { letter-spacing: .055em; }
+  .iw-shore-actions button { padding: .4em .66em; }
+}

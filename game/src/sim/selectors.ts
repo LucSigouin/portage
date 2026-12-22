@@ -3,6 +3,7 @@
  * Those about a player take a `playerId` (player 0 by default): each screen
  * asks for its own player.
  */
+import { bonus, recipeYield } from './perks.ts';
 import type {
   AttachmentId, IslandId, ItemId, NpcId, QuestId, QuestStatus, RecipeId, RegionId, StationId, ToolId,
   Transform, WeatherKind,
@@ -19,13 +20,14 @@ import { canCrossFog, canoeStability, floodRate, sailFactor } from './canoe.ts';
 import { CLICKS_FROM, islandCharted, placeInSight, radioMarks } from './charted.ts';
 import { visibleDialogueOptions } from './commands.ts';
 import {
-  accessibleStations, attachmentMissing, craftableCount, hullUpgradeMissing, recipeMissing,
+  accessibleStations, attachmentMissing, craftableCount, hullUpgradeMissing, recipeMissing, toolAlreadyOwned,
 } from './crafting.ts';
 import { findInteractable } from './interact.ts';
 import type { Interactable } from './interact.ts';
 import {
-  atCanoe, cargoAccessible, cargoSlots, hasAttachment, hasMissing, playerOf,
+  atCanoe, cargoAccessible, cargoSlots, emptyMissing, hasAttachment, hasMissing, outputFits, playerOf,
 } from './inventory.ts';
+import { shownInLog } from './tracking.ts';
 import { objectiveRequired, questWords } from './quests.ts';
 import { hourOfDay, isNight, isSheltered, isWellFed, respawnPoint, sleepBlocked } from './survival.ts';
 import { waitingForRain } from './rainfill.ts';
@@ -48,6 +50,10 @@ export interface RecipeAvailability {
   recipeId: RecipeId;
   /** False while a survivor has yet to teach it. */
   known: boolean;
+  /** A tool the crew already shares. It cannot be made twice. */
+  alreadyOwned?: boolean;
+  /** The recipe is ready but one output cannot fit after spending the inputs. */
+  needsSpace?: boolean;
   craftable: boolean;
   /** How many could be made right now. */
   maximumCount: number;
@@ -59,12 +65,17 @@ export interface RecipeAvailability {
 export function selectCraftableRecipes(state: GameState, playerId: PlayerId = 0): RecipeAvailability[] {
   const player = playerOf(state, playerId);
   return RECIPE_IDS.map((recipeId) => {
-    const missing = recipeMissing(state, player, recipeId);
-    const flag = RECIPES[recipeId].requiresFlag;
+    const alreadyOwned = toolAlreadyOwned(state, recipeId);
+    const missing = alreadyOwned ? emptyMissing() : recipeMissing(state, player, recipeId);
+    const { requiresFlag: flag, inputs } = RECIPES[recipeId];
+    const ready = !alreadyOwned && !hasMissing(missing);
+    const needsSpace = ready && !outputFits(state, player, inputs, recipeYield(state, recipeId), 1);
     return {
       recipeId,
       known: flag === null || state.flags[flag] === true,
-      craftable: !hasMissing(missing),
+      alreadyOwned,
+      needsSpace,
+      craftable: ready && !needsSpace,
       maximumCount: craftableCount(state, player, recipeId),
       missing,
     };
@@ -146,9 +157,9 @@ export function selectCanoeStats(state: GameState): CanoeStats {
     roughnessHere: waterRoughnessAt(state.canoe.position.x, state.canoe.position.z, state.weather.stormLevel),
     cargoSlots: cargoSlots(state),
     cargoUsed: state.canoe.cargo.length,
-    paddleSpeed: TUNING.canoe.paddleSpeed * hull.speedMultiplier,
+    paddleSpeed: TUNING.canoe.paddleSpeed * hull.speedMultiplier * (1 + bonus(state, 'dads_spot_4')),
     powerStrokeSpeed: TUNING.canoe.powerStrokeSpeed * hull.speedMultiplier,
-    sailMaximumSpeed: TUNING.canoe.sailMaximumSpeed,
+    sailMaximumSpeed: TUNING.canoe.sailMaximumSpeed * (1 + bonus(state, 'wren_bell_rope')),
     hasSail: hasAttachment(state, 'mast_sail'),
     sailFactor: sailFactor(state.canoe.heading, state.weather.windDirection, hasRudder),
     turnRate: hasRudder ? TUNING.canoe.rudderTurnRate : TUNING.canoe.turnRate,
@@ -205,12 +216,6 @@ function questView(state: GameState, questId: QuestId, tracked: readonly QuestId
   };
 }
 
-function shownInLog(state: GameState, questId: QuestId): boolean {
-  const definition = QUESTS[questId];
-  const questState = state.quests[questId];
-  return !definition.hiddenUntilProgress || questState.status === 'completed' || questState.progress.some((value) => value > 0);
-}
-
 /**
  * Active and ready quests with objective progress, for one player's card. The
  * quests that player follows come first, in the order they picked them.
@@ -234,7 +239,7 @@ export function selectActiveQuests(state: GameState, playerId: PlayerId = 0): Qu
 export function selectQuestLog(state: GameState, playerId: PlayerId = 0): QuestView[] {
   const tracked = trackedBy(state, playerId);
   return QUEST_LIST
-    .filter((definition) => state.quests[definition.id].status !== 'locked' && shownInLog(state, definition.id))
+    .filter((definition) => shownInLog(state, definition.id))
     .map((definition) => questView(state, definition.id, tracked));
 }
 
@@ -349,6 +354,7 @@ export function selectMap(state: GameState, playerId: PlayerId = 0): MapData {
     if (!discovered(npc.islandId)) continue;
     // Tom is on the map once he is found, not before: the clicks are what lead to him.
     if (npcId === 'tom' && !state.flags.tom_found) continue;
+    if (npcId === 'dad') continue; // The fire holds a memory, not a survivor.
     markers.push({
       kind: 'survivor', label: npc.name, position: spotPosition(ISLANDS_BY_ID[npc.islandId], npc.spot),
       islandId: npc.islandId, questId: null,
@@ -463,7 +469,7 @@ export interface DialogueView {
   name: string;
   text: string;
   /** Pass the index to `choose_dialogue_option`. */
-  options: { index: number; text: string }[];
+  options: { index: number; text: string; offer?: QuestId }[];
 }
 
 /** The conversation a player is in, or null. */
@@ -475,7 +481,10 @@ export function selectDialogue(state: GameState, playerId: PlayerId = 0): Dialog
     npcId: npc.id,
     name: npc.name,
     text: npc.nodes[player.dialogue.nodeId].text,
-    options: visibleDialogueOptions(state, player).map((option, index) => ({ index, text: option.text })),
+    options: visibleDialogueOptions(state, player).map((option, index) => {
+      const offer = option.effects?.find(effect => effect.type === 'accept_quest');
+      return { index, text: option.text, ...(offer && { offer: offer.questId }) };
+    }),
   };
 }
 

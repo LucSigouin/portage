@@ -63,7 +63,7 @@ describe('no fire draws smoke', () => {
   it('the canoe\'s firebox and smoker draw no smoke either', () => {
     const tier = 3;
     const shape = makeHullShape(HULL_TIERS[tier].dimensions);
-    for (const attachmentId of ['firebox', 'smoker', 'forge'] as AttachmentId[]) {
+    for (const attachmentId of ['firebox'] as AttachmentId[]) {
       const transform = attachmentTransformForHull(attachmentId, tier);
       const dimensions = HULL_TIERS[tier].dimensions;
       const piece = buildAttachment(attachmentId, {

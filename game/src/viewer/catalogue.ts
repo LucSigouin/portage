@@ -6,6 +6,7 @@
  */
 import { ATTACHMENTS, ATTACHMENT_IDS, CAST, CREW_MARKS, HULL_TIERS, ISLANDS, ITEMS, ITEM_IDS, NODE_TYPES, NPCS, NPC_IDS, characterOf } from '../data/index.ts';
 import type { AttachmentId, LandmarkKind, NodeTypeId } from '../data/index.ts';
+import { isFinish } from '../data/finishes.ts';
 import { LANDMARK_KINDS } from '../look/landmarks.ts';
 import { NODE_TYPE_IDS } from '../look/nodes.ts';
 import { VARIANTS } from '../look/scatter.ts';
@@ -42,7 +43,7 @@ const answer = (options: Options, controls: Control[], key: string): string => o
 const CANOE_FILES = ['src/look/canoe.ts (CanoeView)', 'src/look/b2/canoe.js (buildHull, buildBilge, buildStarterKit, createCrew)'];
 /** Which file of `look/canoe/` draws an attachment. A newcomer falls back to the folder. */
 const ATTACHMENT_FILE: Record<string, string> = {
-  outrigger_port: 'deck-parts', outrigger_starboard: 'deck-parts', workbench: 'deck-parts', smoker: 'deck-parts', planter: 'deck-parts', forge: 'deck-parts',
+  outrigger_port: 'deck-parts', outrigger_starboard: 'deck-parts', planter: 'deck-parts',
   cargo_rack: 'hull-parts', firebox: 'hull-parts', fishing_rig: 'hull-parts', canopy: 'hull-parts', map_table: 'hull-parts',
   mast_sail: 'rig-parts', rudder: 'rig-parts', lantern_mast: 'rig-parts', rain_catcher: 'rig-parts', winch: 'rig-parts', radio: 'rig-parts', flag: 'rig-parts', figurehead: 'rig-parts',
   plank_chest: 'chest-parts', tin_trunk: 'chest-parts', sea_chest: 'chest-parts',
@@ -98,6 +99,7 @@ function hulls(): Entry[] {
       const fitted = answer(options, controls, 'fitted') === 'all';
       return canoeSubject({
         tier: hull.tier,
+        finish: isFinish(options.finish) ? options.finish : undefined,
         attachments: fitted ? [...ATTACHMENT_IDS] : [],
         sail: answer(options, controls, 'sail') === 'up',
         lantern: answer(options, controls, 'lantern') === 'lit',

@@ -1,11 +1,15 @@
-# Portage: design brief
+# Portage design brief
 
-Working name. Browser survival-crafting game. Source of truth for every worker.
+**December 2026** · The current game follows Tom’s trail through the lakes. See the [current overview and controls](README.md) and `game/src/data/` for live quest, map and item definitions.
+
+## Original November brief
+
+The decisions below document the initial flooded valley concept and its development history.
 
 ## Luc's calls (2026-11-10)
 
 - Flooded world, all you have is a canoe. Scavenge islands for stock food and tools. Quests give tools and materials. The canoe gets fixed up, then grows attachments that unlock more crafting, until it is crazy impressive.
-- 3D, camera behind the canoe. Desktop first (keyboard + mouse). Phone is a later round.
+- 3D, camera behind the canoe. Desktop only, with keyboard and mouse. No mobile version is planned.
 - Light survival: hunger, thirst, storms matter. Failing washes you ashore and costs cargo. No enemies.
 - Art style: **B2, Ink & Wash drawn sharp** (the study `art-r1/b2/`, removed 2026-12-07; the look lives in `game/src/look/b2/`). Luc picked it on 2026-11-11 after comparing it with B side by side. The game is built in this look. A, B and C are reference only.
   - No motion rules (Luc, 2026-11-17: "i want you to be as free as possible building the game"). The old rule, "nothing on screen may shimmer, ripple or re-wobble", is lifted: things may move by themselves. Line boil is still off by default.
@@ -106,10 +110,10 @@ Scavenge nodes: driftwood pile, cattail stand, berry bush, apple tree, mushroom 
 | Station | Where | Makes |
 |---|---|---|
 | Hands | anywhere | stone_knife, rope, hatchet, fishing_rod |
-| Fire | Home Knoll campfire, then the firebox attachment | pitch, charcoal, clean_water, cooked_fish, roast_roots, stew, jam |
-| Bench | Home Knoll stump bench, then the workbench attachment | saw, hammer, plank, sailcloth |
-| Smoker | attachment | smoked_fish, dried_apple |
-| Forge | attachment | metal_sheet, hardware |
+| Fire | campfire ashore or firebox aboard | pitch, charcoal, clean_water, cooked_fish, roast_roots, stew, jam |
+| Bench | Home Knoll stump bench or portable workbench ashore | saw, hammer, pry_bar, plank, sailcloth |
+| Smoker | portable smoker ashore | smoked_fish, dried_apple |
+| Forge | Camp Nine or portable forge ashore | metal_sheet, hardware, wrench |
 
 Tuning (exact costs) belongs to the rules worker. The proof is the solvability test and the bot run below.
 
@@ -122,22 +126,22 @@ Hull tiers:
 | 0 | Leaky canoe | start | leaks, 8 cargo |
 | 1 | Patched canoe | pitch, birch_bark | no leak |
 | 2 | Ribbed canoe | plank, nails, rope, hammer | 12 cargo, mount points for everything below |
-| 3 | Long canoe | plank, hardware, pitch, metal_sheet | 16 cargo, faster, two extra mounts |
+| 3 | Long canoe | plank, hardware, pitch, metal_sheet | 16 cargo, faster, three extra mounts |
 
 Attachments. Each has one fixed mount, so the finished canoe looks designed. All need hull tier 2 unless noted.
 
 | Id | Mount | Effect |
 |---|---|---|
 | cargo_rack | mid aft, in hull | +6 cargo |
+| plank_chest | port deck, needs cargo rack and port outrigger | +6 cargo |
+| tin_trunk | starboard deck, needs plank chest and starboard outrigger | +6 cargo |
+| sea_chest | midship thwart, hull tier 3, needs tin trunk | +6 cargo |
 | rain_catcher | stern quarter frame | clean water from rain |
 | firebox | mid forward, on a stone slab | Fire station aboard, warmth |
 | fishing_rig | starboard gunwale | fish while beached or asleep |
 | outrigger_port | port float and deck | stability +1, port deck mounts |
 | outrigger_starboard | starboard float and deck | stability +1, starboard deck mounts |
-| workbench | port deck forward | Bench station aboard |
-| smoker | port deck aft | Smoker station |
 | planter | starboard deck forward | berries and roots each morning |
-| forge | starboard deck aft | Forge station |
 | mast_sail | mast step, centre | wind propulsion |
 | rudder | stern | tighter turning, sail upwind |
 | lantern_mast | bow pole | light at night, needed for the Fog |
@@ -164,7 +168,7 @@ Main line, also the tutorial:
 11. Through the Narrows: second outrigger, lantern mast, reach Fire Tower Ridge for the bearing.
 12. The Beacon: stock 6 stock food and 6 clean water, cross the Fog, light the Beacon. Credits, then free play.
 
-Side quests, about 8: Odile (orchard, jam, planter), Wren (bell rope, flag), Tink (forge, winch, figurehead), ten message bottles, smoke a full rack, haul every sunken cache.
+Side quests, about 8: Odile (orchard, jam, planter), Wren (bell rope, flag), Tink (double hardware, winch, figurehead), ten message bottles, smoke a full rack, haul every sunken cache.
 
 ## Screens
 
@@ -184,4 +188,4 @@ Side quests, about 8: Odile (orchard, jam, planter), Wren (bell rope, flag), Tin
 
 ## Not in v1
 
-Co-op networking (it follows the finished solo game; the rules are already shaped for 4 players), combat, food spoilage, phone controls, free placement of attachments, building on islands, more than one valley.
+Co-op networking (it follows the finished solo game; the rules are already shaped for 4 players), combat, food spoilage, free placement of attachments, building on islands, more than one valley.

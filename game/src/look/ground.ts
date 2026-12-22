@@ -13,11 +13,13 @@
  */
 import * as THREE from 'three';
 import { COUNTRY_BOX } from '../sim/country.ts';
-import { terrainHeight } from '../sim/index.ts';
+import { groundHeight, terrainHeight } from '../sim/index.ts';
+import type { Vector3 } from '../sim/index.ts';
 import { ISLANDS } from '../data/index.ts';
 import { BARE_ROCK_LEVEL, bareRockReach } from './presets.ts';
-import { groundCover } from './terrain.ts';
+import { groundCover, soilWashes } from './terrain.ts';
 import { FINE_GROUND, eyeHook, within } from './world/distance.ts';
+import { footways } from './world/clearings.ts';
 import { buildPortageTrails, trailBoxDistance } from './portage-trails.ts';
 import type { Trail } from './portage-trails.ts';
 
@@ -203,12 +205,16 @@ export function drawTile(column: number, row: number, cells: number, cover: Grou
   const position = new THREE.BufferAttribute(positions, 3);
   const normal = new THREE.BufferAttribute(normals, 3);
   const colour = new THREE.BufferAttribute(colours, 3);
+  const ways = cover === groundCover ? footways(positions, step) : null;
+  const washes = cover === groundCover ? soilWashes(positions) : null;
   const parts = new Map<string, THREE.BufferGeometry>();
   for (const [worn, list] of indices) {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', position);
     geometry.setAttribute('normal', normal);
     geometry.setAttribute('aColor', colour);
+    if (washes) geometry.setAttribute('aSoil', new THREE.BufferAttribute(washes, 4, true));
+    if (ways) geometry.setAttribute('aTex', new THREE.BufferAttribute(ways, 3));
     geometry.setIndex(list);
     geometry.computeBoundingSphere();
     parts.set(worn, geometry);
@@ -236,6 +242,75 @@ export function nearGroundAt(x: number, z: number, height: Height = terrainHeigh
   const far = height(left + step, top + step);
   return far + (1 - across) * (below - far) + (1 - down) * (right - far);
 }
+
+/** The walker and the lens must agree about the floor. Preserve docks and
+ * quarry steps. Blend from wading to standing between 10 and 20 cm. */
+export function footing({ x, y, z }: Vector3, standing = 1) {
+  if (!standing || y <= .1 || Math.abs(y - terrainHeight(x, z)) > 1e-9) return { floor: y, meshWeight: 0 };
+  const surface = nearGroundAt(x, z);
+  const meshWeight = standing * THREE.MathUtils.smoothstep(Math.min(y, surface), .1, .2);
+  const floor = Math.abs(surface - y) < 1e-9 ? y : THREE.MathUtils.lerp(y, surface, meshWeight);
+  return { floor, meshWeight };
+}
+
+/** Highest slope seen on the ground from a point just above it. Within a
+ * triangle the height along a ray is linear, so only the three families of
+ * edges and the far endpoint can set the skyline. No sampling gaps as the
+ * camera turns. dx,dz is a unit direction, span is horizontal distance. */
+export function groundSlope(x: number, y: number, z: number, dx: number, dz: number, span: number, walking = false): number {
+  const cell = TILE_SIZE / NEAR_CELLS;
+  const slope = (d: number) => (nearGroundAt(x + dx * d, z + dz * d) - y) / d;
+  let peak = slope(span);
+  const cross = (offset: number, direction: number) => {
+    if (Math.abs(direction) < 1e-9) return;
+    const step = cell / Math.abs(direction);
+    const start = offset / cell * Math.sign(direction);
+    const first = (Math.floor(start) + 1 - start) * step;
+    for (let d = first; d < span; d += step) peak = Math.max(peak, slope(d));
+  };
+  const u = x - GROUND_BOX.westX, v = z - GROUND_BOX.northZ;
+  cross(u, dx);
+  cross(v, dz);
+  cross(u + v, dx + dz);
+  if (!walking) return peak;
+
+  // At a sharp crest the last sliver of hill between the eye and the
+  // boots can disappear in a single step. Ease over it in space. A nearby
+  // face approaching the camera contributes its uphill angle, falling off
+  // by 45 degrees per cell. Even a vertical face vanishes after two cells.
+  // This needs no time-based glide after the walker stops.
+  let angle = Math.max(0, Math.atan(peak));
+  const left = Math.floor(u / cell) * cell - u;
+  const top = Math.floor(v / cell) * cell - v;
+  const falloff = Math.PI / (4 * cell);
+  for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) {
+    const a = left + i * cell, b = top + j * cell;
+    const outside = Math.max(a, b, -a - cell, -b - cell, 0);
+    if (angle + outside * falloff >= Math.PI / 2) continue;
+    // Distances to each half of the cell, measured normal to its edges.
+    const diagonal = (a + b + cell) * Math.SQRT1_2;
+    const right = terrainHeight(x + a + cell, z + b);
+    const below = terrainHeight(x + a, z + b + cell);
+    const near = terrainHeight(x + a, z + b);
+    const far = terrainHeight(x + a + cell, z + b + cell);
+    const first = (right - near) * dx + (below - near) * dz;
+    const second = (far - below) * dx + (far - right) * dz;
+    angle = Math.max(angle,
+      Math.atan2(first, cell) - Math.max(outside, -diagonal) * falloff,
+      Math.atan2(second, cell) - Math.max(outside, diagonal) * falloff);
+  }
+  return Math.tan(angle);
+}
+
+/** The chalk, the station that replaces it and its firelight share a floor.
+ * A quarry step or a plank can sit above the terrain triangles. */
+export function campFloor(x: number, z: number): number {
+  const ground = groundHeight(x, z);
+  const surface = nearGroundAt(x, z);
+  return ground > terrainHeight(x, z) ? Math.max(surface, ground) : Math.max(0, surface);
+}
+
+export const cameraGround = { height: nearGroundAt, footing, slope: groundSlope, campFloor };
 
 /** The four sides of a tile: the lattice index of point `along` (0 to `cells`) on each. */
 const SIDES = [

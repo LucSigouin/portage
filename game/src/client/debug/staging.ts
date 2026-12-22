@@ -8,12 +8,12 @@
  */
 import { BOT_SEED, runBot } from '../../bot/bot.ts';
 import {
-  ATTACHMENT_IDS, ISLANDS_BY_ID, MAIN_QUESTS, NODES_BY_ISLAND, NPCS, TUNING, WEATHER, isStackable, spotPosition,
+  ATTACHMENT_IDS, BOTTLE_IDS, ISLANDS_BY_ID, MAIN_QUESTS, NODES_BY_ISLAND, NPCS, TUNING, WEATHER, isStackable, spotPosition,
 } from '../../data/index.ts';
 import type { IslandId, ItemId, QuestId, WeatherKind } from '../../data/index.ts';
 import { CHARACTER_IDS } from '../../data/cast.ts';
 import {
-  FIXED_STEP, NEUTRAL_INPUT, addPlayer, bodyBlocked, clearSpot, createGame, dispatch, drainEvents, freeSpotNear, landingBerth, regionAt, setConnected, step, terrainHeight,
+  FIXED_STEP, NEUTRAL_INPUT, addPlayer, bodyBlocked, clearSpot, createGame, dispatch, drainEvents, freeSpotNear, groundHeight, landingBerth, regionAt, setConnected, step, terrainHeight,
 } from '../../sim/index.ts';
 import type { GameState, StepInput } from '../../sim/index.ts';
 import type { OpenablePanelId } from '../intents.ts';
@@ -76,7 +76,7 @@ export function addIdleCrew(state: GameState, crew: number, cast: DebugParameter
     extra.islandId = lead.islandId;
     extra.heading = lead.heading;
     const spot = clearSpot(state, extra, terrainHeight(x, z) >= 0 ? { x, z } : lead.position);
-    extra.position = { x: spot.x, y: terrainHeight(spot.x, spot.z), z: spot.z };
+    extra.position = { x: spot.x, y: groundHeight(spot.x, spot.z), z: spot.z };
     extra.regionId = regionAt(spot.x, spot.z).id;
   }
   return stageCast(state, cast);
@@ -107,7 +107,7 @@ export function teleport(state: GameState, islandId: IslandId, x: number, z: num
   state.players[0].mode = 'foot';
   state.players[0].seat = null;
   state.players[0].islandId = islandId;
-  state.players[0].position = { x, y: terrainHeight(x, z), z };
+  state.players[0].position = { x, y: groundHeight(x, z), z };
   // A shot held still never takes a step, so the rules never look round: the region is set where the player is put
   // (a point in the Narrows said "THE SHALLOWS", the new game's).
   state.players[0].regionId = regionAt(x, z).id;
@@ -377,14 +377,23 @@ export function stageShot(name: ShotName, seed: number = BOT_SEED, ask: ShotAsk 
       drainEvents(state);
       return game(state, null, { pitch: 0.3, distance: 5.5 });
     }
-    // A jar's card the moment it is found: jar 4, the depot (127 words, near the longest), with the first four found.
+    // Review the complete notebook in a memory-only game without touching a player's saves.
+    case 'lore': {
+      const state = gameAfterQuest(seed, 'something_to_eat');
+      beachAt(state, 'home_knoll');
+      state.bottlesFound = [...BOTTLE_IDS];
+      state.keyItems.dads_tin = 1;
+      state.flags.pilot_log = state.flags.pilot_tin = true;
+      return game(state, 'notebook');
+    }
+    // The Depot, with the first four jars found.
     case 'jar': {
       const state = gameAfterQuest(seed, 'something_to_eat');
       beachAt(state, 'home_knoll');
       state.bottlesFound = ['bottle_01', 'bottle_02', 'bottle_03', 'bottle_04'];
       return { ...game(state), note: 'bottle_04' };
     }
-    // The notebook: jars 1 to 11 found but the two at places still to come (6, 8), open on jar 11 (129 words, the longest).
+    // The notebook: jars 1 to 11 found but the two at places still to come (6, 8), open on jar 11.
     case 'notebook': {
       const state = gameAfterQuest(seed, 'something_to_eat');
       beachAt(state, 'home_knoll');

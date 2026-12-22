@@ -63,6 +63,9 @@ export const VALLEY_NORTH_SHORE_Z = -1450;
 
 const spot = (along: number, across: number): IslandSpot => ({ along, across });
 
+/** Remembering Dad and lighting the fire are one interaction at the signal wood. */
+export const SIGNAL_FIRE_SPOT = spot(0, 0.15);
+
 const landmark = (kind: LandmarkKind, along: number, across: number, bearing = 0): LandmarkDefinition => ({
   kind, spot: spot(along, across), bearing,
 });
@@ -137,8 +140,11 @@ export const ISLANDS: IslandDefinition[] = [
     'A hunt shack with its roof fallen in, and a hatchet head sunk in the block.',
     { landmarks: [landmark('cabin_roof', -0.3, -0.2, 0.3)] }),
   island('birch_islet', 'Birch Point', 'shallows', 300, 1010, 42, 40, 5, spot(-1, 0.1),
-    'A round point crowded with white birch.',
-    { landmarks: [landmark('birch_grove', 0, 0)] }),
+    'A lean-to and a fire ring among the white birches.',
+    {
+      camp: camp(-0.65, 0.08, ['fire']),
+      landmarks: [landmark('birch_grove', 0, 0), landmark('campfire', -0.65, 0.08), landmark('lean_to', -0.62, -0.1)],
+    }),
   island('orchard_hill', 'Odile’s Clearing', 'shallows', -250, 705, 72, 56, 10, spot(0.75, 0.66),
     'A trapline cabin, three apple trees and a garden.',
     {
@@ -265,6 +271,9 @@ export const QUARRY_BENCHES = {
   landmark: 'quarry_cut' as LandmarkKind,
   rows: 3, columns: 6, front: -13, depth: 6.5, firstColumnX: -20, columnWidth: 8, lip: 0.25,
 } as const;
+
+/** Metres in the cut's own frame. The drum sits on the open apron between the rock and the bush. */
+export const QUARRY_WINCH = { x: 0, z: -16.45 } as const;
 
 /** World position of an island-local spot. */
 export function spotPosition(definition: IslandDefinition, islandSpot: IslandSpot): { x: number; z: number } {

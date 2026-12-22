@@ -20,6 +20,9 @@ interface Seen {
   x: number;
   y: number;
   z: number;
+  /** Heights of the drawn ground and of the figure's root, measured separately from the camera. */
+  floor: number;
+  figureY: number;
   /** Metres the figure is drawn above the ground. */
   lift: number;
   /** The jump as the rules have it, or null. */
@@ -55,9 +58,12 @@ async function read(page: Page): Promise<Seen> {
   return page.evaluate(() => {
     const { app, session, worldView } = (window as unknown as { portage: { app: any; session: any; worldView: any } }).portage;
     const player = session.game.players[0];
+    const figure = worldView.canoe.figures().find((member: { id: number }) => member.id === player.id);
     return {
       x: player.position.x, y: player.position.y, z: player.position.z,
-      lift: worldView.canoe.figures().find((figure: { id: number }) => figure.id === 0)?.lift ?? -1,
+      floor: worldView.cameraGround.height(player.position.x, player.position.z),
+      figureY: figure.position[1],
+      lift: figure.lift,
       leap: player.leap ?? null,
       pose: JSON.stringify(app.lastPose),
       panels: session.panels.stack.join(','),
@@ -149,7 +155,9 @@ test('a walking jump carries the walk: 1.3 m over the ground in the air, the cam
     top = Math.max(top, now.lift);
     // The camera's look-at point is on the ground under the figure, 1.5 m up: it has none of the jump in it.
     const pose = JSON.parse(now.pose) as { target: { y: number } };
-    expect(pose.target.y).toBeCloseTo(now.y + 1.5, 9);
+    // On this dry slope the drawn triangles can sit above or below the smooth simulation ground.
+    expect(now.figureY - now.lift).toBeCloseTo(now.floor, 9);
+    expect(pose.target.y).toBeCloseTo(now.floor + 1.5, 9);
   }
   const landed = await read(page);
   await page.keyboard.up('KeyD');
@@ -175,6 +183,9 @@ test('with the game\'s own loop running: Space lifts the figure off the ground a
   page.on('pageerror', (error) => problems.push(`pageerror: ${error.message}`));
   await page.goto(`${BASE}/?shot=island&live=1`);
   await page.waitForFunction(() => (window as unknown as { portage?: { session?: { game?: unknown } } }).portage?.session?.game !== undefined);
+  // This shortcut skips the lobby. Give the world the same first click as a player choosing a character
+  // so the timed jump starts with audio running. pacing.spec.ts checks that first click in the real lobby.
+  await page.locator('#world').click({ position: { x: 480, y: 240 } });
   await page.waitForTimeout(1500);
   // The loop is the game's own: its steps go by with nobody calling `app.frame`.
   const tickBefore = await page.evaluate(() => (window as unknown as { portage: { session: { game: { tick: number } } } }).portage.session.game.tick);

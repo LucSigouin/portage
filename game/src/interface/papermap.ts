@@ -12,6 +12,8 @@
  */
 import { LAKE_BOX } from '../data/lakes.ts';
 import type { LakeLayout } from '../data/lakes.ts';
+import { PUT_IN } from '../data/putin.ts';
+import { ROAD, BRIDGE, roadCentre } from '../data/road.ts';
 import { COUNTRY } from '../data/country.ts';
 import { ISLANDS, spotPosition } from '../data/world.ts';
 import { isMarsh, lakeGrid, lakeNoise, landHeight, shoreDistance, trailDistance } from '../sim/lakes.ts';
@@ -60,6 +62,7 @@ export interface PaperMap {
   tents: PaperSpot[];
   /** The launch: where the journey starts. */
   launch: PaperSpot;
+  access?: { road: PaperLine; bridge: PaperLine };
   /** The compass rose, in the corner of the sheet with the most dry land and nothing of note: `size` is its reach, metres. */
   compass: PaperSpot;
 }
@@ -213,6 +216,9 @@ export function paperMap(layout: LakeLayout, camps: readonly { x: number; z: num
   /** A fixed 0..1 number from two whole numbers: the hand's small unevenness, the same on every run. */
   const chance = (a: number, b: number): number => (lakeNoise(a * 7.31 + 0.5, b * 5.17 + 0.5, 1, layout.seed + 97) + 1) / 2;
 
+  // The lake generator's generic starting point predates the playable landing.
+  const kettle = layout.id === COUNTRY.id;
+  const launch = kettle ? PUT_IN.canoe : layout.spawn;
   const grid = lakeGrid(layout, SHORE_CELL);
   const inward = Float32Array.from(grid.shore, (gap) => -gap);
   const shore = contourLines(inward, grid.columns, grid.rows, 0, SHORE_CELL, westX, northZ);
@@ -279,7 +285,7 @@ export function paperMap(layout: LakeLayout, camps: readonly { x: number; z: num
     [compass.x, compass.z, compass.size + 10],
     ...layout.places.map((place): [number, number, number] => [place.x, place.z, place.room + 16]),
     ...camps.map((camp): [number, number, number] => [camp.x, camp.z, CAMP_CLEARING]),
-    [layout.spawn.x, layout.spawn.z, 34], [layout.goal.x, layout.goal.z, 40],
+    [launch.x, launch.z, 34], [layout.goal.x, layout.goal.z, 40],
   ];
   const trees: PaperSpot[] = [];
   for (let z = northZ + 14; z < southZ - 8; z += 21) {
@@ -359,9 +365,18 @@ export function paperMap(layout: LakeLayout, camps: readonly { x: number; z: num
   const map: PaperMap = {
     westX, eastX, northZ, southZ, shore, deeps, contours, forms, rocks, beasts, banks, waterlines, trees, tufts, ripples, trails,
     tents: camps.map((camp) => ({ x: camp.x, z: camp.z, size: 1 })),
-    launch: { x: layout.spawn.x, z: layout.spawn.z, size: 1 },
+    launch: { x: launch.x, z: launch.z, size: 1 },
     compass,
   };
+  if (kettle) {
+    const points: number[] = [];
+    for (let z = ROAD.start; z < ROAD.stop; z += 4) points.push(roadCentre(z), z);
+    points.push(roadCentre(ROAD.stop), ROAD.stop);
+    map.access = {
+      road: { closed: false, points },
+      bridge: { closed: false, points: [BRIDGE.x, BRIDGE.north, BRIDGE.x, BRIDGE.south] },
+    };
+  }
   lists.set(key, map);
   return map;
 }

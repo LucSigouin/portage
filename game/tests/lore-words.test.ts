@@ -34,7 +34,7 @@ const { readFileSync } = await import(/* @vite-ignore */ fileSystemModule) as { 
 /** BUILD.md section 4: name, then the card before its place is named and after. One form where the card names none. */
 const MAIN_CARDS: Record<string, [string, string, string]> = {
   bail_out: ['Bail out',
-    'Dad’s canoe has been dry ten years and it is filling. Bail, then get ashore at Tom’s first camp, the lean-to across the bay, east of the put-in.',
+    'Dad’s canoe has been dry ten years and it is filling. Bail, then get ashore at Tom’s first camp, the lean-to across the bay.',
     'Dad’s canoe has been dry ten years and it is filling. Bail, then get ashore at Tom’s first camp, First Fire.'],
   first_haul: ['An edge first',
     'Tom’s first jar says it: everything starts with an edge. Gather what the camp offers and make a knife.',
@@ -43,8 +43,8 @@ const MAIN_CARDS: Record<string, [string, string, string]> = {
     'Gum from the spruce, bark from any birch. The white point through the narrows is thick with them. Cook pitch and patch the seams.',
     'Gum from the spruce, bark from any birch. Birch Point is thick with them. Cook pitch and patch the seams.'],
   something_to_eat: ['Something to eat',
-    'Tom ate his fish raw. Do better: forage, boil water, cook, and sleep.',
-    'Tom ate his fish raw. Do better: forage, boil water, cook, and sleep.'],
+    'A hot supper and a dry bed would do me good. Forage for roots, boil water, cook a meal and get some sleep.',
+    'A hot supper and a dry bed would do me good. Forage for roots, boil water, cook a meal and get some sleep.'],
   a_proper_edge: ['A proper edge',
     'Tom left a hatchet head in the chopping block at the fallen-in hunt shack up the west shore. Give it a handle.',
     'Tom left a hatchet head in the chopping block at Chopping Block. Give it a handle.'],
@@ -67,8 +67,8 @@ const MAIN_CARDS: Record<string, [string, string, string]> = {
     'Tom ran the fast water with one float. A second float for the standing waves, a lamp for the fog, and a bearing from the fire tower on the fast lake’s east shore.',
     'Tom ran the fast water with one float. A second float for the standing waves, a lamp for the fog, and a bearing from Tower Landing.'],
   the_beacon: ['Bring him home',
-    'Tom is somewhere in the fog, keying three clicks at dusk. Stock the canoe, follow the clicks to the rock they come from, and light Dad’s fire at the cairn on the top shore.',
-    'Tom is somewhere in the fog, keying three clicks at dusk. Stock the canoe, follow the clicks to Whistle Rock, and light Dad’s fire at The Cairn.'],
+    'Tom is somewhere in the fog, keying three clicks at dusk. Stock the canoe, follow the clicks to the rock they come from, and light Dad’s signal fire at the cairn on the top shore.',
+    'Tom is somewhere in the fog, keying three clicks at dusk. Stock the canoe, follow the clicks to Whistle Rock, and light Dad’s signal fire at The Cairn.'],
 };
 
 /** A crew that has named nothing, and one that has named everywhere. */
@@ -102,15 +102,15 @@ describe('the twelve main cards, both forms (BUILD.md section 4)', () => {
   it('gives the objective lines BUILD.md writes, before and after', () => {
     const lines = (quest: QuestId) => [questWords(unnamed(), quest).objectives, questWords(allNamed(), quest).objectives];
     expect(lines('bail_out')).toEqual([
-      ['Bail the canoe nearly dry', 'Land at the lean-to east of the put-in'],
+      ['Bail the canoe nearly dry', 'Land at the lean-to across the bay'],
       ['Bail the canoe nearly dry', 'Land at First Fire'],
     ]);
     expect(lines('voices')[0]).toEqual(['Meet Tink at the logging camp on the west shore', 'Strip a copper coil', 'Find a battery',
       'Find the radio crystal in the logging camp’s office', 'Build the long hull', 'Build the radio']);
     expect(lines('through_the_narrows').map((form) => form[2])).toEqual(['Land below the fire tower', 'Land at Tower Landing']);
     expect(lines('the_beacon')).toEqual([
-      ['Stock 6 food that keeps and 6 clean water in the cargo', 'Follow the clicks to their rock', 'Find Tom', 'Light Dad’s fire at the cairn'],
-      ['Stock 6 food that keeps and 6 clean water in the cargo', 'Land on Whistle Rock', 'Find Tom', 'Light Dad’s fire at The Cairn'],
+      ['Stock 6 food that keeps and 6 clean water in the cargo', 'Follow the clicks to their rock', 'Find Tom', 'Light Dad’s signal fire at the cairn'],
+      ['Stock 6 food that keeps and 6 clean water in the cargo', 'Land on Whistle Rock', 'Find Tom', 'Light Dad’s signal fire at The Cairn'],
     ]);
     // The clicks come from Whistle Rock: the landing step goes there now, not to the cairn.
     expect(QUESTS.the_beacon.objectives[1]).toMatchObject({ type: 'land', islandId: 'whistle_rock' });
@@ -238,7 +238,7 @@ describe('the people and the coats (BUILD.md section 8)', () => {
   it('gives Wren and Tink a word about Tom, and each coat who they are to him', () => {
     expect(NPCS.wren.nodes.tom!.text).toBe('Red canoe, no float. I rang for him too. He said he would wave on his way back down. That was the 23rd. Nobody has waved.');
     expect(NPCS.wren.nodes.hub!.options.map((option) => option.text)).toContain('Did you see my brother?');
-    expect(NPCS.tink.nodes.tom!.text).toBe('Red canoe. I sold him nails for one float and told him two. He built it here that night by lamplight and was gone before I was up.');
+    expect(NPCS.tink.nodes.tom!.text).toBe('Red canoe. Wren helped him build one float. I told him he’d need two. He was gone before I was up.');
     expect(NPCS.tink.nodes.hub!.options.map((option) => option.text)).toContain('Did my brother come by?');
     expect(NPCS.odile.description).toBe('Has run the same trapline for fifty years. Knew your father.');
     expect(CHARACTER_IDS.map((id) => CAST[id].friend)).toEqual([
@@ -254,7 +254,7 @@ describe('the people and the coats (BUILD.md section 8)', () => {
 const FLOOD_WORDS = /\b(flood(ed|s)?|valley|drown(ed|ing)?|wrecks?|steeple|scrapyard|silos?|pylons?|bridge|quarry|orchard|marina|attic|belfry|vestry|high water|the water came|sunken|bottles?(?![[.])|home knoll|cabin roofs|bellkeeper|boathouse|high ridge)\b/i;
 /** The old place names, by their capitals: "the fog" and "the narrows" are weather and a lake word now. */
 const FLOOD_NAMES = /\b(Beacon|the Fog|the Narrows|the Reach)\b/;
-const RULED = [/like a drowned cat/g, /\bfloods (the canoe|any hull)\b/g, /'[^']*\.ts'/g];
+const RULED = [/^Into the Fog$/, /like a drowned cat/g, /\bfloods (the canoe|any hull)\b/g, /'[^']*\.ts'/g];
 const clean = (text: string): string => RULED.reduce((words, rule) => words.replace(rule, ''), text);
 const flooded = (text: string): boolean => FLOOD_WORDS.test(clean(text)) || FLOOD_NAMES.test(clean(text));
 

@@ -16,6 +16,7 @@
  */
 import { expect as baseExpect, test } from '@playwright/test';
 import type { Browser, BrowserContext, Page } from '@playwright/test';
+import { skipOpening, waitForLobby } from './put-in.ts';
 
 const BASE = process.env.PORTAGE_URL ?? 'http://localhost:5220';
 const SMALL = { width: 800, height: 450 };
@@ -39,9 +40,7 @@ async function arrive(context: BrowserContext, address: string, problems: string
   });
   page.on('pageerror', (error) => problems.push(`${who} pageerror: ${error.message}`));
   await page.goto(address);
-  await page.waitForFunction(() => (window as unknown as { portage?: unknown }).portage !== undefined);
-  await page.evaluate(() => document.fonts.ready);
-  await page.locator('.iw-lobby-col .iw-mi').first().waitFor();
+  await waitForLobby(page);
   return page;
 }
 
@@ -60,11 +59,12 @@ async function hostCrew(page: Page, name: string): Promise<string> {
   await card.getByRole('button', { name: 'New Game' }).click();
   await page.locator('.iw-panel-save_slots').getByRole('button', { name: 'New game here' }).first().click();
   await page.locator('.iw-panel-character_select .cs-start').click();
+  await skipOpening(page);
   await inGame(page);
   return code;
 }
 
-/** Open the invite link in this profile, type the name, pick, and be in the canoe. */
+/** Open the invite link in this profile, type the name, pick, and join the host on shore. */
 async function joinByLink(context: BrowserContext, code: string, name: string, problems: string[]): Promise<Page> {
   const page = await arrive(context, `${BASE}/?invite=${code}`, problems, name);
   const card = page.locator('.iw-panel-crew_join');

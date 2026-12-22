@@ -9,7 +9,10 @@ const controller = (options: Partial<InputOptions> = {}): InputController => new
 });
 
 const snapshot = (overrides: Partial<InputSnapshot> = {}): InputSnapshot => ({
-  mode: 'canoe', interactable: null, sailRaised: false, tools: ['bailing_can', 'stone_knife'], selectedTool: null, ...overrides,
+  mode: 'canoe', interactable: null, sailRaised: false, quick: [
+    { itemId: 'clean_water', count: 1, use: { type: 'use_quick', slot: 0, itemId: 'clean_water' } },
+    { itemId: 'berries', count: 2, use: { type: 'use_quick', slot: 1, itemId: 'berries' } },
+  ], ...overrides,
 });
 
 const node = (nodeId = 'driftwood_1', actionIndex = 0, available = true): Interactable => ({
@@ -140,16 +143,18 @@ describe('discrete presses', () => {
     expect(input.keyDown('Digit1', false, null)).toEqual([]);
   });
 
-  it('sends lantern, sail and tool keys as commands', () => {
+  it('sends lantern, sail and quick slot keys as commands', () => {
     const input = controller();
     expect(input.keyDown('KeyL', false, snapshot())).toEqual([{ type: 'command', command: { type: 'toggle_lantern' } }]);
     expect(input.keyDown('KeyV', false, snapshot())).toEqual([{ type: 'command', command: { type: 'set_sail', raised: true } }]);
     expect(input.keyDown('KeyV', false, snapshot({ sailRaised: true }))).toEqual([{ type: 'command', command: { type: 'set_sail', raised: false } }]);
-    expect(input.keyDown('Digit2', false, snapshot())).toEqual([{ type: 'command', command: { type: 'select_tool', toolId: 'stone_knife' } }]);
-    // The same key again puts the tool away; an empty slot does nothing.
-    expect(input.keyDown('Digit2', false, snapshot({ selectedTool: 'stone_knife' })))
-      .toEqual([{ type: 'command', command: { type: 'select_tool', toolId: null } }]);
+    expect(input.keyDown('Digit2', false, snapshot())).toEqual([{ type: 'command', command: { type: 'use_quick', slot: 1, itemId: 'berries' } }]);
+    expect(input.keyDown('Digit2', true, snapshot())).toEqual([]);
+    expect(input.keyDown('Digit1', false, snapshot())).toEqual([{ type: 'command', command: { type: 'use_quick', slot: 0, itemId: 'clean_water' } }]);
     expect(input.keyDown('Digit4', false, snapshot())).toEqual([]);
+    const remapped = controller({ keyBindings: { ...cloneKeyBindings(DEFAULT_KEY_BINDINGS), tool1: ['KeyZ'] } });
+    expect(remapped.keyDown('Digit1', false, snapshot())).toEqual([]);
+    expect(remapped.keyDown('KeyZ', false, snapshot())).toEqual([{ type: 'command', command: { type: 'use_quick', slot: 0, itemId: 'clean_water' } }]);
     // Lantern is a canoe key: on foot L means nothing.
     expect(input.keyDown('KeyL', false, snapshot({ mode: 'foot' }))).toEqual([]);
   });

@@ -113,6 +113,8 @@ describe('the card', () => {
     const state = newGame(7, { crew: 2 });
     const odile = spotPosition(ISLANDS_BY_ID.orchard_hill, NPCS.odile.spot);
     teleport(state, 'orchard_hill', odile.x + 1, odile.z + 1);
+    expect(dispatch(state, { type: 'talk', npcId: 'odile' }).ok).toBe(true);
+    dispatch(state, { type: 'end_dialogue' });
     expect(dispatch(state, { type: 'accept_quest', questId: 'odile_windfall' }).ok).toBe(true);
     expect(card(state, 0)).toEqual(['bail_out', 'odile_windfall']);
     expect(card(state, 1)).toEqual(['bail_out']);

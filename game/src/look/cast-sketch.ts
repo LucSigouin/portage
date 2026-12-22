@@ -15,8 +15,8 @@
  *   scale with the feet on one line, whoever is asked for and in whatever order.
  * - Everything made is disposed of and the context given back before it returns. The look's shared uniforms are
  *   kept and put back, whatever happens. The figures' material is the game's own and is left alone.
- * - The pen is the game's own (round 4: C, `bold`, or the one `?pen=` names), so a card and the figure in play read
- *   as one hand. C is full and even by itself. Only under `?pen=today` (the old, wandering pen) do the cards keep
+ * - The game's pen draws a supersampled still. Inside an ink id, small painted details such as buttons,
+ *   freckles and stitching keep their colour. Under `?pen=today` (the old, wandering pen) the cards keep
  *   their own fix (Luc: "make the outline of the character full not drawn"): no wander (`uWobble` 0 for the draw),
  *   one weight all round (`evenPen`) and `CAST_PEN.width`. Neither changes the pen.
  */
@@ -52,30 +52,47 @@ export interface CastSketchRequest {
  * its card. Null when no picture can be made (no 3D context, a size of nothing).
  */
 export function drawCastSketches(request: CastSketchRequest): HTMLCanvasElement[] | null {
+  if (request.pixelWidth < 1 || request.pixelHeight < 1) return null;
+  const cast = standingCast(request.seat);
+  try {
+    const camera = new THREE.PerspectiveCamera(CAST_VIEW.lens, Math.floor(request.pixelWidth) / Math.floor(request.pixelHeight), 0.05, 200);
+    const metres = castFrame(camera, [...cast.values()]);
+    const scene = new THREE.Scene();
+    scene.add(camera);
+    for (const figure of cast.values()) scene.add(figure.root);
+    return drawSketchBatch(request, scene, camera, metres, CAST_VIEW, request.characters.length, index => {
+      for (const [id, figure] of cast) figure.root.visible = id === request.characters[index];
+    });
+  } finally {
+    for (const figure of cast.values()) disposeFigure(figure);
+  }
+}
+
+/** The same supersampled, steady pen for the picker and the canoe paints.
+ * Keep one context for a whole sheet and restore the live game's uniforms. */
+export function drawSketchBatch(
+  request: Pick<CastSketchRequest, 'pixelWidth' | 'pixelHeight' | 'sheetHeight'>,
+  scene: THREE.Scene, camera: THREE.PerspectiveCamera, metres: number, view: { yaw: number; light: number },
+  count: number, show: (index: number) => void,
+): HTMLCanvasElement[] | null {
   const width = Math.floor(request.pixelWidth);
   const height = Math.floor(request.pixelHeight);
   if (!(width > 0 && height > 0)) return null;
+  const samples = portraitScale(width, height);
+  const renderWidth = width * samples;
+  const renderHeight = height * samples;
   const restore = keepUniforms(GU as unknown as Record<string, { value: unknown }>);
   const penScale = GU.uSc.value as number;
   let unpin: ((after: number) => void) | null = null;
   let uneven: (() => void) | null = null;
   let renderer: THREE.WebGLRenderer | null = null;
   let post: Post | null = null;
-  let cast: Map<CharacterId, Figure> | null = null;
   try {
-    // The figures and the one camera first: they need no graphics chip.
-    cast = standingCast(request.seat);
-    const camera = new THREE.PerspectiveCamera(CAST_VIEW.lens, width / height, 0.05, 200);
-    const metres = castFrame(camera, [...cast.values()]);
-    const scene = new THREE.Scene();
-    scene.add(camera);
-    for (const figure of cast.values()) scene.add(figure.root);
-
     // Noon on a clear, dry, windless day, whatever the game behind the screen is doing, the sun on the side shown.
     sketchDaylight();
-    GU.uLightDir.value.copy(sketchLight(new THREE.Vector3(...paletteAt(SKETCH_HOUR, 0, 0).lightDirection), CAST_VIEW));
+    GU.uLightDir.value.copy(sketchLight(new THREE.Vector3(...paletteAt(SKETCH_HOUR, 0, 0).lightDirection), view));
     // The pen's scale is the one of a window `sheetHeight` high, and its weight is one all round.
-    unpin = pinUniform(GU.uSc, request.sheetHeight / 1080);
+    unpin = pinUniform(GU.uSc, (request.sheetHeight * samples) / 1080);
     uneven = evenPen(CAST_PEN.weight);
 
     // The same chip as the game's own context. preserveDrawingBuffer: each frame is read back after it is drawn.
@@ -86,26 +103,27 @@ export function drawCastSketches(request: CastSketchRequest): HTMLCanvasElement[
     // The game's pen (`DEFAULT_PEN`, calm-hull) unless the address names another (the same switch the world view reads).
     const pen = parseDebugParameters(window.location.search).pen;
     post = createPost(renderer, camera, pen);
+    post.uniforms.uPortrait.value = true;
     // The game's own switches for a still picture (as the lobby's canoe): no line boil, no paper frame, no wash, no grain.
     post.pen.uBoil.value = 0;
     post.uniforms.uFrame.value = -0.5;
     post.uniforms.uPaperLeft.value = 0;
     post.uniforms.uWash.value = 0;
     post.uniforms.uGrain.value = 0;
-    post.setSize(width, height, 0.25, 2, width, height, 1);
+    post.setSize(renderWidth, renderHeight, 0.25, 1, width, height);
     // The game's pen for a figure this size on that window. A full pen (C) is the game's as it is; today's has no wander.
     post.pen.uWobble.value = CAST_PEN.wobble;
     post.pen.uLineW.value *= sketchPen(metres, height, request.sheetHeight) * castPenWidth(pen);
 
     const water = new THREE.Mesh();
     const pictures: HTMLCanvasElement[] = [];
-    for (const character of request.characters) {
+    for (let index = 0; index < count; index++) {
       const canvas = document.createElement('canvas');
       canvas.width = width;
       canvas.height = height;
       const context = canvas.getContext('2d', { willReadFrequently: true });
       if (!context) return null;
-      for (const [id, figure] of cast) figure.root.visible = id === character;
+      show(index);
       const frameOn = (clear: number): ImageData => {
         renderer!.setClearColor(clear, 1);
         post!.render(scene, camera, water, null, false, null, null, []);
@@ -125,19 +143,25 @@ export function drawCastSketches(request: CastSketchRequest): HTMLCanvasElement[
     }
     return pictures;
   } catch (error) {
-    console.info('Portage: the cast has no pictures, they could not be drawn.', error);
+    console.info('Portage could not draw the preview.', error);
     return null;
   } finally {
     uneven?.();
     unpin?.(penScale);
     restore();
-    if (cast) for (const figure of cast.values()) disposeFigure(figure);
     post?.dispose();
     if (renderer) {
       renderer.dispose();
       renderer.forceContextLoss();
     }
   }
+}
+
+// Resolve the colour and the pen together. A higher-resolution ID buffer alone
+// still leaves a single hard colour sample at each pixel of a sleeve or a face.
+// Limit the temporary surfaces to roughly one HD frame, reused for all four.
+export function portraitScale(width: number, height: number): number {
+  return Math.max(1, Math.min(4, Math.floor(Math.sqrt(2_073_600 / (width * height)))));
 }
 
 /**

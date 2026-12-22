@@ -11,6 +11,8 @@
  *
  * Every helper here also serves the bench's other verbs: stand by a survivor, take a node, build a piece.
  */
+import { CAMP_COSTS } from '../data/camp.ts';
+import type { CampStation } from '../data/camp.ts';
 import { createBotDriver } from '../bot/bot.ts';
 import {
   ATTACHMENTS, HULL_TIERS, ISLANDS_BY_ID, NODES, NPCS, QUESTS, RECIPES, RECIPE_IDS, TUNING, spotPosition,
@@ -146,6 +148,23 @@ export function toCanoe(state: GameState): void {
   beachAt(state, lead(state).islandId ?? state.canoe.lastBeached.islandId ?? 'home_knoll');
 }
 
+/** Put the same portable station a player can build within crafting reach. */
+export function standAtWorkshop(state: GameState, station: CampStation, how: string[]): boolean {
+  const existing = state.camp.find(piece => piece.station === station && piece.owner === lead(state).id);
+  if (existing?.position && existing.islandId) {
+    beachAt(state, existing.islandId);
+    const spot = freeSpotNear(existing.position.x, existing.position.z, 3);
+    if (!spot) return false;
+    teleport(state, existing.islandId, spot.x, spot.z);
+    return true;
+  }
+  toCanoe(state);
+  if (!existing) handOver(state, CAMP_COSTS[station]);
+  const result = dispatch(state, existing ? { type: 'unpack_camp' } : { type: 'build_camp', station });
+  how.push(result.ok ? `set up ${station} ashore` : `could not set up ${station}: ${result.reason}`);
+  return result.ok;
+}
+
 // --- Building -----------------------------------------------------------------------------------------------------
 
 /** Hand the player a cost, as finds do. Leftovers that did not fit go to the cargo. */
@@ -226,8 +245,7 @@ function doObjective(state: GameState, questId: QuestId, index: number, how: str
       break;
     }
     case 'smoke': {
-      if (!buildPiece(state, 'smoker', how)) return false;
-      toCanoe(state);
+      if (!standAtWorkshop(state, 'smoker', how)) return false;
       const recipeId = RECIPE_IDS.find((id) => RECIPES[id].station === 'smoker');
       if (!recipeId) return false;
       const recipe = RECIPES[recipeId];
@@ -265,7 +283,11 @@ function giveQuest(state: GameState, questId: QuestId, how: string[]): boolean {
     how.push(`${definition.name} is ${status}`);
     return false;
   }
-  if (definition.giver) standBy(state, definition.giver);
+  if (definition.giver) {
+    standBy(state, definition.giver);
+    if (!dispatch(state, { type: 'talk', npcId: definition.giver }).ok) return false;
+    dispatch(state, { type: 'end_dialogue' });
+  }
   const result = dispatch(state, { type: 'accept_quest', questId });
   how.push(result.ok ? `accepted ${definition.name}${definition.giver ? ` from ${NPCS[definition.giver].name}` : ''}` : `could not accept ${definition.name}: ${result.reason}`);
   return result.ok;

@@ -9,19 +9,15 @@ import { build, countIn, floatCanoeAt, give, newGame, run, runUntilFail, standOn
 /** Open water of the Reach and of the Narrows, asked of the lake country. They were (150, 100) and (150, -500) in the island valley: dry land now. */
 const REACH = openWater('reach');
 const NARROWS = openWater('narrows');
-/**
- * Stage 5: a capsize washes you to the nearest landing on the lake you went under on, never across land. In the
- * island valley every water was one sea, so these tests woke at the camp slept at (Home Knoll, Orchard Hill). The
- * place is worked out from the lake data, not typed in.
- */
-const REACH_LANDING = nearestLandingOn(REACH.x, REACH.z);
-const NARROWS_LANDING = nearestLandingOn(NARROWS.x, NARROWS.z);
+const REACH_LANDING = 'silo_twins';
+const NARROWS_LANDING = 'home_knoll';
 
 /** Afloat in the Reach in a bare canoe, loaded, about to go under. */
 function aboutToCapsize() {
   const state = newGame();
   state.canoe.hullTier = 2;
   build(state, 'cargo_rack');
+  standOn(state, REACH_LANDING);
   floatCanoeAt(state, REACH.x, REACH.z);
   state.weather.secondsRemaining = 99999;
   give(state, 'plank', 20, 'cargo');
@@ -47,8 +43,8 @@ describe('capsize', () => {
     expect(types).toContain('capsized');
     expect(types).toContain('washed_ashore');
 
-    // Wake at the nearest landing on the Reach's own lake (was: the respawn point, Home Knoll, a lake away by land)...
-    expect(REACH_LANDING).not.toBe('home_knoll');
+    // The destination is the last landing, even with a different shore closer.
+    expect(REACH_LANDING).not.toBe(nearestLandingOn(REACH.x, REACH.z));
     expect(state.players[0].mode).toBe('foot');
     expect(state.players[0].islandId).toBe(REACH_LANDING);
     // ...canoe beached beside you...
@@ -153,7 +149,7 @@ describe('respawn point', () => {
     expect(state.canoe.beached).toBe(true);
   });
 
-  it('a capsize under the canopy still washes up on its own lake, not where the canoe was last beached', () => {
+  it('a capsize under the canopy returns to the previous landing', () => {
     const state = newGame();
     state.canoe.hullTier = 2;
     build(state, 'canopy', 'outrigger_port');
@@ -162,8 +158,33 @@ describe('respawn point', () => {
     state.canoe.waterLevel = 99;
     const events = runUntilFail(state, {}, 5);
     expect(events.find((event) => event.type === 'washed_ashore')).toMatchObject({ cause: 'capsized', islandId: NARROWS_LANDING });
-    expect(NARROWS_LANDING).not.toBe('home_knoll');
+    expect(NARROWS_LANDING).not.toBe(nearestLandingOn(NARROWS.x, NARROWS.z));
     const berth = landingBerth(NARROWS_LANDING, 2);
     expect(Math.hypot(state.canoe.position.x - berth.x, state.canoe.position.z - berth.z)).toBeLessThan(0.01);
   });
+});
+
+it('returns to a real landing after a later scrape and a save, including before the first crossing', async () => {
+  const { serialize, deserialize } = await import('../src/save/index.ts');
+  for (const start of ['island', 'water'] as const) {
+    const game = start === 'island' ? newGame(7, { start: 'island' }) : newGame(7);
+    if (start === 'island') {
+      expect(dispatch(game, { type: 'board' }).ok).toBe(true);
+    } else {
+      standOn(game, 'cabin_roofs');
+      expect(dispatch(game, { type: 'board' }).ok).toBe(true);
+      expect(dispatch(game, { type: 'disembark' }).ok).toBe(true);
+      game.canoe.lastBeached = { ...landingBerth('home_knoll', 0), islandId: 'home_knoll' };
+    }
+    const stop = game.canoe.lastLanding ?? game.canoe.lastBeached;
+    floatCanoeAt(game, REACH.x, REACH.z);
+    const saved = deserialize(serialize(game, 1));
+    if (!saved.ok) throw Error(saved.reason);
+    saved.state.canoe.waterLevel = 100;
+    runUntilFail(saved.state, {}, 1);
+    expect(saved.state.canoe.lastBeached.islandId).toBe(stop.islandId);
+    expect(saved.state.canoe.position.x).toBeCloseTo(stop.x, 3);
+    expect(saved.state.players[0].mode).toBe('foot');
+    expect(dispatch(saved.state, { type: 'board' }).ok).toBe(true);
+  }
 });

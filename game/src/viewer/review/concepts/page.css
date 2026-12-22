@@ -1,0 +1,131 @@
+:root {
+  --ink:#173f3c;
+  --rust:#a0391e;
+  --rule:#c5d2cb;
+  --fell:'IM Fell English',Georgia,serif;
+  --hand:Kalam,cursive;
+  font:16px/1.4 -apple-system,BlinkMacSystemFont,sans-serif;
+  color:var(--ink);
+  background:#f6faf8;
+}
+* {box-sizing:border-box}
+[hidden]{display:none!important}
+body {margin:0 auto;width:min(92%,1380px);padding-bottom:20px}
+body::before {content:'';position:fixed;inset:0;pointer-events:none;background:url('/trip/paper.png');opacity:.1;mix-blend-mode:multiply;z-index:-1}
+h1,h2,figure {margin:0;font-weight:400}
+button {border:0;cursor:pointer;background:none;font:inherit;color:inherit;padding:0;touch-action:manipulation}
+button:focus-visible {outline:3px solid #c34927;outline-offset:3px;box-shadow:0 0 0 4px white}
+button:disabled {cursor:default}
+button svg:not(.iw-ico) {width:1.4em;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+header,h1,#clean,figcaption,figcaption button,nav button,.compass,.parts,.parts span,.audio,.audio button,.dialogue {display:flex;align-items:center}
+header {justify-content:space-between;border-bottom:1px solid var(--rule);height:clamp(72px,10vh,106px)}
+h1 {gap:9px;font:40px/1 var(--fell);letter-spacing:-.04em}
+h1 span {font:20px/1 var(--hand);color:#48655c;letter-spacing:0;margin:7px 0 0 14px;padding-left:22px;border-left:1px solid #97aca4}
+#clean {gap:10px;min-height:44px;font-weight:550;font-size:15px}
+#clean[aria-pressed=true],#clean:hover,figcaption button:hover {color:var(--rust)}
+#clean[aria-pressed=true] {text-decoration:underline;text-underline-offset:6px}
+main {display:grid;grid-template-columns:1.95fr 1fr;gap:clamp(26px,3.3vw,64px);margin-top:clamp(26px,5vh,60px);align-items:start}
+#stage {position:relative;container-type:inline-size;box-shadow:0 9px 19px -12px #0e312ecc}
+.painting {display:block;background-size:cover;aspect-ratio:1.5;border-radius:3px}
+.crossing {background-image:url('./trout-dam.jpg')}
+.map {background-image:url('./chart.jpg')}
+.build {background-image:url('./landing.jpg')}
+.build.fitted {background-image:url('./outrigger.jpg')}
+.stories {background-image:url('./odile.jpg')}
+figcaption {gap:8px;min-height:64px;color:var(--rust);font:clamp(17px,1.55vw,22px)/1.28 var(--hand)}
+#note {margin-right:auto}
+figcaption button {width:44px;height:44px;flex:none;justify-content:center;color:var(--ink)}
+nav {display:grid;grid-template-rows:repeat(4,1fr);min-height:100%}
+nav button {position:relative;text-align:left;gap:clamp(14px,1.4vw,24px);padding:16px 0;border-bottom:1px solid var(--rule);font-size:clamp(14px,1.14vw,17px);line-height:1.45;color:#385751;text-wrap:pretty}
+nav button:first-child {border-top:1px solid var(--rule)}
+nav b {display:block;margin-bottom:6px;font:clamp(23px,2.25vw,34px)/1.1 var(--fell);letter-spacing:-.026em;color:var(--ink)}
+nav .painting {width:26%;flex:none}
+nav button:hover b,nav [aria-current=true] b {color:var(--rust)}
+nav [aria-current=true] .painting {outline:2px solid #ad4a2e;outline-offset:3px;transform:rotate(-2deg)}
+#overlay {position:absolute;inset:0;font:clamp(14px,2.7cqw,24px)/1.15 var(--fell)}
+#overlay svg:not(.route) {width:1.8em;height:1.8em;display:block}
+#overlay button {min-height:42px}
+.paper,.dark {position:absolute;box-shadow:0 3px 8px #12272c4f;border-radius:6px}
+.paper {background:#f3ebd9 url('/trip/paper.png');background-blend-mode:multiply;border:1px solid #2a2b33;color:#2a2b33}
+.dark {background:#102f2df2;color:#fffae6;border:1px solid #fff6d789}
+.activities {right:2.8%;top:50%;transform:translateY(-50%);padding:.2em .5em}
+.activities button {display:grid;justify-items:center;align-content:center;gap:.12em;min-width:2.35em;padding:.38em .08em}
+.activities button+button {border-top:1px solid #8c674661}
+.activities button:hover,.recipe [data-action=info]:hover {color:var(--rust);text-decoration:underline}
+.find {transform:translate(-50%,-100%);padding:.45em .75em;white-space:nowrap}
+.find::after {position:absolute;content:'';top:100%;left:calc(50% - 7px);border:7px solid transparent;border-top-color:#102f2d}
+.find[data-at=fish] {left:19%;top:83%}
+.find[data-at=cook] {left:56%;top:44%}
+.find[data-at=scout] {left:81.5%;top:31%}
+.compass {top:4%;left:15%;width:70%;justify-content:space-evenly;font-size:.9em;background-image:repeating-linear-gradient(90deg,transparent 0 3.2%,#efebd484 3.2% calc(3.2% + 1px));background-size:100% 12%;background-repeat:no-repeat}
+.compass button {font:bold 1.5em/1 var(--hand);position:relative;width:2em;isolation:isolate}
+.compass button::before {content:'';position:absolute;width:1.16em;aspect-ratio:1;top:50%;left:50%;transform:translate(-50%,-50%) rotate(45deg);background:#b53b2c;border:1px solid #f8f5dc;border-radius:46% 46% 4% 46%;z-index:-1}
+.compass [data-action=crew]::before {background:#147670}
+.compass [data-action=quest] {color:#402907}
+.compass [data-action=quest]::before {background:#ffc747}
+.compass button:hover::before {outline:2px solid white}
+.route {position:absolute;inset:0;fill:none;stroke:#fff4c9;stroke-width:7;stroke-dasharray:10 14;stroke-linecap:round;pointer-events:none;filter:drop-shadow(0 1px 1px #102924)}
+.waypoint {position:absolute;left:33.2%;top:33.2%;transform:translate(-50%,-100%);background:#ffc747;color:#402907;border:1px solid #402907;border-radius:50% 50% 10%;text-align:center;width:1.45em;font:bold 1.3em/1.4 var(--hand);box-shadow:0 2px 3px #10292480}
+.waypoint[data-at=side] {left:32.1%;top:76.7%;background:#b53b2c;color:white}
+.waypoint[data-at=crew] {left:51.5%;top:42.6%;background:#147670;color:white}
+.pilot {bottom:3%;right:4%;padding:.5em .8em}
+.pilot::before {content:'';display:inline-block;width:.56em;aspect-ratio:1;border-radius:50%;margin-right:.5em;background:#ccc}
+.pilot[aria-pressed=true]::before {background:#bfe892}
+.recipe {width:39%;right:3%;top:5%;padding:.75em;text-align:center}
+.recipe h2 {font:1.2em/1.1 var(--fell)}
+.parts,.categories {border-top:1px solid #8866426b;margin-top:.55em;padding-top:.45em}
+.parts {justify-content:space-around}
+.parts span {flex-direction:column;gap:.1em}
+.categories {display:grid;grid-template-columns:1fr 1fr;gap:.4em;font-size:.86em}
+.categories svg {margin:0 auto}
+.recipe button {width:100%}
+.recipe [data-action=info] {font:.85em var(--hand);text-decoration:underline;text-underline-offset:3px}
+.recipe [data-action=fit],.dialogue button {padding:.44em .6em;background:#165449;color:#fffbe9;border-radius:4px}
+.recipe [data-action=fit]:enabled:hover {background:#862d16}
+.audio {top:4%;right:3%;padding-left:.8em}
+.audio span {padding-right:.5em}
+.audio button {justify-content:center;width:max(44px,2.5em);border-left:1px solid #fff3cf55}
+#overlay .audio svg {width:1.2em}
+.audio button[aria-pressed=false] path:last-child,.audio button[aria-pressed=true] path:first-of-type {display:none}
+.audio button[aria-pressed=true],.audio button:hover {color:#ffcf80}
+.dialogue {bottom:5%;left:5%;width:90%;padding:.65em .85em;gap:1em;justify-content:space-between}
+.dialogue strong {display:block;color:#ffd384;font:1em var(--hand)}
+.dialogue button {background:#fff2d1;color:var(--ink);flex:none}
+.dialogue button:hover {background:#ffd384}
+.dialogue button:disabled {opacity:.6}
+@media(min-width:901px) and (max-width:1160px) {
+  main {grid-template-columns:1.75fr 1fr}
+  nav button {padding:12px 0;line-height:1.35}
+  nav .painting {width:24%}
+}
+@media(max-width:900px) {
+  body {max-width:685px}
+  header {height:68px}
+  h1 {font-size:32px;gap:5px}
+  h1 img {width:31px;height:31px}
+  h1 span {font-size:16px;margin:4px 0 0 6px;padding-left:11px}
+  #clean {font-size:14px;gap:6px}
+  main {display:block;margin-top:18px}
+  figcaption {min-height:58px;gap:0;font-size:16px}
+  nav button {padding:13px 3px;gap:16px;line-height:1.35}
+  nav .painting {width:min(25%,118px)}
+  nav b {margin-bottom:2px}
+}
+@media(max-width:520px) {
+  .recipe {width:44%;top:50%;transform:translateY(-50%);padding:.48em}
+  .categories {row-gap:.15em}
+  .compass {left:6%;width:88%;top:3%}
+  .dialogue {gap:.35em;left:3%;width:94%}
+  .dialogue button {max-width:6.8em}
+  .activities {display:flex;top:auto;bottom:5%;transform:none;padding:.18em .15em} 
+  .activities button+button {border:0;border-left:1px solid #8c674661}
+  .activities button {min-width:46px;padding:.16em .08em}
+}
+@media(max-width:380px) {
+  h1 span {font-size:14px;margin-left:1px;padding-left:6px}
+  #overlay {font-size:13px}
+  .recipe {width:48%}
+  .categories {padding-top:2px;margin-top:2px}
+  .recipe h2 {font-size:1.05em}
+  .activities button {min-width:44px;padding:.1em .08em}
+}

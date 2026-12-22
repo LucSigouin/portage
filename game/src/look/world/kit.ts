@@ -141,7 +141,7 @@ export function ladder(builder: Builder, from: Triple, to: Triple, across: Tripl
 export interface Site {
   island: IslandDefinition | null;
   /** Height of the rules' ground at a point in the landmark's own frame, above the landmark's origin. */
-  ground(x: number, z: number): number;
+  ground(x: number, z: number, height?: (x: number, z: number) => number): number;
   /** Height of the still water in the landmark's own frame. */
   water: number;
 }
@@ -156,7 +156,7 @@ export function siteAt(island: IslandDefinition, landmark: LandmarkDefinition): 
   return {
     island,
     water: -origin,
-    ground: (x, z) => terrainHeight(spot.x + x * cosine + z * sine, spot.z - x * sine + z * cosine) - origin,
+    ground: (x, z, height = terrainHeight) => height(spot.x + x * cosine + z * sine, spot.z - x * sine + z * cosine) - origin,
   };
 }
 

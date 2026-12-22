@@ -7,6 +7,7 @@
  */
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { bailAtPutIn, boardAtPutIn, skipOpening } from './put-in.ts';
 
 const BASE = process.env.PORTAGE_URL ?? 'http://localhost:5220';
 
@@ -70,6 +71,8 @@ async function open(page: Page, query: string): Promise<string[]> {
   page.on('pageerror', (error) => problems.push(`pageerror: ${error.message}`));
   await page.goto(`${BASE}/${query}`);
   await page.waitForFunction(() => (window as unknown as { portage?: unknown }).portage !== undefined);
+  // The debug handle exists before the first paint. Keys belong to the loading card until then.
+  await page.locator('#loading').waitFor({ state: 'detached', timeout: 45_000 });
   await page.waitForTimeout(500);
   return problems;
 }
@@ -97,7 +100,9 @@ test('W paddles, D steers to starboard, R bails', async ({ page }) => {
   const problems = await open(page, '?at=quest1');
   const start = await read(page);
   expect(start).toMatchObject({ screen: 'game', mode: 'canoe', beached: false });
-  expect(start.waterLevel).toBeGreaterThan(55);
+  // This checkpoint is already afloat. Allow the leak during the browser's first few frames.
+  expect(start.waterLevel).toBeGreaterThanOrEqual(30);
+  expect(start.waterLevel).toBeLessThan(33);
 
   await hold(page, 'KeyW', 2500);
   const paddled = await read(page);
@@ -158,8 +163,9 @@ test('one press of F scavenges a node: no holding, and holding does not repeat i
     const { session } = (window as unknown as { portage: { session: any } }).portage;
     const data = await import('/src/data/index.ts');
     const sim = await import('/src/sim/index.ts');
-    const game = session.game;
+    const game = session.game as import('../../game/src/sim/index.ts').GameState;
     const player = game.players[0];
+    if (!player.islandId) throw new Error('The island shot must start on land');
     for (const entry of data.NODES_BY_ISLAND[player.islandId]) {
       if (entry.reach !== 'foot') continue;
       const x = entry.position.x + 0.5;
@@ -256,12 +262,13 @@ test('every panel key opens its panel and pauses; Esc closes, then pauses', asyn
   expect(await read(page)).toMatchObject({ panels: [], paused: false });
 });
 
-test('the canoe builder opens on B once the canoe is on the beach', async ({ page }) => {
+test('B opens the shore workshop and the beached canoe can be upgraded in its builder', async ({ page }) => {
   await open(page, '?shot=island&live=1');
   expect(await read(page)).toMatchObject({ mode: 'foot', beached: true });
   await tap(page, 'KeyB');
   expect((await read(page)).panels).toEqual(['canoe_builder']);
-  await expect(page.locator('.iw-panel-canoe_builder')).toContainText('Hull: Patched canoe');
+  await page.locator('.iw-panel-canoe_builder').getByRole('button', { name: /^Canoe builder/ }).click();
+  await expect(page.locator('.iw-panel-canoe_builder')).toContainText('Patched canoe');
 });
 
 test('a key rebound in the settings drives the canoe, and survives a reload', async ({ page }) => {
@@ -290,7 +297,8 @@ test('a key rebound in the settings drives the canoe, and survives a reload', as
   await page.getByRole('button', { name: 'New game here' }).first().click();
   // The pick screen: start as whoever is marked.
   await page.locator('.iw-panel-character_select .cs-start').click();
-  await page.waitForTimeout(300);
+  await skipOpening(page);
+  await boardAtPutIn(page, 'KeyL');
   expect((await read(page)).screen).toBe('game');
   const start = await read(page);
   await hold(page, 'KeyW', 1500); // W no longer paddles
@@ -334,9 +342,12 @@ test('a new game from the lobby is saved, and Continue brings it back', async ({
   await page.getByRole('button', { name: 'New game here' }).nth(1).click();
   // The pick screen: start as whoever is marked.
   await page.locator('.iw-panel-character_select .cs-start').click();
-  await hold(page, 'KeyR', 2500);
+  await skipOpening(page);
+  expect(await read(page)).toMatchObject({ mode: 'foot', beached: true });
+  expect((await read(page)).waterLevel).toBe(30);
+  await bailAtPutIn(page);
   const played = await read(page);
-  expect(played.waterLevel).toBeLessThan(57);
+  expect(played.waterLevel).toBe(0);
   await tap(page, 'Escape');
   await page.getByRole('button', { name: 'Save and quit to the lobby' }).click();
   await page.getByRole('button', { name: 'Save and quit', exact: true }).click();
@@ -345,7 +356,11 @@ test('a new game from the lobby is saved, and Continue brings it back', async ({
   await page.reload();
   await page.waitForFunction(() => (window as unknown as { portage?: unknown }).portage !== undefined);
   await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.locator('.iw-put-in[data-phase="sight"]')).toBeVisible();
+  await expect(page.locator('.iw-cinema')).toHaveCount(0);
   const resumed = await read(page);
-  expect(resumed.screen).toBe('game');
+  expect(resumed).toMatchObject({ screen: 'game', mode: 'foot', beached: true });
+  expect(resumed.playerX).toBeCloseTo(played.playerX);
+  expect(resumed.playerZ).toBeCloseTo(played.playerZ);
   expect(resumed.waterLevel).toBeCloseTo(played.waterLevel, 0);
 });

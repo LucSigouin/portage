@@ -4,6 +4,11 @@
  * A change to any of these strands every player's saves and settings: `tests/storagekeys.test.ts` pins them.
  * A new storage name goes here, never as a `'portage.…'` string elsewhere: the test reads the source for those.
  */
+// The asset library is separate from game saves. Keep its existing favourites across releases.
+export const LIBRARY_FAVORITES_KEY = 'portage.library.favorites';
+
+// Local field notes accompany each numbered slot, independently of the game's save envelope.
+export const EXPEDITION_PREFIX = 'portage.expedition.';
 export const STORAGE_KEYS = {
   /** Read once to learn whether the browser lets the page use storage (`main.ts`). */
   probe: 'portage.probe',

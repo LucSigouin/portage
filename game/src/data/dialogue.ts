@@ -1,3 +1,4 @@
+import { SIGNAL_FIRE_SPOT } from './world.ts';
 import type { DialogueNode, DialogueOption, NpcDefinition, NpcId, QuestId, QuestStatus } from './types.ts';
 
 const node = (id: string, text: string, options: DialogueOption[]): DialogueNode => ({ id, text, options });
@@ -22,7 +23,7 @@ const ODILE: NpcDefinition = {
   ],
   nodes: nodes([
     node('meet',
-      'Well. Another canoe. The last one through was a red one, a week ago, and it has not come back down, so you will forgive me for staring. Sit. You look like you have been eating cattails.',
+      'Well. Another canoe. The last one through was a red one, two days ago, and it has not come back down, so you will forgive me for staring. Sit. You look like you have been eating cattails.',
       [{
         text: 'I have been eating cattails.',
         next: 'welcome',
@@ -138,7 +139,7 @@ const WREN: NpcDefinition = {
       'Camp Nine, up the west shore. Tink winters there and can build anything except a tidy pile. Past her the lake squeezes into the Draw, and past the Draw the water runs. It stands up in there. One float will not do. And past that, the fog. I have watched boats paddle into it and come back out an hour later swearing they never turned.',
       [{ text: 'So I need a light. And something to steer by.', next: 'hub' }]),
     node('rope_offer',
-      'It is down to three strands and a prayer. If it parts, the dock loses its bell. Four lengths of good rope and I can splice a new one. I have a pennant you can fly for it. Red. You will be seen.',
+      'It is down to three strands and a prayer. If it parts, the dock loses its bell. Four lengths of good rope and I can splice a new one. I’ve got something put by for the boat that saves this bell.',
       [
         { text: 'Four lengths. I will bring them.', next: 'hub', effects: [{ type: 'accept_quest', questId: 'wren_bell_rope' }] },
         { text: 'When I can spare it.', next: 'hub' },
@@ -177,7 +178,7 @@ const TINK: NpcDefinition = {
         { text: 'How did you end up here?', next: 'here' },
         { text: 'Did my brother come by?', next: 'tom' },
         { text: 'Tell me about the radio again.', next: 'radio' },
-        { text: 'Could I have a forge of my own?', next: 'hot_offer', condition: whenQuest('tink_hot_work', 'available') },
+        { text: 'How do you get so much out of that scrap?', next: 'hot_offer', condition: whenQuest('tink_hot_work', 'available') },
         {
           text: 'Charcoal and scrap, as agreed.', next: 'hot_done', condition: whenQuest('tink_hot_work', 'ready'),
           effects: [{ type: 'turn_in_quest', questId: 'tink_hot_work' }],
@@ -190,7 +191,7 @@ const TINK: NpcDefinition = {
         goodbye('Back to it, then.'),
       ]),
     node('tom',
-      'Red canoe. I sold him nails for one float and told him two. He built it here that night by lamplight and was gone before I was up.',
+      'Red canoe. Wren helped him build one float. I told him he’d need two. He was gone before I was up.',
       [{ text: 'He never listens.', next: 'hub' }]),
     node('here',
       'I came up to prospect forty years ago and the camp shut the year after. Nobody came back for the gear, so I stayed with it. Somebody has to keep the batteries charged.',
@@ -199,14 +200,14 @@ const TINK: NpcDefinition = {
       'Long hull first, a set needs a dry shack on the stern. Coil from any motor with the wrench. Battery from the generator or the crawler. Wire is everywhere. The crystal is the hard one: the camp office, door rusted shut. Bring a bar.',
       [{ text: 'Long hull, then the shack.', next: 'hub' }]),
     node('hot_offer',
-      'My old bellows are hanging on the jammer. I will part with them for fuel and stock: four charcoal, six scrap. Then stone and clay on your starboard deck and you are a blacksmith.',
+      'Four charcoal and six scrap. Bring me that and I’ll show you how to get twice the hardware out of a batch.',
       [
         { text: 'Four charcoal, six scrap. Deal.', next: 'hub', effects: [{ type: 'accept_quest', questId: 'tink_hot_work' }] },
         { text: 'Let me think about it.', next: 'hub' },
       ]),
     node('hot_done',
-      'That will see me through the month. Bellows are yours. Oil the leather or I will hear about it.',
-      [{ text: 'I will oil the leather.', next: 'hub' }]),
+      'That will see me through the month. Now watch the offcuts. Fold them back while they’re hot and you get four fittings where you used to get two.',
+      [{ text: 'Four instead of two. Got it.', next: 'hub' }]),
     node('lifting_offer',
       'Loads. Four that I know of, gone to the bottom: a chest off the depot skids, Wren’s outboard, a cook’s crate off our own landing, and now your brother’s pack in the fast water. Floats on every one. Build a winch on that long bow, bring one up, and show me. I have been carving something for whoever manages it.',
       [
@@ -221,7 +222,7 @@ const TINK: NpcDefinition = {
 
 /**
  * Tom, your brother (LORE.md ending A, BUILD.md section 8): on Whistle Rock by the red canoe, the ankle splinted with a
- * paddle shaft. Every line is the build sheet's, word for word. He sits on one spot like everyone else, beside the canoe
+ * paddle shaft. He sits on one spot like everyone else, beside the canoe
  * with a clear look down to the landing (`tests/tom.test.ts` holds the spot to dry, level ground with that view).
  */
 const TOM: NpcDefinition = {
@@ -244,10 +245,10 @@ const TOM: NpcDefinition = {
       'Reef. I knew the way, so I did not look. Bow split, I went in to the knee and the ankle went. Four days of perch and three clicks a night. Your set is the first thing that ever answered.',
       [{ text: 'We are getting you home.', next: 'fire' }]),
     node('fire',
-      'Not in that. Light Dad’s fire first. It is laid at the cairn on the top shore, and his stone is on top. The plane crosses on the first. One big smoky fire and they come down. Go on. I am not going anywhere.',
+      'Remember the signal fire Dad laid at the cairn? Light it for me. The pilot will see the smoke.',
       [{ text: 'Back soon.', next: null }]),
     node('hub',
-      'Fire first. The cairn, top shore. I will keep the loon company.',
+      'Light Dad’s fire at the cairn, top shore. I’ll keep the loon company.',
       [{ text: 'On my way.', next: null }]),
     node('after',
       'They saw it. They will come down for me in the morning. Sit a minute.',
@@ -268,6 +269,27 @@ const TOM: NpcDefinition = {
   ]),
 };
 
-export const NPCS: Record<NpcId, NpcDefinition> = { odile: ODILE, wren: WREN, tink: TINK, tom: TOM };
+const DAD: NpcDefinition = {
+  id: 'dad',
+  name: 'Dad’s voice',
+  description: 'A memory of Dad teaching his boys to signal for help.',
+  iconId: 'npc_dad',
+  islandId: 'the_beacon',
+  spot: SIGNAL_FIRE_SPOT,
+  entries: [
+    { condition: { flags: ['beacon_lit'] }, nodeId: 'home' },
+    { nodeId: 'meet' },
+  ],
+  nodes: nodes([
+    node('meet',
+      'If you ever need help, boys, get the fire going. Lay green boughs on top. A pilot can see that smoke for miles.',
+      [goodbye('I remember, Dad.')]),
+    node('home',
+      'One stone every summer, boys. Someday you’ll be bringing your own kids up here.',
+      [goodbye('We’ll be back, Dad.')]),
+  ]),
+};
 
-export const NPC_IDS: NpcId[] = ['odile', 'wren', 'tink', 'tom'];
+export const NPCS: Record<NpcId, NpcDefinition> = { odile: ODILE, wren: WREN, tink: TINK, tom: TOM, dad: DAD };
+
+export const NPC_IDS: NpcId[] = ['odile', 'wren', 'tink', 'tom', 'dad'];

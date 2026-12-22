@@ -7,7 +7,15 @@ import { LAST_ACT } from '../data/lastact.ts';
 import { emit } from './inventory.ts';
 import type { GameState } from './types.ts';
 
-/** Dad's fire was lit just now (the last main quest is done). Kept once: lighting it again is not a thing. */
+/** The crew has followed the signal to Tom and has supplies for the way back. */
+export function dadAtCairn(state: GameState): boolean {
+  const quest = state.quests?.the_beacon;
+  if (!quest) return false;
+  return quest.status === 'completed' || (quest.status === 'active' && quest.progress[0] >= 12
+    && quest.progress[1] >= 1 && quest.progress[2] >= 1 && quest.progress.length === 4);
+}
+
+/** The crew lights the signal as they remember Dad. The flight is an epilogue. */
 export function markBeaconLit(state: GameState): void {
   if (state.beaconLitAt === undefined) state.beaconLitAt = state.time;
 }

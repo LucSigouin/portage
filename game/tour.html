@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en-CA">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <title>Portage · On the water</title>
+  <link rel="icon" href="/favicon.svg">
+  <link rel="stylesheet" href="./src/viewer/review/tour/tour.css">
+</head>
+<body>
+  <main>
+    <div class="stage">
+      <iframe id="game" title="Live Portage preview" src="./?fieldtest=1&amp;shot=animals&amp;live=1&amp;seed=3" tabindex="-1" inert></iframe>
+      <div id="print" hidden></div>
+      <div id="loading" role="status"><img src="/trip/loon.svg" alt=""><p>Putting in…</p></div>
+    </div>
+    <footer>
+      <nav id="tracks" aria-label="Jump to a scene"></nav>
+      <div class="deck">
+        <div class="transport">
+          <button id="prev" aria-label="Previous scene" title="Previous scene (←)"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+          <button id="play" aria-label="Pause tour" title="Pause tour (Space)">
+            <svg viewBox="0 0 24 24" class="pause"><path d="M8 5v14M16 5v14" stroke-width="4"/></svg>
+            <svg viewBox="0 0 24 24" class="resume"><path d="M6 4l14 8-14 8z" fill="currentColor"/></svg>
+          </button>
+          <button id="next" aria-label="Next scene" title="Next scene (→)"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+        </div>
+        <div class="copy" aria-live="polite" aria-atomic="true">
+          <h1><span id="title">On the water</span> <span id="count"></span></h1>
+          <p id="note">A silent tour of Portage</p>
+        </div>
+        <div class="tools">
+          <button id="replay" title="Replay this scene" aria-label="Replay this scene"><svg viewBox="0 0 24 24"><path d="M3 4v6h6M3.5 10A9 9 0 1 1 4 17"/></svg></button>
+          <label><svg viewBox="0 0 24 24"><path d="M3 6h2m4 0h12M3 12h2m4 0h12M3 18h2m4 0h12"/></svg>Scenes<select id="chapters" aria-label="Choose a scene"></select></label>
+          <button id="try" title="Take control of the current scene">Explore</button>
+        </div>
+      </div>
+    </footer>
+  </main>
+  <script type="module" src="./src/viewer/review/tour/main.ts"></script>
+</body>
+</html>

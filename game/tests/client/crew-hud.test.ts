@@ -221,11 +221,42 @@ describe('notes for the whole crew', () => {
     expect(told[0]).toEqual(['Player 2 made a new tool: Stone knife']);
     expect(told[2]).toEqual(told[0]);
     expect(told[3]).toEqual(told[0]);
-    // The maker reads it as theirs, beside their own bench note.
-    expect(told[1]).toContain('You made a new tool: Stone knife');
-    expect(told[1]).toContain('Made 1 x Stone knife');
+    // The shared belt note already says who made it, even on the maker's own screen.
+    expect(told[1]).toEqual(['You made a new tool: Stone knife']);
     // The note keeps the tool's icon.
     expect(toastsForPlayer(events, state, 0)[0]!.itemId).toBe('stone_knife');
+  });
+
+  it('shows just the knife and the rope when finishing An edge first', () => {
+    const state = newGame();
+    standOn(state, 'home_knoll');
+    state.quests.bail_out.status = 'completed';
+    state.quests.first_haul.status = 'active';
+    state.quests.first_haul.progress = [3, 4, 0];
+    state.players[0].backpack.push({ itemId: 'driftwood', count: 2 }, { itemId: 'fiber', count: 2 });
+    const events = knifeMadeBy(state, 0);
+    expect(events).toContainEqual(expect.objectContaining({ type: 'quest_advanced', questId: 'first_haul', objectiveIndex: 2 }));
+    expect(toastsForPlayer(events, state, 0).map(note => note.text)).toEqual([
+      'New tool: Stone knife', '+1 Rope',
+    ]);
+  });
+
+  it('keeps another maker’s craft and the reward destination without repeating objectives', () => {
+    const state = newGame(7, { crew: 2 });
+    standOn(state, 'home_knoll');
+    const events: GameEvent[] = [
+      { type: 'crafted', recipeId: 'stone_knife', playerId: 0, count: 1 },
+      { type: 'item_gained', itemId: 'stone_knife', container: 'belt', playerId: 1, count: 1 },
+      { type: 'quest_advanced', questId: 'first_haul', objectiveIndex: 0, progress: 3, required: 3 },
+      { type: 'item_gained', itemId: 'rope', container: 'cargo', playerId: 0, count: 1 },
+    ];
+    expect(toastsForPlayer(events, state, 0).map(note => note.text)).toEqual([
+      'Made 1 x Stone knife', 'Player 2 found a new tool: Stone knife', '+1 Rope · In canoe',
+    ]);
+    expect(toastsForPlayer([
+      { type: 'quest_advanced', questId: 'first_haul', objectiveIndex: 2, progress: 1, required: 1 },
+      { type: 'quest_ready', questId: 'odile_windfall' },
+    ], state, 0)).toEqual([]);
   });
 
   it('a tool or a key item that was found says "found", with the finder\'s label', () => {

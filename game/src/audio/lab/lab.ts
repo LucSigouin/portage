@@ -21,7 +21,7 @@ import type { LayerInputs } from '../layers.ts';
 import { dayPhase } from '../music.ts';
 import { VOICE_LIMITS } from '../voices.ts';
 import type { BusName } from '../voices.ts';
-import { LAB_SOUNDS, WORLD_PRESETS, cueSeconds, nodeOfType } from './catalogue.ts';
+import { BRUSH_EXAMPLES, LAB_SOUNDS, WORLD_PRESETS, cueSeconds, nodeOfType } from './catalogue.ts';
 import type { LabSound } from './catalogue.ts';
 import { DEFAULT_VOLUMES, formatDecibels, offlineRenderingAvailable, runSelfTest, toDecibels } from './selftest.ts';
 import type { SelfTestRow } from './selftest.ts';
@@ -453,12 +453,23 @@ function play(sound: LabSound): void {
   else inspector.playCue(sound.request);
 }
 
+function flushAnimal(sound: (typeof BRUSH_EXAMPLES)[number]): void {
+  if (scene !== 'game') setScene('game');
+  engine.handleEvents([sound.event]);
+}
+
 function buildSounds(): void {
   const groups = new Map<string, HTMLElement[]>();
   for (const sound of LAB_SOUNDS) {
     const node = button(sound.label, () => play(sound));
     node.title = sound.event ? `event: ${sound.event.type}, cue: ${sound.request.cue}` : `cue: ${sound.request.cue}`;
     groups.set(sound.group, [...(groups.get(sound.group) ?? []), node]);
+  }
+  const country = groups.get('The country')!;
+  for (const sound of BRUSH_EXAMPLES) {
+    const node = button(sound.label, () => flushAnimal(sound));
+    node.title = `Ambience · ${sound.event.distance} m to the ${sound.event.pan < 0 ? 'left' : 'right'}`;
+    country.push(node);
   }
   mount('sounds', panel('3. One-shots', 'Each button sends the real game event. Hover for the event and cue names. Important ones duck the music.', [
     ...[...groups].map(([name, buttons]) =>
@@ -548,6 +559,17 @@ async function playAll(): Promise<void> {
     const cell = selfTest.live.get(`${sound.group}: ${sound.label}`);
     if (cell) cell.textContent = formatDecibels(windowPeak);
   }
+  const before = scene;
+  for (const sound of BRUSH_EXAMPLES) {
+    if (!playingAll) break;
+    selfTest.status.textContent = sound.label;
+    windowPeak = 0;
+    flushAnimal(sound);
+    await wait(1.2);
+    const cell = selfTest.live.get('The country: ' + sound.label);
+    if (cell) cell.textContent = formatDecibels(windowPeak);
+  }
+  if (before !== 'game' && scene === 'game') setScene(before);
   selfTest.status.textContent = playingAll ? 'Played every one-shot.' : 'Stopped.';
   playingAll = false;
 }

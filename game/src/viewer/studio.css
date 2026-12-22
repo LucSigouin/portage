@@ -1,0 +1,150 @@
+@import './site.css';
+
+.vw {
+  --edge: clamp(20px, 2.2vw, 42px);
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 620px;
+  font-size: 14px;
+  --iw-ink: #2a2b33;
+}
+.vw-main {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: clamp(236px, 20vw, 320px) minmax(0, 1fr) clamp(280px, 22vw, 340px);
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-areas: "assets model side" "assets tools side";
+  width: 100%;
+  max-width: 1680px;
+  margin: 0 auto;
+}
+.vw h1, .vw h2, .vw h3, .vw p, .vw ul, .vw dl, .vw dd { margin: 0 }
+.vw h1, .vw h2 { font: 400 34px/1.15 var(--display); letter-spacing: -.03em; color: var(--ink) }
+.vw h2 { font-size: 29px }
+.vw h3, .vw-choice, .vw summary, .vw-display .vw-segment::before { font-size: 13px; font-weight: 600; color: var(--ink) }
+.vw button { font-size: 13px; font-weight: 550; padding: 9px 11px; border-radius: 6px; line-height: 1.4 }
+.vw button:hover, .vw-screens a:hover { background: var(--hover) }
+.vw button[aria-pressed=true], .vw button[aria-current] { background: var(--wash); color: var(--accent) }
+.vw button:disabled { display: none }
+.vw a { text-decoration: none }
+.vw summary { cursor: pointer }
+.vw summary::marker { color: var(--muted) }
+
+/* Asset browser */
+.vw-things { grid-area: assets; min-height: 0; border-right: 1px solid var(--line); padding: 26px 16px 0 var(--edge) }
+#browser { display: flex; flex-direction: column; height: 100%; min-height: 0 }
+.vw-index, .vw-group h3 { display: flex; align-items: center; justify-content: space-between; gap: 10px }
+.vw-count, .vw-n { font-size: 13px; font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums }
+.vw-search { flex-shrink: 0; margin: 16px 0 8px }
+.vw-items { overflow-y: auto; scrollbar-width: thin; padding: 0 4px 24px; margin: 0 -4px }
+.vw-group h3 { padding: 18px 6px 8px; font-size: 14px }
+.vw .vw-item { padding: 5px 8px; min-height: 38px; display: flex; align-items: center; text-align: left; width: 100%; gap: 12px; font-size: 14px; font-weight: 400 }
+.vw-item img { width: 42px; height: 36px; object-fit: contain; border-radius: 4px; mix-blend-mode: multiply }
+.vw-item[aria-current] { font-weight: 600 }
+.vw-picker { display: none }
+
+/* Preview */
+.vw-centre { grid-area: model; display: flex; flex-direction: column; gap: 14px; min-width: 0; padding: 24px var(--edge) 16px }
+.vw-title, .vw-toolbar, .vw-segment, .vw-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 4px }
+.vw-title { justify-content: space-between; gap: 12px; margin-bottom: 6px }
+.vw-actions .vw-segment { flex-direction: row-reverse; gap: 6px }
+.vw-actions .vw-save { background: var(--accent); color: white; padding-inline: 16px }
+.vw-actions .vw-save:hover { background: var(--ink) }
+.vw-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 12px;
+  cursor: grab;
+  touch-action: none;
+  background: #f3ebd9;
+}
+.vw-stage:active { cursor: grabbing }
+.vw-stage[data-flat=true] { cursor: default }
+.vw-stage canvas { position: absolute; top: 0; left: 0 }
+.vw-stage[data-background=dark] { background: #1c1e26 }
+.vw-stage[data-background=checker] {
+  background: conic-gradient(#d7dfdf 25%, transparent 0 50%, #d7dfdf 0 75%, transparent 0) 0 0 / 28px 28px;
+}
+.vw-flat { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; overflow: hidden }
+.vw-flat .iw-ico { flex: none; width: calc(var(--vw-zoom, 1) * min(24rem, 56vh, 65vw)); height: auto }
+.vw-stage[data-background=dark] .vw-flat { --iw-ink: #f3ebd9 }
+.vw-toolbar { justify-content: center; gap: 14px 22px }
+.vw-toolbar .vw-segment, .vw-display .vw-segment { justify-content: center }
+.vw-caption { text-align: center; font-size: 12px; color: var(--muted) }
+
+/* More tools stay within reach without covering the preview. */
+.vw-tools { grid-area: tools; align-self: end; justify-content: center; gap: 8px 24px; font-size: 13px; font-weight: 550; padding: 12px 0 18px; z-index: 1 }
+.vw-empty { padding: 24px 0; color: var(--muted) }
+.vw-tools a:hover, .vw-tools summary:hover { text-decoration: underline }
+.vw-screens { position: relative }
+.vw-screens summary { color: var(--accent) }
+.vw-screens ul {
+  list-style: none; position: absolute; right: 0; bottom: calc(100% + 10px); padding: 6px; max-height: 48vh; width: 202px;
+  overflow: auto; border: 1px solid var(--line); border-radius: 10px; background: white; box-shadow: 0 8px 32px #1233361a;
+}
+.vw-screens a { display: block; padding: 9px 12px; font-weight: 400 }
+
+/* Inspector */
+.vw-side { grid-area: side; border-left: 1px solid var(--line); padding: 24px 20px 32px; min-width: 0; overflow: auto; scrollbar-width: thin }
+.vw-choices:empty { display: none }
+.vw-choice { display: block; margin-bottom: 14px }
+.vw-choice select { width: 100%; padding: 8px 12px; border: 1px solid #cddad7; border-radius: 6px; background: white; font-size: 14px; font-weight: 400; margin-top: 6px }
+.vw-display, .vw-facts { padding-top: 18px; margin-top: 22px; border-top: 1px solid var(--line) }
+.vw-choices:empty + .vw-display { border: none; padding-top: 0; margin-top: 0 }
+.vw-display .vw-segment { justify-content: flex-start; gap: 4px 2px }
+.vw-display .vw-segment + .vw-segment { margin-top: 14px }
+.vw-display .vw-segment::before { content: attr(aria-label); width: 100% }
+.vw-display button { padding-inline: 9px; font-weight: 450 }
+.vw-facts { line-height: 1.55; overflow-wrap: anywhere }
+.vw-guide-part, .vw-source, .vw-facts .vw-note { margin-top: 16px }
+.vw-guide ul { list-style: none; padding: 0 }
+.vw-guide li { margin-top: 5px }
+.vw-guide strong { font-weight: 550; margin-right: 4px }
+.vw-technical { margin-top: 22px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted) }
+.vw-technical summary { padding: 16px 0 }
+.vw-technical code { font-size: 12px }
+.vw-source code { display: block }
+.vw-rows > div { margin-top: 6px; display: flex; justify-content: space-between; gap: 10px }
+.vw-rows dd { text-align: right }
+.vw-note { color: var(--muted); font-size: 13px }
+.vw-failure { color: #a0371b }
+@media (max-width: 1100px) {
+  .vw { height: auto; min-height: 100dvh }
+  .vw-main { grid-template-areas: "assets model" "assets tools" "assets side"; grid-template-columns: 236px minmax(0, 1fr); grid-template-rows: auto auto 1fr }
+  .vw-things { position: sticky; top: 0; height: calc(100dvh - 67px) }
+  .vw-centre { padding-bottom: 12px }
+  .vw-stage { min-height: clamp(340px, 54vh, 640px) }
+  .vw-side { border-left: none; border-top: 1px solid var(--line) }
+  .vw-choices, .vw-display { display: flex; flex-wrap: wrap; gap: 16px }
+  .vw-display .vw-segment + .vw-segment, .vw-choice { margin: 0 }
+  .vw-choice, .vw-display .vw-segment { flex: 1 0 180px; min-width: 0 }
+}
+@media (max-width: 740px) {
+  .vw-main { display: flex; flex-direction: column }
+  .vw-things { position: relative; height: auto; border: none; padding: 16px var(--edge) 0; z-index: 2 }
+  .vw .vw-picker { display: flex; align-items: center; justify-content: space-between; width: 100%; border: 1px solid var(--line); font-size: 14px; padding: 11px 13px }
+  .vw-picker::after { content: ''; width: 8px; height: 8px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); margin: -4px 4px 0 0 }
+  .vw-picker[aria-expanded=true]::after { transform: rotate(225deg); margin-top: 4px }
+  .vw-picker[aria-expanded=false] + #browser { display: none }
+  #browser { height: min(490px, 55dvh); position: absolute; inset: 100% var(--edge) auto; padding: 12px 14px 0; background: white; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 12px 36px #12333626 }
+  .vw-index h2 { font: 600 14px/1.4 -apple-system, sans-serif }
+  .vw-centre { order: 1; padding-top: 20px; gap: 10px }
+  .vw h1 { font-size: 28px }
+  .vw-title { gap: 8px; margin: 0 }
+  .vw-actions button { padding-inline: 7px; font-size: 12px }
+  .vw-actions .vw-save { padding-inline: 10px }
+  .vw-tools { order: 2; width: 100%; gap: 10px 16px; padding-inline: 14px }
+  .vw-stage { flex: none; min-height: 0; height: clamp(260px, 41dvh, 410px) }
+  .vw-toolbar { gap: 2px }
+  .vw-toolbar button { padding: 11px 7px }
+  .vw-toolbar .vw-segment { gap: 0 }
+  .vw-side { order: 3; overflow: visible }
+  .vw-choice { flex-basis: 130px }
+  .vw-choice select { font-size: 16px }
+  .vw-screens ul { position: fixed; inset: auto 20px 20px; max-height: 50dvh; width: auto }
+}

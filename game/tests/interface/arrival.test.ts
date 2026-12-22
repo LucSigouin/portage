@@ -71,8 +71,8 @@ describe('the card', () => {
     expect(new Set(frames.map((view) => child(view, 'iw-arrival-seal').attributes.style)).size).toBeGreaterThan(10);
   });
 
-  it('holds still for two seconds: the finished card carries no moving style', () => {
-    const view = arrivalView(at(ARRIVAL.arrive + 1));
+  it('holds still for three and a half seconds: the finished card carries no moving style', () => {
+    const view = arrivalView(at(ARRIVAL.arrive + 3.49));
     expect(view0Style(view)).toEqual(['', '']);
     expect(JSON.stringify(view)).toBe(JSON.stringify(arrivalView(at(ARRIVAL.arrive + 0.01))));
   });
@@ -137,8 +137,17 @@ describe('the stylesheet', () => {
 
   it('takes no click, stands in the upper middle, and gives way to the built view', () => {
     expect(rules).toMatch(/\.iw-arrival \{[^}]*pointer-events: none;/);
-    expect(rules).toMatch(/\.iw-arrival \{[^}]*justify-items: center;[^}]*padding-top: 16vh;/);
+    expect(rules).toMatch(/\.iw-arrival \{[^}]*justify-items: center;[^}]*align-items: start;/);
     expect(rules).toMatch(/\.iw\.iw-holding \.iw-arrival \{\s*visibility: hidden;/);
+  });
+
+  it('reserves space for bearings and keeps the description beside the title over a landing', () => {
+    // Both bearing rows size with the HUD. A viewport-only offset can put the
+    // card on the canoe bearing at 150%, or on the first trail sign at 100%.
+    expect(rules).toMatch(/\.iw-arrival \{[^}]*padding: calc\(7\.25rem \+ 0\.6vw\)/);
+    expect(rules).toMatch(/\.iw-arrival-line \{[^}]*grid-column: 2;[^}]*grid-row: 1 \/ 3;/);
+    expect(rules).toContain('container-type: inline-size');
+    expect(rules).not.toMatch(/text-overflow|line-clamp|overflow: hidden/);
   });
 
   it('uses the game\'s own faces and inks, and fetches nothing', () => {

@@ -1,9 +1,10 @@
-import type { Camera, IUniform, Mesh, Texture, Vector2, WebGLRenderer } from 'three';
+import type { Camera, IUniform, Mesh, Texture, Vector2, Vector4, WebGLRenderer } from 'three';
 
 export interface Water {
   mesh: Mesh;
   uniforms: {
     uDrift: IUniform<Vector2>;
+    uShoreRings: IUniform<Vector4[]>;
     /** The shore map: ground height and roughness, baked by `look/shoremap.ts`. */
     tShore: IUniform<Texture>;
     uReflect: IUniform<number>;
@@ -16,7 +17,7 @@ export interface Water {
   /** Lay the wake. Bow position, heading as a unit vector, speed. */
   update(
     seconds: number, bowX: number, bowZ: number, forwardX: number, forwardZ: number, speed: number,
-    driftX?: number, driftZ?: number, halfBeam?: number,
+    driftX?: number, driftZ?: number, halfBeam?: number, pull?: number,
   ): void;
   follow(camera: Camera, x: number, z: number): void;
   renderWake(renderer: WebGLRenderer): void;

@@ -12,7 +12,7 @@ import type { Act, Model, Pose, Triple } from './rig.ts';
 import { FUR } from './tones.ts';
 
 /** A V of white water spreading behind a swimmer's nose, on the waterline: two strokes, never outlined. */
-function wake(parts: Parts, parent: string, nose: Triple, length: number, spread: number): void {
+export function wake(parts: Parts, parent: string, nose: Triple, length: number, spread: number): void {
   parts.add('wake', parent, [nose[0], 0, nose[2]], (builder) => {
     const id = nextId();
     for (const side of [1, -1]) {
@@ -64,6 +64,14 @@ export function beaverModel(): Model {
     oval(builder, [0, -0.02, 0.56], [0.085, 0.022, 0.15], FUR.beaverTail, { id, kind: KIND.STONE }, 7);
   });
   wake(parts, 'body', [0, 0, -0.5], 2.2, 0.45);
+  for (const s of [-1, 1]) {
+    for (const name of ['fore', 'hind']) {
+      const p: Triple = [-s * .114, -.09, name === 'fore' ? -.154 : .213];
+      parts.add(name + s, 'body', [p[0], 0, p[2]], (builder) => {
+        oval(builder, p, [.054, .084, .092], FUR.beaverDark, { kind: KIND.PLAIN }, 4);
+      });
+    }
+  }
   return buildModel('beaver', 61, parts.specs);
 }
 
@@ -75,7 +83,18 @@ export function poseBeaver(pose: Pose, act: Act): void {
   const slap = act.feed;
   pose.set('tail', -Math.sin(Math.min(1, slap * 1.6) * Math.PI) * 1.1 + Math.sin(act.t * 3.1) * 0.12 * act.gait, Math.sin(act.t * 1.55) * 0.1 * act.gait, 0);
   pose.scale('branch', act.extra > 0.5 ? 1 : 0);
-  pose.scale('wake', Math.max(0.001, act.gait));
+  const land = act.lift;
+  pose.scale('wake', act.gait * (1 - land));
+  if (land > 0) {
+    const step = Math.sin(act.t * 14);
+    pose.set('tail', .36 * land, .19 * land * step);
+    for (const s of [-1, 1]) {
+      const reach = .59 * land * s * step;
+      const lift = Math.cos(act.t * 14) * s;
+      pose.set('fore' + s, -reach).move('fore' + s, 0, land * (-.025 + .043 * Math.max(0, lift)), 0);
+      pose.set('hind' + s, reach).move('hind' + s, 0, land * (-.022 + .043 * Math.max(0, -lift)), 0);
+    }
+  }
 }
 
 // --- The river otter -------------------------------------------------------------------------------------------------
@@ -123,7 +142,8 @@ export function poseOtter(pose: Pose, act: Act): void {
   pose.reset();
   const roll = Math.sin(act.t * 5.5) * act.gait;
   pose.set('rear', 0.18 * roll + 0.35 * act.feed - 0.2 * act.lift, 0, 0);
-  pose.set('tail', -0.25 * roll + 0.3 * act.feed, Math.sin(act.t * 2.8) * 0.25 * act.gait, 0);
+  const sweep = act.extra * Math.sin(act.t * 1.86) * .48;
+  pose.set('tail', -0.25 * roll + 0.3 * act.feed, Math.sin(act.t * 2.8) * 0.25 * act.gait + sweep, 0);
   pose.set('head', -0.15 * roll - 0.5 * act.feed + 0.55 * act.lift, act.look, 0);
   const legs = act.extra > 0.5 ? 1.3 : 0;
   pose.set('legFR', -0.7 * roll - legs, 0, 0).set('legFL', -0.7 * roll - legs, 0, 0);

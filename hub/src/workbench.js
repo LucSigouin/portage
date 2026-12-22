@@ -1,16 +1,25 @@
-// Comfort only. The page reads the same without it.
-// Marks the step on screen in the run list, and puts the jump button away while the run list itself is in view.
-// A file of its own, not a script in the page: sigouin.net's security policy runs only scripts served as files.
-(() => {
-  if (!('IntersectionObserver' in window)) return;
-  const jump = document.querySelector('.to-run');
-  new IntersectionObserver(([run]) => { jump.hidden = run.isIntersecting; }).observe(document.getElementById('run'));
-  const rows = new Map([...document.querySelectorAll('.run a')].map((row) => [row.hash.slice(1), row]));
-  const seen = new Set();
-  const steps = new IntersectionObserver((changes) => {
-    for (const change of changes) seen[change.isIntersecting ? 'add' : 'delete'](change.target.id);
-    const first = [...rows.keys()].find((id) => seen.has(id));
-    for (const [id, row] of rows) id === first ? row.setAttribute('aria-current', 'step') : row.removeAttribute('aria-current');
-  }, { rootMargin: '-20% 0px -55% 0px' });
-  document.querySelectorAll('.step').forEach((step) => steps.observe(step));
-})();
+// Keep every screenshot and caption in the document for readers without scripts.
+for (const gallery of document.querySelectorAll('.pics')) {
+  const photos = gallery.querySelectorAll('.pic');
+  if (photos.length < 2) continue;
+  const controls = document.createElement('div');
+  controls.className = 'pages';
+  const count = document.createElement('span');
+  count.setAttribute('aria-live', 'polite');
+  controls.append(count);
+  let current = 0;
+  function show(index) {
+    current = (index + photos.length) % photos.length;
+    photos.forEach((figure, i) => { figure.hidden = i !== current; });
+    count.textContent = `Image ${current + 1} of ${photos.length}`;
+  }
+  for (const direction of [-1, 1]) {
+    const button = document.createElement('button');
+    button.textContent = direction === 1 ? '→' : '←';
+    button.setAttribute('aria-label', direction === 1 ? 'Next image' : 'Previous image');
+    button.addEventListener('click', () => show(current + direction));
+    controls.append(button);
+  }
+  gallery.append(controls);
+  show(0);
+}

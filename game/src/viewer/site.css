@@ -1,0 +1,52 @@
+/* Navigation and type shared by the three Portage tools. */
+:root {
+  --ink: #173b3a;
+  --body: #314b4b;
+  --muted: #5c7171;
+  --line: #dce5e3;
+  --accent: #116759;
+  --wash: #e6f3ee;
+  --hover: #f3f8f6;
+  --display: 'IM Fell English', Georgia, serif;
+  --edge: clamp(20px, 4vw, 72px);
+}
+body {
+  margin: 0;
+  background: #fff;
+  color: var(--body);
+  font: 15px/1.55 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+*, *::before, *::after { box-sizing: border-box }
+[hidden] { display: none !important }
+button, input, select { font: inherit; color: inherit }
+button, select, summary { cursor: pointer }
+button { background: none; border: 0 }
+a { color: var(--accent); text-underline-offset: .2em }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+.site-head { border-bottom: 1px solid var(--line); background: white; color: var(--ink) }
+.site-head > div, .brand, .site-head nav, .site-head a { display: flex; align-items: center }
+.site-head > div { min-height: 66px; padding: 0 var(--edge); gap: clamp(24px, 5vw, 80px); max-width: 1680px; margin: auto }
+.site-head a { text-decoration: none; font-weight: 550; font-size: 14px; gap: 8px }
+.site-head .brand { font: italic 29px/1 var(--display); color: var(--ink); letter-spacing: -.04em }
+.brand svg { width: 32px; height: 32px }
+.site-head nav { align-self: stretch; gap: clamp(18px, 2.7vw, 40px) }
+.site-head nav a { height: 100%; color: var(--muted); position: relative }
+.site-head nav a[aria-current], .site-head a:hover { color: var(--accent) }
+.site-head [aria-current]::after { content: ''; height: 3px; background: currentColor; position: absolute; inset: auto 0 0 }
+.site-head .play { margin-left: auto; min-height: 40px }
+.site-head .play::after { content: '↗'; font-size: 17px }
+input[type=search] {
+  width: 100%; min-width: 0; height: 42px; padding: 0 12px 0 38px; border: 1px solid #cddad7; border-radius: 8px;
+  background: white url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235c7171' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='10' cy='10' r='7'/%3E%3Cpath d='M15 15l6 6'/%3E%3C/svg%3E") no-repeat 12px center / 17px;
+  font-size: 14px;
+}
+input::placeholder { color: var(--muted) }
+@media (max-width: 680px) {
+  .site-head > div { flex-wrap: wrap; gap: 0; padding-top: 7px }
+  .site-head .brand { font-size: 25px }
+  .brand svg { width: 28px; height: 28px }
+  .site-head nav { width: 100%; order: 1; justify-content: space-between; gap: 6px; height: 44px }
+  .site-head a { font-size: 13px }
+  input[type=search] { font-size: 16px }
+}

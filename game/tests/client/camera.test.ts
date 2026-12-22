@@ -284,3 +284,26 @@ describe('the lobby camera', () => {
     expect(lobbyCameraPose(subject, 20, still, FLAT)).toEqual(lobbyCameraPose(subject, 0, still, FLAT));
   });
 });
+
+describe('the first view of a new crossing', () => {
+  it('holds the side view for bailing and settles behind the paddler under way', () => {
+    const camera = new ChaseCamera();
+    camera.snapBehind(canoe(), true);
+    run(camera, canoe(), 25);
+    expect(camera.yaw).toBeCloseTo(-0.55);
+    expect(camera.distance).toBeCloseTo(5.8);
+    run(camera, canoe({ moving: true }), 10);
+    expect(camera.yaw).toBeCloseTo(0);
+    expect(camera.distance).toBeCloseTo(CAMERA_TUNING.canoe.defaultDistance);
+    expect(camera.pitch).toBeCloseTo(CAMERA_TUNING.canoe.defaultPitch);
+  });
+
+  it('leaves a manual zoom alone through the first stroke', () => {
+    const camera = new ChaseCamera();
+    camera.snapBehind(canoe(), true);
+    camera.update(canoe(), { ...STILL, zoomDelta: 0.12 }, OPTIONS, FLAT, FRAME);
+    const distance = camera.distance;
+    run(camera, canoe({ moving: true }), 10);
+    expect(camera.distance).toBeCloseTo(distance);
+  });
+});

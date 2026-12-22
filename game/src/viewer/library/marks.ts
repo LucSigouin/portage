@@ -1,0 +1,33 @@
+// Line icons for controls, separate from the game drawings under review.
+const paths = {
+  search: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6',
+  close: 'M5 5l14 14M19 5 5 19', down: 'M6 9l6 6 6-6',
+  grid: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+  list: 'M8 5h13M8 12h13M8 19h13M3 5h1M3 12h1M3 19h1',
+  menu: 'M2 5h20M2 12h20M2 19h20',
+  sort: 'M6 4v16M3 17l3 3 3-3M11 5h10M11 10h7M11 15h4',
+  star: 'M12 2l3.1 6.55 7.25 1-5.3 5.15 1.3 7.1L12 18.35 5.65 21.8l1.25-7.1-5.25-5.15 7.25-1Z',
+  left: 'M15 5l-7 7 7 7', right: 'M9 5l7 7-7 7',
+  cube: 'M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5M12 12v10',
+  pen: 'M4 19l2-6L17 2l5 5-11 11-7 2ZM14 5l5 5M6 13l5 5',
+  image: 'M2 4h20v16H2zM2 17l6-6 6 6 4-4 4 4M17 9a1.6 1.6 0 1 0-3.2 0 1.6 1.6 0 1 0 3.2 0',
+  audio: 'M2 10v4m4-8v12m4-15v18m4-14v10m4-12v14m4-9v4',
+  play: 'M6 3v18l15-9z', font: 'M3 8V4h18v4M12 4v16M8 20h8',
+  canoe: 'M2 10q10 6 20 0-1 8-10 8T2 10M9 13l9-10m-1-1 2 2M5 21h14',
+  people: 'M15 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0M3 21a8 7 0 0 1 16 0M17 5q6 3 1 7M19 15q3 1 3 5',
+  paw: 'M8 13q4-6 8 0l3 4q2 5-4 4-3-2-6 0-6 1-4-4zM10 6a2 3 0 1 1-4 0 2 3 0 1 1 4 0m8 0a2 3 0 1 1-4 0 2 3 0 1 1 4 0M5 11a1.8 2.4 0 1 1-3.6 0 1.8 2.4 0 1 1 3.6 0m17.6 0a1.8 2.4 0 1 1-3.6 0 1.8 2.4 0 1 1 3.6 0',
+  tree: 'M12 2 6 10h3l-5 5h3l-5 5h20l-5-5h3l-5-5h3zM12 20v3',
+  island: 'M1 18q2-6 11-6t11 6zM6 21h11M13 12V8M9 8l4-6 4 6zM4 13l2-5 2 4',
+  tent: 'M2 20 14 3M22 20 10 3M2 20h20M9 20l3-7 3 7',
+  home: 'M2 11 12 3l10 8M5 9v12h14V9M10 21v-7h4v7',
+  tool: 'M9 9 3 3m10 10 8 8m-2-18-4 4 2 2 4-4q2 8-6 7L6 21q-4 2-3-3l9-9q-1-8 7-6',
+  map: 'M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16M15 5v16',
+  bag: 'M5 21V11a7 7 0 0 1 14 0v10zM9 5q3-7 6 0M8 21v-7h8v7M9 9h6',
+  music: 'M9 17V5l11-2v12M9 17a3.5 3 0 1 1-7 0 3.5 3 0 1 1 7 0m11-2a3.5 3 0 1 1-7 0 3.5 3 0 1 1 7 0',
+  mic: 'M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0zM5 10v1a7 7 0 0 0 14 0v-1M12 18v4M8 22h8',
+  plus:'M5 12h14M12 5v14', minus:'M5 12h14', reset:'M4 4v6h6M4 10a8 8 0 1 1 1 7',
+  link:'M9 15l6-6M10 7l3-3a5 5 0 0 1 7 7l-3 3M14 17l-3 3a5 5 0 0 1-7-7l3-3',
+  download:'M12 2v13m-5-5 5 5 5-5M4 15v6h16v-6',
+};
+export type Mark = keyof typeof paths;
+export const mark = (key: Mark) => `<svg class="mark" aria-hidden="true" viewBox="0 0 24 24"><path d="${paths[key]}"/></svg>`;

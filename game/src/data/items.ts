@@ -16,7 +16,7 @@ const food = (hunger: number, thirst = 0, energy = 0): EdibleEffect => ({ hunger
 const ITEM_LIST: ItemDefinition[] = [
   // raw
   item('driftwood', 'Driftwood', 'raw', 'Grey, dry, and everywhere. Handles, fuel, shims.'),
-  item('log', 'Spruce log', 'raw', 'A straight length of spruce, ready for the saw.'),
+  item('log', 'Log', 'raw', 'Saw a log into planks, burn it for charcoal or carve a tool handle.'),
   item('birch_bark', 'Birch bark', 'raw', 'Peels off in sheets. Waterproof once pitched down.'),
   item('spruce_gum', 'Spruce gum', 'raw', 'Sticky resin scraped from a wounded spruce.'),
   item('fiber', 'Cattail fiber', 'raw', 'Tough leaves that twist into cord.'),
@@ -63,16 +63,15 @@ const ITEM_LIST: ItemDefinition[] = [
   item('dried_apple', 'Dried apple', 'stock', 'Leathery rings that travel well.', food(30, 0)),
   // tools
   item('bailing_can', 'Bailing can', 'tool', 'A coffee can with a wire handle. Bails the canoe and scoops water.'),
-  item('stone_knife', 'Stone knife', 'tool', 'A flaked edge on a driftwood grip. Cuts bark and cord.'),
+  item('stone_knife', 'Stone knife', 'tool', 'A flaked edge on a wooden grip. Cuts bark and cord.'),
   item('hatchet', 'Hatchet', 'tool', 'Fells a spruce in a dozen strokes.'),
   item('pry_bar', 'Pry bar', 'tool', 'Opens crates, lockers and anything nailed shut.'),
   item('saw', 'Saw', 'tool', 'Turns logs into planks at a bench.'),
   item('hammer', 'Hammer', 'tool', 'Drives nails. Nothing gets bolted on without it.'),
   item('fishing_rod', 'Fishing rod', 'tool', 'A springy pole, a line and a bent-nail hook.'),
-  item('wrench', 'Wrench', 'tool', 'Tink’s spare. Strips machinery down to the useful parts.'),
+  item('wrench', 'Wrench', 'tool', 'Strips machinery down to the useful parts. Forge one or ask Tink for her spare.'),
   // quest items
   item('beacon_bearing', 'Cairn bearing', 'quest', 'The compass line from the fire tower to the cairn.'),
-  item('bellows', 'Bellows', 'quest', 'Tink’s old forge bellows, patched and tight.'),
   item('signal_flag', 'Signal flag', 'quest', 'Wren’s red pennant, the outpost’s old wind flag.'),
   item('carved_figurehead', 'Carved figurehead', 'quest', 'A loon with its neck stretched, cut from cedar by Tink.'),
   // Dad's five spots (BUILD.md section 6): one-time finds, kept for good (`sim/keepsakes.ts`).
@@ -80,7 +79,7 @@ const ITEM_LIST: ItemDefinition[] = [
   item('berry_pail', 'Dad’s berry pail', 'quest', 'A lard pail on a wire handle. Two empty jars inside.'),
   item('chain_link', 'Boom chain link', 'quest', 'One link of the drive’s boom chain, rust red.'),
   item('pilot_compass', 'The pilot’s compass', 'quest', 'Brass, from 1961. It still knows north.'),
-  item('dads_tin', 'Dad’s tin', 'quest', 'A tobacco tin. A photo of two boys on the cairn, and one line in Dad’s hand.'),
+  item('dads_tin', 'Dad’s tin', 'quest', 'A tobacco tin. A photo of two boys on the cairn, with a letter from Dad on the back.'),
 ];
 
 export const ITEMS: Record<ItemId, ItemDefinition> = Object.fromEntries(
@@ -106,7 +105,7 @@ export function isStackable(itemId: ItemId): boolean {
 export const STATIONS: Record<StationId, StationDefinition> = {
   hands: { id: 'hands', name: 'Hands', description: 'Anything you can make sitting on a rock.', iconId: 'station_hands' },
   fire: { id: 'fire', name: 'Fire', description: 'A campfire or the firebox aboard. Cooks, boils and renders.', iconId: 'station_fire' },
-  bench: { id: 'bench', name: 'Bench', description: 'The stump bench or the workbench aboard. Sawing and sewing.', iconId: 'station_bench' },
-  smoker: { id: 'smoker', name: 'Smoker', description: 'A clay smoke box on the port deck. Makes food that keeps.', iconId: 'station_smoker' },
-  forge: { id: 'forge', name: 'Forge', description: 'Tink’s hearth or the forge aboard. Turns scrap into parts.', iconId: 'station_forge' },
+  bench: { id: 'bench', name: 'Bench', description: 'A stump bench or a portable workbench ashore. Sawing and sewing.', iconId: 'station_bench' },
+  smoker: { id: 'smoker', name: 'Smoker', description: 'A portable smoke box ashore. Preserves fish and apples.', iconId: 'station_smoker' },
+  forge: { id: 'forge', name: 'Forge', description: 'Tink’s hearth or a portable forge ashore. Turns scrap into parts.', iconId: 'station_forge' },
 };

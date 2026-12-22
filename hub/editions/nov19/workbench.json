@@ -1,0 +1,99 @@
+{
+  "_how": [
+    "The words and numbers of the workbench page. Edit this file, then run: node hub/build.mjs && node hub/check.mjs",
+    "Every line is meant to be read in a glance: keep bullets under about 12 words.",
+    "steps[].state is done, running or next. pictures[].src is a path from the portage folder, or a path inside the site (shots/...)."
+  ],
+  "title": "Portage",
+  "subtitle": "Development log from November 19, 2026",
+  "updated": "2026-12-08, 11:30",
+  "ask": "A flooded world and all you have is a canoe. Scavenge islands, craft, and build a crazy impressive canoe.",
+  "now": [
+    {
+      "label": "Play it",
+      "value": "portage.sigouin.net",
+      "href": "https://portage.sigouin.net/"
+    },
+    {
+      "label": "Platform",
+      "value": "Desktop only"
+    },
+    {
+      "label": "Controls",
+      "value": "Keyboard and mouse"
+    },
+    {
+      "label": "Crew",
+      "value": "One to four paddlers"
+    }
+  ],
+  "steps": [
+    {
+      "when": "Dec 8",
+      "title": "The revamp, wave A",
+      "state": "done",
+      "asked": "A mega revamp: less code, a new look made with models, islands filled with things.",
+      "built": [
+        "25,695 lines of dead code cut, nothing lost",
+        "A new soft look for the whole game, behind a switch",
+        "98 models made in Blender, by script",
+        "A bench that photographs every place, screen and quest"
+      ],
+      "proof": [
+        "3671 unit tests and 190 in a browser pass on the final tree",
+        "Six bot runs reach the end, 0 fails",
+        "With the switch off, 0 of 531 pictures of the game changed"
+      ],
+      "snags": [
+        "The new look is optional until the next wave is in",
+        "Animals and the canoe are not models yet",
+        "Nobody has seen the new look on a real screen yet"
+      ],
+      "pictures": [],
+      "report": ""
+    }
+  ],
+  "calls": [],
+  "snags": [],
+  "numbers": [],
+  "left": [],
+  "yours": [],
+  "links": [
+    {
+      "title": "Play the game",
+      "href": "https://portage.sigouin.net/"
+    },
+    {
+      "title": "The asset viewer",
+      "href": "https://portage.sigouin.net/viewer/"
+    },
+    {
+      "title": "A crew of four",
+      "href": "https://portage.sigouin.net/?crew=4"
+    },
+    {
+      "title": "The fully fitted canoe",
+      "href": "https://portage.sigouin.net/?shot=upgraded&live=1"
+    },
+    {
+      "title": "Co-op, tab one: host",
+      "href": "https://portage.sigouin.net/?host=lake&name=Luc"
+    },
+    {
+      "title": "Co-op, tab two: join",
+      "href": "https://portage.sigouin.net/?join=lake&name=Sam"
+    },
+    {
+      "title": "The hub: everything else",
+      "href": "index.html"
+    },
+    {
+      "title": "GitHub repo",
+      "href": "https://github.com/LucSigouin/portage"
+    },
+    {
+      "title": "Issues",
+      "href": "https://github.com/LucSigouin/portage/issues"
+    }
+  ]
+}

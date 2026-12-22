@@ -6,9 +6,12 @@
  * says exactly that. Change a recipe and its jar goes red here, with the words it should now say.
  */
 import { describe, expect, it } from 'vitest';
-import { BOTTLES } from '../src/data/bottles.ts';
+import { BOTTLES, JAR_HINTS } from '../src/data/bottles.ts';
 import { ATTACHMENTS, HULL_TIERS, LOOT_TABLES, QUESTS, RECIPES, TUNING, WEATHER } from '../src/data/index.ts';
 import type { BottleId, ItemAmount, ItemId, RecipeId } from '../src/data/index.ts';
+import { newGame } from './support.ts';
+import { buildNotebookPanel } from '../src/client/viewmodels/notebook.ts';
+import { DEFAULT_KEY_BINDINGS } from '../src/settings/index.ts';
 import { LAKE_SPOTS } from '../src/data/lakespots.ts';
 
 const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
@@ -26,16 +29,20 @@ const recipe = (id: RecipeId) => RECIPES[id];
 
 /** The jar says these words, as written here from the data (any capital at the start of a sentence aside). */
 function says(jar: BottleId, words: string): void {
-  const text = BOTTLES[jar].text.toLowerCase();
+  const text = [BOTTLES[jar].text, JAR_HINTS[jar]].join(' ').toLowerCase();
   expect(text, `${jar} should say "${words}"`).toContain(words.toLowerCase());
 }
 
 describe('jar 1, First Fire, and jar 25, Whistle Rock: the knife, pitch and the patch', () => {
-  it('the knife: two stones, a stick of driftwood, two cattail leaves', () => {
+  it('the illustrated knife slip gives two stones, any wood and two cattail leaves', () => {
     const bill = recipe('stone_knife').inputs;
     expect(itemsOf(bill)).toEqual(['driftwood', 'fiber', 'stone']);
     expect(countOf(bill, 'driftwood')).toBe(1);
-    says('bottle_01', `an edge first: ${word(countOf(bill, 'stone'))} stones, a stick of driftwood, ${word(countOf(bill, 'fiber'))} cattail leaves to bind it.`);
+    const state = newGame();
+    state.bottlesFound.push('bottle_01');
+    const page = buildNotebookPanel(state, { page: 'bottle_01', card: true }, DEFAULT_KEY_BINDINGS);
+    expect(page.page.recipe?.inputs.map(i => [i.itemId, i.count])).toEqual([['stone', 2], ['driftwood', 1], ['fiber', 2]]);
+    expect(page.page.recipe?.inputs[1]?.name).toBe('Any wood');
   });
 
   it('pitch: two lumps of gum and a stick of driftwood, over the fire', () => {
@@ -44,7 +51,7 @@ describe('jar 1, First Fire, and jar 25, Whistle Rock: the knife, pitch and the 
     expect(countOf(pitch.inputs, 'driftwood')).toBe(1);
     expect(pitch.station).toBe('fire');
     expect(pitch.output).toEqual({ itemId: 'pitch', count: 1 });
-    says('bottle_01', `cook ${word(countOf(pitch.inputs, 'spruce_gum'))} lumps of gum black over the fire with a stick of driftwood and you have pitch.`);
+    says('bottle_01', `Melt ${word(countOf(pitch.inputs, 'spruce_gum'))} lumps of spruce gum with one stick of driftwood over the fire for one pitch.`);
   });
 
   it('the patch: two pitch and three sheets of bark, and the same in jar 25', () => {
@@ -53,31 +60,31 @@ describe('jar 1, First Fire, and jar 25, Whistle Rock: the knife, pitch and the 
     expect(itemsOf(patched.cost)).toEqual(['birch_bark', 'pitch']);
     const pitch = word(countOf(patched.cost, 'pitch'));
     const bark = word(countOf(patched.cost, 'birch_bark'));
-    says('bottle_01', `${pitch} pitch and ${bark} sheets of bark closes both seams for good.`);
+    says('bottle_01', `${pitch} pitch and ${bark} sheets of birch bark.`);
     says('bottle_25', `${pitch} pitch, ${bark} bark.`);
   });
 });
 
-describe('jar 2, Chopping Block: the hatchet and rope', () => {
-  it('a stick of driftwood, one rope, your knife', () => {
+describe('jar 3, Chopping Block: the hatchet and rope', () => {
+  it('any wood, one rope, your knife', () => {
     const hatchet = recipe('hatchet');
     expect(itemsOf(hatchet.inputs)).toEqual(['driftwood', 'hatchet_head', 'rope']);
     expect(countOf(hatchet.inputs, 'driftwood')).toBe(1);
     expect(hatchet.tools).toEqual(['stone_knife']);
-    says('bottle_02', `a stick of driftwood for the handle, ${word(countOf(hatchet.inputs, 'rope'))} rope to lash it, your knife to shape it.`);
+    says('bottle_03', `Cut a handle from driftwood, a log or a plank with the stone knife. Lash the head on with ${word(countOf(hatchet.inputs, 'rope'))} rope`);
   });
 
   it('rope is three cattail leaves', () => {
     expect(itemsOf(recipe('rope').inputs)).toEqual(['fiber']);
-    says('bottle_02', `rope is ${word(countOf(recipe('rope').inputs, 'fiber'))} cattail leaves twisted.`);
+    says('bottle_03', `rope made from ${word(countOf(recipe('rope').inputs, 'fiber'))} cattail leaves.`);
   });
 });
 
-describe('jar 3, Birch Point: two or three sheets a tree', () => {
+describe('jar 2, Birch Point: two or three sheets a tree', () => {
   it('as many as a birch gives', () => {
     const [bark] = LOOT_TABLES.birch_bark.guaranteed;
     expect(bark!.itemId).toBe('birch_bark');
-    says('bottle_03', `${word(bark!.minimum)} or ${word(bark!.maximum)} sheets a tree.`);
+    says('bottle_02', `${word(bark!.minimum)} or ${word(bark!.maximum)} sheets of bark per birch`);
   });
 });
 
@@ -85,14 +92,14 @@ describe('jar 4, Pointer Landing: planks and the ribbed hull', () => {
   it('one log gives you two planks', () => {
     const plank = recipe('plank');
     expect(plank.inputs).toEqual([{ itemId: 'log', count: 1 }]);
-    says('bottle_04', `one log gives you ${word(plank.output.count)} planks.`);
+    says('bottle_04', `one log makes ${word(plank.output.count)} planks.`);
   });
 
   it('she carries half as much again after the ribs', () => {
     const [patched, ribbed] = [HULL_TIERS[1]!, HULL_TIERS[2]!];
     expect(ribbed.id).toBe('ribbed_canoe');
     expect(ribbed.cargoSlots / patched.cargoSlots).toBe(1.5);
-    says('bottle_04', 'she carries half as much again after.');
+    says('bottle_04', 'New ribs add half as much cargo space again.');
   });
 });
 
@@ -115,14 +122,14 @@ describe('jar 6, Supper Rock: well fed', () => {
   it('belly and water three parts full, and the paddling costs you half', () => {
     expect(TUNING.survival.wellFedAtLeast).toBe(75);
     expect(TUNING.survival.wellFedEnergyCostShare).toBe(0.5);
-    says('bottle_06', 'keep your belly and your water both three parts full and the paddling costs you half.');
+    says('bottle_06', 'Keep hunger and thirst at 75 or higher to halve the energy spent paddling.');
   });
 });
 
 describe('jar 7, Gull Rock: the slate sky', () => {
   it('about a minute and a half of warning', () => {
     expect(TUNING.weather.stormWarningSeconds).toBe(90);
-    says('bottle_07', 'you get about a minute and a half of it.');
+    says('bottle_07', 'about a minute and a half of warning.');
   });
 
   it('every lake one step rougher', () => {
@@ -145,7 +152,7 @@ describe('jar 9, Odile\'s Clearing: never before seven unless beat', () => {
   it('sleep from seven in the evening, or when worn down', () => {
     expect(TUNING.time.sleepFromHour).toBe(19);
     expect(TUNING.time.sleepWhenEnergyAtMost).toBe(50);
-    says('bottle_09', `i never drop off before ${word(TUNING.time.sleepFromHour - 12)} unless i am beat.`);
+    says('bottle_09', `Sleep from ${word(TUNING.time.sleepFromHour - 12)} in the evening, or earlier if your energy is at ${TUNING.time.sleepWhenEnergyAtMost} or below.`);
   });
 });
 
@@ -161,10 +168,10 @@ describe('jar 10, Bell Dock: a float', () => {
 });
 
 describe('jar 11, Windbound Rock: water in the hull', () => {
-  it('a third slower by the time she is full', () => {
+  it('A canoe full of water moves a third slower', () => {
     const loss = TUNING.canoe.waterloggedSpeedLoss;
     expect(Math.abs(loss - 1 / 3)).toBeLessThan(0.02);
-    says('bottle_11', 'a third slower by the time she is full');
+    says('bottle_11', 'A canoe full of water moves a third slower');
   });
 });
 
@@ -181,14 +188,14 @@ describe('jar 12, Camp Nine: the seam, the sail and charcoal', () => {
     expect(itemsOf(mast.cost)).toEqual(['log', 'nails', 'rope', 'sailcloth']);
     expect([...mast.tools].sort()).toEqual(['hammer', 'hatchet']);
     const [cloth, logs, rope, nails] = (['sailcloth', 'log', 'rope', 'nails'] as const).map((itemId) => word(countOf(mast.cost, itemId)));
-    says('bottle_12', `${cloth} of those, ${logs} logs, ${rope} rope and ${nails} nails is a mast and sail, put up with the hammer and the hatchet.`);
+    says('bottle_12', `${cloth} of those, ${logs} logs, ${rope} rope and ${nails} nails make a mast and sail. Use the hammer and the hatchet.`);
   });
 
   it('one log smothered in the fire makes two', () => {
     const charcoal = recipe('charcoal');
     expect(charcoal.inputs).toEqual([{ itemId: 'log', count: 1 }]);
     expect(charcoal.station).toBe('fire');
-    says('bottle_12', `one log smothered in the fire makes ${word(charcoal.output.count)}.`);
+    says('bottle_12', `one log smothered in the fire makes ${word(charcoal.output.count)} charcoal.`);
   });
 });
 
@@ -198,7 +205,7 @@ describe('jar 16, Otter Rock: the fishing rig', () => {
     expect(itemsOf(rig.cost)).toEqual(['plank', 'rope', 'wire']);
     expect(countOf(rig.cost, 'wire')).toBe(1);
     expect([...rig.tools].sort()).toEqual(['fishing_rod', 'hammer']);
-    says('bottle_16', `${word(countOf(rig.cost, 'plank'))} plank, ${word(countOf(rig.cost, 'rope'))} rope and a length of wire makes a proper rig on the gunwale, put on with the hammer and your rod`);
+    says('bottle_16', `${word(countOf(rig.cost, 'plank'))} plank, ${word(countOf(rig.cost, 'rope'))} rope and a length of wire make a fishing rig. Fit it with the hammer and your rod`);
   });
 });
 
@@ -208,7 +215,7 @@ describe('jar 17, The Diggings: the firebox', () => {
     expect(itemsOf(firebox.cost)).toEqual(['clay', 'scrap_metal', 'stone']);
     expect(firebox.tools).toEqual(['hammer']);
     const [stone, clay, scrap] = (['stone', 'clay', 'scrap_metal'] as const).map((itemId) => word(countOf(firebox.cost, itemId)));
-    says('bottle_17', `${stone} stone, ${clay} clay and ${scrap} scrap, with the hammer, is a firebox in the canoe`);
+    says('bottle_17', `${stone} stone, ${clay} clay and ${scrap} scrap make a firebox. Fit it with the hammer.`);
   });
 });
 
@@ -225,7 +232,7 @@ describe('jar 19, Tower Landing: stock and the lamp', () => {
     expect(itemsOf(lamp.cost)).toEqual(['glass_jar', 'log', 'pitch', 'tin_can', 'wire']);
     for (const itemId of ['log', 'glass_jar', 'tin_can', 'pitch'] as const) expect(countOf(lamp.cost, itemId), itemId).toBe(1);
     expect(lamp.tools).toEqual(['hammer']);
-    says('bottle_19', `a log, a jar, a tin can, ${word(countOf(lamp.cost, 'wire'))} wire and a pitch to burn, put up with the hammer.`);
+    says('bottle_19', `a log, a jar, a tin can, ${word(countOf(lamp.cost, 'wire'))} wire and a pitch to burn. Fit it with the hammer.`);
   });
 });
 
@@ -248,11 +255,11 @@ describe('jar 22, Wolf Sand: the night and the fire', () => {
   it('dark from ten until six', () => {
     expect(TUNING.time.nightStartHour).toBe(22);
     expect(TUNING.time.dawnHour).toBe(6);
-    says('bottle_22', `it is ${word(TUNING.time.nightStartHour - 12)} at night. dark until ${word(TUNING.time.dawnHour)}`);
+    says('bottle_22', `Dark from ${word(TUNING.time.nightStartHour - 12)} at night until ${word(TUNING.time.dawnHour)}`);
   });
 
   it('eight steps from the fire warm, nine not', () => {
     const range = TUNING.survival.shelterRange;
-    says('bottle_22', `${word(range)} steps from the fire i am warm. ${word(range + 1)}, i am not.`);
+    says('bottle_22', `Stay within ${word(range)} steps of a fire to keep warm.`);
   });
 });

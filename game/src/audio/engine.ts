@@ -8,6 +8,7 @@
  *   effects voices   ->         scene trim -> effects volume   \
  *   interface voices ->                    -> effects volume    +-> master volume -> limiter -> soft clip -> out
  *   ambience voices  -> fog low-pass -> scene trim -> ambience /
+ *   narration (dry, levelled by the reader) ----------------------> limiter
  *   and beds                                          volume  /
  *
  * Every stage exists twice, once on the dry path and once on the path into
@@ -25,7 +26,7 @@ import {
 } from './graph.ts';
 import { INTERFACE_SOUNDS } from './interface-sounds.ts';
 import type { InterfaceSound } from './interface-sounds.ts';
-import { CREDITS_INPUTS, LOBBY_INPUTS, createDeriveMemory, createLayers, deriveLayerInputs } from './layers.ts';
+import { CREDITS_INPUTS, LOBBY_INPUTS, brushRustle, createDeriveMemory, createLayers, deriveLayerInputs } from './layers.ts';
 import type { LayerInputs, LayerName, Layers } from './layers.ts';
 import { createMusic } from './music.ts';
 import type { Music } from './music.ts';
@@ -42,13 +43,23 @@ export interface AudioVolumes {
   ambience: number;
 }
 
+/** Small animals are drawn and heard on this screen alone. */
+export type SoundEvent = GameEvent | {
+  type: 'brush_rustle';
+  playerId: PlayerId;
+  animal: 'hare' | 'squirrel';
+  distance: number;
+  pan: number;
+};
+
 export interface AudioEngine {
   unlock(): Promise<void>;
   setVolumes(volumes: AudioVolumes): void;
-  handleEvents(events: readonly GameEvent[]): void;
+  handleEvents(events: readonly SoundEvent[]): void;
   /** `playerId` is the player this screen follows: the sound is theirs. Player 0 by default. */
   update(state: GameState, frameSeconds: number, playerId?: PlayerId): void;
   playInterface(sound: InterfaceSound): void;
+  playDiscovery(): void;
   setScene(scene: AudioScene): void;
   suspend(): void;
   resume(): void;
@@ -58,6 +69,8 @@ export interface AudioEngine {
 export interface AudioEngineOptions {
   /** Make the context yourself (tests, offline rendering). Default: the browser's AudioContext. */
   contextFactory?: () => AudioContext;
+  /** The one streaming reader. Attaching it does not fetch any audio. */
+  narration?: HTMLAudioElement;
 }
 
 /** Extra switches for the lab and the tests. Not part of the public API. */
@@ -177,17 +190,22 @@ export function createEngineCore(options: EngineCoreOptions = {}): AudioEngine &
   let volumes: AudioVolumes = { ...createDefaultSettings().audio };
   let scene: AudioScene = 'lobby';
   let running: Running | null = null;
+  let discovery: AudioBuffer | null = null;
   let disposed = false;
   let userSuspended = false;
   let pageHidden = followPageVisibility && document.hidden === true;
   let timer: ReturnType<typeof setInterval> | null = null;
   let lastState: GameState | null = null;
   let dialogueOpen = false;
+  let reading = false;
+  let narrationSource: MediaElementAudioSourceNode | undefined;
+  const narrationEvents = new AbortController();
   let duckDepth = 0;
   let duckUntil = 0;
   const deriveMemory = createDeriveMemory();
   const lastCueAt: Partial<Record<CueName, number>> = {};
   const lastInterfaceAt: Partial<Record<InterfaceSound, number>> = {};
+  let lastRustleAt = -Infinity;
 
   // --- Building the graph ----------------------------------------------------------
 
@@ -304,7 +322,7 @@ export function createEngineCore(options: EngineCoreOptions = {}): AudioEngine &
   /** Re-aim the music duck: down for a conversation or an important cue, then back. */
   const applyDuck = (active: Running): void => {
     const now = active.graph.now();
-    const floor = dialogueOpen ? DIALOGUE_DUCK : 1;
+    const floor = reading ? 0.32 : dialogueOpen ? DIALOGUE_DUCK : 1;
     const ducked = now < duckUntil;
     const level = ducked ? Math.min(floor, 1 - duckDepth) : floor;
     for (const parameter of [active.duck.dry.gain, active.duck.wet.gain]) {
@@ -327,6 +345,27 @@ export function createEngineCore(options: EngineCoreOptions = {}): AudioEngine &
     dialogueOpen = open;
     applyDuck(active);
   };
+
+  // The reader already applies Master × Effects on the element. Join the final
+  // limiter here, bypassing the room entirely. The music returns during buffering.
+  function attachReader(active: Running, media: HTMLAudioElement): void {
+    if (active.context.createMediaElementSource) {
+      try {
+        narrationSource = active.context.createMediaElementSource(media);
+        narrationSource.connect(active.nodes.limiter);
+      } catch (error) {
+        console.warn('Portage could not route narration through Web Audio. Using media playback.', error);
+      }
+    }
+    for (const event of ['playing', 'waiting', 'pause', 'ended', 'emptied', 'error']) {
+      media.addEventListener(event, () => {
+        const playing = event === 'playing' && !media.paused;
+        if (reading === playing) return;
+        reading = playing;
+        applyDuck(active);
+      }, { signal: narrationEvents.signal });
+    }
+  }
 
   // --- Sounds ----------------------------------------------------------------------
 
@@ -418,6 +457,16 @@ export function createEngineCore(options: EngineCoreOptions = {}): AudioEngine &
           }
           return;
         }
+        // Start decoding on the first gesture. Arrivals never wait on the network.
+        const ctx = running.context;
+        if (typeof window !== 'undefined' && typeof fetch === 'function' && ctx.decodeAudioData) {
+          void fetch(new URL('./discovery.mp3', import.meta.url))
+            .then(response => response.arrayBuffer())
+            .then(bytes => ctx.decodeAudioData(bytes))
+            .then(buffer => { if (running?.context === ctx) discovery = buffer; })
+            .catch(() => { /* The banner still plays if this recording is unavailable. */ });
+        }
+        if (options.narration) attachReader(running, options.narration);
         applyScene(running);
         startHousekeeping();
       }
@@ -434,13 +483,31 @@ export function createEngineCore(options: EngineCoreOptions = {}): AudioEngine &
       if (running) applyVolumes(running);
     },
 
-    handleEvents(events: readonly GameEvent[]): void {
+    handleEvents(events: readonly SoundEvent[]): void {
       if (!running) return;
       for (const event of events) {
+        if (event.type === 'brush_rustle') {
+          const { distance, pan, animal } = event;
+          if (scene !== 'game' || userSuspended || pageHidden || !(distance >= 0 && distance < 11) || !Number.isFinite(pan)) continue;
+          const now = running.graph.now();
+          if (now - lastRustleAt < .45) continue;
+          const near = 1 - distance / 11;
+          // A squirrel usually runs at 4.8 m, a hare at 6 m. Leave the
+          // footfall audible there, and cap the level inside two metres.
+          const voice = running.pool.open({
+            bus: 'ambience', label: 'brush_' + animal, priority: 1, pan: clamp(pan, -.8, .8),
+            gain: 1.9 * Math.min(1, (11 - distance) / 9) ** 1.35,
+          });
+          if (voice) {
+            brushRustle(voice, animal, near);
+            lastRustleAt = now;
+          }
+          continue;
+        }
         if (event.type === 'dialogue_opened') setDialogueOpen(running, true);
         else if (event.type === 'dialogue_closed') setDialogueOpen(running, false);
         else if (event.type === 'game_completed') running.music.playFinale();
-        const request = resolveEventCue(event, { state: lastState });
+        const request = resolveEventCue(event, { state: lastState, bellDistance: deriveMemory.country.bell });
         if (request) playCue(request);
       }
     },
@@ -452,6 +519,17 @@ export function createEngineCore(options: EngineCoreOptions = {}): AudioEngine &
       applyLayerInputs(running, deriveLayerInputs(state, deriveMemory, seconds, playerId), seconds);
       setDialogueOpen(running, playerOf(state, playerId).dialogue !== null);
       tick(FRAME_LOOKAHEAD);
+    },
+
+    playDiscovery(): void {
+      if (!running || running.context.state !== 'running') return;
+      const voice = running.pool.open({ bus: 'effects', label: 'discovery', priority: 3, gain: 0.48, sample: discovery ?? undefined });
+      if (!discovery && voice) {
+        // The first banner can beat the download on a slow connection.
+        for (const [at, frequency] of [[0, 262], [0.12, 330], [0.24, 523]]) {
+          voice.bell({ at, frequency, ratio: 2, index: 0.55, gain: 0.32, decay: 0.9 });
+        }
+      }
     },
 
     playInterface(sound: InterfaceSound): void {
@@ -486,6 +564,10 @@ export function createEngineCore(options: EngineCoreOptions = {}): AudioEngine &
     dispose(): void {
       if (disposed) return;
       disposed = true;
+      discovery = null;
+      narrationEvents.abort();
+      narrationSource?.disconnect();
+      options.narration?.pause();
       stopHousekeeping();
       if (!running) return;
       const { graph, context } = running;

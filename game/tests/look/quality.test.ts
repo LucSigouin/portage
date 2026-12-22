@@ -11,11 +11,33 @@ import { createFrameLoop } from '../../src/client/loop.ts';
 import {
   ASK_AGAIN_SECONDS, CLIMB_AFTER_SECONDS, DOWN_AGAIN_SECONDS, FAILS_ALLOWED, FINDING_SECONDS, FIRST_WARM_UP_FRAMES, FrameLadder, LADDER, LADDER_REST_SECONDS, PIXEL_BUDGET,
   WARM_UP_FRAMES, WARM_UP_SECONDS, WINDOW_PIXEL_LIMIT, WORLD_FLOOR, climbTo, drawingPixelRatio, fitMilliseconds, fittingRung, forestForm, frameMilliseconds, qualityAt, qualityCeiling,
-  shedNote, topFitMilliseconds, windowPixelRatio,
+  openingQuality, fixedPixelRatio, shedNote, topFitMilliseconds, windowPixelRatio,
 } from '../../src/look/quality.ts';
 
 const graphics = createDefaultSettings().graphics;
 const LAST = LADDER.length - 1;
+
+describe('opening the lake', () => {
+  const open = (name: string | null, query = '') => openingQuality(name, new URLSearchParams(query));
+  const software = 'ANGLE (SwiftShader Device)';
+  it('can show the menu and warning before a software 3D frame, and still allows later climbs', () => {
+    for (const name of [software, 'llvmpipe (LLVM 15)', 'Apple Software Renderer']) {
+      expect(open(name)).toEqual({ hold: false, startRung: LAST, chipTest: false, warmLobby: false });
+    }
+  });
+  it('measures hardware and unknown renderers regardless of the warning preview', () => {
+    for (const name of [null, '', 'Apple M3', 'ANGLE (NVIDIA)']) {
+      expect(open(name, '?card=soft')).toEqual({ hold: false, startRung: 0, chipTest: true, warmLobby: true });
+    }
+    expect(open(software, '?card=real').startRung).toBe(LAST);
+  });
+  it('respects explicit measurements and pinned scenes', () => {
+    expect(open(software, '?bench=4').chipTest).toBe(true);
+    expect(open(software, '?chiptest=1').chipTest).toBe(true);
+    expect(open(software, '?chiptest=0')).toMatchObject({ startRung: 0, chipTest: false });
+    expect(open(software, '?hold=1&rung=3')).toEqual({ startRung: 3, chipTest: false, hold: true, warmLobby: true });
+  });
+});
 
 describe('drawing size', () => {
   it('draws the screen at full size at render scale 1', () => {
@@ -676,5 +698,32 @@ describe('the forest or the shore stands (review-wave4 fix 3, wave4fix2)', () =>
     expect(forestForm(SWIFTSHADER, 0, 'full')).toBe('full');
     expect(forestForm(SWIFTSHADER, 1, 'tall')).toBe('stands');
     expect(forestForm(APPLE, 1, 'tall')).toBe('full');
+  });
+});
+
+describe('fixed render scale', () => {
+  it('keeps the selected scale through startup and sustained slow frames', () => {
+    expect(graphics.dynamicResolution).toBe(false);
+    const ladder = new FrameLadder();
+    ladder.setDynamicResolution(graphics.dynamicResolution);
+    const ceiling = qualityCeiling(graphics);
+    ladder.startOn(fittingRung(() => 100, 16, () => false, ladder.lastRung));
+    expect(ladder.quality(ceiling)).toMatchObject({ resolution: 1, forest: 0 });
+    ladder.reset();
+    for (let frame = 0; frame < 1000; frame++) {
+      ladder.note(0.1);
+      expect(ladder.quality(ceiling).resolution).toBe(1);
+    }
+    expect(ladder.rung).toBe(ladder.lastRung);
+    ladder.setDynamicResolution(true);
+    ladder.startOn(LAST);
+    expect(ladder.quality(ceiling).resolution).toBe(0.5);
+  });
+
+  it('uses actual canvas pixels on large and high-density displays', () => {
+    for (const [width, height, dpr] of [[1920, 1080, 1], [2560, 1440, 2], [5120, 2160, 2]]) {
+      const native = windowPixelRatio(width, height, dpr);
+      for (const scale of [0.5, 0.75, 1]) expect(fixedPixelRatio(width, height, dpr, scale)).toBe(native * scale);
+    }
   });
 });

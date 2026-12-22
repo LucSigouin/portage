@@ -38,6 +38,8 @@ export interface Env extends NotesEnv {
   DIALS?: RateLimit;
   /** Comma-separated origins a connection may come from. `:*` at the end of one allows any port. */
   ALLOWED_ORIGINS: string;
+  /** Only the published game frame can additionally open rooms. Feedback stays site-only. */
+  OPENGAME_ORIGIN?: string;
   /** Seconds between looks at a room for the idle cap. */
   IDLE_SWEEP_SECONDS: string;
   /** Which build this is: the commit and when it was uploaded, given by `deploy/deploy-relay.sh`. `local` on this computer. */
@@ -75,7 +77,10 @@ export default {
     const match = /(?:^|\/)room\/([^/]+)$/.exec(url.pathname);
     if (!match) return text('not found', 404);
     if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return text('this address takes WebSockets only', 426);
-    if (!originAllowed(request.headers.get('Origin'), env.ALLOWED_ORIGINS)) return text('this page may not use the relay', 403);
+    const origin = request.headers.get('Origin');
+    if (!originAllowed(origin, env.ALLOWED_ORIGINS) && !(origin && origin === env.OPENGAME_ORIGIN)) {
+      return text('this page may not use the relay', 403);
+    }
     const code = match[1]!;
     if (!ROOM_CODE_PATTERN.test(code)) return text('not a room code', 400);
     const offered = (request.headers.get('Sec-WebSocket-Protocol') ?? '').split(',').map((entry) => entry.trim());

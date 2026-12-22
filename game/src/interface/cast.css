@@ -5,7 +5,7 @@
    no slide. A card under the pointer gets a firmer frame at once, and that is all. (The paper buttons elsewhere
    lift a hair under the pointer. On this sheet they stand still.)
 
-   Every size is in rem, so the sheet keeps its shape at every window size and every interface size. It is sized
+   The sheet scales with the type and the space for the drawings grows with the window's height. It is sized
    to be whole, with no scroll bar, in a 16 to 9 window at the largest interface size the settings offer: 90% of
    the window's height is about 31.8 rem there, and 92% of its width about 57.9 rem.
 
@@ -15,7 +15,7 @@
    no whole screen pixel to sit on: it would be drawn soft. */
 .iw-panel.cs {
   --tilt: 0deg;
-  width: min(56rem, 92vw);
+  width: min(63rem, 92vw);
   padding: 1.3rem 1.9rem 1.15rem;
 }
 .cs > header {
@@ -57,12 +57,25 @@
 .cs-frame {
   position: relative;
   display: block;
-  /* 11.2rem before the friend line (wave 6): the sheet must stay whole at the largest interface size. */
-  height: 9.2rem;
+  /* Spend the room above the text on the drawings. Keep the compact frame at large UI scales. */
+  height: 17.6rem;
+  min-height: 9.2rem;
+  max-height: calc(88vh - 22rem);
   border-bottom: 0.09rem solid var(--iw-ink-faint);
   border-radius: 0.45rem 0.35rem 0 0;
-  background: var(--iw-paper-deep);
+  background: linear-gradient(to top, var(--cs-wash) 0%, transparent 88%), var(--iw-paper-deep);
   overflow: hidden;
+}
+/* A dilute wash from each coat and one soft print at the boots. */
+.cs-card[data-character="voyageur"] { --cs-wash: #d395342f; }
+.cs-card[data-character="trapper"] { --cs-wash: #55778f32; }
+.cs-card[data-character="angler"] { --cs-wash: #65846740; }
+.cs-card[data-character="scout"] { --cs-wash: #bf6a4b35; }
+.cs-frame[data-pictured]::before {
+  content: '';
+  position: absolute;
+  inset: 91% 15% 2%;
+  background: radial-gradient(ellipse, #59473542 3%, #64513c24 32%, transparent 68%);
 }
 .cs-card.cs-marked .cs-frame {
   border-bottom-color: var(--iw-ink);

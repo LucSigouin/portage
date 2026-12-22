@@ -5,6 +5,8 @@
  * between two of them.
  */
 import * as THREE from 'three';
+import { FINISHES } from '../../data/finishes.ts';
+import { awning, freight } from '../art/outfit.js';
 import {
   BAMBOO, BOLT, BRASS, CLAY, EMBER, GLASS, IRON, KIND, PAL, PAPER, RIG, ROPE, SOOT, STEEL, THIN,
   hullOf, line, only, partBuilder, rig,
@@ -48,13 +50,12 @@ export const cargoRackPart: AttachmentBuilder = (context) => {
   // the stack behind the thwart, as deep as the room before the first kneeler's knees
   const depth = clamp(hull.seat(2) - 0.36 + 0.06 - 0.14, 0.14, 0.2);
   const stack = -0.04 + depth / 2;
-  const crateTop = hull.floor + 0.17;
-  b.box(0.34, 0.17, depth, '#c9914b', { pos: [-0.07, hull.floor + 0.085, stack], kind: KIND.WOOD, axis: 0 });
-  b.box(0.35, 0.03, depth + 0.01, PAL.rustDark, { pos: [-0.07, hull.floor + 0.125, stack] });
-  b.stencil('TEA', [-0.19, hull.floor + 0.04, stack + depth / 2 + 0.006], [1, 0, 0], [0, 1, 0], 0.07, '#4a3a2c');
+  const frame = b.root;
+  b.root = frame!.clone().multiply(new THREE.Matrix4().makeScale(.57, .324, depth / .8).setPosition(-.065, hull.floor, stack));
+  freight(b);
+  b.root = frame;
   b.cyl(0.075, 0.075, 0.17, PAL.barrelBlue, { pos: [0.2, hull.floor + 0.085, stack], kind: KIND.METAL }, 10);
   b.cyl(0.08, 0.08, 0.03, '#476579', { pos: [0.2, hull.floor + 0.13, stack], kind: KIND.METAL }, 10);
-  line(b, [[-0.26, hull.floor + 0.02, stack], [-0.25, crateTop + 0.012, stack], [0.1, crateTop + 0.012, stack], [0.2, crateTop + 0.014, stack], [0.3, hull.floor + 0.02, stack]], 0.009);
   return only(b.mesh());
 };
 
@@ -201,7 +202,7 @@ export const fishingRigPart: AttachmentBuilder = (context) => {
  */
 export const canopyPart: AttachmentBuilder = (context) => {
   const hull = hullOf(context);
-  const top = context.mount[1] + 1.0;
+  const top = context.mount[1] + 1.072;
   const hoops = [Math.min((hull.seat(2) + 0.22 + hull.seat(0) - 0.62) / 2, hull.seat(0) - 0.76), hull.seat(0) + 0.31];
   const at = (z: number, angle: number, swell = 0): Triple => {
     const base = hull.gunwale(z) + 0.02;
@@ -211,7 +212,7 @@ export const canopyPart: AttachmentBuilder = (context) => {
   for (const z of hoops) {
     const points: Triple[] = [];
     for (let step = 0; step <= 12; step += 1) points.push(at(z, (step / 12) * Math.PI));
-    frame.tube(points, 0.02, BAMBOO, { steps: 26 }, 6);
+    frame.tube(points, 0.024, '#d79b55', { steps: 26 }, 6);
     for (const side of [0, Math.PI]) {
       const foot = at(z, side);
       frame.box(0.09, 0.06, 0.09, IRON, { pos: [foot[0], foot[1], z], kind: KIND.METAL });
@@ -225,32 +226,12 @@ export const canopyPart: AttachmentBuilder = (context) => {
 
   // drawn over: striped canvas, open along the bottom, laced to both hoops
   const closed = partBuilder(context, 126);
-  const [cellsZ, cellsAcross] = [6, 12];
-  const [z0, z1] = [hoops[0] - 0.04, hoops[1] + 0.04];
-  const points: THREE.Vector3[][] = [];
-  for (let i = 0; i <= cellsZ; i += 1) {
-    const z = z0 + ((z1 - z0) * i) / cellsZ;
-    const sag = 0.025 - 0.03 * Math.sin((i / cellsZ) * Math.PI);
-    points.push([]);
-    for (let j = 0; j <= cellsAcross; j += 1) points[i].push(new THREE.Vector3(...at(z, Math.PI * (0.14 + (0.72 * j) / cellsAcross), sag)));
-  }
-  const band = (j: number): number => Math.floor(j / 2);
-  const mend = (i: number, j: number): boolean => i === 2 && (j === 8 || j === 9);
-  const cellZ = (z1 - z0) / cellsZ;
-  closed.grid(
-    points,
-    (i, j) => (mend(i, j) ? '#d9b98a' : band(j) % 2 ? '#e9dfc4' : PAL.canvasSage),
-    (i, j) => (mend(i, j) ? 0.53 : 0.31 + band(j) * 0.03),
-    { kind: (i, j) => (mend(i, j) ? KIND.PATCH : KIND.CLOTH), tex: (vi, vj, i, j) => (mend(i, j) ? [(vi - 2) * cellZ, (vj - 8) * 0.14, cellZ, 0.28] : null) },
-  );
-  for (const z of [z0 + 0.02, z1 - 0.02]) for (let lace = 1; lace < 8; lace += 1) {
-    const point = at(z, Math.PI * (0.14 + (0.72 * lace) / 8), 0.04);
-    closed.tack(point[0], point[1], point[2], 0.011, '#5b5146');
-  }
+  awning(closed, hull, hoops[0], hoops[1], top, context.finish);
 
   // rolled forward: the same canvas in a fat roll along the first hoop, tied in four places
   const rolled = partBuilder(context, 127);
   const rollZ = hoops[0] - 0.075;
+  const { trim, lake, bands } = FINISHES[context.finish ?? 'pines'];
   const segments = 8;
   for (let segment = 0; segment < segments; segment += 1) {
     const arc: Triple[] = [];
@@ -258,7 +239,7 @@ export const canopyPart: AttachmentBuilder = (context) => {
       const angle = Math.PI * (0.16 + (0.68 * (segment + step / 3)) / segments);
       arc.push(at(rollZ, angle, 0.05));
     }
-    rolled.tube(arc, 0.055, segment % 2 ? '#e9dfc4' : PAL.canvasSage, { steps: 6, kind: KIND.CLOTH }, 7);
+    rolled.tube(arc, 0.055, [trim, '#f8e7bf', lake, bands[0], '#f8e7bf', bands[2], lake, trim][segment], { steps: 6, kind: KIND.CLOTH }, 7);
   }
   for (const share of [0.12, 0.38, 0.62, 0.88]) {
     const angle = Math.PI * (0.16 + 0.68 * share);

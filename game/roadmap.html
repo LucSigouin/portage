@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en-CA">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#f8fbf9">
+  <title>Portage · The next crossing</title>
+  <link rel="icon" href="/favicon.svg">
+  <link rel="stylesheet" href="./src/interface/fonts.css">
+  <link rel="stylesheet" href="./src/viewer/review/roadmap/page.css">
+</head>
+<body>
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+  <symbol id="out" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></symbol>
+  <symbol id="print" viewBox="0 0 24 24"><path d="M6 8V3h12v5M6 17H3V8h18v9h-3m-12-4h12v8H6zM17 10.5h1"/></symbol>
+  <symbol id="save" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="m4 13 5 5L20 6"/></symbol>
+</svg>
+<header>
+  <div class="wrap mast">
+    <a class="brand" href="#roadmap"><img src="/favicon.svg" alt="" width="34" height="34">Portage</a>
+    <nav aria-label="Planning">
+      <a href="#roadmap" id="plan-link" aria-current="page">Roadmap</a>
+      <a href="#playtest" id="test-link">Playtest</a>
+    </nav>
+    <div class="utilities">
+      <a href="https://portage.sigouin.net/feedback" target="_blank" rel="noopener">Feedback <svg class="icon" aria-hidden="true"><use href="#out"/></svg></a>
+      <button id="print-page" aria-label="Print roadmap" title="Print roadmap"><svg class="icon" aria-hidden="true"><use href="#print"/></svg></button>
+    </div>
+  </div>
+</header>
+<main id="roadmap">
+  <div class="hero">
+    <img class="lake" src="/trip/red-canoe.jpg" alt="A red canoe pulled up at the water’s edge, with pine islands across the lake." width="840" height="526" fetchpriority="high">
+    <div class="wrap">
+      <div class="intro">
+        <h1>The next <em>crossing</em></h1>
+        <p>Follow Tom’s trail from the first crossing to the journey home. Watch the changes in the <a href="./tour.html">guided tour</a>.</p>
+        <a class="action" href="#playtest">Open playtest log <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
+      </div>
+    </div>
+  </div>
+  <section class="wrap releases" aria-labelledby="releases-heading">
+    <div class="section-heading">
+      <h2 id="releases-heading">In local playtesting</h2>
+      <a class="beta" href="https://portage.sigouin.net/workbench#step-45" target="_blank" rel="noopener">Current beta · v1.0.931 <svg class="icon" aria-hidden="true"><use href="#out"/></svg></a>
+    </div>
+    <div class="route" role="tablist" aria-label="Releases">
+      <svg class="course" viewBox="0 0 1200 100" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M200 55 C340 8 460 96 600 55 S860 8 1000 55"/>
+      </svg>
+      <button type="button" id="stop-11" role="tab" aria-controls="v1-1" aria-selected="true">
+        <img alt="" src="./src/viewer/review/plates/campfire-after.webp">
+        <span class="version">v1.1</span><span class="name">Polish &amp; Stability</span>
+      </button>
+      <button type="button" id="stop-12" role="tab" aria-controls="v1-2" aria-selected="false">
+        <img alt="" src="./src/viewer/library/thumbs/animal-loon.webp">
+        <span class="version">v1.2</span><span class="name">Living Lakes</span>
+      </button>
+      <button type="button" id="stop-13" role="tab" aria-controls="v1-3" aria-selected="false">
+        <img alt="" src="./src/viewer/library/thumbs/hull-long_canoe.webp">
+        <span class="version">v1.3</span><span class="name">The Expedition</span>
+      </button>
+    </div>
+
+    <article id="v1-1" role="tabpanel" aria-labelledby="stop-11" tabindex="0">
+      <div class="brief">
+        <h2>Polish &amp; Stability</h2>
+        <p>Try the new steering cues and first repair. This silent preview uses temporary saves. Closing it ends the trip.</p>
+        <a href="./?fieldtest=1" target="_blank" rel="noopener">Play the local game <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
+      </div>
+      <div class="tasks">
+        <details open>
+          <summary>The first 15 minutes</summary>
+          <p>Watch a new player bail, follow the steering cues and land at the lean-to. Can they find the jar without help?</p>
+          <p>After the first repair, check for dry seams and an empty hull. The canoe should still take on water in heavy weather.</p>
+        </details>
+        <details><summary>Terrain and crafting</summary>
+          <p>Follow the new signs from the landing at The Diggings to the hoist. Collect the cable, then walk back and board. Try the camp recipes at their listed stations.</p>
+        </details>
+        <details><summary>Warnings, controls and upgrades</summary>
+          <p>Watch for the rest warning on land and in the canoe. Try auto-paddle, stop, then open the Builder and check the fitted totals for each section.</p>
+        </details>
+        <details><summary>Tom’s voice and the Trip Plan</summary>
+          <p>Does the field note point you towards the lean-to without revealing its name? Read the jars in order and check Odile’s account against Tom’s departure date. The original recordings are unchanged.</p>
+        </details>
+        <details><summary>Crew play, saves and performance</summary>
+          <p>Run the first crossing solo, then repeat it with a crew. Test guest steering, someone joining late, reconnecting during a storm and loading a previous save. Retest low frame rates on the affected hardware.</p>
+        </details>
+      </div>
+    </article>
+    <article id="v1-2" role="tabpanel" aria-labelledby="stop-12" tabindex="0">
+      <div class="brief">
+        <h2>Living Lakes</h2>
+        <p>Watch the gusts cross the trees and water. Approach a loon slowly, then see what happens as you draw near.</p>
+        <a href="https://portage.sigouin.net/feedback#note-56" target="_blank" rel="noopener">Read the storm report <svg class="icon" aria-hidden="true"><use href="#out"/></svg></a>
+      </div>
+      <div class="tasks">
+        <details open><summary>A storm you can see coming</summary>
+          <p>Follow a gust through the treetops and across the darker water. Compare its direction with a friend on shore. Is there enough time to choose shelter?</p>
+        </details>
+        <details><summary>Wildlife with room to move</summary>
+          <p>Paddle up to a loon and watch where it dives. Walk past a jay and keep going. Does it leave you behind?</p>
+        </details>
+        <details><summary>Mist, reflections and morning light</summary>
+          <p>Watch the banks emerge through morning mist. Try low graphics settings and check whether you can still pick out the landing.</p>
+        </details>
+        <details><summary>The weight of the canoe</summary>
+          <p>Compare the wake with each stroke, then beach the canoe. Watch the bow settle and the crew change grips as they lift it for a portage.</p>
+        </details>
+      </div>
+    </article>
+    <article id="v1-3" role="tabpanel" aria-labelledby="stop-13" tabindex="0">
+      <div class="brief">
+        <h2>The Expedition</h2>
+        <p>Name your canoe under Paint, then open Our trip in the notebook to see your landings, sightings and postcards.</p>
+        <a href="./site-audit.html#prints">See the 20 place prints <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
+      </div>
+      <div class="tasks">
+        <details open><summary>An illustrated expedition journal</summary>
+          <p>Open Our trip and check the landing order, favourite camps and first sightings. Compare the totals against your journey home. Favourites, fish and sightings stay on this device and are left out of exported saves.</p>
+        </details>
+        <details><summary>A canoe the crew can recognize</summary>
+          <p>As host, beach the canoe and choose Paint to name it. Follow the marked Hourglass trail, then look for two little fish on the stern. Try changing the finish.</p>
+        </details>
+        <details><summary>Postcards and a wildlife field guide</summary>
+          <p>Press P during play or use the notebook to save a picture with the place and day. Look for new sketches after you spot wildlife.</p>
+        </details>
+        <details><summary>Camp life and the journey home</summary>
+          <p>Open the campfire menu and sit with your crew. Look for traces of earlier visitors. After the reunion, see which part of the trip Tom remembers.</p>
+        </details>
+      </div>
+    </article>
+    <div class="reports">
+      <h2>From the playtesters</h2>
+      <p>19 reports remain open in the December 21 review. They cover 13 follow-ups, from paddling cues to the path up to the hoist.</p>
+      <a href="https://portage.sigouin.net/feedback#plan" target="_blank" rel="noopener">Review follow-ups <svg class="icon" aria-hidden="true"><use href="#out"/></svg></a>
+    </div>
+  </section>
+  <section class="wrap future" id="later" aria-labelledby="future-heading">
+    <h2 id="future-heading">Further down the road</h2>
+    <article id="v2-0" aria-labelledby="opeongo-heading">
+      <div class="brief">
+        <h2 id="opeongo-heading">Lake Opeongo</h2>
+        <p>A possible second adventure, with no release date set. The illustrated prototype keeps the autumn and winter routes for later.</p>
+        <a href="./opeongo.html">View the saved prototype <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
+      </div>
+      <div class="tasks">
+        <details><summary>One new crossing</summary>
+          <p>This fictional route starts at the South Arm. Try the open water in both seasons. What do you remember about paddling here? <a href="https://portage.sigouin.net/feedback#note-18">Read the original suggestion</a>.</p>
+        </details>
+        <details><summary>A story of its own</summary>
+          <p>Someone lit the lantern before you reached camp. In autumn, follow the tracks at Birch Island to find out who got there first.</p>
+        </details>
+        <details><summary>A change of season</summary>
+          <p>Early winter brings a missing mitten, less daylight and ice in the narrows. Try the marsh channel and round the ice to reach camp.</p>
+        </details>
+      </div>
+    </article>
+  </section>
+</main>
+<main class="wrap" id="playtest" hidden>
+  <div class="test-intro">
+    <div>
+      <h1>Playtest log</h1>
+      <p>Follow Tom’s trail from the leaking canoe to the rescue. Mark each check as you go and note where you got stuck.</p>
+    </div>
+    <button class="action" id="export">Save report <svg class="icon" aria-hidden="true"><use href="#save"/></svg></button>
+  </div>
+  <div class="tracking">
+    <div><strong id="count" role="status"></strong><span id="storage"></span></div>
+    <progress id="progress" aria-label="Playtest checks completed"></progress>
+  </div>
+  <div class="test-layout">
+    <nav id="groups" aria-label="Playtest sections"></nav>
+    <section id="checks" aria-labelledby="check-heading">
+      <div class="section-heading">
+        <h2 id="check-heading"></h2>
+        <select id="filter" aria-label="Filter by result">
+          <option value="all">All checks</option><option value="todo">Untested</option>
+          <option value="revisit">Revisit</option><option value="pass">Passed</option>
+        </select>
+      </div>
+      <p id="instructions"></p>
+      <div id="items"></div>
+    </section>
+  </div>
+  <p id="export-message" role="status"></p>
+</main>
+<footer>
+  <div class="wrap">
+    <a href="#roadmap" class="brand">Portage</a>
+    <span>Local playtest · December 2026</span>
+    <a href="./site-audit.html">Site audit <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
+  </div>
+</footer>
+<script type="module" src="./src/viewer/review/roadmap/main.ts"></script>
+</body>
+</html>

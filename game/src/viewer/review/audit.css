@@ -1,0 +1,93 @@
+:root{--ink:#203e3e;--rust:#973d25;--pine:#20534c;--line:#c7b89c;--paper:#f6efdf;--hand:Kalam,cursive;--serif:'IM Fell English',Georgia,serif;color:var(--ink);background:var(--paper)}
+*{box-sizing:border-box}
+body,h1,h2,p{margin:0}
+body{font:19px/1.45 var(--serif)}
+body:after{content:'';position:fixed;inset:0;background:url('/trip/paper.png');opacity:.16;mix-blend-mode:multiply;pointer-events:none;z-index:5}
+header{border-bottom:1px solid var(--line)}
+nav,main{width:min(1090px,92%);margin:auto}
+nav,.index,.tools{display:flex;align-items:center;gap:24px}
+nav{height:78px}
+a,button,select{color:var(--pine);text-underline-offset:.18em}
+nav a{text-decoration:none;padding:6px 0;border-bottom:2px solid transparent}
+nav a[aria-current=page]{border-color:var(--rust);color:var(--rust)}
+.logo{font:italic 42px var(--serif);margin-right:16px}
+.library{margin-left:auto}
+button,select,summary{font:inherit;cursor:pointer;color:inherit}
+button{background:none;border:none;padding:0}
+button:hover,a:hover,summary:hover strong{color:var(--rust)}
+:focus-visible{outline:3px solid var(--rust);outline-offset:3px}
+.hero{position:relative;isolation:isolate;padding:35px 0 32px;border-bottom:1px solid var(--line)}
+.hero:before{content:'';position:absolute;inset:0 0 0 auto;width:48%;background:url('/trip/red-canoe.jpg') center 55% /cover;mask-image:linear-gradient(90deg,transparent,#000 30%);z-index:-1}
+.checked,.progress,.index button,summary b,.inklink,.fine{font:17px/1.35 var(--hand);color:var(--rust)}
+h1,h2,summary strong{font-weight:400;letter-spacing:-.025em}
+.hero .checked{font-size:16px;margin-top:14px}
+h1{font-size:clamp(36px,4.3vw,56px);line-height:1.14;margin:8px 0 12px}
+.hero p{width:53%;max-width:550px;font-size:20px}
+h2{font-size:30px}
+.index{justify-content:space-between;padding:21px 0 11px}
+.pages,footer{border-top:1px solid var(--line)}
+details{border-bottom:1px solid var(--line)}
+summary{list-style:none;display:grid;grid-template-columns:31% 1fr 18% 20px;align-items:center;padding:13px 16px}
+summary::-webkit-details-marker{display:none}
+summary:after{content:'';width:14px;height:14px;justify-self:end;background:linear-gradient(currentColor,currentColor) center/100% 2px no-repeat,linear-gradient(currentColor,currentColor) center/2px 100% no-repeat}
+details[open] summary:after{background-size:100% 2px,0 0}
+summary strong{font-size:24px}
+summary b{color:var(--pine)}
+details.pending b{color:var(--rust)}
+details[open]{background:#fffbef9e}
+.copy{padding:0 16px 22px;max-width:77ch}
+.copy p+p,article p+p,footer p{margin-top:12px}
+code,.hash{font: .81em/1.4 ui-monospace,monospace;overflow-wrap:anywhere}
+.bottom{display:grid;grid-template-columns:1fr 1fr;gap:6%;padding:27px 0}
+article h2{margin-bottom:9px}
+.inklink{display:inline-block;margin-top:16px}
+footer{padding:24px 0 46px}
+#prints{padding-bottom:35px}
+.tools{gap:8px;flex-wrap:wrap}
+.tools div{display:flex;margin-left:auto}
+.tools button,select{padding:8px 14px;background:#fffaf0;border:1px solid var(--line);border-radius:4px}
+.tools button[aria-pressed=true]{background:var(--pine);color:var(--paper);border-color:var(--pine)}
+#samples{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:18px;background:#e3dfca82;border:1px solid var(--line);border-radius:6px}
+#samples.wide{grid-template-columns:minmax(0,1fr)}
+#samples section{padding-top:14px;text-align:center}
+#samples h2{font:20px var(--hand);color:var(--rust)}
+#samples section+section h2{color:var(--pine)}
+#samples .iw-place-page{padding:12px 18px 25px}
+#samples .iw-arrival{position:relative;padding:8px 0 22px;width:100%;min-width:700px}
+#samples .iw-arrival-card{font-size:1rem}
+#samples .iw-place-page .iw-arrival-card{font-size:.95rem}
+#samples.wide{overflow-x:auto;pointer-events:auto}
+#caption{margin:16px auto;text-align:center;max-width:800px;text-wrap:balance}
+#gallery{display:grid;grid-template-columns:repeat(10,1fr);gap:5px}
+#gallery button{border:2px solid transparent;border-radius:5px;padding:2px}
+#gallery button:is([aria-pressed=true],:hover){border-color:var(--pine);background:#fff9eb}
+#gallery svg{display:block;width:100%}
+.fine{font-size:16px;color:#536350;margin-top:12px}
+@media(max-width:840px){
+  .hero:before{width:42%}.hero p{width:62%}
+  summary{grid-template-columns:1fr auto 18px;gap:0 5px}
+  summary span{grid-column:1/4;grid-row:2;font-size:17px}
+  .bottom,#samples{grid-template-columns:minmax(0,1fr);gap:18px}
+  #gallery{grid-template-columns:repeat(5,1fr)}
+  .tools div{margin-left:0}
+  #samples.wide section{width:700px;min-width:100%}
+  .copy{padding:4px 18px 16px}
+}
+@media(max-width:640px){
+  nav{font-size:17px;gap:8px 12px;height:auto;flex-wrap:wrap;padding:8px 0}
+  .logo{width:100%;font-size:36px;padding:0;line-height:1}
+  .hero{padding:160px 0 18px}
+  .hero:before{width:100%;height:150px;background-position:50% 62%;mask-image:linear-gradient(0deg,transparent,#000 15%)}
+  .hero p{width:100%;font-size:18px}
+  .index{gap:8px}
+  .index h2{font-size:25px}
+  .hero .checked{font-size:15px}
+  .index button,.library,summary b{font-size:15px}
+  summary{padding:12px}
+  summary strong{font-size:21px}
+  .tools select{flex:1;min-width:0;max-width:calc(100% - 112px)}
+  .tools div{width:100%}
+  .tools div button{flex:1}
+  #samples .iw-place-page .iw-arrival-card{font-size:14px}
+  #samples .iw-arrival-name{max-width:calc(100% - 2.6em)}
+}

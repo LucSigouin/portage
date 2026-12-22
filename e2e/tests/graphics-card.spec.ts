@@ -96,7 +96,9 @@ for (const [width, height] of SIZES) {
     await expect(onMenu).toContainText('Use graphics acceleration when available');
     await expect(onMenu.locator('button, a')).toHaveCount(0);
     await expect(page.locator(NOTE)).toHaveCount(1);
-    expectWellLaid(await lay(page, '.iw-lobby-col .iw-mi, .iw-lobby-col h1'), 'the main menu');
+    expectWellLaid(await lay(page, '.iw-lobby-col .iw-mi, .iw-lobby-col h1, .iw-kettle-quick input'), 'the main menu');
+    await expect(page.getByRole('switch', { name: 'Animated scenery' })).toHaveCount(0);
+    await expect(page.locator('.iw-trip-compass')).toBeVisible();
     // It is a note, not a wall: the menu still works under it.
     await page.getByRole('button', { name: 'New Game' }).click();
     await expect(page.locator('.iw-panel-save_slots')).toBeVisible();
@@ -140,10 +142,20 @@ test('no switch: a driven browser and a staged shot get no note', async ({ page 
     const unmasked = context.getExtension('WEBGL_debug_renderer_info');
     const name = String(unmasked ? context.getParameter(unmasked.UNMASKED_RENDERER_WEBGL) : context.getParameter(context.RENDERER));
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    return { name, forest: (window as any).portage.worldView.probe().forest as string };
+    const view = (window as any).portage.worldView;
+    // The probe reads a water sample. Count the lobby's own draws first.
+    const draws = view.renderer.info.render.calls as number;
+    const { forest, rung, ladder } = view.probe();
+    return { name, forest, rung, measured: ladder.chipTest !== null, draws };
   });
   const software = /swiftshader|llvmpipe|softpipe|software rasterizer|microsoft basic render driver|apple software renderer/i.test(drawn.name);
   expect(drawn.forest, `trees for "${drawn.name}"`).toBe(software ? 'stands' : 'full');
+  if (software) {
+    expect(drawn).toMatchObject({ measured: false, draws: 0 });
+    expect(drawn.rung).toBeGreaterThan(0);
+  } else {
+    expect(drawn.measured).toBe(true);
+  }
   await arrive(page, `?invite=${INVITE}`);
   await expect(page.locator(JOIN_CARD), 'the join card is open, so its note would show').toBeVisible();
   await expect(page.locator(NOTE)).toHaveCount(0);

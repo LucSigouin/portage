@@ -1,7 +1,4 @@
-/**
- * The canoe's stations in the rules (Luc's list, Round 3): the firebox, the workbench, the smoker and the forge
- * craft anywhere on the water for whoever is aboard, host or guest, and nowhere else but beside the canoe.
- */
+/** The firebox is the only crafting station aboard. */
 import { describe, expect, it } from 'vitest';
 import type { AttachmentId, RecipeId } from '../src/data/index.ts';
 import { addPlayer, canoeStations, dispatch, islandAt, playerOf, selectInventory } from '../src/sim/index.ts';
@@ -14,9 +11,6 @@ const MID_LAKE = { x: -40, z: 1085 };
 /** One recipe per station aboard, with what it eats (put in the cargo) and what it makes. */
 const ABOARD: { attachmentId: AttachmentId; recipeId: RecipeId; inputs: [Parameters<typeof give>[1], number][]; makes: Parameters<typeof give>[1] }[] = [
   { attachmentId: 'firebox', recipeId: 'pitch', inputs: [['spruce_gum', 2], ['driftwood', 1]], makes: 'pitch' },
-  { attachmentId: 'workbench', recipeId: 'hammer', inputs: [['scrap_metal', 2], ['driftwood', 1], ['rope', 1]], makes: 'hammer' },
-  { attachmentId: 'smoker', recipeId: 'smoked_fish', inputs: [['raw_fish', 1], ['driftwood', 1]], makes: 'smoked_fish' },
-  { attachmentId: 'forge', recipeId: 'metal_sheet', inputs: [['scrap_metal', 3], ['charcoal', 1]], makes: 'metal_sheet' },
 ];
 
 function afloat(...attachmentIds: AttachmentId[]): GameState {
@@ -39,12 +33,13 @@ describe('the canoe\'s stations', () => {
     const state = afloat();
     expect(canoeStations(state, playerOf(state))).toEqual([]);
     // Built out of order, with parts that are no station between them.
-    build(state, 'forge', 'cargo_rack', 'firebox', 'outrigger_port', 'rain_catcher');
+    build(state, 'cargo_rack', 'firebox', 'outrigger_port', 'rain_catcher');
     expect(canoeStations(state, playerOf(state)).map((entry) => [entry.attachmentId, entry.station])).toEqual([
-      ['firebox', 'fire'], ['forge', 'forge'],
+      ['firebox', 'fire'],
     ]);
-    build(state, 'smoker', 'workbench');
-    expect(canoeStations(state, playerOf(state)).map((entry) => entry.attachmentId)).toEqual(['firebox', 'workbench', 'smoker', 'forge']);
+    state.camp = (['bench', 'smoker', 'forge'] as const).map(station => ({ station, owner: 0, position: null, islandId: null, heading: 0 }));
+    expect(selectInventory(state).stations).toEqual(['hands', 'fire']);
+    expect(canoeStations(state, playerOf(state)).map((entry) => entry.attachmentId)).toEqual(['firebox']);
     expect(canoeStations(state, playerOf(state)).every((entry) => entry.inReach)).toBe(true);
   });
 
@@ -75,13 +70,13 @@ describe('the canoe\'s stations', () => {
   it('reaches a player on foot beside the landed canoe, and not one who has walked off', () => {
     const state = newGame();
     state.canoe.hullTier = 2;
-    build(state, 'firebox', 'workbench');
+    build(state, 'firebox');
     standOn(state, 'cabin_roofs');
-    expect(canoeStations(state, playerOf(state)).map((entry) => entry.inReach)).toEqual([true, true]);
-    expect(selectInventory(state).stations).toEqual(['hands', 'fire', 'bench']);
+    expect(canoeStations(state, playerOf(state)).map((entry) => entry.inReach)).toEqual([true]);
+    expect(selectInventory(state).stations).toEqual(['hands', 'fire']);
     teleport(state, 'cabin_roofs', -330, 985);
     // Still listed (they are built), and out of reach.
-    expect(canoeStations(state, playerOf(state)).map((entry) => entry.inReach)).toEqual([false, false]);
+    expect(canoeStations(state, playerOf(state)).map((entry) => entry.inReach)).toEqual([false]);
     expect(selectInventory(state).stations).toEqual(['hands']);
     give(state, 'spruce_gum', 2);
     give(state, 'driftwood', 1);

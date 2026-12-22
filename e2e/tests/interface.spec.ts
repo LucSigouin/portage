@@ -20,6 +20,7 @@
  */
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { boardAtPutIn, skipOpening } from './put-in.ts';
 
 const BASE = process.env.PORTAGE_URL ?? 'http://localhost:5220';
 /** Not a gate: set PORTAGE_UI_SCALE=1.5 to run the layout checks at another interface size. */
@@ -67,6 +68,7 @@ const SHOTS: View[] = [
 /** The menus, dialogs and states the shots do not reach. */
 const MENUS: View[] = [
   { name: 'how to play', query: '', steps: [open('how_to_play')], shows: '.iw-panel-how_to_play' },
+  { name: 'changelog', query: '', steps: [open('changelog')], shows: '.iw-panel-changelog' },
   { name: 'credits', query: '', steps: [open('credits')], shows: '.iw-panel-credits' },
   { name: 'save slots', query: '', steps: [open('save_slots')], shows: '.iw-panel-save_slots' },
   { name: 'settings: graphics', query: '', steps: settingsTab('graphics'), shows: '[data-setting="graphics.fpsCap"]' },
@@ -75,7 +77,7 @@ const MENUS: View[] = [
   { name: 'settings: accessibility', query: '', steps: settingsTab('accessibility'), shows: '[data-setting="accessibility.uiScale"]' },
   { name: 'confirm dialog', query: '', steps: [...settingsTab('controls'), { intent: { type: 'reset_key_bindings' } }], shows: '.iw-confirm-box' },
   { name: 'a toast in play', query: '?at=quest1', steps: [{ key: 'KeyL' }], shows: '.iw-toast' },
-  { name: 'the whole chart', query: '?shot=beacon', steps: [open('map')], shows: '.iw-chart' },
+  { name: 'the whole chart', query: '?shot=beacon', steps: [open('map'), { key: 'Digit0' }], shows: '.iw-chart' },
   { name: 'pause over the settings', query: '?shot=pause', steps: settingsTab('controls'), shows: '.iw-bindings' },
   { name: 'settings: waiting for a key', query: '', steps: [...settingsTab('controls'), { intent: { type: 'begin_rebind', action: 'paddle', slot: 0 } }], shows: '.iw-listen' },
   { name: 'credits at the Beacon', query: '?shot=beacon', steps: [open('credits')], shows: '.iw-panel-credits' },
@@ -151,7 +153,7 @@ const CREW: View[] = [
 const SURFACES: (View & { tab: boolean })[] = [
   { ...SHOTS[0]!, tab: true },
   { ...SHOTS[1]!, tab: true },
-  ...MENUS.slice(0, 8).map((view) => ({ ...view, tab: true })),
+  ...MENUS.slice(0, 9).map((view) => ({ ...view, tab: true })),
   ...['inventory', 'crafting', 'builder', 'quests', 'map', 'dialogue', 'pause'].map((name) => ({
     ...SHOTS.find((shot) => shot.name === name)!, tab: false,
   })),
@@ -167,7 +169,14 @@ function watch(page: Page): string[] {
     if (!message.text().includes('GL Driver Message')) problems.push(`${message.type()}: ${message.text()}`);
   });
   page.on('pageerror', (error) => problems.push(`pageerror: ${error.message}`));
-  page.on('requestfailed', (request) => problems.push(`request failed: ${request.url()}`));
+  page.on('requestfailed', (request) => {
+    // A seek, leaving the lake or skipping First Light cancels the browser's pending video range.
+    const url = new URL(request.url());
+    const reason = request.failure()?.errorText;
+    if (url.origin === origin && request.resourceType() === 'media' && reason === 'net::ERR_ABORTED'
+      && /\/(?:kettle\/kettle|src\/interface\/first-light\/[\w-]+)\.(?:mp4|webm)$/.test(url.pathname)) return;
+    problems.push(`request failed: ${request.url()} (${reason})`);
+  });
   page.on('request', (request) => {
     const target = request.url();
     if (!target.startsWith(origin) && !target.startsWith('data:') && !target.startsWith('blob:')) problems.push(`off-origin request: ${target}`);
@@ -188,6 +197,7 @@ const stage = (page: Page, script: string): Promise<void> => page.evaluate(
 async function show(page: Page, view: View): Promise<void> {
   await page.goto(`${BASE}/${view.query}`);
   await page.waitForFunction(() => (window as any).portage?.app?.lastModel != null);
+  await page.locator('#loading').waitFor({ state: 'detached' });
   await page.evaluate(() => document.fonts.ready);
   if (UI_SCALE !== 1) {
     await page.evaluate((value) => (window as any).portage.session.handleIntent({ type: 'change_setting', setting: 'accessibility.uiScale', value }), UI_SCALE);
@@ -208,6 +218,92 @@ const session = <T>(page: Page, read: string): Promise<T> =>
   page.evaluate((body) => new Function('portage', `return (${body});`)((window as any).portage) as never, read) as Promise<T>;
 
 // --- Rendering ---------------------------------------------------------------------
+
+test('the changelog opens on the latest release and returns to the desk or pause menu', async ({ page }) => {
+  const problems = watch(page);
+  const entry = page.getByRole('button', { name: 'Changelog', exact: true });
+  const log = page.getByRole('dialog', { name: 'Changelog' });
+  const releases = log.locator('details');
+  await show(page, { name: 'release link', query: '#changelog', shows: '.iw-changelog' });
+  const versions = await log.locator('.iw-release-version').allTextContents();
+  expect(versions.at(-1)).toBe('1.0.850');
+  expect(versions).toEqual([...new Set(versions)].sort((a, b) => b.localeCompare(a, 'en', { numeric: true })));
+  await expect(log.locator('details[open]')).toHaveCount(1);
+  await expect(releases.first().locator('li').first()).toBeVisible();
+  await page.keyboard.press('Escape');
+  await entry.click();
+  const latest = releases.first();
+  await latest.locator('summary').click();
+  await expect(latest.locator('ul')).toBeHidden();
+  await page.keyboard.press('Enter');
+  await expect(latest.locator('ul')).toBeVisible();
+  await page.keyboard.press('Space');
+  await expect(latest.locator('ul')).toBeHidden();
+  if (await log.locator('.iw-body').evaluate(body => body.scrollHeight > body.clientHeight)) {
+    await page.keyboard.press('PageDown');
+    await expect.poll(() => log.locator('.iw-body').evaluate(body => body.scrollTop)).toBeGreaterThan(0);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await releases.last().locator('summary').click();
+  await releases.last().locator('li').last().scrollIntoViewIfNeeded();
+  await expect(log.locator('.iw-cut')).toBeHidden();
+  expect(await log.locator('.iw-body').evaluate(body => body.scrollWidth - body.clientWidth)).toBeLessThanOrEqual(1);
+  await log.getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByRole('button', { name: 'New Game' })).toBeVisible();
+  expect(await session(page, 'portage.session.game === null')).toBe(true);
+
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await show(page, { name: 'pause', query: '?shot=pause&live=1', shows: '.iw-panel-pause' });
+  await stage(page, "portage.session.handleIntent({type:'change_setting', setting:'accessibility.uiScale', value:1.5})");
+  await frames(page, 3);
+  expect(await page.locator('.iw-panel-pause').evaluate(panel =>
+    panel.querySelector('.iw-foot')!.getBoundingClientRect().bottom <= panel.getBoundingClientRect().bottom)).toBe(true);
+  await entry.click();
+  await expect(log.locator('details[open]')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Resume' })).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+test('the notebook, map and shore camp keep both columns while resizing a desktop window', async ({ page }) => {
+  const panels = [
+    { name: 'notebook', query: '?shot=notebook', shows: '.iw-nb-spread' },
+    { name: 'map', query: '?shot=map', shows: '.iw-map-body' },
+    { name: 'camp', query: '?shot=island&live=1', steps: [{ key: 'b' }], shows: '.iw-campsite' },
+  ];
+  for (const panel of panels) {
+    await show(page, panel);
+    for (const [width, height] of [[1280, 720], [680, 640], [800, 600], [1440, 900]]) {
+      await page.setViewportSize({ width, height });
+      for (const scale of [0.75, 1, 1.5]) {
+        await page.evaluate((value) => (window as any).portage.session.handleIntent({
+          type: 'change_setting', setting: 'accessibility.uiScale', value,
+        }), scale);
+        await frames(page, 3);
+        const layout = await page.locator(panel.shows).evaluate((body) => {
+          if (body.matches('.iw-map-body')) {
+            const paper = body.querySelector('.iw-chart')!.getBoundingClientRect();
+            const notebook = body.querySelector('.iw-legend')!.getBoundingClientRect();
+            return {
+              beside: paper.width > 0 && notebook.width > 0 && paper.right <= notebook.left && notebook.top < paper.bottom,
+              overflow: body.scrollWidth - body.clientWidth,
+              scale: Number(getComputedStyle(document.documentElement).getPropertyValue('--iw-scale')),
+            };
+          }
+          const [left, right] = [...body.children].map((item) => item.getBoundingClientRect());
+          return {
+            beside: left.width > 0 && right.width > 0 && left.right <= right.left + 1 && Math.abs(left.top - right.top) < 1,
+            overflow: body.scrollWidth - body.clientWidth,
+            scale: Number(getComputedStyle(document.documentElement).getPropertyValue('--iw-scale')),
+          };
+        });
+        const where = `${panel.name} at ${width}×${height} and ${scale * 100}%`;
+        expect.soft(layout, where).toMatchObject({ beside: true, scale });
+        expect.soft(layout.overflow, where).toBeLessThanOrEqual(1);
+      }
+    }
+  }
+});
 
 test('every staged shot renders with a clean console, from this site only, and at rest', async ({ page }) => {
   const problems = watch(page);
@@ -257,12 +353,11 @@ function layoutProblems(): string[] {
   // Every run of text: on the screen, inside its card, and not under the edge of a scrolling body.
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const range = document.createRange();
-  // The torn edge of the lobby page comes no further left than 81% of the page's width.
-  const lobby = root.querySelector('.iw-lobby');
-  const pageEdge = lobby ? Number.parseFloat(getComputedStyle(lobby, '::before').width) * 0.81 : width;
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const parent = node.parentElement;
     if (!parent || !(node.textContent ?? '').trim() || parent.closest('svg, [data-clips], [hidden], option')) continue;
+    // The Feedback description is intentionally omitted on compact menus. The label remains.
+    if (parent.matches('[data-kettle="feedback"] .iw-n') && getComputedStyle(parent).display === 'none') continue;
     range.selectNodeContents(node);
     const boxes = [...range.getClientRects()].filter((box) => box.width > 0 && box.height > 0);
     if (boxes.length === 0) {
@@ -277,7 +372,8 @@ function layoutProblems(): string[] {
     // A line of handwriting is boxed taller than it is drawn (the face has long ascenders), so allow that much above and below.
     const slack = Number.parseFloat(getComputedStyle(parent).fontSize) * 0.45;
     const cardBox = card?.getBoundingClientRect();
-    const onLobby = parent.closest('.iw-lobby-col') !== null;
+    // The main lines share the shaded left of the lake. Status and utility buttons live in the corners.
+    const mainLine = parent.closest('[data-kettle="line"]');
     // Words on a button, key cap or cost chip stay inside it. (The name over a selected tool card sits above the card on purpose.)
     const holderBox = parent.closest('.iw-nm') ? undefined : parent.closest('button, .iw-key, .iw-cost')?.getBoundingClientRect();
     for (const box of boxes) {
@@ -287,7 +383,7 @@ function layoutProblems(): string[] {
       if (cardBox && (box.left < cardBox.left - 0.5 || box.right > cardBox.right + 0.5)) problems.push(`spills out of its card sideways: ${where}`);
       if (cardBox && !scroller && (box.top < cardBox.top - slack || box.bottom > cardBox.bottom + slack)) problems.push(`spills out of its card: ${where}`);
       if (scrollerBox && (box.left < scrollerBox.left - 0.5 || box.right > scrollerBox.right + 0.5)) problems.push(`cut off by its scrolling body: ${where}`);
-      if (onLobby && box.right > pageEdge) problems.push(`runs off the lobby page onto the scene: ${where}`);
+      if (mainLine && width >= height * 1.5 && box.right > width / 2) problems.push(`runs into the lake scene: ${where}`);
       if (holderBox && (box.left < holderBox.left - 0.5 || box.right > holderBox.right + 0.5)) problems.push(`spills out of its button or chip: ${where}`);
       if (box.height < 9) problems.push(`too small to read (${box.height.toFixed(1)} px tall): ${where}`);
     }
@@ -301,6 +397,17 @@ for (const size of [{ width: 1280, height: 720 }, { width: 1920, height: 1080 },
     await page.setViewportSize(size);
     for (const view of [...SHOTS, ...MENUS, ...CREW]) {
       await show(page, view);
+      // Check the text of every release, including entries that start folded.
+      if (view.name === 'changelog') await page.locator('.iw-changelog details').evaluateAll(entries => {
+        for (const entry of entries) (entry as HTMLDetailsElement).open = true;
+      });
+      // Zoomed chart paper extends beyond the window by design. Check
+      // that the complete chart and every word fit when framed with 0.
+      if (await page.locator('.iw-chart[data-zoomed]').count()) {
+        await expect(page.locator('.iw-marker-player')).toBeInViewport();
+        await page.keyboard.press('Digit0');
+        await expect(page.locator('.iw-chart')).not.toHaveAttribute('data-zoomed', '');
+      }
       expect(await page.evaluate(layoutProblems), `${view.name} at ${size.width}x${size.height}`).toEqual([]);
     }
     expect(problems).toEqual([]);
@@ -374,6 +481,9 @@ interface Focused {
   button: boolean;
   /** An inventory tile: it opens its small menu and sends nothing to the game. */
   opens: boolean;
+  /** A local chart control steers this player's paper map. */
+  zoom: boolean;
+  tool: string | undefined;
   /** Its `aria-expanded`, for a row; null for anything else. */
   expanded: string | null;
   label: string;
@@ -385,7 +495,7 @@ function focusState(): { count: number; focused: Focused; ringShown: boolean } {
   const surface = ['.iw-confirm', '.iw-veil', '.iw-lobby'].map((selector) => document.querySelector<HTMLElement>(selector))
     .find((element) => element && !element.hidden);
   const controls = surface
-    ? [...surface.querySelectorAll<HTMLElement>('button:not([disabled]), input, select')].filter((control) => control.getClientRects().length > 0)
+    ? [...surface.querySelectorAll<HTMLElement>('button:not([disabled]), input, select, details > summary')].filter((control) => control.getClientRects().length > 0)
     : [];
   const active = document.activeElement as HTMLElement | null;
   const style = active ? getComputedStyle(active) : null;
@@ -402,6 +512,8 @@ function focusState(): { count: number; focused: Focused; ringShown: boolean } {
       index: active ? controls.indexOf(active) : -1,
       button: active instanceof HTMLButtonElement,
       opens: active?.dataset.detail !== undefined,
+      zoom: !!active?.matches('[data-map-zoom], [data-camp-zoom]'),
+      tool: active?.dataset.chartTool,
       expanded: active?.getAttribute('aria-expanded') ?? null,
       // A slider, tick box or picker is known by its setting; a button by what it says.
       label: active?.getAttribute('data-setting') ?? (active?.getAttribute('aria-label') ?? active?.textContent ?? '').trim().slice(0, 40),
@@ -429,15 +541,29 @@ function expectedIntents(): string[] {
   return found.sort();
 }
 
+/** The active zoom button should centre the mark, stopping at the paper's edge. */
+function mapFocus(): string {
+  const target = (document.activeElement as HTMLElement).dataset;
+  const map = document.querySelector('.iw-chart')!;
+  if (!map.hasAttribute('data-zoomed')) return 'whole';
+  const card = map.querySelector('canvas')!.getBoundingClientRect();
+  const layer = map.querySelector('.iw-chart-layer')!.getBoundingClientRect();
+  const aimed = (at: number, span: number, extent: number, fraction: number) =>
+    Math.abs(at - Math.min(0, Math.max(span - extent, span / 2 - extent * fraction))) < 1;
+  // The opening neighbourhood view is centred too. A legend button zooms all the way in (6×).
+  return Math.abs(layer.width - 6 * Math.min(card.width, card.height * 3000 / 2200)) < 1 && aimed(layer.left - card.left, card.width, layer.width, Number(target.left))
+    && aimed(layer.top - card.top, card.height, layer.height, Number(target.top)) ? 'centred' : 'elsewhere';
+}
+
 test('every control on every menu, panel and dialog is reached and pressed by keyboard', async ({ page }) => {
   const problems = watch(page);
   for (const view of SURFACES) {
     await show(page, view);
-    // Record what the interface sends instead of acting on it, so one visit can press every button.
+    // Record at the interface. Watch First Light goes straight to the film player before the session.
     await page.evaluate(() => {
-      const live = (window as any).portage.session;
+      const live = (window as any).portage.app.gameInterface;
       (window as any).sent = [];
-      live.handleIntent = (intent: { type: string }) => {
+      live.emit = (intent: { type: string }) => {
         if (intent.type !== 'hover') (window as any).sent.push(JSON.stringify(intent));
       };
     });
@@ -496,12 +622,20 @@ test('every control on every menu, panel and dialog is reached and pressed by ke
         expect(after.focused.index, `${view.name}: "${state.focused.label}" lost the focus`).toBe(state.focused.index);
         count = after.count;
       } else if (state.focused.button) {
-        buttons += 1;
+        const mapBefore = state.focused.zoom ? await page.evaluate(mapFocus) : null;
+        if (mapBefore === null && !state.focused.tool) buttons += 1;
         pressed += 1;
         // Enter and Space both press a button; use each in turn.
         await page.keyboard.press(pressed % 2 === 0 ? 'Space' : 'Enter');
+        if (state.focused.tool === 'book') {
+          await expect(page.locator('.iw-book-open')).toBeFocused();
+          await page.keyboard.press('Enter');
+        }
         const after = await page.evaluate(focusState);
         expect(after.focused.index, `${view.name}: "${state.focused.label}" lost the focus when pressed`).toBe(state.focused.index);
+        if (mapBefore !== null) {
+          expect(await page.evaluate(mapFocus), state.focused.label).toBe(mapBefore === 'centred' ? 'whole' : 'centred');
+        }
         count = after.count;
       }
     }
@@ -517,7 +651,7 @@ test('every control on every menu, panel and dialog is reached and pressed by ke
     expect((await page.evaluate(focusState)).focused.index, `${view.name}: back`).toBe(count - 1);
 
     const sent = await page.evaluate(() => ((window as any).sent as string[]).sort());
-    expect(sent.length, `${view.name}: one intent per button and per menu line, none for opening a menu`).toBe(buttons);
+    expect(sent.length, `${view.name}: one intent per game action, none for opening a menu or zooming the map`).toBe(buttons);
     expect(sent, `${view.name}: the intents the model gave`).toEqual(await page.evaluate(expectedIntents));
   }
 
@@ -593,16 +727,25 @@ test('Tab stays the game\'s key in play, Esc stays the session\'s, and the hotba
   expect(await panels()).toEqual([]);
   expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
 
+  await stage(page, `
+    const player = portage.session.game.players[0];
+    player.backpack = [];
+    player.quickSlots = [{ itemId: 'berries', count: 2 }, null, null, null, null];
+    portage.session.game.canoe.cargo = [];
+  `);
+  const servings = page.locator('.iw-hotbar .iw-supply-count');
+  await expect(servings).toHaveText('×2');
   // Hotbar cards are out of the Tab order (number keys pick them), but they are real buttons for the pointer.
   const tabStops = await page.locator('.iw-hotbar button').evaluateAll((slots) => slots.map((slot) => (slot as HTMLElement).tabIndex));
   expect(tabStops.length).toBeGreaterThan(0);
   expect(tabStops.every((stop) => stop === -1)).toBe(true);
   await page.keyboard.press('Digit1');
   await frames(page, 3);
-  await expect(page.locator('.iw-hotbar .iw-selected')).toHaveCount(1);
+  await expect(servings).toHaveText('×1');
   await page.locator('.iw-hotbar button').first().click();
   await frames(page, 3);
-  await expect(page.locator('.iw-hotbar .iw-selected')).toHaveCount(0);
+  await expect(servings).toHaveCount(0);
+  await expect(page.locator('.iw-hotbar button')).toHaveCount(0);
   // A click by pointer hands the keyboard straight back to the game.
   expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
   expect(problems).toEqual([]);
@@ -631,7 +774,7 @@ test('by keyboard alone: a settings change and a key rebind work end to end and 
 
   // A slider, by arrow keys.
   await focusOn(page, (focused) => focused.label === 'audio.master');
-  for (let press = 0; press < 3; press += 1) await page.keyboard.press('ArrowLeft');
+  for (let press = 0; press < 3; press += 1) await page.keyboard.press('ArrowRight');
   expect((await settings()).audio.master).toBeCloseTo(0.65, 5);
   await expect(page.locator('.iw-row', { hasText: 'Master volume' }).locator('output')).toHaveText('65%');
 
@@ -691,7 +834,9 @@ test('by keyboard alone: a settings change and a key rebind work end to end and 
   // The pick screen: the keyboard is on the marked card, and Enter starts as that one.
   await expect(page.locator('.iw-panel-character_select .cs-card.cs-marked')).toBeFocused();
   await page.keyboard.press('Enter');
+  await skipOpening(page);
   await expect.poll(() => session(page, 'portage.session.screen')).toBe('game');
+  await boardAtPutIn(page);
   await expect(page.locator('.iw-meter .iw-bar.iw-stripes')).toHaveCount(1);
   await page.keyboard.down('KeyW');
   await page.waitForTimeout(1200);
@@ -724,15 +869,15 @@ test('a slider drag and the keyboard focus survive frames that redraw the panel'
     return { kept: all.filter((element) => (element as any).kept === true).length, total: all.length };
   });
 
-  // Drag the master volume bead from 80% towards 30%, redrawing the panel under it on the way.
+  // Drag the master volume bead from 50% towards 30%, redrawing the panel under it on the way.
   const slider = page.locator('[data-setting="audio.master"]');
   const box = (await slider.boundingBox())!;
   const bead = box.height * 0.77; // the bead is 1.15rem on a 1.5rem control
   const at = (share: number): number => box.x + bead / 2 + share * (box.width - bead);
   const middle = box.y + box.height / 2;
-  await page.mouse.move(at(0.8), middle);
+  await page.mouse.move(at(0.5), middle);
   await page.mouse.down();
-  for (const [step, share] of [0.7, 0.6, 0.5, 0.4, 0.3].entries()) {
+  for (const [step, share] of [0.46, 0.42, 0.38, 0.34, 0.3].entries()) {
     await page.mouse.move(at(share), middle, { steps: 3 });
     // Another setting changes mid-drag, so the panel's model changes and the panel is drawn again.
     await setting('audio.music', 0.1 + step * 0.05);
@@ -855,7 +1000,7 @@ function itemIconProblems(): { problems: string[]; named: number; smallest: numb
       for (const [key, entry] of Object.entries(value)) {
         // An intent may carry an item id too: that is what a button does, not a row that names an item.
         // So may a tile's two quick presses (`shift` for Shift+click, `drop` for the drop key): they are intents as well.
-        if (key === 'itemId') { if (entry !== null) named.push(entry as string); } else if (key !== 'intent' && key !== 'shift' && key !== 'drop') walk(entry);
+        if (key === 'itemId') { if (entry !== null) named.push(entry as string); } else if (key !== 'intent' && key !== 'shift' && key !== 'drop' && key !== 'assignments') walk(entry);
       }
     }
   };
@@ -895,9 +1040,23 @@ function itemIconProblems(): { problems: string[]; named: number; smallest: numb
       if (style.filter !== 'none') problems.push(`${id}: drawn through a filter on ${element.tagName.toLowerCase()}.${element.className}`);
       if (style.animationName !== 'none') problems.push(`${id}: animated on ${element.tagName.toLowerCase()}.${element.className}`);
     }
-    const pen = picture.querySelector('.iw-pen');
-    const stroke = pen ? Number.parseFloat(getComputedStyle(pen).strokeWidth) : 0;
-    if (stroke !== 1.5) problems.push(`${id}: pen weight ${stroke}`);
+    const outline = picture.querySelector('[stroke="#302b28"]');
+    if (!outline || Number.parseFloat(getComputedStyle(outline).strokeWidth) <= 0) problems.push(id + ': missing outline');
+    if (picture.getAttribute('viewBox') !== '0 0 100 100') problems.push(id + ': expected a full-colour illustration');
+    // A rotated path can have an oversized layout rectangle. Test points on the actual outline.
+    for (const mark of picture.querySelectorAll<SVGGeometryElement>('path, ellipse')) {
+      const ink = mark.getBoundingClientRect();
+      if (ink.left >= box.left && ink.top >= box.top && ink.right <= box.right && ink.bottom <= box.bottom) continue;
+      const matrix = mark.getScreenCTM()!;
+      const length = mark.getTotalLength();
+      for (let step = 0; step <= 128; step++) {
+        const p = mark.getPointAtLength(length * step / 128).matrixTransform(matrix);
+        if (p.x < box.left || p.y < box.top || p.x > box.right || p.y > box.bottom) {
+          problems.push(id + ': drawing overflows its square');
+          break;
+        }
+      }
+    }
 
     // Inside its card, and not under the edge of the screen.
     const card = icon.closest('.iw-panel, .iw-toast, .iw-slot');
@@ -919,7 +1078,7 @@ function itemIconProblems(): { problems: string[]; named: number; smallest: numb
     for (let node = texts.nextNode(); node; node = texts.nextNode()) {
       // A slot's number and the red ! before what a quest asks for stand to the left of the drawing on purpose.
       // An inventory tile's count (x12) stands under its drawing on purpose.
-      if (!(node.textContent ?? '').trim() || node.parentElement!.closest('.iw-n, .iw-nm, .iw-tool-name, .iw-tile-count, .iw-quest-mark, svg')) continue;
+      if (!(node.textContent ?? '').trim() || node.parentElement!.closest('.iw-n, .iw-nm, .iw-tool-name, .iw-tile-count, .iw-supply-count, .iw-quest-mark, svg')) continue;
       range.selectNodeContents(node);
       const first = range.getClientRects()[0];
       if (first && first.left < box.right - 1 && first.top < box.bottom && first.bottom > box.top) problems.push(`${id}: its words run under the icon`);
@@ -943,6 +1102,15 @@ test('every row that names an item shows its icon: hotbar, inventory, crafting, 
     await page.setViewportSize(size);
     for (const view of views) {
       await show(page, view);
+      if (view.name === 'play' || view.name === 'upgraded') {
+        await stage(page, `
+          const p = portage.session.game.players[0];
+          p.quickSlots = [{ itemId: 'clean_water', count: 1 }, null, null, null, null];
+          p.backpack = [];
+          portage.app.frame(1 / 60);
+        `);
+        await expect(page.locator('.iw-hotbar [data-item="clean_water"]')).toHaveCount(1);
+      }
       const result = await page.evaluate(itemIconProblems);
       expect(result.problems, `${view.name} at ${size.width}x${size.height}`).toEqual([]);
       expect(result.named, `${view.name}: rows that name an item`).toBeGreaterThan(0);
@@ -1343,16 +1511,18 @@ function hudLayoutProblems(): string[] {
   const notes = boxOf('.iw-notes');
   const tracker = boxOf('.iw-tracker');
   if (!vitals || !notes) return ['no vitals or notes card'];
-  // The meters: bottom left.
-  if (vitals.left > width / 4 || vitals.bottom < height - 4 * rem) problems.push(`the meters are not bottom left: ${Math.round(vitals.left)},${Math.round(vitals.bottom)}`);
+  // The meters sit just above the equipment buttons.
+  const gear = boxOf('.iw-gear');
+  if (!gear || !boxOf('.iw-journey')) problems.push('missing corner shortcuts');
+  if (vitals.left > width / 4 || !gear || Math.abs(gear.top - vitals.bottom - 1.7 * rem) > 1) problems.push(`the meters are not bottom left: ${Math.round(vitals.left)},${Math.round(vitals.bottom)}`);
   // The quest: top left.
   if (!tracker) problems.push('no quest on the notes card');
   else if (tracker.left > width / 4 || notes.top > 4 * rem) problems.push(`the quest is not top left: ${Math.round(tracker.left)},${Math.round(notes.top)}`);
   // There is no minimap (Luc, 2026-11-16): nothing of one is in the page.
   if (document.querySelector('.iw-minimap, [aria-label*="inimap"]')) problems.push('a minimap is in the page');
-  // The top right is the crew's vote slip's (vote.css): nothing of the HUD in a square 17 rem a side from that corner.
+  // Only the optional debug readout uses the vote corner. It yields to a vote.
   const corner = { left: width - 17 * rem, top: 0, right: width, bottom: 17 * rem };
-  const cards = ['.iw-vitals', '.iw-crew', '.iw-notes', '.iw-strip', '.iw-mark-chip', '.iw-hotbar', '.iw-hint', '.iw-prompt', '.iw-toast', '.iw-debug'];
+  const cards = ['.iw-gear', '.iw-journey', '.iw-vitals', '.iw-crew', '.iw-notes', '.iw-strip', '.iw-mark-chip', '.iw-hotbar', '.iw-hint', '.iw-prompt', '.iw-toast', '.iw-debug'];
   const placed: { selector: string; box: DOMRect }[] = [];
   for (const selector of cards) {
     for (const element of document.querySelectorAll(selector)) {
@@ -1360,7 +1530,7 @@ function hudLayoutProblems(): string[] {
       const box = element.getBoundingClientRect();
       if (box.width === 0 || box.height === 0) continue;
       placed.push({ selector, box });
-      if (box.left < corner.right && box.right > corner.left && box.top < corner.bottom && box.bottom > corner.top) {
+      if (selector !== '.iw-debug' && box.left < corner.right && box.right > corner.left && box.top < corner.bottom && box.bottom > corner.top) {
         problems.push(`${selector} stands in the top right corner, the vote slip's place`);
       }
       if (box.left < 0 || box.top < 0 || box.right > width || box.bottom > height) problems.push(`${selector} runs off the screen`);
@@ -1379,7 +1549,7 @@ function hudLayoutProblems(): string[] {
   return problems;
 }
 
-test('the HUD: meters bottom left, quest top left, no minimap, the top right clear for the vote, and no card on another, at every size', async ({ page }) => {
+test('the HUD: meters above shortcuts, quest top left, no minimap and no card on another at every size', async ({ page }) => {
   const problems = watch(page);
   const views: View[] = [
     SHOTS.find((shot) => shot.name === 'play')!, SHOTS.find((shot) => shot.name === 'island')!, SHOTS.find((shot) => shot.name === 'storm')!,
@@ -1454,21 +1624,30 @@ test('crewmates on the compass and the map: a toque in their colour at their pla
   // The map: the same toques, each at its player's place on the chart.
   await page.evaluate(() => (window as any).portage.session.handleIntent({ type: 'open_panel', panel: 'map' }));
   await frames(page, 3);
+  await page.keyboard.press('Digit0');
+  await expect(page.locator('.iw-chart')).not.toHaveAttribute('data-zoomed', '');
   const chart = await page.evaluate(() => {
-    // The sheet as drawn: the canvas, inside the chart's 0.1rem border. The marks' left and top shares are of that box
-    // too (an absolute child is placed in its parent's padding box), and the sheet is painted edge to edge on it
-    // (chart.ts mapChartView). The chart's own box takes the border in, which put this measure off by
-    // border x (1 - 2 x share): 1.09 px at Cabin Roofs on the paper map, though the toque sat on its spot.
-    const box = document.querySelector('.iw-chart-canvas')!.getBoundingClientRect();
-    const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+    // The landscape layer excludes the forest beyond the mapped area.
+    const box = document.querySelector('.iw-chart-layer')!.getBoundingClientRect();
+    const icons = [...document.querySelectorAll<HTMLElement>('.iw-marker')];
     return {
       box: { left: box.left, top: box.top, width: box.width, height: box.height },
       markers: [...document.querySelectorAll<HTMLElement>('.iw-marker-crew')].map((marker) => {
         const drawn = marker.querySelector('svg')!.getBoundingClientRect();
+        const point = document.querySelector<HTMLElement>(`.iw-map-point[data-kind="crew"][data-marker="${icons.indexOf(marker)}"]`)!;
+        const dot = point.querySelector('.iw-map-dot')!.getBoundingClientRect();
+        const stroke = point.querySelector('.iw-map-leader')!;
+        const line = stroke.getBoundingClientRect();
+        const style = getComputedStyle(stroke);
+        const rotation = new DOMMatrixReadOnly(style.transform === 'none' ? undefined : style.transform);
+        const dx = rotation.a * parseFloat(style.width) / 2, dy = rotation.b * parseFloat(style.width) / 2;
+        const cx = line.left + line.width / 2, cy = line.top + line.height / 2;
+        const anchor = point.hidden ? drawn : dot;
         return {
-          title: marker.title,
-          middle: drawn.left + drawn.width / 2 - (Number(marker.style.getPropertyValue('--n')) - 1.5) * 0.62 * rem,
-          top: drawn.top, bottom: drawn.bottom, size: drawn.width,
+          title: marker.title, pinned: marker.hasAttribute('data-pinned'),
+          middle: anchor.left + anchor.width / 2, top: anchor.top, bottom: anchor.bottom,
+          iconX: drawn.left + drawn.width / 2, iconY: drawn.top + drawn.height / 2, size: drawn.width,
+          leader: point.hidden ? null : { width: dot.width, startX: cx - dx, startY: cy - dy, endX: cx + dx, endY: cy + dy },
           colour: getComputedStyle(marker.querySelector('.iw-toque .iw-wash')!).fill,
         };
       }),
@@ -1481,11 +1660,22 @@ test('crewmates on the compass and the map: a toque in their colour at their pla
   expect(chart.markers.map((marker) => marker.title)).toEqual([marks[1]!.label, marks[2]!.label]);
   chart.markers.forEach((marker, index) => {
     const place = places[index]!;
-    const x = chart.box.left + ((place.x - bounds.minimumX!) / (bounds.maximumX! - bounds.minimumX!)) * chart.box.width;
-    const y = chart.box.top + ((place.z - bounds.minimumZ!) / (bounds.maximumZ! - bounds.minimumZ!)) * chart.box.height;
-    console.log(`${marker.title}: toque ${(marker.middle - x).toFixed(2)} px across from its spot`);
+    const x = chart.box.left + ((bounds.maximumZ! - place.z) / (bounds.maximumZ! - bounds.minimumZ!)) * chart.box.width;
+    const y = chart.box.top + ((place.x - bounds.minimumX!) / (bounds.maximumX! - bounds.minimumX!)) * chart.box.height;
+    // Cabin Roofs has room for a centred toque. At First Fire a dot holds the spot and a line points to the toque.
+    expect(marker.pinned).toBe(true);
+    expect(Boolean(marker.leader)).toBe(index === 1);
+    if (marker.leader) {
+      const { width, startX, startY, endX, endY } = marker.leader;
+      expect(width).toBeGreaterThanOrEqual(2);
+      expect(Math.hypot(startX - x, startY - y), 'stroke begins on the spot').toBeLessThan(1);
+      expect(Math.max(Math.abs(endX - marker.iconX), Math.abs(endY - marker.iconY)), 'stroke reaches the toque').toBeLessThan(marker.size / 2);
+      expect(Math.hypot(marker.iconX - x, marker.iconY - y)).toBeGreaterThan(marker.size / 2);
+    }
+    console.log(`${marker.title}: anchor ${(marker.middle - x).toFixed(2)} px across from its spot`);
     expect(Math.abs(marker.middle - x), `${marker.title}: across the chart`).toBeLessThan(1);
-    // The toque sits on its player's spot: the spot is inside the drawing.
+    expect(Math.abs((marker.top + marker.bottom) / 2 - y), `${marker.title}: down the chart`).toBeLessThan(1);
+    // The spot stays inside its mark, whether a toque or a dot.
     expect(y, `${marker.title}: down the chart`).toBeGreaterThan(marker.top);
     expect(y, `${marker.title}: down the chart`).toBeLessThan(marker.bottom);
     expect(marker.size).toBeGreaterThanOrEqual(15);
@@ -1493,6 +1683,7 @@ test('crewmates on the compass and the map: a toque in their colour at their pla
   });
   // Two islands, two places: far enough apart on the chart to tell at a glance.
   expect(Math.abs(chart.markers[0]!.middle - chart.markers[1]!.middle)).toBeGreaterThan(40);
+  expect(Math.abs(chart.markers[0]!.iconX - chart.markers[1]!.iconX)).toBeGreaterThan(40);
   expect(chart.legend).toEqual([[marks[1]!.label, asRgb(marks[1]!.toque)], [marks[2]!.label, asRgb(marks[2]!.toque)]]);
 
   // Everyone back in the canoe: no toque left on the compass or the map.

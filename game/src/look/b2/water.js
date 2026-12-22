@@ -1,7 +1,7 @@
 // Ink & Wash — water. Flat washes stepped toward the horizon, drawn ripple strokes,
 // brush-broken reflections, white ink foam at the shore and in the wake.
 import * as THREE from 'three';
-import { GU, NOISE, glsl } from './palette.js';
+import { GU, NOISE, SHADOW_WASH, LAKE_MIST, SQUALL, glsl } from './palette.js';
 import { WAVE_CHOP, WAVE_COUNT } from './waves.js';
 
 // a whole number as a GLSL float
@@ -58,14 +58,21 @@ uniform int uPass;
 uniform sampler2D tRefl, tWake;
 uniform vec2 uRes, uDrift, uView;
 uniform vec3 uWakeRect;   // centre x, centre z, size
+uniform vec4 uShoreRings[3]; // origin, radius and strength in world space
 uniform float uReflect;
 uniform vec3 uWaterDeep, uWaterMid, uWaterPale, uInkBlue, uFoam, uLight, uSkyTop, uSkyLow;
 uniform float uTime, uFogDensity, uFine, uSc, uDark, uRain, uWeatherDetail;
-uniform vec3 uWind;
+
+${SHADOW_WASH}
+uniform vec3 uWind, uSunDir;
+uniform float uBreeze;
+${SQUALL}
+uniform float uSunGlow;
 uniform vec3 uFogColor;
 uniform vec4 uLamp[4];
 uniform vec4 uLampTint[4];
 ${NOISE}
+${LAKE_MIST}
 ${shoreChunk(L)}
 ${SURFACE}
 
@@ -108,13 +115,13 @@ vec2 strokes(vec2 p, float cell, float t, float pxWorld){
   vec2 f = fract(g);
   float r = hash12(id);
   float r2 = hash12(id + 19.7);
-  float len = .32 + .5 * r2;
+  float len = .21 + .43 * r2;
   float x = (f.x - .5) / (len * .5);
   float ax = abs(x);
   // a little crest: flat arc with dipped ends
   float yc = .5 + (.2 * (1. - x * x) - .06) * (r > .5 ? 1. : .6);
   float d = abs(f.y - yc) * cs.y;
-  float th = max(.021 * cell, pxWorld * .8);
+  float th = max(.012 * cell, pxWorld * .64);
   float aa = pxWorld * .9 + .0005;
   float line = (1. - smoothstep(th, th + aa, d)) * step(ax, 1.) * (1. - ax * ax * ax);
   float life = sin(t * (.35 + r * .5) + r * 40.) * .5 + .5;
@@ -144,7 +151,7 @@ void main(){
   float w1 = fbm(P * .2 + vec2(t * .045, t * .028));
   float w2 = vnoise(P * .85 + vec2(-t * .1, t * .07));
   float w = w1 * .72 + w2 * .28;
-  float q = fres * 1.15 + (w - .5) * .55;
+  float q = fres * 1.03 + (w - .5) * .59;
   vec3 deep = uWaterDeep;
   vec3 mid = uWaterMid;
   vec3 pale = uWaterPale;
@@ -156,19 +163,36 @@ void main(){
   body = mix(body, pale, s3);
   // wet edge on each wash boundary
   float rim = (s1 - smoothstep(.215, .26, q)) + (s2 - smoothstep(.455, .5, q)) + (s3 - smoothstep(.715, .76, q));
-  body *= 1. - .05 * clamp(rim, 0., 1.);
+  body *= 1. - .09 * clamp(rim, 0., 1.);
+  body = mix(body, mix(deep, mid, clamp(w * .97,0.,1.)), .23);
+  body *= 1. + (w2 - .5) * .11;
 
   // reflection, dragged sideways by the ripples and broken into brush marks
   vec2 suv = gl_FragCoord.xy / uRes;
-  float amp = .011 / (1. + dist * .045);
+  float amp = .009 / (1. + dist * .045);
   vec4 rw = vnoise4(P * 1.7 + t * .2);
-  suv.x += (rw.r - .5) * amp * 2.6 + (vnoise(P * 3.3 - t * .3) - .5) * amp * 1.4;
-  suv.y += (rw.g - .5) * amp * 2.2;
+  suv.x += (rw.r - .5) * amp * 2.9 + (vnoise(P * 3.3 - t * .3) - .5) * amp * 1.4;
+  suv.y += (rw.g - .5) * amp * 1.47;
   vec3 refl = uReflect > .5 ? texture(tRefl, suv).rgb : mix(uSkyLow, uSkyTop, .3);   // no mirrored pass: the water takes the sky
-  float k = mix(.34, .94, smoothstep(.0, .75, fres)) * (1. - .4 * min(uRain / .6, 1.));   // rain breaks the mirror up
+  float k = mix(.20, .91, smoothstep(.17, .89, fres)) * (1. - .4 * min(uRain / .6, 1.));   // rain breaks the mirror up
   float gap = smoothstep(.6, .64, vnoise(P * 1.15 + vec2(t * .08, -t * .2)));
   k *= 1. - gap * .6;
+  float darkReflection = 1. - smoothstep(.16, .64, dot(refl, vec3(.23,.6,.17)));
+  k = mix(k, .59, darkReflection * .62);
   vec3 c = mix(body, mix(refl, body, .12), k);
+
+  // The shadow reaches in from the same shore as the approaching bank.
+  // Keep the white edges of the landing and the canoe wake legible over it.
+  if (uSquall.z > .001) {
+    float fromWind = dot(toCam.xz, uWind.xy);
+    float edge = mix(260., -32., uSquall.z) + (w1 - .5) * 19.;
+    float bank = smoothstep(edge - 25., edge + 25., fromWind) * uSquall.z;
+    c *= vec3(1.) - bank * vec3(.32, .25, .18);
+  }
+  if (uStorm > 0. && uBreeze > 0.) {
+    float sweep = stormGust(vWorld.xz) * uStorm;
+    c *= 1. - sweep * (.08 + .09 * w1);
+  }
 
   vec2 dPx = dFdx(P);
   vec2 dPy = dFdy(P);
@@ -182,9 +206,9 @@ void main(){
     float gD = abs(dot(slope, dPx)) + abs(dot(slope, dPy)) + 1e-5;
     float nb = vnoise(P * .7 + 5.);
     float shallow = smoothstep(1.5, 1.38, depth + (nb - .5) * .7);
-    c = mix(c, mix(c, ${glsl('#9fb7ae')} * uLight, .62), shallow);
+    c = mix(c, mix(c, ${glsl('#77ada1')} * uLight, .62), shallow);
     // sand showing through the last hand-depth of water
-    c = mix(c, ${glsl('#c9cdb4')} * uLight, (1. - smoothstep(.0, .3, depth)) * .5);
+    c = mix(c, ${glsl('#e8d296')} * uLight, (1. - smoothstep(.0, .3, depth)) * .5);
     float lw = 1.25 * uSc;
     // the water's edge: one crisp white line that breathes in and out, a thin film behind it
     float edge = .06 + sin(t * .9 + nb * 9.) * .035;
@@ -202,7 +226,22 @@ void main(){
   vec2 wk = (vWorld.xz - uWakeRect.xy) / uWakeRect.z + .5;
   if (wk.x > 0. && wk.x < 1. && wk.y > 0. && wk.y < 1.) {
     float wv = texture(tWake, wk).r;
-    foam = max(foam, smoothstep(.3, .38, wv * (.4 + 1.05 * vnoise(P * 2.2 + 2.)) * (.72 + .5 * vnoise(P * 8.5))));
+    float waveInk = wv * (.34 + .98*vnoise(P*3.8+2.)) * (.39 + .87*vnoise(P*12.5));
+    float line = smoothstep(.238,.395,waveInk);
+    float fizz = smoothstep(.045,.082,waveInk);
+    foam=max(foam,.58*line+.24*fizz);
+  }
+
+  // A tail slap, loon or the dock bell. Independent of the small wake texture
+  // centred on the canoe, so the shore can be watched from a distance.
+  if (uShoreRings[0].w > 0.) {
+    float width = min(.19, .029 + .0012 * dist);
+    for (int i = 0; i < 3; i++) {
+      vec4 ring = uShoreRings[i];
+      float edge = abs(length(vWorld.xz - ring.xy) - ring.z);
+      float stroke = 1. - smoothstep(width, width * 2.3, edge + .047 * (w2 - .5));
+      foam = max(foam, stroke * ring.w * (.52 + .66 * w1));
+    }
   }
 
   // drawn ripple marks, three sizes so they carry to the horizon
@@ -255,12 +294,36 @@ void main(){
       float capMid = smoothstep(8., 18., dist);
       vec2 caps = capMid * strokes(Pc + 53.1, 2.7, t * .6, pxR) + smoothstep(30., 48., dist) * strokes(Pc + 19.4, 4.6, t * .5, pxR);
       float rough = clamp((shoreRoughness(vWorld.xz) + uStorm - 1.) / 3., 0., 1.);
-      foam = max(foam, clamp(caps.x + caps.y + (1. - capMid) * (st1.x + st1.y), 0., 1.) * blow * mix(.6, 1., rough) * mix(.75, 1., onCrest));
+      // Give the fine near strokes enough pigment to read through the
+      // cool storm wash. Their width and the open-water bands stay fixed.
+      float tips = (1. - capMid) * (st1.x + st1.y) * 1.22;
+      foam = max(foam, clamp(caps.x + caps.y + tips, 0., 1.) * blow * mix(.6, 1., rough) * mix(.75, 1., onCrest));
     }
   }
-  c = mix(c, uInkBlue, clamp(st.x, 0., 1.) * .72);
-  c = mix(c, uFoam, clamp(st.y, 0., 1.) * .9);
+  // Pools of the light pigment between the dark marks. Keep open water quiet.
+  float broken = smoothstep(.23, .74, w1);
+  c = mix(c, uInkBlue, clamp(st.x, 0., 1.) * mix(.16 + .35 * broken, .78, uDark));
+  c = mix(c, uFoam, clamp(st.y, 0., 1.) * mix(.4 + .5 * broken, .95, uDark));
+  // A broken lane directly below the sun. The short strokes sit in lake coordinates.
+  vec2 sun = normalize(uSunDir.xz + .00001);
+  vec2 crossSun = vec2(sun.y, -sun.x);
+  float side = abs(dot(crossSun, V.xz));
+  float facing = max(0., -dot(sun,V.xz));
+  float along = dot(P, sun);
+  vec2 ink = vec2(dot(P,crossSun),along);
+  float scale = max(.16, length(dPy) * 1.35);
+  float ripple = vnoise(ink * vec2(2.45,11.4) + t*.15);
+  float brush = vnoise(ink * vec2(1.2,4.4) - t*.12);
+  float sparkle = mix(ripple,brush,smoothstep(.1,.82,scale));
+  float path = (1. - smoothstep(.004, .121 + (brush - .5)*.126, side)) * smoothstep(.84,.982,facing) * uSunGlow;
+  path *= (1. - smoothstep(1.5,8.,scale)) * (1. - uDark) * (1.-darkReflection) * (.65 + .35*smoothstep(.48,.73,sparkle));
+  float gold = smoothstep(.42,.51,sparkle + path * .14);
+  c = mix(c, vec3(1.,.777,.443), min(.68, path*(.19+.45*gold)));
+  float fleck = smoothstep(.636,.683,sparkle + path * .13);
+  c = mix(c, uFoam, min(1.,path * (fleck+st.y*.82) * 1.22));
 
+  float shade = shadowWash(vWorld + vec3((rw.r-.5)*.1,0.,(rw.b-.5)*.1));
+  c = mix(c,c*vec3(.52,.716,.787),shade*(1.-uDark));
   c = mix(c, uFoam, foam);
   if (uDark > 0.) {
     // lamp light on the water: a warm pool in two flat tones, its edge moved about by the water's own slow noise
@@ -275,14 +338,16 @@ void main(){
     float pool = smoothstep(-la, la, lv - .07) * .4 + smoothstep(-la, la, lv - .36) * .6;
     // the lit water is a thin wash of the lamp's colour, and the pen marks in it carry the light: the white strokes and the
     // foam catch it, and the dark ripple strokes are drawn in lamp light instead. A pool of marks, not one flat wash.
-    vec3 lit = mix(c, ${glsl('#9aa9ad')} * tint, .26) + tint * clamp(st.y + foam, 0., 1.) * .34;
-    lit = mix(lit, tint * .9, clamp(st.x, 0., 1.) * .6);
+    vec3 lit = mix(c, ${glsl('#9aa9ad')} * tint, .26) + tint * clamp(st.y + foam, 0., 1.) * .43;
+    lit = mix(lit, tint * .96, clamp(st.x, 0., 1.) * .69);
     c = mix(c, lit, pool * uDark);
   }
   // pigment granulation in the wash, drifting with the water
   c *= 1. + .05 * (vnoise(P * 6.5 + 3.) - .5) * (1. - smoothstep(12., 45., dist));
 
   float fog = 1. - exp(-dist * uFogDensity * 1.25);
+  fog = mix(fog, 1., lowMist(vWorld, dist));
+  fog = mix(fog, 1., horizonMist(dist));
   c = mix(c, uFogColor, fog);
   oColor = vec4(c, 1.);
 }`;
@@ -361,8 +426,8 @@ export function createWater(reflectionTexture, resolution, shoreTexture) {
   // ribbons: 2 outer arms, 2 inner arms, 1 centre trail
   const N = 150;
   const RIBBONS = [
-    { side: -1, spread: 1.0, w: 0.05, gain: 1.0 },
-    { side: 1, spread: 1.0, w: 0.05, gain: 1.0 },
+    { side: -1, spread: 1.0, w: 0.037, gain: .96 },
+    { side: 1, spread: 1.0, w: 0.037, gain: .96 },
     { side: 0, spread: 0, w: 0.18, gain: 0.4 },
   ];
   const samples = []; // {x,z,px,pz,v,age}
@@ -433,13 +498,18 @@ export function createWater(reflectionTexture, resolution, shoreTexture) {
     uDrift: { value: new THREE.Vector2() },
     uView: { value: new THREE.Vector2(0, 1) },
     uWakeRect: { value: wakeRect },
+    uShoreRings: { value: Array.from({length: 3}, () => new THREE.Vector4(0,0,0,0)) },
     tShore: { value: shoreTexture },
     uReflect: { value: 1 },
+    uShadeDepth: GU.uShadeDepth,
+    uShadeMatrix: GU.uShadeMatrix,
+    uShadeStrength: GU.uShadeStrength,
     uTime: GU.uTime,
     uPass: GU.uPass,
     uFine: GU.uFine,
     uSc: GU.uSc,
     uFogDensity: GU.uFogDensity,
+    uLowMist: GU.uLowMist,
     uFogColor: GU.uFogColor,
     tNoise: GU.tNoise,
     uWaterDeep: GU.uWaterDeep,
@@ -455,6 +525,10 @@ export function createWater(reflectionTexture, resolution, shoreTexture) {
     uDark: GU.uDark,
     uRain: GU.uRain,
     uWind: GU.uWind,
+    uSquall: GU.uSquall,
+    uBreeze: GU.uBreeze,
+    uSunDir: GU.uSunDir,
+    uSunGlow: GU.uSunGlow,
     uWeatherDetail: GU.uWeatherDetail,
     uWave: GU.uWave,
     uWaveArea: GU.uWaveArea,
@@ -506,7 +580,7 @@ export function createWater(reflectionTexture, resolution, shoreTexture) {
       r.mesh.visible = true;
     },
     // bow position, heading (unit fx,fz), speed; drift = treadmill velocity applied to old samples
-    update(dt, bowX, bowZ, fx, fz, speed, driftX = 0, driftZ = 0, halfBeam = 0.2) {
+    update(dt, bowX, bowZ, fx, fz, speed, driftX = 0, driftZ = 0, halfBeam = 0.2, pull = 0) {
       for (const s of samples) {
         s.age += dt;
         s.x += driftX * dt;
@@ -516,7 +590,14 @@ export function createWater(reflectionTexture, resolution, shoreTexture) {
       emitAcc += dt;
       if (emitAcc > 0.05) {
         emitAcc = 0;
-        samples.unshift({ x: bowX, z: bowZ, px: -fz, pz: fx, v: Math.abs(speed), age: 0, hb: halfBeam, j: Math.sin(emitN++ * 1.9) * 0.5 + Math.sin(emitN * 0.61) * 0.5, d: Math.sin(emitN * 0.31) * Math.sin(emitN * 0.113 + 1) });
+        // Never paint a bridge across a teleport or a reversal of the
+        // leading end. Leave a transparent seam between wake sections.
+        const last = samples[0];
+        if (last && Math.hypot(last.x - bowX, last.z - bowZ) > 2) {
+          last.v = 0;
+          speed = 0;
+        }
+        samples.unshift({ pull, x: bowX, z: bowZ, px: -fz, pz: fx, v: Math.abs(speed), age: 0, hb: halfBeam, j: Math.sin(emitN++ * 1.9) * 0.5 + Math.sin(emitN * 0.61) * 0.5, d: Math.sin(emitN * 0.31) * Math.sin(emitN * 0.113 + 1) });
         if (samples.length > N) samples.pop();
       }
       for (const rb of ribbons) {
@@ -534,14 +615,14 @@ export function createWater(reflectionTexture, resolution, shoreTexture) {
           if (s) {
             const k = 1 - s.age / LIFE;
             const vk = Math.min(1, s.v / 1.4);
-            a = Math.max(0, k) ** 1.1 * vk * def.gain * Math.min(1, s.age * 3 + 0.25);
+            a = Math.max(0, k) ** 1.1 * vk * (.93 + .24 * s.pull) * def.gain * Math.min(1, s.age * 3 + 0.25);
             if (def.side !== 0) a *= 0.62 + 0.38 * Math.min(1, Math.max(0, s.d * def.side * 2.2 + 0.75)); // long strokes with gaps, not rails
-            const off = def.side * (s.hb + s.age * (0.2 + 0.2 * s.v) * def.spread + s.j * 0.05 * Math.min(1, s.age)) * (def.spread ? 1 : 0);
+            const off = def.side * (s.hb + s.age * (0.107 + 0.13 * s.v) * def.spread + s.j * 0.05 * Math.min(1, s.age)) * (def.spread ? 1 : 0);
             cx = s.x + s.px * off;
             cz = s.z + s.pz * off;
             px = s.px;
             pz = s.pz;
-            w = def.w + s.age * (def.side === 0 ? 0.05 : 0.012);
+            w = def.w * (1 + .35 * s.pull) + s.age * (def.side === 0 ? 0.05 : 0.012);
             if (def.side === 0) a *= Math.min(1, Math.max(0, s.age - 1.5) * 0.7); // trail starts behind the stern
             if (i >= n) a = 0;
           }

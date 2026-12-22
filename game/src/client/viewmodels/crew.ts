@@ -111,6 +111,7 @@ export function buildCrewHostPanel(
 ): PanelBody<'crew_host'> {
   const host = crew.host;
   const hasRoom = host.phase === 'open' || host.phase === 'reconnecting';
+  const codeOnly = hasRoom && host.link === host.code;
   const latest = summaries.find((summary) => summary.slot === latestSlot);
   let status = '';
   let statusTone: Tone = 'info';
@@ -142,13 +143,14 @@ export function buildCrewHostPanel(
       break;
   }
   if (hasRoom && !crew.inGame) {
-    lines = ['Send the link, then start your game. Friends board the moment it starts.'];
+    lines = [codeOnly ? 'Send the code, then start your game. Friends can enter it in Join a crew.'
+      : 'Send the link, then start your game. Friends join after the opening film.'];
     actions = [
       button('Continue', { type: 'continue_game' }, latest !== undefined, latest ? `Slot ${latest.slot + 1}, day ${latest.day}` : nothingToContinueText(summaries)),
       button('New Game', { type: 'open_panel', panel: 'save_slots' }),
     ];
   } else if (hasRoom) {
-    lines = ['Send the link. A friend who opens it boards your canoe.'];
+    lines = [codeOnly ? 'Send the code to a friend to enter in Join a crew.' : 'Send the link. A friend who opens it boards your canoe.'];
   }
   return {
     id: 'crew_host',
@@ -160,7 +162,7 @@ export function buildCrewHostPanel(
     room: hasRoom ? {
       code: roomCodeText(host.code),
       link: host.link,
-      copy: button(host.copied ? 'Copied' : 'Copy link', { type: 'crew_copied' }, true, host.copied ? 'Paste it to your friends' : null),
+      copy: button(host.copied ? 'Copied' : codeOnly ? 'Copy code' : 'Copy link', { type: 'crew_copied' }, true, host.copied ? 'Paste it to your friends' : null),
     } : null,
     lines,
     actions,
@@ -204,7 +206,9 @@ export function buildCrewJoinPanel(crew: CrewView): PanelBody<'crew_join'> {
     name: nameField(crew, !busy),
     status,
     statusTone,
-    lines: ['Type the code a friend sent you, or open their link. You board their canoe with your own pack and your own meters.'],
+    lines: [join.phase === 'waiting' && join.hostHere
+      ? 'If the host starts a new game, you’ll join when the opening film ends or they skip it.'
+      : 'Type the code a friend sent you, or open their link. You board their canoe with your own pack and your own meters.'],
     join: button('Join', { type: 'crew_join' }, !busy && !hosting, hosting ? 'Stop hosting first' : null),
     cancel: busy ? button('Cancel', { type: 'crew_cancel_join' }) : null,
   };

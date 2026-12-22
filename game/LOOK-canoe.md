@@ -12,7 +12,7 @@ The rule that outranks the rest still holds: nothing shimmers. Cloth moves slowl
 | `src/look/canoe.ts` | `CanoeView`: picks the hull, hangs each piece at its mount, seats the crew |
 | `src/look/attachments.ts` | The registry: one builder per attachment id |
 | `src/look/canoe/kit.ts` | What every piece is drawn with: `partBuilder`, `hullOf`, shared colours, `rig`, `line`, `plate`, `lashing` |
-| `src/look/canoe/deck-parts.ts` | Both outriggers, workbench, smoker, planter, forge |
+| `src/look/canoe/deck-parts.ts` | Both outriggers and the planter |
 | `src/look/canoe/hull-parts.ts` | Cargo rack, firebox, map table, fishing rig, canopy |
 | `src/look/canoe/rig-parts.ts` | Mast and sail, rudder, lantern mast, winch, radio, rain catcher, flag, figurehead |
 | `src/look/canoe/chest-parts.ts` | The three chests: plank chest, tin trunk, sea chest |
@@ -82,8 +82,8 @@ More cargo, six stacks each, built in this order after the cargo rack. They are 
 
 | Chest | Where | What you see |
 |---|---|---|
-| Plank chest | Port deck, between the workbench and the smoker, lying athwart | Bare boards in three courses, no two the same tone, on two skids. Rope handles. A sage tarp folded on the lid. One rope over the lot, down to a ring in the deck fore and aft. `STORES` on the aft face |
-| Tin trunk | Starboard deck, between the planter and the forge, lying fore and aft | Grey tin with a rounded lid. Two bands of red paint round it. Brass clasps on the inboard side, a leather strap over the lid, a drop handle and `No 2` on the aft end |
+| Plank chest | Port deck, midships, lying athwart | Bare boards in three courses, no two the same tone, on two skids. Rope handles. A sage tarp folded on the lid. One rope over the lot, down to a ring in the deck fore and aft. `STORES` on the aft face |
+| Tin trunk | Starboard deck, aft of the planter, lying fore and aft | Grey tin with a rounded lid. Two bands of red paint round it. Brass clasps on the inboard side, a leather strap over the lid, a drop handle and `No 2` on the aft end |
 | Sea chest | Across the thwart, long hull only | Blue paint, a cream line under the lid, two iron straps, a brass lock on the aft face, rope handles in wooden cleats. `OTTER` on the lid, read from astern, and a coiled line beside it |
 
 - **The plank chest keeps to the middle of its gap.** Its rope handles reach 34 cm each side of the mount and stop 2 cm short of the deck's inner edge. A kneeler's paddle stays 5 cm inside that edge.

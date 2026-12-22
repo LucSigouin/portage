@@ -32,7 +32,7 @@ import { stageVote } from '../client/debug/votestage.ts';
 import { populate } from '../look/animals/habits.ts';
 import type { Habit } from '../look/animals/habits.ts';
 import { carryIds, list, placeIds, screenIds } from './catalog.ts';
-import { buildPiece, handOver, jumpToQuest, playBot, questStep, settleRules, standAtNode, standBy, toCanoe, upgradeHull, waterNear } from './play.ts';
+import { buildPiece, handOver, jumpToQuest, playBot, questStep, settleRules, standAtNode, standAtWorkshop, standBy, toCanoe, upgradeHull, waterNear } from './play.ts';
 import { SCENES } from './scenes.ts';
 import { readState } from './state.ts';
 import type { AnimalSeen } from './state.ts';
@@ -614,6 +614,7 @@ export class Bench {
         break;
       case 'settings':
       case 'how_to_play':
+      case 'changelog':
       case 'feedback':
       case 'crew_host':
         session.handleIntent({ type: 'open_panel', panel: 'pause' });
@@ -625,6 +626,7 @@ export class Bench {
         session.handleIntent({ type: 'quit_to_lobby' });
         break;
       case 'dialogue':
+        if (detail === 'dad') state.quests.the_beacon = { status: 'active', progress: [12, 1, 1, 0] };
         standBy(state, detail as NpcId);
         settleRules(state, 0.05);
         await this.moved();
@@ -808,11 +810,7 @@ export class Bench {
     throw new Error(`spawn: no ${kind} is out at any hour tried near there`);
   }
 
-  /**
-   * Build a station (list().stations) the way play does: the canoe piece that carries it, through `build_attachment`,
-   * at the canoe on the beach of `near` (a place id) or of where the player is. The hands need nothing built; a camp's
-   * fire and stump bench stand at every camp already.
-   */
+  /** Fit a firebox at the canoe or set up a portable workshop on shore. */
   async build(station: StationId, options: { near?: string } = {}): Promise<Record<string, unknown>> {
     if (!(station in STATIONS)) throw new Error(`build: no station ${station} (list().stations)`);
     const state = this.game();
@@ -822,10 +820,9 @@ export class Bench {
     }
     if (station === 'hands') return { ok: true, station, how: ['the hands need nothing built'] };
     const attachmentId = ATTACHMENT_IDS.find((id) => ATTACHMENTS[id].station === station);
-    if (!attachmentId) throw new Error(`build: no canoe piece carries the ${station}`);
     const how: string[] = [];
-    const built = buildPiece(state, attachmentId, how);
-    toCanoe(state);
+    const built = attachmentId ? buildPiece(state, attachmentId, how) : standAtWorkshop(state, station, how);
+    if (attachmentId) toCanoe(state);
     settleRules(state, 0.05);
     await this.moved();
     return { ok: built, station, piece: attachmentId, how };

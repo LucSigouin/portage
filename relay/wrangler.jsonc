@@ -30,6 +30,8 @@
   "d1_databases": [{ "binding": "NOTES_DB", "database_name": "portage-feedback", "database_id": "local-only-portage-feedback" }],
   // feedback-store:end
   "vars": {
+    // The published Portage frame (opengame status, gameOrigin). Room WebSockets only.
+    "OPENGAME_ORIGIN": "https://qs2qbsxunhth.opengamesandbox.com",
     // Where a connection may come from on this computer and in the tests. `*` stands for any port. The live list is
     // deploy/deploy-relay.sh's (https://portage.sigouin.net alone), so nothing is added here for live.
     "ALLOWED_ORIGINS": "https://sigouin.net,http://localhost:*,http://127.0.0.1:*",

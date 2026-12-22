@@ -14,7 +14,7 @@ import { CAMP_FIRES, LAMP_KINDS, LAMP_SLOTS, beaconPoint, lampsOf, poolLamps } f
 import { LADDER, qualityAt, qualityCeiling } from '../../src/look/quality.ts';
 import { RAIN_BOX, advanceRain, strokeLength } from '../../src/look/rain.ts';
 import {
-  STEADY_RAIN, aheadFor, easeWeather, lampShareAt, rainFor, rainVelocity, starsAt, weatherGoals, wetFor,
+  STEADY_RAIN, aheadFor, easeWeather, lampShareAt, rainFor, rainVelocity, starsAt, stormBearing, weatherGoals, wetFor,
 } from '../../src/look/weather.ts';
 
 const weather = (changes: Partial<WeatherState> = {}): WeatherState => ({
@@ -180,4 +180,13 @@ describe('the ladder and the weather', () => {
     expect(qualityAt(ceiling, 1)).toEqual({ ...ceiling, weather: 0 });
     for (let rung = 2; rung < LADDER.length; rung += 1) expect(qualityAt(ceiling, rung).weather).toBe(0);
   });
+});
+
+it('keeps gusts travelling on the same bearing through a wind turn and the storm tail', () => {
+  const front = weather({kind:'storm', windDirection: .3, windTurn: -.9});
+  const bearing = stormBearing(front, 2.7);
+  expect(bearing).toBeCloseTo(-.6);
+  expect(stormBearing({...front, windDirection: -.5, windTurn: -.1}, bearing)).toBeCloseTo(bearing);
+  expect(stormBearing({...front, kind:'rain', windTurn: 1.7, stormLevel: .31}, bearing)).toBe(bearing);
+  expect(stormBearing({...front, kind:'rain', windTurn: 1.7, stormLevel: 0}, bearing)).toBeCloseTo(2);
 });

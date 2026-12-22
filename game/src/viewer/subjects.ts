@@ -52,7 +52,7 @@ interface Finish {
 }
 
 /** Put the built thing on the ground, measure it, and wrap it as a subject. */
-function finish(object: THREE.Object3D, options: Finish = {}): Subject {
+export function finish(object: THREE.Object3D, options: Finish = {}): Subject {
   const holder = new THREE.Group();
   holder.add(object);
   let measured = measure(holder);
@@ -115,6 +115,8 @@ export interface CanoeSpec {
   walking?: boolean;
   /** Player ids carrying the canoe over land, leader first: the hull over on their shoulders (`look/portage.ts`). */
   carriedBy?: number[];
+  portrait?: boolean;
+  finish?: CanoeState['finish'];
 }
 
 type FigureHandle = { stand(time: number, stride: number, moving: number, lying: number): void };
@@ -123,6 +125,7 @@ type CanoeViewInside = { phase: number; members: Map<number, { figure: FigureHan
 /** The game's own canoe view, posed once on a state made for it, and held still. */
 export function canoeSubject(spec: CanoeSpec): Subject {
   const state = stagedState(spec.tier, spec.attachments, { sail: spec.sail ?? false, lantern: spec.lantern ?? false, rain: spec.rain ?? 0, beached: spec.beached ?? false });
+  if (spec.finish) state.canoe.finish = spec.finish;
   state.players.forEach((player) => {
     const seat = spec.aboard.indexOf(player.id);
     player.mode = seat >= 0 ? 'canoe' : 'foot';
@@ -144,7 +147,8 @@ export function canoeSubject(spec: CanoeSpec): Subject {
     if (figure) figure.visible = spec.shown.includes(player.id);
   }
   const holder = new THREE.Group();
-  holder.add(view.group, view.ashore);
+  if (!spec.portrait) holder.add(view.group);
+  holder.add(view.ashore);
   // Carried, the carriers stand on the country's ground at the origin: their feet go to the viewer's floor.
   const carry = view.carryPlan();
   if (carry) holder.position.y = -carry.carriers[0].y;
@@ -187,7 +191,7 @@ export function landmarkSubject(kind: LandmarkKind, far: boolean): Subject {
 }
 
 /** A scavenge node: instanced as the game does, so the node material hides the half its state does not show. */
-export function nodeSubject(typeId: NodeTypeId, usedUp: boolean): Subject {
+export function nodeSubject(typeId: Parameters<typeof nodeGeometry>[0], usedUp: boolean): Subject {
   const mesh = instancedMesh(nodeGeometry(typeId), [{ x: 0, y: 0, z: 0, yaw: 0, scale: 1 }], hashText(typeId));
   (mesh.geometry.getAttribute('aInst') as THREE.BufferAttribute).setY(0, usedUp ? 1 : 0);
   return finish(mesh, { dispose: () => mesh.geometry.dispose() });
@@ -296,6 +300,8 @@ const ANIMAL_NAMES: Record<ModelName, [string, string]> = {
   gullYoung: ['Young gull', 'This summer\u2019s, brown, as big as its parents: begs from them.'],
   jay: ['Whisky jack', 'Two at every camp by day: in close to anyone sitting there.'],
   raven: ['Raven', 'On the ground by every other camp, and a pair riding the air over every main lake by day.'],
+  squirrel: ['Red squirrel', 'Forages along the paths into camp. Watch for the curled tail and pale chest.'],
+  hare: ['Snowshoe hare', 'In its summer coat among the ferns. Watch for the black tips of the ears as it bounds across the path.'],
   loonNest: ['Loon\u2019s nest', 'Sign: reeds and mud at the waterline on the islets of Kettle and Button Lakes, empty by late August.'],
   beaverStumps: ['Beaver stumps', 'Sign: pencil-point stumps, peeled sticks and chips on the bank at the far end of each beaver\u2019s line.'],
   otterSlide: ['Otter slide', 'Sign: a lane of wet mud down the bank by each otter family, fish heads and crayfish shells beside it.'],

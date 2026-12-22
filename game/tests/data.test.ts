@@ -49,9 +49,9 @@ describe('items and recipes', () => {
     for (const recipeId of RECIPE_IDS) made[RECIPES[recipeId].station].push(RECIPES[recipeId].output.itemId);
     expect(new Set(made.hands)).toEqual(new Set(['stone_knife', 'rope', 'hatchet', 'fishing_rod']));
     expect(new Set(made.fire)).toEqual(new Set(['pitch', 'charcoal', 'clean_water', 'cooked_fish', 'roast_roots', 'stew', 'jam']));
-    expect(new Set(made.bench)).toEqual(new Set(['saw', 'hammer', 'plank', 'sailcloth']));
+    expect(new Set(made.bench)).toEqual(new Set(['saw', 'hammer', 'pry_bar', 'plank', 'sailcloth']));
     expect(new Set(made.smoker)).toEqual(new Set(['smoked_fish', 'dried_apple']));
-    expect(new Set(made.forge)).toEqual(new Set(['metal_sheet', 'hardware']));
+    expect(new Set(made.forge)).toEqual(new Set(['metal_sheet', 'hardware', 'wrench']));
   });
 
   it('only refers to items and tools that exist, with positive counts', () => {
@@ -102,10 +102,10 @@ describe('the canoe', () => {
     }
   });
 
-  it('gives each of the 22 attachments its own mount on a hull that offers it', () => {
-    expect(ATTACHMENT_IDS).toHaveLength(22);
+  it('gives each of the 19 attachments its own mount on a hull that offers it', () => {
+    expect(ATTACHMENT_IDS).toHaveLength(19);
     const mounts = ATTACHMENT_IDS.map((id) => ATTACHMENTS[id].mountId);
-    expect(new Set(mounts).size).toBe(22);
+    expect(new Set(mounts).size).toBe(19);
     for (const attachmentId of ATTACHMENT_IDS) {
       const attachment = ATTACHMENTS[attachmentId];
       expect(HULL_TIERS[attachment.minimumHullTier].mountIds, attachmentId).toContain(attachment.mountId);
@@ -147,12 +147,11 @@ describe('the canoe', () => {
     expect(attachmentTransformForHull('firebox', 3).position).toEqual(ATTACHMENTS.firebox.transform.position);
     expect(ATTACHMENTS.outrigger_port.transform.position[0]).toBe(-ATTACHMENTS.outrigger_starboard.transform.position[0]);
     // Port deck attachments sit to port, starboard deck ones to starboard.
-    expect(ATTACHMENTS.workbench.transform.position[0]).toBeLessThan(0);
-    expect(ATTACHMENTS.smoker.transform.position[0]).toBeLessThan(0);
-    expect(ATTACHMENTS.planter.transform.position[0]).toBeGreaterThan(0);
-    expect(ATTACHMENTS.forge.transform.position[0]).toBeGreaterThan(0);
-    expect(ATTACHMENTS.workbench.requiresAttachments).toEqual(['outrigger_port']);
-    expect(ATTACHMENTS.forge.requiresAttachments).toEqual(['outrigger_starboard']);
+    expect(ATTACHMENTS.plank_chest.transform.position[0]).toBeLessThan(0);
+    expect(ATTACHMENTS.tin_trunk.transform.position[0]).toBeGreaterThan(0);
+    expect(ATTACHMENTS.planter.requiresAttachments).toEqual(['outrigger_starboard']);
+    expect(ATTACHMENT_IDS.filter(id => ATTACHMENTS[id].station)).toEqual(['firebox']);
+    for (const id of ['workbench', 'forge', 'smoker']) expect(ATTACHMENTS).not.toHaveProperty(id);
   });
 });
 
@@ -168,7 +167,7 @@ describe('quests, survivors and bottles', () => {
       if (quest.giver) expect(NPCS[quest.giver], quest.id).toBeDefined();
     }
     // Tom gives no errand: he is the end of the main line, not a giver (BUILD.md section 8 writes him none).
-    for (const giver of NPC_IDS.filter((npcId) => npcId !== 'tom')) expect(SIDE_QUESTS.some((quest) => quest.giver === giver), giver).toBe(true);
+    for (const giver of NPC_IDS.filter((npcId) => npcId !== 'tom' && npcId !== 'dad')) expect(SIDE_QUESTS.some((quest) => quest.giver === giver), giver).toBe(true);
   });
 
   it('points quest objectives at things that exist', () => {
@@ -188,14 +187,15 @@ describe('quests, survivors and bottles', () => {
     const placed = NODES.flatMap((node) => (node.bottleId !== null ? [node.bottleId] : []));
     expect(new Set(placed).size).toBe(placed.length);
     for (const bottleId of placed) expect(BOTTLE_IDS).toContain(bottleId);
-    for (const bottleId of BOTTLE_IDS) expect(BOTTLES[bottleId].text.length).toBeGreaterThan(60);
+    for (const bottleId of BOTTLE_IDS) expect(BOTTLES[bottleId].text.trim()).not.toBe('');
+    expect(BOTTLES.bottle_27.text).toBe('I have a lot of notes for next year. T.');
   });
 
   it('leaves each jar at the place its note names (BUILD.md, section 7), all 27', () => {
     // Section 7's table: the jar and the place Tom left it at. The five that waited for the carries came with the side
     // lakes (wave 7): 6 Supper Rock, 8 The Blue Burn, 13 Boom Bay, 18 Plane Bay, 21 Leaning Pine.
     const SECTION_7: Record<BottleId, IslandId> = {
-      bottle_01: 'home_knoll', bottle_02: 'cabin_roofs', bottle_03: 'birch_islet', bottle_04: 'the_boathouse',
+      bottle_01: 'home_knoll', bottle_02: 'birch_islet', bottle_03: 'cabin_roofs', bottle_04: 'the_boathouse',
       bottle_05: 'heron_marsh', bottle_06: 'supper_rock', bottle_07: 'silo_twins', bottle_08: 'blue_burn',
       bottle_09: 'orchard_hill', bottle_10: 'steeple_rock', bottle_11: 'pylon_line', bottle_12: 'scrapyard_bar',
       bottle_13: 'boom_bay', bottle_14: 'truss_bridge', bottle_15: 'dam_crest', bottle_16: 'otter_rock',
@@ -215,8 +215,8 @@ describe('quests, survivors and bottles', () => {
     }
   });
 
-  it('has four people whose dialogue graphs are sound (Tom the fourth, wave 7)', () => {
-    expect(NPC_IDS).toEqual(['odile', 'wren', 'tink', 'tom']);
+  it('has five people with valid dialogue graphs', () => {
+    expect(NPC_IDS).toEqual(['odile', 'wren', 'tink', 'tom', 'dad']);
     for (const npcId of NPC_IDS) {
       const npc = NPCS[npcId];
       expect(ISLANDS.some((island) => island.id === npc.islandId)).toBe(true);

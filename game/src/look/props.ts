@@ -10,15 +10,18 @@
  */
 import * as THREE from 'three';
 import { KIND } from './b2/detail.js';
-import { birch, spruce, whitePine } from './b2/flora.js';
+import { distantTree } from './art/nature.js';
 import { Builder, THIN } from './b2/geo.js';
-import { PAL, inkMaterial } from './b2/palette.js';
+import { PAL, canopyMaterial, inkMaterial } from './b2/palette.js';
 import { COUNTRY_BOX, placeAt, shoreGap } from '../sim/country.ts';
 import { terrainHeight } from '../sim/index.ts';
+import { shoreSpruceGeometry } from './forest.ts';
 import { VARIANTS, seededRandom } from './scatter.ts';
 import { FINE_TREES, watchDistance, within } from './world/distance.ts';
 import type { Watcher } from './world/distance.ts';
 import { disposeNodeMaterial, nodeMaterial } from './world/spent.ts';
+import { floraDetail } from './close-art.ts';
+import type { CloseArt } from './close-art.ts';
 import type { FloraKind, Placement } from './scatter.ts';
 
 /** `coarse` asks a tree for the same tree with about half the triangles. */
@@ -28,9 +31,9 @@ const BLADE = { id: THIN, glow: 0.45, flat: true, kind: KIND.PLAIN } as const;
 
 /** One variant of each kind, built round the origin with its foot at y = 0. */
 export const PROP_BUILDERS: Record<FloraKind, PropBuilder> = {
-  spruce: (builder, variant, random, coarse) => spruce(builder, 0, 0, 0, 5.5 + variant * 1.5, random, coarse),
-  pine: (builder, variant, random, coarse) => whitePine(builder, 0, 0, 0, 11 + variant * 2, random, coarse),
-  birch: (builder, variant, random, coarse) => birch(builder, 0, 0, 0, 5.6 + variant * 0.8, random, coarse),
+  spruce: (builder, variant, _random, coarse) => distantTree(builder, 'spruce', variant, coarse),
+  pine: (builder, variant, _random, coarse) => distantTree(builder, 'pine', variant, coarse),
+  birch: (builder, variant, _random, coarse) => distantTree(builder, 'birch', variant, coarse),
   scrub: (builder, variant, random) => {
     const radius = 0.5 + variant * 0.25 + random() * 0.15;
     builder.sphere(radius, variant ? PAL.sage : PAL.sageDeep, { pos: [0, radius * 0.35, 0], scale: [1.35, 0.7, 1.1], kind: KIND.LEAF }, 8);
@@ -205,6 +208,7 @@ export interface IslandProps {
   /** Scrub, boulders, reeds and sedge. */
   detail: THREE.Group;
   counts: Record<FloraKind, number>;
+  drawings: CloseArt[];
 }
 
 /** The trees of one island: every bough from near by, half the triangles from the middle distance. */
@@ -229,6 +233,7 @@ export function buildIslandProps(placements: readonly Placement[], seed: number)
   const coarse = coarsePropLibrary();
   const farGeometries = farPropLibrary();
   const trees: THREE.InstancedMesh[] = [];
+  const drawings: CloseArt[] = [];
   (Object.keys(VARIANTS) as FloraKind[]).forEach((kind, kindIndex) => {
     const ofKind = placements.filter((placement) => placement.kind === kind);
     counts[kind] = ofKind.length;
@@ -238,7 +243,10 @@ export function buildIslandProps(placements: readonly Placement[], seed: number)
       const ofVariant = ofKind.filter((placement) => placement.variant === variant);
       if (ofVariant.length === 0) continue;
       const mesh = instancedMesh(geometries[kind][variant], ofVariant, seed + kindIndex * 97 + variant);
+      if (tree || kind === 'reed' || kind === 'sedge') mesh.material = canopyMaterial;
       (tree ? near : detail).add(mesh);
+      const drawing = floraDetail(mesh, kind, variant);
+      if (drawing) drawings.push(drawing);
       if (!tree) continue;
       mesh.userData.detail = { fine: mesh.geometry, coarse: sharing(coarse[kind][variant], mesh.geometry.getAttribute('aInst')) };
       trees.push(mesh);
@@ -257,7 +265,7 @@ export function buildIslandProps(placements: readonly Placement[], seed: number)
     const center = { x: (Math.min(...xs) + Math.max(...xs)) / 2, z: (Math.min(...zs) + Math.max(...zs)) / 2 };
     watchDistance(treeWatcher(trees, center, Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs)) / 2));
   }
-  return { near, far, detail, counts };
+  return { near, far, detail, counts, drawings };
 }
 
 /** The far forest stands from this far behind the waterline to this far, metres: the trees a far shore is read by. */
@@ -268,16 +276,13 @@ const SHORE_FOREST_SPACING = 11;
 const SHORE_FOREST_CHUNK = 320;
 
 /**
- * The forest along the shores of every lake: stands of two-stroke spruce on the first rows of ground behind the
+ * The forest along the shores of every lake: stands of spruce on the first rows of ground behind the
  * waterline, in chunks so each can be culled. Rules, not hand placement: a tree every few metres on a jittered grid,
  * on the mainland's own ground, none on a place (a camp is a clearing, and has its own trees). It is what a far
  * shore is read by from the water. The thick bush behind it is stage 4's: this is the cheap line in front of it.
  */
 export function buildShoreForest(): { mesh: THREE.InstancedMesh; x: number; z: number }[] {
-  const builder = new Builder(790);
-  builder.cone(1.7, 4.2, PAL.pineDark, { pos: [0, 2.6, 0], kind: KIND.NEEDLE }, 7);
-  builder.cone(1.1, 3.6, PAL.pine, { pos: [0, 5.6, 0], kind: KIND.NEEDLE }, 7);
-  const geometry = builder.geometry();
+  const geometry = shoreSpruceGeometry();
   const random = seededRandom(4242);
   const stands: { mesh: THREE.InstancedMesh; x: number; z: number }[] = [];
   const spacing = SHORE_FOREST_SPACING;
@@ -300,7 +305,9 @@ export function buildShoreForest(): { mesh: THREE.InstancedMesh; x: number; z: n
       // Culled from the middle of its own trees, not of its square: a stand may be one bank of one bay.
       const middleX = transforms.reduce((sum, transform) => sum + transform.x, 0) / transforms.length;
       const middleZ = transforms.reduce((sum, transform) => sum + transform.z, 0) / transforms.length;
-      stands.push({ mesh: instancedMesh(geometry, transforms, 5000 + stands.length), x: middleX, z: middleZ });
+      const mesh = instancedMesh(geometry, transforms, 5000 + stands.length);
+      mesh.material = canopyMaterial;
+      stands.push({ mesh, x: middleX, z: middleZ });
     }
   }
   return stands;

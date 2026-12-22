@@ -30,6 +30,16 @@ describe('the panel state machine', () => {
     expect(play(lobby(), [{ type: 'escape' }]).state.stack).toEqual([]);
   });
 
+  it('returns from the changelog to the menu that opened it', () => {
+    const open = { type: 'open', panel: 'changelog' } as const;
+    expect(play(game(), [open]).state.stack).toEqual([]);
+    for (const parent of [lobby(), play(game(), [{ type: 'escape' }]).state]) {
+      const reading = play(parent, [open]).state;
+      expect(reading.stack).toEqual([...parent.stack, 'changelog']);
+      expect(play(reading, [{ type: 'escape' }]).state.stack).toEqual(parent.stack);
+    }
+  });
+
   it('Esc closes the top panel, one at a time, before it ever pauses', () => {
     const opened = play(game(), [{ type: 'escape' }, { type: 'open', panel: 'settings' }]);
     expect(opened.state.stack).toEqual(['pause', 'settings']);
@@ -92,10 +102,11 @@ describe('the panel state machine', () => {
     expect(asked.effects.at(-1)).toEqual({ type: 'refused', panel: 'inventory', reason: 'menu_open' });
   });
 
-  it('says when a panel covers the play view: any panel or menu, but not a conversation', () => {
+  it('keeps the world visible during conversations and map reading', () => {
     expect(coversPlayView(game())).toBe(false);
     expect(coversPlayView(lobby())).toBe(false);
-    for (const panel of ['inventory', 'crafting', 'quest_log', 'map'] as const) {
+    expect(coversPlayView(play(game(), [{ type: 'toggle', panel: 'map' }]).state)).toBe(false);
+    for (const panel of ['inventory', 'crafting', 'quest_log'] as const) {
       expect(coversPlayView(play(game(), [{ type: 'toggle', panel }]).state), panel).toBe(true);
     }
     expect(coversPlayView(play(game(), [{ type: 'escape' }]).state)).toBe(true);
@@ -118,9 +129,9 @@ describe('the panel state machine', () => {
     expect(play(game(), [{ type: 'escape' }, { type: 'open', panel: 'save_slots' }]).state.stack).toEqual(['pause']);
   });
 
-  it('pauses the simulation for every full panel and not for a conversation', () => {
+  it('keeps the simulation running for the map and conversations', () => {
     expect(pausesSimulation(game())).toBe(false);
-    for (const panel of ['inventory', 'crafting', 'canoe_builder', 'quest_log', 'map'] as const) {
+    for (const panel of ['inventory', 'crafting', 'canoe_builder', 'quest_log', 'notebook'] as const) {
       expect(pausesSimulation(play(game(), [{ type: 'toggle', panel }]).state), panel).toBe(true);
     }
     expect(pausesSimulation(play(game(), [{ type: 'escape' }]).state)).toBe(true);
@@ -128,7 +139,7 @@ describe('the panel state machine', () => {
     expect(talking.stack).toEqual(['dialogue']);
     expect(pausesSimulation(talking)).toBe(false);
     const notPausing = (Object.keys(PANEL_RULES) as PanelId[]).filter((panel) => !PANEL_RULES[panel].pausesSimulation);
-    expect(notPausing).toEqual(['dialogue']);
+    expect(notPausing).toEqual(['map', 'dialogue']);
   });
 
   it('lets keys drive the game only with nothing open', () => {

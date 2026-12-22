@@ -3,18 +3,21 @@
  *
  * The whole country is painted once, on a hidden canvas the size of the sheet (`SHEET_PIXELS_PER_METRE`), from the
  * paper map's list (`papermap.ts`) in its ink and wash layers (`paperink.ts`), then aged: the paper's grain and the
- * wash's blotches. The map panel shows the whole sheet, portrait. No word is ever painted: a place's name is written
+ * wash's blotches. The held map uses a landscape watercolour, with this sheet as its offline fallback. No word is ever painted: a place's name is written
  * over the map by the panel, in the page.
  *
- * Nothing here runs on a clock. The sheet is painted when the game has a quiet moment after it starts
+ * The sheet is painted when the game has a quiet moment after it starts
  * (`preparePaperSheet`, asked for by the interface as the HUD is built), or at once when the map needs it first.
  */
 import './pings.css';
+import { LAKE_BOX } from '../data/lakes.ts';
 import './papermap.css';
 import type { ChartModel, ChartPingModel, InterfaceIntent } from '../client/contracts.ts';
+import { layWriting } from './chart-writing.ts';
+import type { PaperBox } from './chart-writing.ts';
 import { gamePaperMap } from './papermap.ts';
 import type { PaperMap } from './papermap.ts';
-import { PAPER_COLOUR, SHEET_PIXELS_PER_METRE, paperInk } from './paperink.ts';
+import { PAPER_COLOUR, SHEET_PIXELS_PER_METRE, TENT_INK, paperInk } from './paperink.ts';
 import type { InkLayer } from './paperink.ts';
 
 // The theme's tokens (theme.css), for a canvas that cannot read them by name.
@@ -245,8 +248,17 @@ function sheetIfReady(then: () => void): HTMLCanvasElement | null {
   return null;
 }
 
-/** Paint the sheet in the game's next quiet moment, so neither map waits on it. */
+// The watercolour includes 200 m of forest at either end and 650 m on each bank.
+const countryBox = { westX: -LAKE_BOX.southZ, eastX: -LAKE_BOX.northZ, northZ: LAKE_BOX.westX, southZ: LAKE_BOX.eastX };
+let country: HTMLImageElement | null = null;
 export function preparePaperSheet(): void {
+  if (country || typeof Image === 'undefined') return;
+  country = new Image();
+  country.src = new URL('./held/country.webp', import.meta.url).href;
+  void country.decode?.().catch(() => {});
+}
+
+function prepareFallback(): void {
   if (sheet) return;
   const idle = (globalThis as { requestIdleCallback?: (run: () => void, options?: { timeout: number }) => number }).requestIdleCallback;
   if (idle) idle(() => void paperSheet(), { timeout: 1500 });
@@ -280,7 +292,7 @@ export function toCanvas(view: ChartView, width: number, x: number, z: number, h
  * (it is asked for, and `then` runs when it is ready), and plain paper past the sheet's edge.
  */
 function paintWindow(
-  context: CanvasRenderingContext2D, width: number, height: number, view: ChartView, then: () => void, sharp: SharpPiece | null = null,
+  context: CanvasRenderingContext2D, width: number, height: number, view: ChartView, then: () => void, sharp: SharpPiece | null = null, turned = false,
 ): void {
   context.setTransform(1, 0, 0, 1, 0, 0);
   context.globalCompositeOperation = 'source-over';
@@ -297,8 +309,13 @@ function paintWindow(
   }
   const painted = sheetIfReady(then);
   if (!painted) {
-    preparePaperSheet();
+    prepareFallback();
     return;
+  }
+  if (turned) {
+    context.setTransform(0, 1, -1, 0, width, 0);
+    [width, height] = [height, width];
+    view = { ...view, middleX: view.middleZ, middleZ: -view.middleX };
   }
   const box = sheetBox();
   const [left, top] = toCanvas(view, width, box.westX, box.northZ, height);
@@ -306,6 +323,7 @@ function paintWindow(
   context.imageSmoothingQuality = 'high';
   const wide = (box.eastX - box.westX) * view.pixelsPerMetre;
   context.drawImage(sheetNear(painted, wide), left, top, wide, (box.southZ - box.northZ) * view.pixelsPerMetre);
+  if (turned) context.resetTransform();
 }
 
 /** Whether a sharp piece covers every pixel of a view, and is near enough its size to be laid in its place. */
@@ -345,10 +363,64 @@ export function sharpPieceBox(box: SheetBox, view: ChartView, width: number, hei
  * A ping's mark: a glint, a four-pointed star taller than it is wide, in its player's colour with an ink line
  * round it. Half its height, half its width and its waist, in CSS pixels.
  */
-export const PING_MARK = { tall: 10.5, wide: 6, waist: 2.1 } as const;
+export const PING_MARK = { tall: 10.5, wide: 8, waist: 3 } as const;
 
 /** A click this near a ping's mark, in CSS pixels, is a click on the mark: it takes the ping down. */
 export const PING_GRAB = 12;
+
+/** Keep the entire locator clear of the crew's clickable marks. All offsets
+ * are CSS pixels from the centre of the current window. */
+function playerLocator(view: ChartView, width: number, height: number, inset: number, dx: number, dy: number,
+  pings: readonly ChartPingModel[]): [number, number] {
+  const halfW = width / 2 - inset, halfH = height / 2 - inset;
+  const scale = Math.max(Math.abs(dx) / halfW, Math.abs(dy) / halfH);
+  const x = dx / scale, y = dy / scale;
+  if (!pings.length) return [x, y];
+
+  const marks = pings.map(p => [(p.x - view.middleX) * view.pixelsPerMetre, (p.z - view.middleZ) * view.pixelsPerMetre]);
+  const clear = (a: number, b: number) => marks.every(([mx, my]) => Math.hypot(mx - a, my - b) > inset + PING_GRAB + 1);
+  // Step in along the exact bearing, starting at the rim.
+  const radius = Math.hypot(x, y);
+  for (let r = radius; r > inset; r -= 2) {
+    const a = x * (r / radius), b = y * (r / radius);
+    if (clear(a, b)) return [a, b];
+  }
+  // A line of marks can fill the entire bearing on a narrow chart. Stay on
+  // the same edge and aim the arrow from the nearest open spot instead.
+  const side = Math.abs(dx) / halfW >= Math.abs(dy) / halfH;
+  const span = side ? halfH : halfW;
+  for (let d = 2; d <= span * 2; d += 2) {
+    for (const shift of [d, -d]) {
+      const at = (side ? y : x) + shift;
+      if (Math.abs(at) > span) continue;
+      const a = side ? x : at, b = side ? at : y;
+      if (clear(a, b)) return [a, b];
+    }
+  }
+  return [x, y];
+}
+
+/** Marks on the canvas that have no DOM box. A tent grows with the sheet,
+ * while the crew's glints keep the same pen size at every zoom. */
+export function paintedMarks(sheet: PaperBox, pings: readonly ChartPingModel[], landscape = false): PaperBox[] {
+  const { westX, eastX, northZ, southZ } = landscape ? countryBox : LAKE_BOX;
+  const tents = landscape ? [] : gamePaperMap().tents;
+  const sx = (sheet.right - sheet.left) / (eastX - westX);
+  const sy = (sheet.bottom - sheet.top) / (southZ - northZ);
+  const { base, halfWidth, poleHeight, stroke } = TENT_INK;
+  const w = (halfWidth + stroke / 2) * sx;
+  const marks = tents.map((tent) => {
+    const x = sheet.left + (tent.x - westX) * sx;
+    const hem = sheet.top + (tent.z + base - northZ) * sy;
+    return { left: x - w, right: x + w, top: hem - (poleHeight + stroke / 2) * sy, bottom: hem + stroke / 2 * sy };
+  });
+  for (const mark of pings) {
+    const x = sheet.left + (mark.x - westX) * sx;
+    const y = sheet.top + (mark.z - northZ) * sy;
+    marks.push({ left: x - PING_MARK.wide, right: x + PING_MARK.wide, top: y - PING_MARK.tall, bottom: y + PING_MARK.tall });
+  }
+  return marks;
+}
 
 function pingPath(context: CanvasRenderingContext2D, x: number, y: number, unit: number): void {
   const tall = PING_MARK.tall * unit;
@@ -371,16 +443,20 @@ export function paintPingMarks(context: CanvasRenderingContext2D, places: readon
   context.lineJoin = 'round';
   for (const place of places) {
     pingPath(context, place.x, place.y, unit);
+    context.strokeStyle = '#fff7d9';
+    context.lineWidth = 3.5 * unit;
+    context.stroke();
     context.fillStyle = place.color || PAPER;
     context.fill();
     context.strokeStyle = INK;
-    context.lineWidth = 1.3 * unit;
+    context.lineWidth = 1.5 * unit;
     context.stroke();
-    // An ink dot on the spot itself.
     context.beginPath();
-    context.arc(place.x, place.y, 1.1 * unit, 0, Math.PI * 2);
-    context.fillStyle = INK;
+    context.arc(place.x, place.y, 2.3 * unit, 0, Math.PI * 2);
+    context.fillStyle = '#ffdc84';
     context.fill();
+    context.lineWidth = 1.4 * unit;
+    context.stroke();
   }
 }
 
@@ -398,6 +474,14 @@ export function mapChartView(box: SheetBox, width: number, height: number, pixel
 
 /** The closest the map panel zooms: the whole sheet times this. */
 export const MAP_ZOOM_MOST = 6;
+/** Show the local 440 × 600 metres, with another step available for camp details. */
+export const MAP_ZOOM_LOCAL = 5;
+// Leave about a kilometre of lake across the paper, with room to zoom in for camp details.
+const OPENING_ZOOM = 3;
+const OVERVIEW_MS = 240;
+const APPROACH_MS = 720;
+/** Let coarse wheel notches settle together without delaying a drag or click. */
+const WHEEL_MS = 125;
 /** One step of `+` or `-`. */
 export const MAP_ZOOM_KEY_STEP = 1.5;
 /** A press that moves more than this, in CSS pixels, is a drag: it marks nothing. */
@@ -410,7 +494,7 @@ export const MAP_DRAG_SLOP = 5;
  */
 export interface MapZoom { zoom: number; middleX: number; middleZ: number }
 
-/** The whole sheet: how the map opens the first time in a game. */
+/** The overview reached by scrolling out or pressing 0. */
 export function wholeSheet(box: SheetBox): MapZoom {
   return { zoom: 1, middleX: (box.westX + box.eastX) / 2, middleZ: (box.northZ + box.southZ) / 2 };
 }
@@ -527,9 +611,8 @@ export function chartClick(
  * `MAP_DRAG_SLOP` is a drag and marks nothing. The names and marks lie on a layer the size of the sheet at that zoom
  * (`--sheet-left`, `--sheet-top`, `--sheet-width`, `--sheet-height` on the card), so they follow the paper and keep
  * their size. Close in, the paper is painted again from its ink at the zoom's own size a moment after the wheel or the
- * drag stops (`paintSharpPiece`), so it is never stretched blurry for long. The zoom is this screen's own: the map
- * opens on the whole sheet the first time in a game and keeps its zoom when shut and opened again. It is in no save
- * and on no wire.
+ * drag stops (`paintSharpPiece`), so it is never stretched blurry for long. The map opens on this player's position.
+ * A quick reopen in the same place keeps a close inspection. No zoom goes in the save or on the wire.
  *
  * It also keeps the write-on (Luc: a place's name is scribbled on "when you find it"): it follows the crew's named
  * places every frame, the map open or not, and a name written since the map was last open is marked `data-fresh`
@@ -548,11 +631,14 @@ export class MapChart {
   /** The names already shown, and the names written since that the map has not shown yet. */
   private shown: Set<string> | null = null;
   private readonly fresh = new Set<string>();
-  /** The card the canvas lies on: the clicks are heard there, so one on a name or a mark over the sheet counts too. */
+  /** The card owns clicks and drags, including over names on the sheet. */
   private card: HTMLElement | null = null;
   private emit: (intent: InterfaceIntent) => void = () => {};
-  /** How the panel is zoomed; null is the whole sheet. Kept while the game lasts, the map open or shut. */
+  /** How the panel is zoomed. Null is the whole sheet. */
   private zoom: MapZoom | null = null;
+  private opening: { start?: number } | null = null;
+  private openedAt: { x: number; z: number } | null = null;
+  private wheel: { id: number; last: number; end: number; target: MapZoom } | null = null;
   private paintedZoom: MapZoom | null = null;
   /** The sheet painted sharp for a close zoom, and the wait before the next is painted. */
   private sharp: SharpPiece | null = null;
@@ -565,6 +651,18 @@ export class MapChart {
   /** How long the last paints took, milliseconds: the panel's window, and the last sharp piece. */
   readonly timings = { window: 0, sharp: 0 };
 
+  private get landscape(): boolean {
+    return this.card?.hasAttribute?.('data-landscape') ?? false;
+  }
+
+  private box(): SheetBox {
+    return this.landscape ? countryBox : sheetBox();
+  }
+
+  private project(pings: readonly ChartPingModel[]): readonly ChartPingModel[] {
+    return this.landscape ? pings.map(p => ({ ...p, x: -p.z, z: p.x })) : pings;
+  }
+
   private readonly onClick = (event: MouseEvent): void => {
     const { canvas, chart } = this;
     // The click that ends a drag marks nothing.
@@ -573,25 +671,84 @@ export class MapChart {
       return;
     }
     if (!canvas || !chart || event.button !== 0) return;
+    // Pointer capture sends clicks to the sheet. Read the ink under the
+    // pointer so selecting a numbered camp never moves a shared mark.
+    const pin = canvas.ownerDocument.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('.iw-site-pin');
+    if (pin && this.card?.contains(pin)) {
+      this.zoomToSpot(pin);
+      return;
+    }
     const box = canvas.getBoundingClientRect();
-    const intent = chartClick(sheetBox(), chart.pings, box.width, box.height, event.clientX - box.left, event.clientY - box.top, PING_GRAB,
+    const intent = chartClick(this.box(), this.project(chart.pings), box.width, box.height, event.clientX - box.left, event.clientY - box.top, PING_GRAB,
       this.currentZoom());
-    if (intent) this.emit(intent);
+    if (this.landscape && intent?.type === 'command' && intent.command.type === 'ping') {
+      const { x, z } = intent.command;
+      // The outer forest is decorative. A click there must not move a crew mark.
+      if (x < countryBox.westX || x > countryBox.eastX || z < countryBox.northZ || z > countryBox.southZ) return;
+      this.emit({ type: 'command', command: { type: 'ping', x: z, z: -x } });
+    } else if (intent) this.emit(intent);
   };
   private readonly onWheel = (event: WheelEvent): void => {
     const { canvas } = this;
-    if (!canvas || event.ctrlKey) return;
+    if (!canvas || event.ctrlKey || !event.deltaY || this.press) return;
+    this.stopOpening();
     const box = canvas.getBoundingClientRect();
-    const from = this.currentZoom();
-    const next = zoomAt(sheetBox(), box.width, box.height, from, wheelFactor(event.deltaY, event.deltaMode),
+    const from = this.wheel?.target ?? this.currentZoom();
+    const next = zoomAt(this.box(), box.width, box.height, from, wheelFactor(event.deltaY, event.deltaMode),
       event.clientX - box.left, event.clientY - box.top);
     // At the whole sheet a turn outward is not the map's: the panel may scroll on a small screen.
-    if (from.zoom === 1 && next.zoom === 1) return;
+    if (!this.wheel && from.zoom === 1 && next.zoom === 1) return;
     event.preventDefault();
-    this.setZoom(next);
+    if (from.zoom === next.zoom) return;
+    if (this.reducedMotion()) {
+      this.stopMotion();
+      this.setZoom(next);
+      return;
+    }
+    // One animation for the whole gesture, including fine trackpad deltas.
+    const now = performance.now();
+    this.wheel ??= { id: requestAnimationFrame(this.glide), last: now, end: now, target: next };
+    this.wheel.end = now + WHEEL_MS;
+    this.wheel.target = next;
   };
+  private readonly glide = (): void => {
+    const { canvas, wheel } = this;
+    if (!canvas || !wheel) return;
+    const now = performance.now();
+    const { target, end, last } = wheel;
+    if (now >= end) {
+      this.wheel = null;
+      this.setZoom(target);
+      return;
+    }
+    // Interpolate the projected scale and offset, keeping a fixed pointer
+    // over the same world spot until an edge of the sheet stops it.
+    const current = this.currentZoom();
+    const t = 1 - ((end - now) / (end - last)) ** 3;
+    const a = current.zoom * (1 - t), b = target.zoom * t;
+    const { width, height } = canvas.getBoundingClientRect();
+    this.setZoom(clampZoom(this.box(), width, height, {
+      zoom: a + b,
+      middleX: (a * current.middleX + b * target.middleX) / (a + b),
+      middleZ: (a * current.middleZ + b * target.middleZ) / (a + b),
+    }));
+    wheel.last = now;
+    wheel.id = requestAnimationFrame(this.glide);
+  };
+  private stopOpening(): void {
+    if (!this.opening) return;
+    this.opening = null;
+    this.card?.removeAttribute('data-finding');
+  }
+
+  private stopMotion(): void {
+    this.stopOpening();
+    if (this.wheel) cancelAnimationFrame(this.wheel.id);
+    this.wheel = null;
+  }
   private readonly onPointerDown = (event: PointerEvent): void => {
     if (event.button !== 0 || !this.canvas) return;
+    this.stopMotion();
     this.dragged = false;
     this.press = { id: event.pointerId, x: event.clientX, y: event.clientY, from: this.currentZoom(), moved: false };
     try {
@@ -612,7 +769,7 @@ export class MapChart {
     }
     if (press.from.zoom === 1) return;
     const box = canvas.getBoundingClientRect();
-    this.setZoom(panBy(sheetBox(), box.width, box.height, press.from, dx, dy));
+    this.setZoom(panBy(this.box(), box.width, box.height, press.from, dx, dy));
   };
   private readonly onPointerUp = (event: PointerEvent): void => {
     const { press } = this;
@@ -632,17 +789,26 @@ export class MapChart {
   }
 
   /** Call every frame after the panel is drawn, with the panel's element (or null when the map is not open). */
-  follow(holder: HTMLElement | null, chart: ChartModel | null): void {
+  follow(holder: HTMLElement | null, chart: ChartModel | null, panelChanged = false): void {
     this.chart = chart;
-    // No game: the next one opens its map on the whole sheet.
+    // A different journey has its own starting point.
     if (!chart) this.forgetZoom();
     if (chart) this.noteNames(chart.named);
+    if (holder) this.writeOn(holder);
     const canvas = holder?.querySelector<HTMLCanvasElement>('canvas.iw-chart-canvas') ?? null;
     if (canvas !== this.canvas) {
+      this.stopMotion();
       this.observer?.disconnect();
       this.observer = null;
       this.hear(false);
+      country?.removeEventListener('load', this.repaint);
+      country?.removeEventListener('error', this.repaint);
       this.card = canvas?.parentElement ?? null;
+      if (this.landscape) {
+        preparePaperSheet();
+        country?.addEventListener('load', this.repaint);
+        country?.addEventListener('error', this.repaint);
+      }
       this.hear(true);
       this.card?.setAttribute('title', 'Click to mark a spot for the crew. Click a mark to take it down.');
       this.canvas = canvas;
@@ -652,14 +818,82 @@ export class MapChart {
       this.press = null;
       this.dragged = false;
       this.laid = false;
+      if (canvas) this.openOnPlayer();
       if (canvas && typeof ResizeObserver !== 'undefined') {
         this.observer = new ResizeObserver(() => this.measure());
         this.observer.observe(canvas);
+        // The hand changes size with the window and when the font loads.
+        // The fixed-ratio sheet can keep exactly the same dimensions.
+        const sample = holder?.querySelector('.iw-place-name');
+        if (sample) this.observer.observe(sample);
       }
       this.layLayer();
+    } else if (this.opening) {
+      // setZoom already lays out and paints the new frame during the approach.
+      const before = this.zoom;
+      this.approachPlayer();
+      if (this.zoom !== before) return;
+    } else if (this.zoom && (panelChanged || chart?.pings !== this.pings)) {
+      // The player or a crew mark can move while the map stays open.
+      this.layLayer();
     }
-    if (holder) this.writeOn(holder);
+    if (holder && (panelChanged || chart?.pings !== this.pings)) this.fitNames();
     this.paint();
+  }
+
+  private playerSpot(): { x: number; z: number } | null {
+    // This marker is built from the local player's position, including a
+    // guest aboard. The drawn icon can move aside for a nearby canoe or pin.
+    const point = this.card?.querySelector<HTMLElement>('.iw-map-point[data-kind="player"]');
+    return point ? this.pointOnSheet(point) : null;
+  }
+
+  private openOnPlayer(): void {
+    const here = this.playerSpot();
+    if (!here || !this.canvas) return;
+    if (this.landscape) {
+      // Every unfolding starts with the full journey, even after a manual pan.
+      this.zoom = null;
+      this.opening = {};
+      this.card!.setAttribute('data-finding', '');
+      if (this.reducedMotion()) this.approachPlayer();
+      return;
+    }
+    // Keep a deliberate zoom or pan through a quick close. A few metres
+    // allow for the drift of a canoe while a crew checks the map.
+    if (this.zoom && this.openedAt && Math.hypot(this.openedAt.x - here.x, this.openedAt.z - here.z) < 5) return;
+    this.openedAt = here;
+    const { width, height } = this.canvas.getBoundingClientRect();
+    this.zoom = clampZoom(this.box(), width, height, { zoom: MAP_ZOOM_LOCAL, middleX: here.x, middleZ: here.z });
+  }
+
+  private reducedMotion(): boolean {
+    return !!this.chart?.reduceMotion || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  /** Wait for the paper to settle. Move the ink and marks together in screen
+   * space so the player glides to the centre without swinging past it. */
+  private approachPlayer(): void {
+    const { canvas, opening } = this;
+    if (!canvas || !opening) return;
+    const instant = this.reducedMotion();
+    if (!instant && (canvas.closest('[data-turning]') || !this.painted || country?.complete === false)) return;
+    const now = performance.now();
+    opening.start ??= now + OVERVIEW_MS;
+    const t = instant ? 1 : Math.min(1, (now - opening.start) / APPROACH_MS);
+    if (t <= 0) return;
+    // Read the live point each frame so a drifting canoe arrives under the marker.
+    const player = this.playerSpot();
+    if (!player) { this.stopOpening(); return; }
+    const { width, height } = canvas.getBoundingClientRect();
+    const target = clampZoom(countryBox, width, height, {
+      zoom: OPENING_ZOOM, middleX: player.x, middleZ: player.z,
+    });
+    const progress = t * t * (3 - 2 * t);
+    const zoom = 1 + (target.zoom - 1) * progress;
+    const pan = target.zoom * progress / zoom;
+    this.setZoom({ zoom, middleX: target.middleX * pan, middleZ: target.middleZ * pan });
+    if (t === 1) this.stopOpening();
   }
 
   /**
@@ -669,13 +903,36 @@ export class MapChart {
   zoomKey(key: 'in' | 'out' | 'whole'): boolean {
     const { canvas } = this;
     if (!canvas) return false;
+    this.stopMotion();
     if (key === 'whole') {
-      this.setZoom(wholeSheet(sheetBox()));
+      this.setZoom(wholeSheet(this.box()));
       return true;
     }
     const { width, height } = canvas.getBoundingClientRect();
-    this.setZoom(zoomAt(sheetBox(), width, height, this.currentZoom(), key === 'in' ? MAP_ZOOM_KEY_STEP : 1 / MAP_ZOOM_KEY_STEP, width / 2, height / 2));
+    this.setZoom(zoomAt(this.box(), width, height, this.currentZoom(), key === 'in' ? MAP_ZOOM_KEY_STEP : 1 / MAP_ZOOM_KEY_STEP, width / 2, height / 2));
     return true;
+  }
+
+  private pointOnSheet(control: HTMLElement): { x: number; z: number } | null {
+    const left = Number(control.dataset.left);
+    const top = Number(control.dataset.top);
+    if (!Number.isFinite(left) || !Number.isFinite(top)) return null;
+    const box = this.box();
+    return { x: box.westX + (box.eastX - box.westX) * left, z: box.northZ + (box.southZ - box.northZ) * top };
+  }
+
+  /** Centre the same chart the player can pan. This is a local view change,
+   * independent of shared marks and the crew's current position. */
+  zoomToSpot(control: HTMLElement, local = false): void {
+    const spot = this.pointOnSheet(control);
+    if (!this.canvas || !spot) return;
+    this.stopMotion();
+    const box = this.box();
+    const { width, height } = this.canvas.getBoundingClientRect();
+    const target = clampZoom(box, width, height, { zoom: local ? MAP_ZOOM_LOCAL : MAP_ZOOM_MOST, middleX: spot.x, middleZ: spot.z });
+    const view = this.currentZoom();
+    const here = view.zoom === target.zoom && view.middleX === target.middleX && view.middleZ === target.middleZ;
+    this.setZoom(here ? wholeSheet(box) : target);
   }
 
   /** The zoom now, for a test or a reader: 1 is the whole sheet. */
@@ -684,11 +941,12 @@ export class MapChart {
   }
 
   private currentZoom(): MapZoom {
-    return this.zoom ?? wholeSheet(sheetBox());
+    return this.zoom ?? wholeSheet(this.box());
   }
 
   private forgetZoom(): void {
     this.zoom = null;
+    this.openedAt = null;
     this.sharp = null;
     if (this.sharpTimer !== null) clearTimeout(this.sharpTimer);
     this.sharpTimer = null;
@@ -699,6 +957,7 @@ export class MapChart {
     if (next.zoom === before.zoom && next.middleX === before.middleX && next.middleZ === before.middleZ) return;
     this.zoom = next.zoom === 1 ? null : next;
     this.layLayer();
+    if (before.zoom !== next.zoom) this.fitNames();
     this.painted = false;
     this.paint();
   }
@@ -729,23 +988,56 @@ export class MapChart {
     if (!card || !canvas) return;
     const style = card.style;
     // The canvas's box to the fraction of a pixel, as a click measures it, so a name and a click agree.
-    const { width, height } = this.zoom ? canvas.getBoundingClientRect() : { width: 0, height: 0 };
-    if (!this.zoom || !(width > 0) || !(height > 0)) {
+    const { width, height } = this.zoom || this.landscape ? canvas.getBoundingClientRect() : { width: 0, height: 0 };
+    if ((!this.zoom && !this.landscape) || !(width > 0) || !(height > 0)) {
       if (!this.laid) return;
       for (const name of ['--sheet-left', '--sheet-top', '--sheet-width', '--sheet-height']) style.removeProperty(name);
       card.removeAttribute('data-zoomed');
+      card.removeAttribute('data-player-edge');
       this.laid = false;
       return;
     }
-    const box = sheetBox();
-    const view = zoomedChartView(box, width, height, 1, clampZoom(box, width, height, this.zoom));
+    const box = this.box();
+    const view = zoomedChartView(box, width, height, 1, clampZoom(box, width, height, this.currentZoom()));
     const [left, top] = toCanvas(view, width, box.westX, box.northZ, height);
     style.setProperty('--sheet-left', `${left.toFixed(2)}px`);
     style.setProperty('--sheet-top', `${top.toFixed(2)}px`);
-    style.setProperty('--sheet-width', `${((box.eastX - box.westX) * view.pixelsPerMetre).toFixed(2)}px`);
-    style.setProperty('--sheet-height', `${((box.southZ - box.northZ) * view.pixelsPerMetre).toFixed(2)}px`);
-    card.setAttribute('data-zoomed', '');
+    const sheetWidth = (box.eastX - box.westX) * view.pixelsPerMetre;
+    const sheetHeight = (box.southZ - box.northZ) * view.pixelsPerMetre;
+    style.setProperty('--sheet-width', `${sheetWidth.toFixed(2)}px`);
+    style.setProperty('--sheet-height', `${sheetHeight.toFixed(2)}px`);
     this.laid = true;
+    if (!this.zoom) {
+      card.removeAttribute('data-zoomed');
+      card.removeAttribute('data-player-edge');
+      return;
+    }
+    card.setAttribute('data-zoomed', '');
+
+    // Intersect the bearing from the window centre with its inset rim. Use the
+    // actual point, since the crosshair can move aside to clear other drawings.
+    const point = card.querySelector<HTMLElement>('.iw-map-point[data-kind="player"]');
+    const dx = left + sheetWidth * Number(point?.dataset.left) - width / 2;
+    const dy = top + sheetHeight * Number(point?.dataset.top) - height / 2;
+    const em = Math.max(12, height * .022);
+    const inset = 1.7 * em; // Room for the paper disc and its arrow (papermap.css).
+    if (!Number.isFinite(dx + dy) || width <= inset * 2 || height <= inset * 2 || (Math.abs(dx) <= width / 2 && Math.abs(dy) <= height / 2)) {
+      card.removeAttribute('data-player-edge');
+      return;
+    }
+    const [x, y] = playerLocator(view, width, height, inset, dx, dy, this.chart?.pings ?? []);
+    style.setProperty('--player-size', `${em}px`);
+    style.setProperty('--player-x', `${width / 2 + x}px`);
+    style.setProperty('--player-y', `${height / 2 + y}px`);
+    style.setProperty('--player-angle', `${Math.atan2(dy - y, dx - x)}rad`);
+    card.setAttribute('data-player-edge', 'You');
+  }
+
+  private fitNames(): void {
+    const { card, canvas, chart } = this;
+    if (!card || !canvas || !chart) return;
+    const sheet = this.zoom || this.landscape ? card.querySelector('.iw-chart-layer')!.getBoundingClientRect() : canvas.getBoundingClientRect();
+    layWriting(card, sheet, paintedMarks(sheet, this.project(chart.pings), this.landscape), this.zoom?.zoom ?? 1);
   }
 
   /** Note the names on the crew's map: the first list seen is all shown already; a name added later is fresh. */
@@ -774,20 +1066,24 @@ export class MapChart {
     const pixelRatio = window.devicePixelRatio || 1;
     const width = Math.round(this.canvas.clientWidth * pixelRatio);
     const height = Math.round(this.canvas.clientHeight * pixelRatio);
-    if (width === this.width && height === this.height && pixelRatio === this.pixelRatio) return;
-    this.width = width;
-    this.height = height;
-    this.pixelRatio = pixelRatio;
-    this.canvas.width = width;
-    this.canvas.height = height;
-    this.painted = false;
+    // Only replace the bitmap when its dimensions change. A fractional
+    // resize or a larger hand still needs the writing fitted to the pins.
+    if (width !== this.width || height !== this.height || pixelRatio !== this.pixelRatio) {
+      this.width = width;
+      this.height = height;
+      this.pixelRatio = pixelRatio;
+      this.canvas.width = width;
+      this.canvas.height = height;
+      this.painted = false;
+    }
     this.layLayer();
+    this.fitNames();
     this.paint();
   }
 
   /** The view the canvas shows now, in its own pixels. */
   private view(): ChartView {
-    const box = sheetBox();
+    const box = this.box();
     return this.zoom
       ? zoomedChartView(box, this.width, this.height, this.pixelRatio, clampZoom(box, this.width, this.height, this.zoom))
       : mapChartView(box, this.width, this.height, this.pixelRatio);
@@ -803,17 +1099,30 @@ export class MapChart {
     if (!context) return;
     const view = this.view();
     const started = performance.now();
-    paintWindow(context, this.width, this.height, view, this.repaint, this.zoom ? this.sharp : null);
-    this.painted = sheet !== null;
+    if (this.landscape && country?.naturalWidth) {
+      const scale = view.pixelsPerMetre;
+      const [x, y] = toCanvas(view, this.width, countryBox.westX - 200, countryBox.northZ - 650, this.height);
+      context.fillStyle = PAPER_COLOUR;
+      context.fillRect(0, 0, this.width, this.height);
+      context.imageSmoothingQuality = 'high';
+      context.drawImage(country, x, y, 3400 * scale, 3500 * scale);
+      this.painted = true;
+    } else if (this.landscape && country && !country.complete) {
+      // The image load event will paint the terrain beneath the live pins.
+      this.painted = true;
+    } else {
+      paintWindow(context, this.width, this.height, view, this.repaint, this.zoom ? this.sharp : null, this.landscape);
+      this.painted = sheet !== null;
+    }
     // The pings last: any spot of the country can be marked, and its mark shows.
-    paintPingMarks(context, chart.pings.map((ping) => {
+    paintPingMarks(context, this.project(chart.pings).map((ping) => {
       const [x, y] = toCanvas(view, this.width, ping.x, ping.z, this.height);
       return { x: Math.round(x), y: Math.round(y), color: ping.color };
     }), this.pixelRatio);
     this.timings.window = performance.now() - started;
     // In the page's own timeline, so a browser test can read what a paint costs.
     if (this.zoom) performance.measure?.('map-zoom-window', { start: started, end: started + this.timings.window });
-    if (this.zoom && this.painted && this.needsSharp(view)) this.askSharp();
+    if (!this.landscape && this.zoom && this.painted && this.needsSharp(view)) this.askSharp();
   }
 
   /** Whether the view is close enough that the painted sheet is stretched, and no sharp piece of its size holds it. */
@@ -835,7 +1144,7 @@ export class MapChart {
       const view = this.view();
       if (!this.needsSharp(view)) return;
       const started = performance.now();
-      const piece = sharpPieceBox(sheetBox(), view, this.width, this.height);
+      const piece = sharpPieceBox(this.box(), view, this.width, this.height);
       this.sharp = paintSharpPiece(view.pixelsPerMetre, piece.westX, piece.northZ, piece.width, piece.height);
       this.timings.sharp = performance.now() - started;
       performance.measure?.('map-zoom-sharp', { start: started, end: started + this.timings.sharp });
@@ -844,6 +1153,9 @@ export class MapChart {
   }
 
   dispose(): void {
+    country?.removeEventListener('load', this.repaint);
+    country?.removeEventListener('error', this.repaint);
+    this.stopMotion();
     this.observer?.disconnect();
     this.observer = null;
     this.hear(false);

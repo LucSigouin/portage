@@ -14,7 +14,7 @@ import { crewOf } from '../../src/look/crew.ts';
 import type { GameState } from '../../src/sim/index.ts';
 import { newGame } from '../support.ts';
 
-/** The port float's log, as `look/canoe/deck-parts.ts` paints it. */
+/** The port float's log, as `look/art/outfit.js` paints it. */
 const LOG = '#8d6d4d';
 
 /** A long canoe with both outriggers and nothing else. */
@@ -27,7 +27,7 @@ function withBothFloats(): GameState {
 
 type Inside = { attachments: THREE.Group };
 
-/** How many vertices of each colour one outrigger has, by the colour's own numbers. (The log is 240 of them, the drums 432.) */
+/** How many vertices of each colour one outrigger has, by the colour's own numbers. */
 function coloursOf(view: CanoeView, index: number): Map<string, number> {
   const colours = new Map<string, number>();
   (view as unknown as Inside).attachments.children[index]!.traverse((child) => {

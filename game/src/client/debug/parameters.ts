@@ -57,7 +57,7 @@ import type { PenName } from '../../look/b2/pens.js';
 
 export const SHOT_NAMES = [
   'lobby', 'cast', 'settings', 'play', 'island', 'inventory', 'crafting', 'builder', 'quests', 'map', 'dialogue', 'pause',
-  'storm', 'night', 'upgraded', 'beacon', 'place', 'at', 'jar', 'notebook',
+  'storm', 'night', 'upgraded', 'beacon', 'place', 'at', 'jar', 'notebook', 'lore',
   'portage', 'animals',
   // The last act (wave 7, `lastactstage.ts`).
   'tom', 'fire', 'plane', 'ending',

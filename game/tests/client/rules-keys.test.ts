@@ -1,6 +1,6 @@
 /**
  * Keys from Luc's bugfix list, on whole clients: a solo game, and a host with a guest on a loopback wire.
- * - Line 21: F at the stump bench (or the workbench on the canoe) says "Use the bench" and opens crafting, as C does.
+ * - Line 21: F at the stump bench (or a portable workbench ashore) says "Use the bench" and opens crafting, as C does.
  * - Line 14: Q paddles the canoe forward on its own; Q again, W or S stops it. Aboard only, a guest too, rebindable.
  */
 import { describe, expect, it } from 'vitest';

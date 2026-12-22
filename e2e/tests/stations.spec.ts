@@ -23,13 +23,14 @@ async function open(page: Page, query: string): Promise<string[]> {
   page.on('pageerror', (error) => problems.push(`pageerror: ${error.message}`));
   await page.goto(`${BASE}/${query}`);
   await page.waitForFunction(() => (window as unknown as { portage?: { app?: { lastModel?: unknown } } }).portage?.app?.lastModel != null);
+  await page.locator('#loading').waitFor({ state: 'detached', timeout: 45_000 });
   await page.waitForTimeout(500);
   return problems;
 }
 
 async function tap(page: Page, code: string): Promise<void> {
   await page.keyboard.press(code);
-  await page.waitForTimeout(200);
+  await page.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
 }
 
 interface Seen {
@@ -73,26 +74,16 @@ test('B on open water opens the boat\'s menu on the first station, each icon sho
   await stock(page, [['spruce_gum', 4], ['driftwood', 6]]);
   await tap(page, 'KeyB');
   expect(await read(page)).toMatchObject({ panels: ['canoe_builder'], boatTab: 'firebox' });
-  // The canoe builder, then the four stations, in the builder's order. The firebox is the one open.
-  await expect(cards(page)).toHaveText(['Canoe builder', 'Firebox', 'Workbench', 'Smoker', 'Forge']);
+  // An installed canopy also offers Sleep, unavailable at midday while rested.
+  await expect(cards(page)).toHaveText(['Canoe builder', 'Firebox', 'Sleep']);
   await expect(page.locator('.iw-boat-tab.iw-on .iw-label')).toHaveText(['Firebox']);
   await expect(title(page)).toHaveText('Firebox');
   await expect(entries(page)).toHaveCount(8);
-  // Each icon shows its own station's recipes and nothing else. The row keeps its place: nothing jumps.
-  const row = await page.locator('.iw-boat-tabs').boundingBox();
-  for (const [tab, name, recipes] of [['workbench', 'Workbench', 4], ['smoker', 'Smoker', 2], ['forge', 'Forge', 2]] as const) {
-    await card(page, tab).click();
-    await expect(title(page)).toHaveText(name);
-    await expect(entries(page)).toHaveCount(recipes);
-    await expect(page.locator('.iw-panel-canoe_builder .iw-stats')).toHaveCount(0);
-    const now = await page.locator('.iw-boat-tabs').boundingBox();
-    expect(Math.abs(now!.y - row!.y), `${tab}: the row of icons moved`).toBeLessThan(1);
-    expect(Math.abs(now!.x - row!.x), `${tab}: the row of icons moved`).toBeLessThan(1);
-  }
   // The canoe builder is one of the icons. Afloat it lists every part and says why nothing can be built.
   await card(page, 'builder').click();
   await expect(title(page)).toHaveText('Canoe builder');
   await expect(page.locator('.iw-panel-canoe_builder .iw-blocked')).toHaveText('Beach the canoe to work on it.');
+  await page.getByRole('button', { name: 'All parts & stats' }).click();
   await expect(page.locator('.iw-panel-canoe_builder .iw-stats')).toBeVisible();
   // Back at the firebox, Make cooks pitch on the water.
   await card(page, 'firebox').click();
@@ -106,12 +97,28 @@ test('B on open water opens the boat\'s menu on the first station, each icon sho
   expect(problems).toEqual([]);
 });
 
+test('a fitted canopy offers a working sleep button afloat', async ({ page }) => {
+  const problems = await open(page, '?shot=upgraded&live=1');
+  await page.evaluate(() => {
+    const { game } = (window as unknown as { portage: { session: any } }).portage.session;
+    game.time = 21 * 60;
+  });
+  await tap(page, 'KeyB');
+  await page.getByRole('button', { name: 'Sleep', exact: true }).click();
+  await expect.poll(async () => (await read(page)).panels).toEqual([]);
+  const hour = await page.evaluate(() =>
+    Math.floor((window as unknown as { portage: { session: any } }).portage.session.game.time / 60) % 24);
+  expect(hour).toBe(6);
+  expect(await read(page)).toMatchObject({ mode: 'canoe', beached: false });
+  expect(problems).toEqual([]);
+});
+
 test('a canoe with no station shows the canoe builder alone, and says what would add a menu', async ({ page }) => {
   await open(page, '?shot=play&live=1');
   await tap(page, 'KeyB');
   expect(await read(page)).toMatchObject({ panels: ['canoe_builder'], boatTab: 'builder', beached: false });
   await expect(cards(page)).toHaveText(['Canoe builder']);
-  await expect(page.locator('.iw-boat-hint')).toContainText('No station aboard yet.');
+  await expect(page.locator('.iw-boat-hint')).toContainText('Fit a firebox');
   await expect(page.locator('.iw-panel-canoe_builder .iw-blocked')).toHaveText('Beach the canoe to work on it.');
 });
 
@@ -147,20 +154,80 @@ test('C lists hand crafts only: a camp\'s stations are cards on it, the canoe\'s
   await expect(page.locator('.iw-panel-crafting .iw-craft-door.iw-on')).toHaveText('Campfire');
   await expect(page.locator('.iw-panel-crafting .iw-entry')).toHaveCount(8);
   await expect(page.locator('.iw-panel-crafting')).toContainText('Pitch');
-  // The stump bench's: four.
+  // A hammer lets the crew replace a lost pry bar at either kind of bench.
   await doors.nth(2).click();
   await expect(page.locator('.iw-panel-crafting h2')).toHaveText('Stump bench');
-  await expect(page.locator('.iw-panel-crafting .iw-entry')).toHaveCount(4);
+  await expect(page.locator('.iw-panel-crafting .iw-entry')).toHaveCount(5);
+  await expect(page.locator('.iw-panel-crafting .iw-entry').filter({ hasText: 'Pry bar' })).toHaveCount(1);
   // C again is the hands again.
   await tap(page, 'KeyC');
   await tap(page, 'KeyC');
   await expect(page.locator('.iw-panel-crafting h2')).toHaveText('Crafting');
   await expect(sections).toHaveText(['Hands']);
-  // Afloat with all four aboard: still the hands alone, and one line that says where the rest is.
+  // Afloat with the firebox aboard: still the hands alone, and one line that says where the rest is.
   await open(page, '?shot=upgraded&live=1');
   await tap(page, 'KeyC');
   await expect(sections).toHaveText(['Hands']);
   await expect(page.locator('.iw-panel-crafting .iw-entry')).toHaveCount(4);
   await expect(doors).toHaveCount(0);
-  await expect(page.locator('.iw-panel-crafting .iw-craft-rest')).toHaveText('The firebox, the workbench, the smoker and the forge have their own menus on the boat (B).');
+  await expect(page.locator('.iw-panel-crafting .iw-craft-rest')).toHaveText('The firebox has its own menu on the boat (B).');
+});
+
+test('the illustrated builder previews every fitting without spending supplies, then pins and builds one', async ({ page }) => {
+  test.setTimeout(240_000);
+  const problems = await open(page, '?shot=builder&live=1&seed=3&rung=0');
+  const guide = page.locator('.iw-guide');
+  const picture = guide.locator('.iw-study-water img');
+  const canoe = () => page.evaluate(() => {
+    const { attachments, cargo } = (window as unknown as { portage: any }).portage.session.game.canoe;
+    return { attachments, cargo };
+  });
+  const before = await canoe();
+  const groups = guide.getByRole('group', { name: 'Upgrades' }).getByRole('button');
+  await expect(groups).toHaveCount(6);
+  // Drive the same controls for every drawing in one browser pass. Wait for
+  // the next game frame and image decode on each change, even on slow GPUs.
+  const ids = await guide.evaluate(async root => {
+    const buttons = (selector: string) => [...root.querySelectorAll<HTMLButtonElement>(selector)];
+    const press = async (button: HTMLButtonElement) => {
+      button.click();
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+      if (button.getAttribute('aria-pressed') !== 'true') throw Error('Selection lost: ' + button.textContent);
+    };
+    const entries = [];
+    for (const group of buttons('[aria-label="Upgrades"] button')) {
+      await press(group);
+      for (const item of buttons('[data-upgrade]')) {
+        await press(item);
+        entries.push(item.dataset.upgrade!);
+        for (const mode of buttons('[aria-label="Preview"] button')) {
+          await press(mode);
+          await root.querySelector<HTMLImageElement>('.iw-study-water img')!.decode();
+        }
+      }
+    }
+    return entries;
+  });
+  const parts = new Set(ids.filter(id => !id.startsWith('hull-')));
+  expect(parts.size).toBe(19);
+  for (const retired of ['workbench', 'smoker', 'forge']) expect(parts.has(retired)).toBe(false);
+  expect(await canoe()).toEqual(before);
+  await guide.getByRole('button', { name: 'Storage' }).click();
+  await expect(picture).toHaveAttribute('src', /fit-cargo_rack-on.webp$/);
+  const pin = page.locator('.iw-study-actions [data-action=pin]');
+  await pin.click();
+  await expect(pin).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('.iw-fit').click();
+  await expect.poll(async () => (await canoe()).attachments).toContain('cargo_rack');
+  await expect(page.locator('.iw-study-actions')).toContainText('Fitted', { timeout: 10000 });
+  await page.locator('.iw-camp-tab').click();
+  for (const [station, count] of [['bench', 5], ['smoker', 2], ['forge', 3], ['fire', 8]] as const) {
+    const details = page.locator('[data-shore=' + station + '] details');
+    await details.locator('summary').click();
+    await page.locator('[data-shore=' + station + '] img').evaluate(async (img: HTMLImageElement) => img.decode());
+    await expect(details.locator('.iw-item-ico')).toHaveCount(count);
+    await expect(details.locator('.iw-item-ico').first()).toBeVisible();
+    await details.locator('summary').click();
+  }
+  expect(problems).toEqual([]);
 });

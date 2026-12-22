@@ -2,13 +2,9 @@
  * The arrival card: a chapter title in the middle of the screen, the first time the crew reaches a place
  * (Luc's bugfix list, Round 3). Built from the rules' `place_reached` events (`sim/places.ts`).
  *
- * This is the one thing in the interface that moves by itself, by Luc's own ask, and it is built to be gentle
- * (`game/LOOK.md`, "The arrival card"):
- *
- * - The words are whole and still from the card's first frame to its last. Only the ink round them moves:
- *   a brush stroke draws itself under the name, then the seal is pressed beside it.
- * - It arrives in `ARRIVAL.arrive` seconds, holds for `ARRIVAL.hold`, and leaves in `ARRIVAL.leave`: the stroke
- *   is lifted from the end it began at, then the card is taken away whole. Nothing loops.
+ * - The paper reveals a landscape and a chapter title. A brush stroke
+ *   draws underneath the name, followed by a red seal.
+ * - After a pause, the stroke lifts and the print fades. Nothing loops.
  * - One card at a time. A second place waits its turn, with a breath between the two.
  * - Never over a panel, a conversation or the built view: it waits. A card cut short while its ink was still
  *   being drawn is shown again from the start; one cut short after that has been read, and is gone.
@@ -55,11 +51,11 @@ export const ARRIVAL = {
   /** Everything has arrived by now. The brief's limit is 1.5 s. */
   arrive: 1.3,
   /** The finished card stands this long. */
-  hold: 2.0,
+  hold: 3.5,
   /** The stroke is lifted for this long, then the card is taken away. */
   leave: 0.5,
   /** A still card stands this long, start to end. */
-  still: 3.3,
+  still: 4.8,
   /** The breath between two cards, and after a panel closes. */
   gap: 0.8,
   /** One frame takes at most this much off the clock: a long frame as the card begins must not eat its ink. */
@@ -115,6 +111,8 @@ export class ArrivalQueue {
   private showing: { words: ArrivalWords; motion: 'animated' | 'still'; seconds: number } | null = null;
   /** Seconds of free screen still owed before the next card. */
   private rest = 0;
+  /** A banner interrupted during its first stroke goes back to the front silently. */
+  private announced: ArrivalWords | null = null;
   /** A card held at one moment, for a staged picture. */
   private pinned: ArrivalModel | null = null;
 
@@ -135,19 +133,19 @@ export class ArrivalQueue {
 
   /**
    * One frame. `blocked`: something has the screen (a panel, a conversation, the built view, the lobby), so no card
-   * may show. `cards` is the player's setting.
+   * may show. Returns true only on a banner's first frame, when its sound should play.
    */
-  update(frameSeconds: number, blocked: boolean, cards: ArrivalCards): void {
+  update(frameSeconds: number, blocked: boolean, cards: ArrivalCards): boolean {
     if (cards === 'off') {
       this.clear();
-      return;
+      return false;
     }
     if (blocked) {
       // Cut short while its ink was being drawn: back to the front, to be shown whole. After that it has been read.
       if (this.showing && this.showing.seconds < ARRIVAL.arrive) this.waiting.unshift(this.showing.words);
       this.showing = null;
       this.rest = ARRIVAL.gap;
-      return;
+      return false;
     }
     const seconds = Math.max(0, Math.min(frameSeconds, ARRIVAL.frameCap));
     if (this.showing) {
@@ -156,19 +154,24 @@ export class ArrivalQueue {
         this.showing = null;
         this.rest = ARRIVAL.gap;
       }
-      return;
+      return false;
     }
     if (this.rest > 0) {
       this.rest -= seconds;
-      return;
+      return false;
     }
     const next = this.waiting.shift();
     // The card begins on this frame with its words whole and no ink yet. The clock starts on the next.
-    if (next) this.showing = { words: next, motion: cards, seconds: 0 };
+    if (!next) return false;
+    this.showing = { words: next, motion: cards, seconds: 0 };
+    if (this.announced === next || this.pinned) return false;
+    this.announced = next;
+    return true;
   }
 
   /** Forget every card: a new game, the lobby. */
   clear(): void {
+    this.announced = null;
     this.waiting = [];
     this.showing = null;
     this.rest = 0;

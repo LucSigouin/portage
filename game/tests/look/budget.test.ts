@@ -3,7 +3,9 @@
  * kept for animals, inside one pass's ceiling.
  */
 import { describe, expect, it } from 'vitest';
-import { ANIMAL_BUDGET, FOREST_BUDGET, FRAME_BUDGET, SCENE_BEFORE } from '../../src/look/budget.ts';
+import { ANIMAL_BUDGET, FOREST_BUDGET, FRAME_BUDGET, ISLAND_BUDGET, SCENE_BEFORE } from '../../src/look/budget.ts';
+import { Pollinators } from '../../src/look/world/pollinators.ts';
+import { CampSites } from '../../src/look/camp-sites.ts';
 import { TREE_TRIANGLES, buildForest, forestTrees } from '../../src/look/forest.ts';
 import { GROUND_BOX, TILE_COLUMNS, TILE_ROWS, TILE_SIZE } from '../../src/look/ground.ts';
 
@@ -30,14 +32,25 @@ describe('the frame budget', () => {
     expect(trees).toBeLessThanOrEqual(FOREST_BUDGET.trees);
     expect(dearest.near).toBeLessThanOrEqual(FOREST_BUDGET.nearTrees);
     expect(dearest.triangles).toBeLessThanOrEqual(FOREST_BUDGET.triangles);
-    expect(dearest.triangles).toBe(dearest.near * TREE_TRIANGLES.near + trees * TREE_TRIANGLES.far);
+    expect(dearest.triangles).toBe(dearest.near * TREE_TRIANGLES.near + (trees - dearest.near) * TREE_TRIANGLES.far);
     // Two meshes, whatever the count: one call each a pass.
     expect(forest.group.children).toHaveLength(FOREST_BUDGET.calls);
+    forest.dispose();
   });
 
-  it('keeps room for the animals inside one pass of the frame', () => {
-    const triangles = SCENE_BEFORE.triangles + FOREST_BUDGET.triangles + ANIMAL_BUDGET.animals * ANIMAL_BUDGET.trianglesEach;
-    const calls = SCENE_BEFORE.calls + FOREST_BUDGET.calls + ANIMAL_BUDGET.calls;
+  it('keeps room for wildlife, understory, the hearths and a complete camp preview in one pass', () => {
+    const wings = new Pollinators();
+    const chalk = new CampSites();
+    const insects = wings.mesh.geometry.getAttribute('position').count / 3;
+    const sites = chalk.mesh.geometry.index!.count / 3;
+    expect(sites).toBeLessThanOrEqual(ISLAND_BUDGET.ringTriangles);
+    const plants = ISLAND_BUDGET.roots * 6;
+    const fires = ISLAND_BUDGET.hearths * 16 * 96 + ISLAND_BUDGET.smokeSegments * 2;
+    const triangles = SCENE_BEFORE.triangles + FOREST_BUDGET.triangles + ANIMAL_BUDGET.animals * ANIMAL_BUDGET.trianglesEach
+      + plants + fires + sites + insects;
+    const calls = SCENE_BEFORE.calls + FOREST_BUDGET.calls + ANIMAL_BUDGET.calls + ISLAND_BUDGET.calls;
+    wings.dispose();
+    chalk.mesh.geometry.dispose();
     console.log(`one pass at most: ${triangles} triangles of ${FRAME_BUDGET.triangles}, ${calls} calls of ${FRAME_BUDGET.calls}`);
     expect(triangles).toBeLessThanOrEqual(FRAME_BUDGET.triangles);
     expect(calls).toBeLessThanOrEqual(FRAME_BUDGET.calls);

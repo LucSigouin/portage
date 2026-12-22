@@ -31,6 +31,7 @@ import { PAL } from './b2/palette.js';
 import { buildHull } from './b2/canoe.js';
 import type { Crew as Figure, HullShape } from './b2/canoe.js';
 import { CAST_BUILD } from './cast.ts';
+import { stepFoot } from './gait.ts';
 
 /**
  * The carriers of the canoe, the leader first. Empty unless it is carried.
@@ -55,16 +56,22 @@ export const PORTAGE_STATIONS: readonly (readonly number[])[] = [
 /**
  * How far each of the cast's head and hat reach along the hull from their station, carrying (the lean in), metres:
  * behind (negative) and ahead. Measured from the drawn figures (`tests/look/portage.test.ts` measures them again: a
- * bigger hat fails it). The trapper's brim is the widest.
+ * bigger hat fails it). The Trapper's earflaps reach furthest out to the sides.
  */
 export const HEAD_SPAN: Readonly<Record<CharacterId, readonly [number, number]>> = {
-  voyageur: [-0.11, 0.222],
-  trapper: [-0.244, 0.273],
-  angler: [-0.167, 0.221],
-  scout: [-0.127, 0.207],
+  voyageur: [-0.145, 0.264],
+  trapper: [-0.165, 0.315],
+  angler: [-0.172, 0.278],
+  scout: [-0.155, 0.253],
 };
 /** Across the hull, a head and its hat reach this far each side of the middle, metres. */
-const HEAD_HALF_WIDTH = 0.21;
+export const HEAD_HALF_WIDTH: Readonly<Record<CharacterId, number>> = {
+  voyageur: 0.21, trapper: 0.295, angler: 0.281, scout: 0.202,
+};
+/** Fore/aft offset of each hat's crown from the hips, in metres. A point behind the hips rises in the carry lean. */
+const CROWN_Z: Readonly<Record<CharacterId, number>> = {
+  voyageur: 0.025, trapper: -0.06, angler: -0.071, scout: -0.185,
+};
 /** A station is clear when what hangs over the head besides the floor (a thwart, a seat, a deck, the mast step) needs the hull no more than this much higher, metres. */
 const CLEAR_OF = 0.05;
 /** The least gap between two carriers' stations: their legs swing under the load. */
@@ -82,11 +89,11 @@ const ceilings = new Map<string, Float32Array>();
 
 /**
  * The hull's free depth inside, slice by slice from stern to bow: from the gunwale's plane down to the first thing
- * across the head's width (the floor, a thwart, a seat, a deck, the mast step), measured once a hull from the hull as
- * `buildHull` draws it. Where the hull is narrower than a head, or decked over, 0.
+ * across the head's width (the floor, a thwart, a seat, a deck, the mast step), measured once per hull and hat width
+ * from the hull as `buildHull` draws it. Where the hull is narrower than a head, or decked over, 0.
  */
-function ceilingOf(shape: HullShape, tier: number): Float32Array {
-  const key = `${tier}|${shape.HULL.L}|${shape.HULL.D}`;
+function ceilingOf(shape: HullShape, tier: number, radius: number): Float32Array {
+  const key = `${tier}|${shape.HULL.L}|${shape.HULL.D}|${radius}`;
   const kept = ceilings.get(key);
   if (kept) return kept;
   const mesh = buildHull(shape, tier);
@@ -94,7 +101,7 @@ function ceilingOf(shape: HullShape, tier: number): Float32Array {
   const index = mesh.geometry.getIndex();
   const slices = Math.round((shape.HL * 2) / SLICE) + 1;
   const top = new Float32Array(slices).fill(-Infinity);
-  const columns = [-4, -3, -2, -1, 0, 1, 2, 3, 4].map((share) => (share / 4) * HEAD_HALF_WIDTH);
+  const columns = [-4, -3, -2, -1, 0, 1, 2, 3, 4].map((share) => (share / 4) * radius);
   const corner = (at: number): number => (index ? index.getX(at) : at);
   const total = index ? index.count : position.count;
   for (let at = 0; at + 2 < total; at += 3) {
@@ -129,7 +136,7 @@ function ceilingOf(shape: HullShape, tier: number): Float32Array {
 
 /** The least free depth inside the hull over a head at a station (`HEAD_SPAN` along and a margin, `HEAD_HALF_WIDTH` across), metres. */
 export function roomOver(shape: HullShape, tier: number, character: CharacterId, along: number): number {
-  const depth = ceilingOf(shape, tier);
+  const depth = ceilingOf(shape, tier, HEAD_HALF_WIDTH[character]);
   const [back, ahead] = HEAD_SPAN[character];
   const first = Math.max(0, Math.floor((along + back - HEAD_MARGIN + shape.HL) / SLICE));
   const last = Math.min(depth.length - 1, Math.ceil((along + ahead + HEAD_MARGIN + shape.HL) / SLICE));
@@ -284,7 +291,7 @@ export function shoulderHeight(character: CharacterId): number {
 /** How far the top of a carrier's headgear stands over their shoulder joint, metres. */
 export function headAbove(character: CharacterId): number {
   const build = CAST_BUILD[character];
-  return (build.top - SHOULDER_UP * build.scale[1]) * Math.cos(CARRY_LEAN);
+  return (build.top - SHOULDER_UP * build.scale[1]) * Math.cos(CARRY_LEAN) - CROWN_Z[character] * Math.sin(CARRY_LEAN);
 }
 
 /**
@@ -380,6 +387,7 @@ export function gripsFor(shape: HullShape, tier: number, along: number, alone: b
 /** What `pose` of the paddler's rig takes (`createPaddler` in `b2/canoe.js`). */
 interface PoseArgs {
   hipY: number; lean: number; twist: number; tilt: number;
+  pitchL: number; pitchR: number; bend: number;
   handL: THREE.Vector3; handR: THREE.Vector3; kneeL: THREE.Vector3; kneeR: THREE.Vector3; footL: THREE.Vector3; footR: THREE.Vector3;
   footYaw: number; elbowL?: THREE.Vector3; elbowR?: THREE.Vector3;
 }
@@ -405,21 +413,20 @@ export function poseCarrier(
 ): void {
   // `stand` first: it puts away the bailing tin and the paddle, as it does ashore. The carry then poses every joint again.
   figure.stand(time, stride, moving, 0, false, null);
-  const swing = Math.sin(stride) * 0.17 * moving;
-  const liftL = Math.max(0, Math.cos(stride)) * 0.06 * moving;
-  const liftR = Math.max(0, -Math.cos(stride)) * 0.06 * moving;
+  const footL = carry.footL.set(0.11, 0.06, 0);
+  const footR = carry.footR.set(-0.12, 0.06, 0.04 * (1 - moving));
+  const pitchL = stepFoot(footL, stride, 0, moving, CARRY_STRIDE);
+  const pitchR = stepFoot(footR, stride + Math.PI, 0, moving, CARRY_STRIDE);
   const rig = figure.paddler as unknown as Rig;
   const args: PoseArgs = {
-    hipY: CARRY_HIP - 0.014 * moving * Math.abs(Math.cos(stride)),
+    hipY: CARRY_HIP - 0.014 * moving * Math.sin(stride) ** 2,
     lean: CARRY_LEAN,
     twist: 0,
     tilt: 0,
     handL: carry.handL,
     handR: carry.handR,
-    kneeL: carry.kneeL.set(0.1, 0.42 + liftL * 0.5, 0.06 + swing * 0.55 + 0.04 * moving),
-    kneeR: carry.kneeR.set(-0.1, 0.42 + liftR * 0.5, 0.07 - swing * 0.55 + 0.04 * moving),
-    footL: carry.footL.set(0.11, 0.06 + liftL, swing),
-    footR: carry.footR.set(-0.12, 0.06 + liftR, 0.04 * (1 - moving) - swing),
+    kneeL: carry.kneeL, kneeR: carry.kneeR,
+    footL, footR, pitchL, pitchR, bend: moving,
     footYaw: 0,
     elbowL: carry.elbowL,
     elbowR: carry.elbowR,
@@ -428,6 +435,8 @@ export function poseCarrier(
   // toward the station, never past it by more than `least`.
   for (let at = from; ; at -= 0.02) {
     railAt(Math.max(at, least), carry.handL, carry.handR);
+    carry.kneeL.set(0.1, 0.42, 0.06);
+    carry.kneeR.set(-0.1, 0.42, 0.07);
     rig.pose(args);
     if (at <= least || (carry.handL.distanceTo(rig.L.S) <= ARM_REACH && carry.handR.distanceTo(rig.R.S) <= ARM_REACH)) break;
   }

@@ -103,6 +103,8 @@ describe('a capsize ends the take-back of what was dropped from the cargo', () =
     const state = afloat();
     const side = COUNTRY.waters.find((water) => water.kind === 'side')!;
     const spot = afloatIn(side.id);
+    standOn(state, 'heron_marsh');
+    floatCanoeAt(state, spot.x, spot.z);
     state.canoe.position = { x: spot.x, y: 0, z: spot.z };
     for (const player of state.players) player.position = { ...state.canoe.position };
     give(state, CARGO[0], 20, 'cargo');

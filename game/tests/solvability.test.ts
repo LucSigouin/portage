@@ -3,12 +3,27 @@ import { ISLANDS, ITEM_IDS, MAIN_QUESTS, NODE_IDS, RECIPE_IDS } from '../src/dat
 import type { IslandId } from '../src/data/index.ts';
 import { regionAt } from '../src/sim/index.ts';
 import { placeLanding } from '../src/sim/country.ts';
-import { CARRIES, canCarryTo, carryBetween, getCarryAccess, getIslandAccess, waterPartAt } from '../src/bot/navigation.ts';
+import { CARRIES, findWaterPath, routeLength, canCarryTo, carryBetween, getCarryAccess, getIslandAccess, waterPartAt } from '../src/bot/navigation.ts';
 import { DADS_SPOT_QUESTS } from '../src/data/quests.ts';
-import { START } from '../src/data/world.ts';
+import { ISLANDS_BY_ID, START } from '../src/data/world.ts';
 import { analyseReach, findSolvabilityProblems, loadGameData } from '../src/analysis/solvability.ts';
 
 describe('the valley, from its real geometry', () => {
+  it('lets the crew repair and sleep at Birch Point, then paddle north through Chopping Block to the depot', () => {
+    expect(ISLANDS_BY_ID.birch_islet.camp).toMatchObject({ stations: ['fire'], sleep: true });
+    const stops = ['birch_islet', 'cabin_roofs', 'the_boathouse'] as const;
+    const canoe = { stability: 1, fogGear: false };
+    for (const [index, id] of stops.slice(1).entries()) {
+      const from = placeLanding(stops[index]).approach;
+      const to = placeLanding(id).approach;
+      expect(to.z).toBeLessThan(from.z);
+      const path = findWaterPath(from, to, canoe);
+      if (!path) throw new Error('No crossing to ' + id);
+      // Neither leg should require going around a peninsula or retracing the narrows.
+      expect(routeLength(from, path)).toBeLessThan(1.25 * Math.hypot(to.x - from.x, to.z - from.z));
+    }
+  });
+
   it('needs stability 1 in the Shallows, 2 in the Reach, 3 in the Narrows, and fog gear for the Beacon', () => {
     const access = getIslandAccess();
     const need = (islandId: keyof typeof access) => [access[islandId].stability, access[islandId].fogGear];
@@ -50,7 +65,7 @@ describe('solvability', () => {
     const reach = analyseReach(data);
     expect([...reach.items].sort()).toEqual([...ITEM_IDS].sort());
     expect([...reach.recipes].sort()).toEqual([...RECIPE_IDS].sort());
-    expect(reach.attachments.size).toBe(22);
+    expect(reach.attachments.size).toBe(19);
     expect(reach.hullTier).toBe(3);
     // 25 since the side lakes (wave 7): their five places over the carries.
     expect(reach.islands.size).toBe(25);
@@ -137,6 +152,7 @@ describe('the analysis has teeth: broken tables are caught', () => {
     expect(findSolvabilityProblems(noKnife)).toContain('item birch_bark cannot be obtained');
 
     const noForge = loadGameData();
+    delete noForge.campCosts.forge;
     for (const island of noForge.islands) if (island.camp) island.camp.stations = island.camp.stations.filter((station) => station !== 'forge');
     const forgeProblems = findSolvabilityProblems(noForge);
     expect(forgeProblems).toContain('recipe hardware cannot be crafted');

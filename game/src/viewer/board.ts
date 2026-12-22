@@ -476,6 +476,7 @@ export function keepsakeMarkers(): BoardMarker[] {
 // --- Animals -----------------------------------------------------------------------------------------------------------
 
 export const ANIMAL_NAMES: Record<AnimalKind, string> = {
+  squirrel: 'Red squirrel', hare: 'Snowshoe hare',
   loon: 'Loon', heron: 'Heron', beaver: 'Beaver', otter: 'Otter', moose: 'Moose', gull: 'Gull', jay: 'Whisky jack', raven: 'Raven',
 };
 

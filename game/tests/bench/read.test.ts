@@ -36,13 +36,14 @@ describe('state()', () => {
 
   it('names the open screen and keeps the game\'s notes', async () => {
     const { bench } = fakeBench();
+    await bench.canoe({ water: 0 });
     await bench.goto('home_knoll');
     await bench.step(1);
     await bench.open('inventory');
     const read = bench.state() as { summary: string; messages: { text: string }[] };
     expect(read.summary).toContain('open: inventory');
-    // Landing on First Fire finishes the first quest's landing step: the note is heard.
-    expect(read.messages.map((message) => message.text).join(' | ')).toMatch(/Land at/);
+    // The arrival card replaces the redundant landing toast. Both rewards still appear.
+    expect(read.messages.map(message => message.text)).toEqual(['+4 Berries', '+2 Clean water']);
   });
 
   it('turns bearings into words', () => {

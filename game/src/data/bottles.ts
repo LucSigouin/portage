@@ -1,118 +1,118 @@
 /**
- * Tom's notes: the trip plan, the 27 jars he left up the chain, and Dad's line in the tin. The words are LORE.md's
- * and BUILD.md's section 7, as written: a jar runs 130 words or fewer and teaches what went wrong for him there.
- * Each jar's paragraphs are joined by a blank line; the note card shows each as its own paragraph.
- *
- * Where a jar is left (`place`) is the place's name in the lore. Five of them wait for the carries (stage 6:
- * Supper Rock, The Blue Burn, Boom Bay, Plane Bay, Leaning Pine): their words are kept, and the place comes later.
- * Which node holds which jar is `data/nodes.ts`'s, by `bottle(<island>, along, across, 'bottle_NN')`.
+ * The route slip, the 27 jars and the note on the back of Dad’s photo.
+ * Jar numbers are save IDs. Birch Point stays 2 and Chopping Block stays 3.
+ * The two voices share a recording, with the reply printed in the margin.
  */
 import type { BottleDefinition, BottleId, NoteDefinition } from './types.ts';
+import { isPilotPage, PILOT_NOTES } from './pilot.ts';
+import type { PilotPage } from './pilot.ts';
 
-/** A page of Tom's notebook: a jar, the trip plan, or Dad's line. */
-export type NoteId = BottleId | 'trip_plan' | 'dads_line';
+export type NoteId = BottleId | 'trip_plan' | 'dads_line' | PilotPage;
 
 const bottle = (number: number, name: string, place: string, text: string): BottleDefinition => {
   const id = `bottle_${String(number).padStart(2, '0')}` as BottleId;
   return { id, name, place, text, iconId: 'item_message_bottle' };
 };
 
+/** Departure pencilled on the front of Tom’s route slip, separate from the recorded letter. */
+export const TRIP_DATES = 'Left August 20';
+
 /** Shown once at the start, before the paddle, and the notebook's first page. Not a jar, not counted. */
 export const TRIP_PLAN: NoteDefinition = {
-  name: 'Trip plan',
+  name: 'The Trip Plan',
   place: 'On the shed door',
-  text: 'TRIP PLAN. Tom, solo, red canoe. Up the chain to the cairn on the top lake and back. 5 days. I leave a jar under the fire stone at every camp, same as Dad did. If I am overdue, follow the jars.\n\nIf you are reading this in Dad\'s cedar canoe: it has been dry ten years and it will leak along both seams. Bail before you paddle. It takes water slow, but it never stops, and a full canoe goes over. T.',
+  text: 'I guess dad’s responsibilities are ours now… I’ll never forget the first time he took us on a “setup run” - it felt like I went to another planet. We must have been such a burden to drag around while he did all that work. At least I don’t have to drag you around while I try my hand at my first one.\n\nIf you’re going to use dad’s canoe when you come up next year, just remember it’s been sitting around dry for a while and probably has a few leaks. We both know you won’t make it to the next island swimming so use a bucket or something to bail it out as you go.',
 };
 
 /** On a note card when the crew takes Dad's tin at Leaning Pine, and kept in the notebook after jar 21. Not a jar. */
 export const DADS_LINE: NoteDefinition = {
-  name: 'In Dad\'s tin',
+  name: 'The note on the back of the photo in Dad’s Tin',
   place: 'Leaning Pine',
-  text: 'Boys. Whichever of you finds this, bring the other one next time. Dad.',
+  text: 'I hope you two don’t find this right away. It’d be fun to look back on in ten, maybe 20 years. If you do, though, I hope you’re together. And I hope you bring it back for your mom. She was real’ mad I stole this picture from her scrapbook. I hope you both know how much I love you. Our family was the only thing I ever cared about more than this lake. I know the old tradition at the cairn was silly, and the setup runs were long, but those were the best ways I could think of showing you boys how much this place meant to me. I hope it ended up meaning something to you, too.\n\nP.S. Don’t forget who the record-holder still is. I know even if you’re reading this 20 years from now neither of you will have beaten 41 in a day.\n\nLove,\nDad',
 };
 
 const BOTTLE_LIST: BottleDefinition[] = [
-  // home_knoll, seat c-01: 103 words
-  bottle(1, 'Learn it here', 'First Fire',
-    'Day 1. Made it here at dusk. This is Dad\'s first camp and it has everything, so learn it here.\n\nAn edge first: two stones, a stick of driftwood, two cattail leaves to bind it. With a knife you can peel birch. Gum comes off a spruce with your bare hands. Cook two lumps of gum black over the fire with a stick of driftwood and you have pitch. Two pitch and three sheets of bark closes both seams for good. That is how Dad fixed the cedar canoe every spring. I am writing it down for next year, when you come. T.'),
-  // cabin_roofs, seat c-02: 79 words
-  bottle(2, 'The hatchet head', 'Chopping Block',
-    'Day 1, evening. Walked over for firewood. Somebody left a hatchet head sunk in the block, handle rotted clean off. The steel is good under the rust. I have my own axe so I left it for you.\n\nA stick of driftwood for the handle, one rope to lash it, your knife to shape it. Rope is three cattail leaves twisted. A spruce gives gum to anybody but it only gives logs to a hatchet. Mind the porcupine. T.'),
-  // birch_islet, seat c-06: 75 words
-  bottle(3, 'All birch', 'Birch Point',
-    'Day 2. Through the Gate by eight. This point is all birch. Any birch gives bark, but here you fill your arms in a minute. Two or three sheets a tree.\n\nPine is no use for gum, do not waste a morning on it. Spruce only. And a tree you have stripped is ready again by the time you have paddled the lake and come back, so take what you need and move on. T.'),
-  // the_boathouse, seat c-05: 127 words
-  bottle(4, 'The depot', 'Pointer Landing',
-    'Day 2. The drive company\'s old depot. A pry bar still hangs on the wall and it opens the tool chest, and any crate you find from here north. In the chest is a rip-saw blade in oilcloth.\n\nTake the blade back to the stump at First Fire and frame it there. Then one log gives you two planks. Dad\'s canoe wants new ribs before anything gets bolted to her: planks, nails, a little rope. She carries half as much again after.\n\nThe carry to Hourglass Pond starts on this same shore, two hundred yards back south. Dad\'s blaze is still on the cedar. A carry is one trip: leave everything in the canoe and lift. The more you have aboard, the slower you walk. T.'),
-  // heron_marsh, seat c-19: 72 words
-  bottle(5, 'Dad\'s spot one', 'Trout Dam',
-    'Day 2. Dad\'s spot number one. "Hourglass, below the dam, first light." He was right, as usual.\n\nA rod is two sticks of driftwood, a rope and a bent nail, and you need your knife to make it. Look for rings on the water: the heron stands where they are. Three fish a spot, then let it rest.\n\nI left Dad\'s spoon on the cedar. I caught mine. You catch yours. T.'),
-  // supper_rock, seat c-03: 125 words
-  bottle(6, 'Cook the fish', 'Supper Rock',
-    'Day 2, night. I ate a perch raw this afternoon to see if I could. I could. Then I lay on this rock for two hours wishing I had not. Cook the fish. And do not drink the lake straight, it took the legs out from under me worse than the perch did. Boil it and it is the best drink there is.\n\nThe pot is the thing: a fish, a mushroom, a cattail root and a cup of boiled water makes a stew that feeds you and waters you both. Keep your belly and your water both three parts full and the paddling costs you half. I felt that today, after supper, and I could have gone to the top of the lake. T.'),
-  // silo_twins, seat c-24: 112 words
-  bottle(7, 'Slate sky', 'Gull Rock',
-    'Day 3. Wrote this one late, at Odile\'s, and paddled it back here because here is where I was stupid.\n\nThe sky went the colour of slate over the Broad Arm and I kept going. That colour is your warning and you get about a minute and a half of it. Then the wind doubles and every lake gets one step rougher at once: calm water turns to chop, chop to standing waves. Get ashore when the sky goes slate. Sit by a fire until it passes. A storm you sit out by a fire costs you nothing. A storm you paddle through takes the whole day out of your arms. T.'),
-  // blue_burn, seat c-20: 103 words
-  bottle(8, 'Dad\'s spot two', 'The Blue Burn',
-    'Day 3. Dad\'s spot number two, the burn on Button Lake. Blueberries like gravel on a road. There is a bear working the far side with a cub. She looked at me, I looked at her, and we each kept to our half.\n\nA handful of berries is a snack. Four handfuls boiled down in a jar is jam, and jam is food that keeps. So is a fish hung in smoke. Fresh food fills you today. Kept food gets you across a lake you cannot stop on. Dad\'s pail is on the jack pine with two jars in it. Fill them. T.'),
-  // orchard_hill, seat c-04: 107 words
-  bottle(9, 'At Odile\'s', 'Odile\'s Clearing',
-    'Day 3, night. Storm caught me a half mile out and I came in with the canoe half full and my teeth going. Odile has run this trapline fifty years. She knew Dad. She fed me and did not ask.\n\nIf you pass, bring her something and she will pretend not to want it. She has more jars than sense and she will trade them. Sleep here if the hour is late. I want a bed under me, and I never drop off before seven unless I am beat. Remember where you slept. If the lake dumps you, that is the shore you wake up on. T.'),
-  // steeple_rock, seat s-02: 119 words
-  bottle(10, 'No float', 'Bell Dock',
-    'Day 4. Wren rings the bell morning and night, so anybody out in the murk can find the dock. Her radio died in the June lightning and the plane is not due until the first of September. Nobody here can call anybody.\n\nShe watched me cross from the Elbow with no float and said nothing until I landed. Then she said plenty. The hills open to the west and the wind comes through the gap. The chop comes over the side of a bare canoe faster than you can bail. A float is two logs, four planks, two rope and four nails, with the saw and the hammer. Remember the list. Up north you will want a second. T.'),
-  // pylon_line, seat c-08: 129 words
+  // home_knoll, seat c-01
+  bottle(1, 'Learn it Here', 'First Fire',
+    'Here it is! Dad’s old base camp. It feels wrong being here without him, but he always called it the “family camp”. It’s too bad you couldn’t get down here on time, but at least it’ll give me a chance to get things set up.\n\nI have to fix my canoe before I continue. Even just in that short row across the bay, I could feel the water building up at my feet. Has it been that long? I remember this thing being in way better shape… I need a knife to get some of this birch peeled off, then I can work on patching this up.'),
+  // birch_islet, seat c-06
+  bottle(2, 'All Birch', 'Birch Point',
+    'How nice is this place? “These trees might be the softest, but they’re the toughest on the lake.” I get it now, all these years later… Scrape up as much bark as you need. These suckers regrow fast.\n\nShould I go up North to the lake..? Maybe on the way back down. I do want to do some more fishing before I go back home.'),
+  // cabin_roofs, seat s-03
+  bottle(3, 'The Hatchet Head', 'Chopping Block',
+    'I may as well keep some notes for next year. Dad left all sorts of old tools for us to use.\n\nThere’s a hatchet head in the chopping block you can have; I’m more than happy with mine. It just needs a new handle.'),
+  // the_boathouse, seat c-05
+  bottle(4, 'The Depot', 'Pointer Landing',
+    'This place looked a lot shinier when we were kids, huh? Well, at least there’s still a few leftover toys from back when this place was still running. If you need some tools, you should be able to find one or two usable pieces here.\n\nSpeaking of tools: remind me, when you come up, to reinforce my canoe. I can’t build any upgrades on such a flimsy hull.'),
+  // heron_marsh, seat c-19
+  bottle(5, 'Dad’s Spot #1', 'Trout Dam',
+    'Remember when dad used to pretend to lie to mom and “sneak us out fishing”? Anything to get us out of the house without a fuss, I suppose. I do the same thing with my kids now. “Sneak them out for a walk around the neighborhood” so they can burn off some energy. Jenny’s always happy when I do.\n\nI found dad’s lucky spoon on the cedar and caught a monster. Left it tucked in the cedar for us to use together once you make it up here.'),
+  // supper_rock, seat c-03
+  bottle(6, 'Cook the Fish', 'Supper Rock',
+    'How did dad ever get us here on the first day when we were kids? Was he hurrying through it? He didn’t seem rushed, to me.\n\nOne thing I do know: the fish always tastes good after a long day on the water. Remember the boost of energy we used to get from dad’s fish stew?'),
+  // silo_twins, seat c-24
+  bottle(7, 'Slate Sky', 'Gull Rock',
+    'From now on, I need to keep my eyes on the sky. How could I forget the lesson dad hammered into our heads the most? I saw the signs of the storm coming, but I guess I got cocky and forgot.\n\nLike dad always said: once the skies start to get heavy, you’ve got nothing but seconds to steady. Good thing I could settle in here and nap under the Canopy.'),
+  // blue_burn, seat c-20
+  bottle(8, 'Dad’s Spot #2', 'The Blue Burn',
+    'I just made some jam, and it tastes just like dad’s. Times change, but the berries here never will. Don’t forget the stains you used to get in your pants. Eat berries while you play, bring jam on the road. Or… The water, I guess. I left two jars so you can bring some home next year.\n\nWatch out for the bears, too. They seem friendly enough, but there are cubs so don’t get too close.'),
+  // orchard_hill, seat c-04
+  bottle(9, 'At Odile’s', 'Odile\'s Clearing',
+    'Oh, boy… Maybe I could have used your help after all. Thank goodness for Odile. She still remembered me and she let me stay the night. Good place to wash up if the next storm ends up taking me.\n\nShe even said we’re both welcome back next year if we want to make an evening of it. We’ll have to bring her some goodies, too. She has lots of cool stuff and loves to make trades.'),
+  // steeple_rock, seat s-02
+  bottle(10, 'No Float', 'Bell Dock',
+    'Wren! Boy, I missed Wren. She rang out her bell twice when she saw my canoe approaching. I think she used to say that meant good luck, right?\n\nIt must have, because my little canoe was struggling against these choppy waves. She helped me build a float to help me get up North, though. It should be enough to keep me going, for now.'),
+  // pylon_line, seat c-08
   bottle(11, 'Windbound', 'Windbound Rock',
-    'Day 4. Windbound. Three hours on this rock with a canoe half full of lake.\n\nWater in the hull makes you slow, a third slower by the time she is full, so you bail to get speed back and not only to stay up. Bailing wears you out less than hard paddling does.\n\nIt rained an hour and I drank what ran off the tarp. Rain is the one water you need not boil. A cloth funnel on the canoe would catch it.\n\nThe rock under this pine pulls at my knife. Lightning does that. Dad kept a piece on his map board. With the board aboard he named a place on the map the minute he saw it from the water. Without it, not until he landed. T.'),
-  // scrapyard_bar, seat c-07: 126 words
-  bottle(12, 'Tink\'s smithy', 'Camp Nine',
-    'Day 4, night. Sailed the last mile here on my tarp. Wren\'s seam: three cloth, two cattail leaves for thread, at a bench. Two of those, two logs, three rope and two nails is a mast and sail, put up with the hammer and the hatchet. With no rudder she only runs downwind. With one she reaches across the wind. Nothing sails straight into it.\n\nTink keeps the smithy. She will show you the forge if you do not step on her left pile. Everything she makes starts as charcoal: one log smothered in the fire makes two. She says the top lake wants a longer hull than mine, sheathed at the bow. I said next year. Her spare wrench takes the old machines apart. T.'),
-  // boom_bay, seat c-22: 90 words
-  bottle(13, 'Dad\'s spot three', 'Boom Bay',
-    'Day 5, early. Dad\'s spot number three: "Sliver, the boom ground, the pike under the logs." He never said there was half a mile of cable lying here too. Line enough to lift a truck. I could not carry it. A wrench will free a length.\n\nWith that cable, bolts, planks and a log you can build a winch on the long hull\'s bow, and a winch lifts what sank. You will see floats tied over sunk loads here and there. Somebody always means to come back for them. T.'),
-  // truss_bridge, seat s-01: 105 words
-  bottle(14, 'If there is a second jar', 'Last Calm',
-    'Day 5, noon. This is the last water one float will hold. Past here the lake runs south from the top, so the current fights you all the way up and carries you all the way home. East of the island is the Chute, tight and quick. West is the Wide Side, longer, with room to turn. Neither is kind. Both want two floats.\n\nI have one float. Wren said two. Tink said two. I am going to try the Chute with one because it is noon and I am a day behind. If there is a second jar past this one, it worked. T.'),
-  // dam_crest, seat c-10: 129 words
-  bottle(15, 'It did not work', 'Drying Rocks',
-    'Day 5, night. It did not work.\n\nThe water stands up in the Chute and comes in over the side faster than you can throw it out. One float is not enough. Two. Write it on your arm. She rolled and the lake took half of everything I had in her: the food barrel, the big pack. It sets you down on the shore hours later, cold and stupid.\n\nI tied my throw-line float to the pack before I lost my grip on it. It is down there in the Chute. I have the canoe, the small pack, Dad\'s stone, and one boot. So this note is not for next year any more. If you are reading it, you came looking. I am sorry. Keep going north. T.'),
-  // otter_rock, seat c-14: 98 words
-  bottle(16, 'Set lines', 'Otter Rock',
-    'Day 6, dawn. No barrel, so I fish or I go hungry. Tied two set lines off this rock last night, slept on the island, and there were fish on them when I paddled over. A line in the water fishes while you sleep. One plank, two rope and a length of wire makes a proper rig on the gunwale, put on with the hammer and your rod, and it works any time the canoe is pulled up. I should have built one on day 1.\n\nThe otters eat better than I do. Watch where they dive. T.'),
-  // quarry_face, seat c-12: 97 words
-  bottle(17, 'A night in the open', 'The Diggings',
-    'Day 6. Somebody dug here for mica and went home poor. All the stone you could want, and Tink says the hoist still has its cable.\n\nStone and clay matter more than I thought. Six stone, four clay and two scrap, with the hammer, is a firebox in the canoe: a fire you carry with you, to cook on and to sit by when there is no camp. I spent last night on wet rock with my back to the wind. A night in the open drains you. A night by a fire gives it back. T.'),
-  // plane_bay, seat c-21: 122 words
-  bottle(18, 'Dad\'s spot four', 'Plane Bay',
-    'Day 6. I walked the east shore looking for my barrel and found the carry instead. Dad\'s spot number four: "Fishhook, the yellow plane." The pilot walked out fine in 1961. Dad said so every time. Rough little lake for a dead end. The wind funnels down the tail and the waves stand up.\n\nThere is a battery and a coil in that engine for anyone with a wrench. Tink puts a fresh battery in it every spring, in case. If you built a set already, they are spares. I carry Dad\'s little hand radio and I will key it three times at dusk, every dusk. Nobody is near enough to hear it. If you built a set, you might be. T.'),
-  // fire_tower_ridge, seat c-11: 127 words
-  bottle(19, 'The tower', 'Tower Landing',
-    'Day 6, night. Climbed it at sunset. You can see the whole chain from up here. And north-west there is a grey lid sitting on the top lake. Fog. The cairn is under it. I took a bearing off the sighting table and scratched it on the rail for you.\n\nI am due home tomorrow. I am one day from the top with Dad\'s stone in my pocket. I am going on.\n\nIf you follow: stock the canoe first. Six of food that keeps and six of clean water. And a lamp on a pole at the bow. A log, a jar, a tin can, two wire and a pitch to burn, put up with the hammer. I only have a candle in a jar. T.'),
-  // fogbound, seat c-18: 106 words
-  bottle(20, 'Into the fog', 'Fogbound',
-    'Day 7. I went into the fog four times. Each time I held the bow dead north and each time I came out in the Long Narrows with the sun on the wrong side. You cannot steer by what you cannot see. The fifth time I followed the shore by hand and fetched up here.\n\nA candle is not a light. The carry to the tarn starts forty yards east along this shore. The cairn is north, and a bit west, across the open middle. Keep your lamp lit at night: Dad said a lit lamp in the canoe is as good as a fire. T.'),
-  // leaning_pine, seat c-23: 65 words
-  bottle(21, 'Dad\'s spot five', 'Leaning Pine',
-    'Day 8. The fog lifted at noon, all at once. Dad\'s last spot: "Rabbit Ears, the leaning pine, you will know."\n\nThere is a tin under the roots. A photo of you and me on the cairn, you about six, me holding your hood so you would not fall off. And one line in his hand. I left it for you to read yourself. T.'),
-  // wolf_sand, seat c-17: 78 words
-  bottle(22, 'Wolf tracks', 'Wolf Sand',
-    'Day 8, afternoon. Wolf tracks the size of my hand, all down the beach, fresh. They sang last night from over here. They want nothing to do with us. Dad said the day you hear them is a good day.\n\nIt is not the wolves up here. It is ten at night. Dark until six, and colder every minute you are away from a fire. Eight steps from the fire I am warm. Nine, I am not. T.'),
-  // dads_lean_to, seat c-15: 61 words
-  bottle(23, 'Thirty times', 'Dad\'s Lean-To',
-    'Day 8, night. His initials are on the ridge pole thirty times. I cut mine under them, and yours, with the year, because you should have been here and next year you will be.\n\nI set the stone at sunset. Jar is on the cairn. I am going to sleep in Dad\'s lean-to and go home in the morning. T.'),
-  // the_beacon, seat goal: 61 words
-  bottle(24, 'Thirty-one', 'The Cairn',
-    'Day 8, sunset. Dad\'s stone is on top. Thirty-one now.\n\nHe always laid a fire here and never lit it. Three fires, or one big one with green boughs on it, is a call for help that a plane can see from forty miles. Wren\'s plane crosses on the first. I am not going to need it. Home tomorrow. T.'),
-  // whistle_rock, seat c-16: 67 words
-  bottle(25, 'The reef', 'Whistle Rock',
-    'Day 9. Left at first light, in fog, because I knew the way. I did not know the reef. Bow split on it. I got her onto this rock and broke my ankle doing it.\n\nHere is the joke. I know exactly how to fix this canoe. Two pitch, three bark. There is not a birch or a spruce on this rock and I cannot walk. T.'),
-  // whistle_rock, seat c-16: 42 words
-  bottle(26, 'Last coals', 'Whistle Rock',
-    'Day 10. Burned the last of the driftwood. Line in the water, one perch, cooked it on the last coals. Boiled a pot while I had flame. Three whistles at dawn, three clicks at dusk. The radio\'s light is going orange. T.'),
-  // whistle_rock, seat c-16: 58 words
-  bottle(27, 'Light Dad\'s fire', 'Whistle Rock',
-    'Day 11. If you got this far you patched Dad\'s canoe, crossed the big lake, ran the fast water with two floats and found a rock in a fog. I could not have done it. I did not do it.\n\nLight Dad\'s fire. Then come and sit down. I have a lot of notes for next year. T.'),
+    'I. Am. Tired. Three hours grinding with a canoe half full of lake. Water in the hull makes you slower: a LOT slower by the time it’s full. Bailing over paddling, always. I should listen when I’m given advice.\n\nIt rained an hour and I drank what ran off the tarp. At least I don’t have to boil it. The rock under this pine is sticking to my knife. Lightning does that. Remember Dad kept a piece of this stuff for his little map board?'),
+  // scrapyard_bar, seat c-07
+  bottle(12, 'Tink’s Smithy', 'Camp Nine',
+    'Sailed the last mile here on my tarp. Good thing Wren taught us to sew when she babysat, huh? With no rudder, though, it only runs downwind for now.\n\nTink keeps the smithy. She’ll show you the forge next year, if you ask nicely. Everything she makes starts as charcoal. So cool! She said I’ll need a longer hull to keep going North, though. The water’s gotten rough over the years.'),
+  // boom_bay, seat c-22
+  bottle(13, 'Dad’s Spot #3', 'Boom Bay',
+    '“Easy on the wood, the pike are under the logs." He never said there was half a mile of cable lying here too. Line enough to lift a truck. I couldn’t get it out without a wrench, though.\n\nWith that cable, some bolts, and some wood, we could build a winch on the bow. There are still a few floats tied over sunk loads here and there. I don’t think anyone’s ever coming back for those.'),
+  // truss_bridge, seat s-01
+  bottle(14, 'If there is Another Jar', 'Last Calm',
+    'This is the last water one float will hold. Past here the current runs south from the top end, so it fights you all the way up. East of the island is the Chute, tight and quick. West is the Wide Side, longer, with more room to turn. Either way is trouble with one float.\n\nWren said two. Tink said two. I’m just going to try the Chute with one - I’m way behind schedule already.'),
+  // dam_crest, seat c-10
+  bottle(15, 'It didn’t Work', 'Drying Rocks',
+    'It didn’t work. The water stands up in the Chute and comes in over the side faster than you can throw it out. One float is not enough. This is why I never caught as many fish as you did. You rush for results, but you end up with nothing.\n\nI lost a boot, my food, my fishing rod… I definitely have as much water as I used to, I guess.'),
+  // otter_rock, seat c-14
+  bottle(16, 'Set Lines', 'Otter Rock',
+    'I fish or I go hungry. Tied two set lines off this rock last night, slept on the island, and there were fish on them when I woke up. “A set line fishes on its own.” Thanks pops. I should have been building these every night.\n\nThe otters eat better than I do, too… I’m going to stay one more night and switch fishing spots.'),
+  // quarry_face, seat c-12
+  bottle(17, 'A Night in the Open', 'The Diggings',
+    'Tink told me somebody dug here for mica and went home poor. All the stone you could want, and Tink said the hoist still has its cable.\n\nYou can do a lot more than I realized with stone and clay. I’m adding a firebox in the canoe: to cook on and to sit by when there is no camp available. I spent last night on wet rock with my back to the wind. Never again.'),
+  // plane_bay, seat c-21
+  bottle(18, 'Dad’s Spot #4', 'Plane Bay',
+    '"The yellow plane." The pilot walked out fine in 1961. Dad said so every time. Rough little lake for a dead end. The wind funnels down the tail of it and whips by the end.\n\nThere is a battery and a coil in that engine - next year I’m bringing a wrench. Apparently Tink puts a fresh battery in it every spring, just in case. I’m glad I have Dad\'s little hand radio, though. I still key it three times at dusk, every dusk, just like he used to. Nobody is near enough to hear it, but it just feels like he’s here when I do.'),
+  // fire_tower_ridge, seat c-11
+  bottle(19, 'The Tower', 'Tower Landing',
+    'I climbed in at sunset. You can see the whole chain from up here! And north-west there’s almost a crown of fog over the cairn. I took a bearing off the sighting table and scratched it on the rail for you.\n\nI am one or two days from the top with Dad\'s stone in my pocket. I’m not going to rush it, but man am I excited to get going. I think I’ll make one of dad’s old makeshift candles and leave before the sun comes up.'),
+  // fogbound, seat c-18
+  bottle(20, 'Into the Fog', 'Fogbound',
+    'I went into deep fog four times. Five? Each time I held the bow “dead north” and each time I came out in the Long Narrows with the sun on the wrong side. Is this why dad always made us both act like headlights back in the day? Am I in a pirate movie right now?\n\nA lit lamp in the canoe is probably as good as a headlight, so that’s what I’m going to set up next.'),
+  // leaning_pine, seat c-23
+  bottle(21, 'Dad’s Spot #5', 'Leaning Pine',
+    'Dad\'s last “secret” spot: "Rabbit Ears, leaning pine. Every fish in here is mine"\n\nThere is a tin under the roots. A photo of you and me on the cairn, you about six, me about 9, holding your hood so you wouldn’t fall off. A line in dad’s hand and a smile on his face. There’s a note on the back. I left it for you to read.'),
+  // wolf_sand, seat c-17
+  bottle(22, 'Wolf Tracks', 'Wolf Sand',
+    'Wolf tracks the size of my hand, all down the beach. They sang out last night from over here. They want nothing to do with us, though. Dad said any day you hear them is a good day.\n\nWolves aren’t the issue up here. It’s just so cold… It’s like a whole different season up on the North End of the lake sometimes.'),
+  // dads_lean_to, seat c-15
+  bottle(23, 'Thirty Times', 'Dad\'s Lean-To',
+    'His initials are on the ridge pole, thirty times. I counted probably 5 times to be sure. I cut mine under them, with the year. For some reason, unconsciously, I left a space next to them for yours…\n\nThat’s okay. There’s still lots of room to add more. We’ll be back.\n\nI think I’ll set the stone at sunset. Until then, I think I’ll just have a beer, make some stew, and listen to the sound of the lake like dad used to do.\n\nI’m glad I came, even if it was by myself.'),
+  // the_beacon, seat goal
+  bottle(24, 'Thirty One', 'The Cairn',
+    'Dad\'s last stone is on top. Thirty-one now.\n\nI think I’ll start a new pile before I leave tomorrow. Dad’s looks good the way it is.'),
+  // whistle_rock, seat c-16
+  bottle(25, 'The Reef', 'Whistle Rock',
+    'Well, off we go. The trip downstream should be a lot quicker than the way up. The reef might take me for a ride, but I think I can handle it. I made it all the way up here, didn’t I?'),
+  // whistle_rock, seat c-16
+  bottle(26, 'Last Coals', 'Whistle Rock',
+    'Burned the last of the driftwood. Line in the water, one perch, cooked it on the last coals. Boiled a pot while I still had a flame. The radio\'s light is going orange.'),
+  // whistle_rock, seat c-16
+  bottle(27, 'Find Dad', 'Whistle Rock',
+    'I have a lot of notes for next year. T.'),
 ];
 
 export const BOTTLES: Record<BottleId, BottleDefinition> = Object.fromEntries(
@@ -130,5 +130,59 @@ export const NOTE_ORDER: readonly NoteId[] = [
 export function noteOf(id: NoteId): NoteDefinition {
   if (id === 'trip_plan') return TRIP_PLAN;
   if (id === 'dads_line') return DADS_LINE;
+  if (isPilotPage(id)) return PILOT_NOTES[id];
   return BOTTLES[id];
 }
+
+/** Practical reminders on the same page, outside the letter and its recording. */
+export const JAR_HINTS: Partial<Record<BottleId, string>> = {
+  bottle_01: 'Melt two lumps of spruce gum with one stick of driftwood over the fire for one pitch. Both seams need two pitch and three sheets of birch bark.',
+  bottle_02: 'Peel two or three sheets of bark per birch with the stone knife. Check the spruce for gum.',
+  bottle_03: 'Cut a handle from driftwood, a log or a plank with the stone knife. Lash the head on with one rope made from three cattail leaves.',
+  bottle_04: 'Use the pry bar on the wall to get the saw blade from the tool chest. One log makes two planks. New ribs add half as much cargo space again. The portage starts south of here, along the shore.',
+  bottle_05: 'A rod is two sticks of driftwood, a rope and a bent nail, and you need your knife to make it. Look for rings on the water. Three fish a spot.',
+  bottle_06: 'Boil lake water and cook the fish at the fire. Keep hunger and thirst at 75 or higher to halve the energy spent paddling.',
+  bottle_07: 'Slate sky gives you about a minute and a half of warning. Every lake gets one step rougher at once. Wait out the storm by a fire.',
+  bottle_08: 'Four handfuls boiled down in a jar is jam. Like smoked fish, jam keeps on the water.',
+  bottle_09: 'Sleep from seven in the evening, or earlier if your energy is at 50 or below. If you capsize, you wake up at your last landing.',
+  bottle_10: 'A float is two logs, four planks, two rope and four nails, with the saw and the hammer. Take two floats into the fast water.',
+  bottle_11: 'A canoe full of water moves a third slower. Bail to get your speed back.',
+  bottle_12: 'For sailcloth, use three cloth, two cattail leaves for thread, at a bench. Two of those, two logs, three rope and two nails make a mast and sail. Use the hammer and the hatchet. One log smothered in the fire makes two charcoal.',
+  bottle_16: 'One plank, two rope and a length of wire make a fishing rig. Fit it with the hammer and your rod. It fishes while the canoe is beached.',
+  bottle_17: 'Six stone, four clay and two scrap make a firebox. Fit it with the hammer.',
+  bottle_19: 'Stock six of food that keeps and six of clean water. A lamp needs a log, a jar, a tin can, two wire and a pitch to burn. Fit it with the hammer.',
+  bottle_20: 'The portage to the tarn starts forty yards east along this shore.',
+  bottle_22: 'Dark from ten at night until six in the morning. Stay within eight steps of a fire to keep warm.',
+  bottle_25: 'To patch both seams, use two pitch, three bark.',
+};
+
+/** The player's private margin notes. Readable out of order, including in a shared notebook. */
+export const JAR_REACTIONS: Record<BottleId, string> = {
+  bottle_01: 'You still call it the family camp. I thought that was just Dad.',
+  bottle_02: 'I can hear him saying it in my head. I can hear you doing his voice, too.',
+  bottle_03: 'You can keep yours. This one’s got dad’s initials under the rust.',
+  bottle_04: 'He used to let us sit in the pointer boat while he counted nails. You always got to steer.',
+  bottle_05: 'You really have softened up since you met Jenny. You never let me use it when we were kids.',
+  bottle_06: 'You’d go back for thirds. Dad would say he’d already eaten, but… Well, I know better now. The pot wasn’t THAT big.',
+  bottle_07: 'I remember those clouds. Dad would make us count the seconds between the flash and the thunder.',
+  bottle_08: 'I used to eat them faster than you could pick them. No wonder our pails were both empty all the time.',
+  bottle_09: 'I bet she could tell which of us it was just by the way you knocked at the door.',
+  bottle_10: 'Wren always felt like family, in some weird way. She and mom are so close, they really feel like sisters.',
+  bottle_11: 'That stone also held our grocery list to the fridge for years. I’d forgotten where it came from.',
+  bottle_12: '“Next year.” Every time I read it, I want to tell you I’m already here.',
+  bottle_13: 'I can still feel those logs rolling under my boots. You’d stand at the far end and dare me to cross.',
+  bottle_14: 'Tom, why do you always have to learn lessons the hard way?',
+  bottle_15: 'What is he using for his other foot?',
+  bottle_16: 'Good. He’s eating. I can stop worrying about that for a minute.',
+  bottle_17: 'We slept on that rock with mom and dad one year. Mom gave me her sweater to put under my head.',
+  bottle_18: 'You always wanted to be just like him. I’ll be listening.',
+  bottle_19: 'I guess I should have known you’d take the stone. You don’t know I’m here, do you?',
+  bottle_20: 'He’s been around this lake more times than I have. He got turned around how many times? I bet it’s six or seven.',
+  bottle_21: 'I thought you were just pulling my hair. You were always a bit protective though, weren’t you?',
+  bottle_22: 'When we were little you’d howl back. Dad always made you give them a solo so he could get some peace.',
+  bottle_23: 'Good thing I still have this knife. Thanks for leaving a space, big bro.',
+  bottle_24: 'Thirty-one. I’d give anything to have been there when you put it down.',
+  bottle_25: 'Oh no…',
+  bottle_26: 'I’m close, aren’t I?',
+  bottle_27: 'Move over a bit, Tom. Let me sit with you.',
+};

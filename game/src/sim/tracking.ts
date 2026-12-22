@@ -20,6 +20,13 @@ import type { GameState, PlayerState } from './types.ts';
  */
 export const MAXIMUM_TRACKED = 3;
 
+export function shownInLog(state: GameState, questId: QuestId): boolean {
+  const quest = state.quests[questId];
+  if (quest.status === 'locked') return false;
+  if (quest.status === 'available') return !!quest.offered;
+  return !QUESTS[questId].hiddenUntilProgress || quest.status === 'completed' || quest.progress.some(value => value > 0);
+}
+
 const isOpen = (state: GameState, questId: QuestId): boolean =>
   state.quests[questId]?.status === 'active' || state.quests[questId]?.status === 'ready';
 
@@ -53,7 +60,7 @@ export function setTracked(state: GameState, player: PlayerState, questId: Quest
     return null;
   }
   if (list.includes(questId)) return null;
-  if (!isOpen(state, questId)) return 'quest_not_available';
+  if (!isOpen(state, questId) || !shownInLog(state, questId)) return 'quest_not_available';
   // A quest finished since it was picked (or carried in from an old save) holds no place on the card.
   const open = list.filter((id) => isOpen(state, id));
   if (open.length >= MAXIMUM_TRACKED) return 'tracking_full';

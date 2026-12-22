@@ -194,18 +194,25 @@ function benchMarksPlugin(folder: string) {
   };
 }
 
+// Public media has no import graph. The library needs the names only, never the audio or video bytes.
+const { readdirSync } = await import('node:fs' as string);
+const publicMedia = (readdirSync(new URL('./public/', import.meta.url), { recursive: true }) as string[])
+  .map(path => path.replaceAll('\\', '/')).filter(path => /\.(png|webp|jpe?g|svg|mp3|wav|ogg|mp4|webm)$/i.test(path)).sort();
+
 export default defineConfig(({ command, mode }) => {
   // (Read from the environment. The folder named here is this one, so no `.env` file elsewhere is ever opened.)
   const settings = loadEnv(mode, decodeURIComponent(new URL('.', import.meta.url).pathname), 'PORTAGE_');
   return {
   plugins: [pinsPlugin(settings.PORTAGE_PINS || PINS_FOLDER), benchMarksPlugin(settings.PORTAGE_BENCH_MARKS || scratchFolder('revamp/bench/marks'))],
   define: {
+    __PORTAGE_PUBLIC_MEDIA__: JSON.stringify(publicMedia),
     __PORTAGE_BUILD__: JSON.stringify(buildStamp(command)),
-    __PORTAGE_VERSION__: JSON.stringify(buildVersion()),
+    __PORTAGE_VERSION__: JSON.stringify(mode === 'beta' ? `1.0.931 · ${git('rev-parse', '--short', 'HEAD')}` : buildVersion()),
     // The one setting that says where the relay is: PORTAGE_RELAY, a `wss://` address or a path on the site's
     // own host (`/relay`). A build made without it has no relay: no crew entries in the lobby and no
     // relay code in the bundle. The dev server points at the relay on this computer.
-    __PORTAGE_RELAY__: JSON.stringify(settings.PORTAGE_RELAY ?? (command === 'serve' ? '/relay' : '')),
+    __PORTAGE_RELAY__: JSON.stringify(mode === 'opengame' ? 'wss://portage.sigouin.net/relay'
+      : settings.PORTAGE_RELAY ?? (command === 'serve' ? '/relay' : '')),
   },
   server: { port: 5220, strictPort: true, proxy: relayProxy },
   preview: { proxy: relayProxy },

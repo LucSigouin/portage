@@ -8,6 +8,8 @@ import { inkMaterial } from '../../src/look/b2/palette.js';
 import { ANIMAL_BUDGET } from '../../src/look/budget.ts';
 import { ANIMAL_TRIANGLES, Animals, MODELS, animalMesh, hourAt, posesOf, reachShare } from '../../src/look/animals/index.ts';
 import { ANIMAL_KINDS, HERON_FLIGHT_SECONDS, HeronHabit, census } from '../../src/look/animals/habits.ts';
+import { illustratedModel } from '../../src/look/animals/illustrated.ts';
+import { troutRings } from '../../src/look/animals/trout.ts';
 import type { Habit, ModelName, World } from '../../src/look/animals/habits.ts';
 import { boneShader } from '../../src/look/animals/material.ts';
 import { TUNING } from '../../src/data/index.ts';
@@ -27,15 +29,16 @@ function eye(x: number, z: number, lookX: number, lookZ: number, height = 4): TH
   return camera;
 }
 
-describe('the eight kinds', () => {
+describe('the wildlife of the lake country', () => {
   const animals = new Animals(null);
 
-  it('lives in the country: every one of the eight, in the numbers LORE.md gives', () => {
+  it('lives in the country, keeping the colonies and signs from LORE.md', () => {
     const counts = census(animals.animals);
     console.log('animals', JSON.stringify(counts));
     for (const kind of ANIMAL_KINDS) expect(counts[kind], kind).toBeGreaterThan(0);
     // A pair on each of the five main lakes and on Button Lake, the chick on Kettle, one at Whistle Rock.
-    expect(counts.loon).toBe(5 * 2 + 2 + 1 + 1);
+    // A visitor at Trout Dam surfaces at a delivery.
+    expect(counts.loon).toBe(5 * 2 + 2 + 1 + 1 + 1);
     // And their sign: the two nests, stumps by every beaver, a slide by every otter family, tracks by every moose, the white rocks.
     const sign = animals.animals.filter((animal) => animal.sign);
     console.log('sign', sign.map((animal) => animal.id).join(' '));
@@ -52,6 +55,7 @@ describe('the eight kinds', () => {
   it('draws each model in parts, at its true size', () => {
     // Metres from the origin to the farthest point, folded wings and all: a loon is 80 cm, a moose 2.9 m long.
     const size: Record<ModelName, [number, number]> = {
+      squirrel: [.4, .55], hare: [.5, .68],
       loon: [0.45, 0.8], loonChick: [0.2, 0.4], heron: [1.1, 1.4], beaver: [0.5, 1.8], otter: [0.7, 1.3], moose: [2, 3],
       gull: [0.55, 0.9], gullYoung: [0.55, 0.9], jay: [0.15, 0.35], raven: [0.55, 0.9],
       loonNest: [0.3, 0.6], beaverStumps: [0.8, 1.6], otterSlide: [2.2, 3.4], mooseTracks: [1.4, 2.5], whiteRock: [1, 5],
@@ -66,6 +70,37 @@ describe('the eight kinds', () => {
       // animal drawn to the concept Luc picked. It is out only at first light, one to a marsh.
       expect(model.triangles, name).toBeLessThan(name === 'moose' ? 8000 : ANIMAL_TRIANGLES / 4);
     }
+  });
+
+  it('keeps the joints and scale of each of the eight close drawings inside the flock budget', () => {
+    for (const name of ['loon', 'loonChick', 'heron', 'beaver', 'otter', 'gull', 'jay', 'raven'] as const) {
+      const far = animals.model(name);
+      const near = illustratedModel(name)!;
+      expect(near.partNames, name).toEqual(expect.arrayContaining(far.partNames));
+      expect(Math.abs(near.radius / far.radius - 1), name).toBeLessThan(0.1);
+      expect(near.triangles, name).toBeLessThan(ANIMAL_TRIANGLES / 4);
+      expect(near.position.every(Number.isFinite), name).toBe(true);
+      expect(near.normal.every(Number.isFinite), name).toBe(true);
+    }
+  });
+
+  it('holds the close heron drawing across a small change of distance in either direction', () => {
+    const flock = new Animals(null);
+    flock.calm = true;
+    const heron = flock.animals.find((animal) => animal instanceof HeronHabit)!;
+    const { x, z } = heron.home;
+    const state = createGame(7);
+    state.time = at(10);
+    const close = (distance: number) => {
+      const report = flock.update(state, eye(x, z + distance, x, z, 1.2));
+      return report.list.find((entry) => entry.id === heron.id)?.detailed;
+    };
+    expect(close(6)).toBe(true);
+    expect(close(50)).toBe(true);
+    expect(close(65)).toBe(false);
+    expect(close(50)).toBe(false);
+    expect(close(40)).toBe(true);
+    flock.mesh.geometry.dispose();
   });
 
   it('gives the viewer every pose of every model, and measures what the pose draws', () => {
@@ -148,6 +183,25 @@ describe('habits by the hour and the place', () => {
     return animals.animals.filter((animal) => animal.kind === kind && !animal.sign && animal.update(world(state)));
   };
 
+  it('keeps the family moving through the afternoon at Otter Rock', () => {
+    const family = animals.animals.filter(a => a.id.startsWith('otter.otter_rock.'));
+    expect(family).toHaveLength(4);
+    const state = createGame(7);
+    for (const otter of family) {
+      const samples: { x: number; z: number; look: number }[] = [];
+      for (let frame = 0; frame < 180; frame++) {
+        state.time = at(14) + frame / 30;
+        if (otter.update(world(state))) samples.push({ x: otter.at.x, z: otter.at.z, look: otter.act.look });
+      }
+      expect(samples.length).toBeGreaterThan(30);
+      if (otter.act.extra === 1) {
+        expect(samples.some(s => Math.abs(s.look - samples[0].look) > .3)).toBe(true);
+      } else {
+        expect(samples.some(s => Math.hypot(s.x - samples[0].x, s.z - samples[0].z) > 1)).toBe(true);
+      }
+    }
+  });
+
   it('keeps each kind to its hours', () => {
     expect(out('beaver', 12)).toHaveLength(0);
     expect(out('moose', 13)).toHaveLength(0);
@@ -174,7 +228,11 @@ describe('habits by the hour and the place', () => {
           continue;
         }
         const ground = terrainHeight(animal.at.x, animal.at.z);
-        if (animal.kind === 'loon' || animal.kind === 'beaver' || (animal.kind === 'otter' && animal.act.extra === 0)) {
+        if (animal.id === 'beaver.heron_marsh' && animal.at.z > 600.5) {
+          // The lodge is above the lake. The last leg is on foot.
+          expect(animal.at.y, animal.id).toBeGreaterThan(ground - .025);
+          if (ground > .15) expect(animal.act.lift).toBe(1);
+        } else if (animal.kind === 'loon' || animal.kind === 'beaver' || (animal.kind === 'otter' && animal.act.extra === 0)) {
           expect(ground, `${animal.id} at ${minute} min`).toBeLessThan(-0.3);
         } else {
           // Never under the ground, and a moose never deeper than its belly.
@@ -183,6 +241,36 @@ describe('habits by the hour and the place', () => {
         }
       }
     }
+  });
+
+  it('raises its breast on the stretch, tips forward to dive and leaves the rings behind it', () => {
+    const loon = new Animals(null).animals.find(animal => animal.id === 'loon.trout')!;
+    const state = createGame(3);
+    const start = at(18.5);
+    const sample = (age: number, alarms?: number[]) => {
+      state.lodgeAlarms = alarms;
+      state.time = start + 56 + age;
+      const rings = Array.from({ length: 3 }, () => new THREE.Vector4(0, 0, 0, 0));
+      troutRings(state.time, alarms, rings);
+      return { visible: loon.update(world(state)), pitch: loon.at.pitch, rings };
+    };
+    const stretch = sample(4.24);
+    expect(stretch.visible).toBe(true);
+    expect(stretch.pitch).toBeGreaterThan(.4);
+    const [a, b] = stretch.rings;
+    expect(a.w).toBeGreaterThan(0);
+    expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeCloseTo(1.18);
+    const dive = sample(29.28);
+    expect(dive.pitch).toBeLessThan(-.25);
+    const after = sample(30.47);
+    expect(after.visible).toBe(false);
+    expect(after.rings[0].x).toBeCloseTo(dive.rings[0].x);
+    expect(after.rings[0].z).toBeGreaterThan(dive.rings[0].z);
+    expect(after.rings[0].w).toBeLessThan(dive.rings[0].w);
+    expect(sample(32.6).rings[0].w).toBe(0);
+    const missed = sample(4.24, [start + 8]);
+    expect(missed.visible).toBe(false);
+    expect(missed.rings[0].w).toBe(0);
   });
 
   it('a loon goes down when a canoe comes within 28 m, and comes up far off', () => {
@@ -196,6 +284,8 @@ describe('habits by the hour and the place', () => {
     const canoe = [{ x: before.x + 20, z: before.z, afloat: true }];
     state.time += 0.1;
     loon.update(world(state, canoe));
+    // No visible jump to the surfacing point as the bird starts to dive.
+    expect(Math.hypot(loon.at.x - before.x, loon.at.z - before.z)).toBeLessThan(.24);
     state.time += 3;
     expect(loon.update(world(state, canoe))).toBe(false);
     state.time += 25;

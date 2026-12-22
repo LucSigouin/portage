@@ -406,10 +406,10 @@ body {
     height: auto;
   }
   .vw-stage {
-    min-height: 60vh;
+    min-height: clamp(260px, 44vh, 540px);
   }
   .vw-items {
-    max-height: 22rem;
+    max-height: min(14rem, 22vh);
   }
   /* a phone: the bar wraps instead of pushing the page sideways, and the guide reads at a phone's size */
   .vw-bar {

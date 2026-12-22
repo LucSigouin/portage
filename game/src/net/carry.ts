@@ -1,5 +1,5 @@
 /**
- * A guest's own things: the pack and the three meters. They live in the guest's
+ * A guest's own things: the pack, quick slots and the three meters. They live in the guest's
  * own browser and go with the guest to any crew (`join.carry`). The host
  * believes what a guest brings: friends only, and editing it is accepted.
  *
@@ -8,15 +8,16 @@
  */
 import { ITEMS, TUNING } from '../data/index.ts';
 import type { ItemId } from '../data/types.ts';
-import { STARTING_METERS } from '../sim/index.ts';
+import { STARTING_METERS, restoreQuickSlots } from '../sim/index.ts';
 import type { ItemStack, PlayerState } from '../sim/index.ts';
 
-/** Bump when the shape of a kept carry changes. A carry of another version is not read. */
+/** Bump on incompatible changes. Version 1 carries without shortcuts start with five empty slots. */
 export const CARRY_VERSION = 1;
 
 export interface Carry {
   v: number;
   backpack: ItemStack[];
+  quickSlots?: (ItemStack | null)[];
   hunger: number;
   thirst: number;
   energy: number;
@@ -37,6 +38,7 @@ export function carryOf(player: PlayerState, confirmedBy?: number): Carry {
   return {
     v: CARRY_VERSION,
     backpack: player.backpack.map((stack) => ({ itemId: stack.itemId, count: stack.count })),
+    ...(player.quickSlots && { quickSlots: player.quickSlots.map(s => s && { ...s }) }),
     hunger: player.hunger,
     thirst: player.thirst,
     energy: player.energy,
@@ -44,9 +46,11 @@ export function carryOf(player: PlayerState, confirmedBy?: number): Carry {
   };
 }
 
-/** Put a carry on a seat: the pack and the meters, nothing else. */
+/** Put a carry on a seat: the pack, its shortcuts and the meters. */
 export function applyCarry(player: PlayerState, carry: Carry): void {
   player.backpack = carry.backpack.map((stack) => ({ itemId: stack.itemId, count: stack.count }));
+  if (carry.quickSlots) player.quickSlots = carry.quickSlots.map(s => s && { ...s });
+  else delete player.quickSlots;
   player.hunger = carry.hunger;
   player.thirst = carry.thirst;
   player.energy = carry.energy;
@@ -74,6 +78,10 @@ export function readCarry(raw: unknown): Carry | null {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
   const record = raw as Record<string, unknown>;
   const fields = ['v', 'backpack', 'hunger', 'thirst', 'energy'];
+  let quickSlots: Carry['quickSlots'];
+  if (Object.hasOwn(record, 'quickSlots')) {
+    fields.push('quickSlots');
+  }
   const hasConfirmedBy = Object.hasOwn(record, 'confirmedBy');
   if (Object.keys(record).length !== fields.length + (hasConfirmedBy ? 1 : 0) || !fields.every((field) => Object.hasOwn(record, field))) return null;
   if (record.v !== CARRY_VERSION) return null;
@@ -92,11 +100,19 @@ export function readCarry(raw: unknown): Carry | null {
     if (typeof count !== 'number' || !Number.isInteger(count) || count < 1 || count > TUNING.inventory.stackSize) return null;
     backpack.push({ itemId: entry.itemId as ItemId, count });
   }
+  if (Object.hasOwn(record, 'quickSlots')) {
+    const slots = restoreQuickSlots(record.quickSlots, backpack);
+    if (!slots) return null;
+    if (slots.some(Boolean)) quickSlots = slots;
+  }
   const hunger = readMeter(record.hunger);
   const thirst = readMeter(record.thirst);
   const energy = readMeter(record.energy);
   if (hunger === null || thirst === null || energy === null) return null;
-  return { v: CARRY_VERSION, backpack, hunger, thirst, energy, ...(hasConfirmedBy ? { confirmedBy: confirmedBy as number } : {}) };
+  return {
+    v: CARRY_VERSION, backpack, hunger, thirst, energy, ...(quickSlots && { quickSlots }),
+    ...(hasConfirmedBy ? { confirmedBy: confirmedBy as number } : {}),
+  };
 }
 
 /** Where a guest keeps its carry (`client/carrystore.ts`). The link reads it at the door and tells it what the host confirmed. */

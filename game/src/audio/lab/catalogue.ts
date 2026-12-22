@@ -5,6 +5,7 @@
 import { NODES, REGIONS_BY_ID } from '../../data/index.ts';
 import type { NodeTypeId, RegionId } from '../../data/index.ts';
 import type { GameEvent } from '../../sim/index.ts';
+import type { SoundEvent } from '../engine.ts';
 import { CALL_CARRY, QUIET_COUNTRY } from '../country.ts';
 import { CUES, resolveEventCue, scavengeRequest } from '../cues.ts';
 import type { CueRequest } from '../cues.ts';
@@ -28,6 +29,12 @@ export interface LabSound {
   /** What the event resolves to, or the cue played directly. */
   request: CueRequest;
 }
+
+/** The distances at which a walker normally flushes each animal. */
+export const BRUSH_EXAMPLES = [
+  { label: 'Snowshoe hare', event: { type: 'brush_rustle', animal: 'hare', playerId: 0, distance: 6, pan: -.65 } },
+  { label: 'Red squirrel', event: { type: 'brush_rustle', animal: 'squirrel', playerId: 0, distance: 4.8, pan: .65 } },
+] as const satisfies readonly { label: string; event: SoundEvent }[];
 
 const NO_MISSING = { items: [], tools: [], station: null, hullTier: null, attachments: [], flag: null };
 
@@ -81,6 +88,7 @@ export const LAB_SOUNDS: LabSound[] = [
   fromEvent('Crafting', 'Craft in the smoker', { type: 'crafted', recipeId: 'smoked_fish', count: 1 }),
   fromEvent('Crafting', 'Craft at the forge', { type: 'crafted', recipeId: 'hardware', count: 1 }),
 
+  fromEvent('Survival', 'Pull the bell rope', { type: 'bell_rung' }),
   fromEvent('Survival', 'Eat', { type: 'ate', itemId: 'berries' }),
   fromEvent('Survival', 'Drink', { type: 'drank', itemId: 'clean_water' }),
   direct('Survival', 'Bail, one scoop', { cue: 'bail' }),

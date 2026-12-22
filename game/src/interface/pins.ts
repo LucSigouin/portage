@@ -40,16 +40,19 @@ function cardView(pin: PinCardModel): ViewNode {
       pin.ready ? drawing(ICON.check, 'iw-ready') : null),
     pin.by ? h('small.iw-pin-by', null, pin.by) : null,
     h('ul.iw-objectives', null,
-      pin.lines.map((line, index) => h('li', { key: index, class: line.done ? 'iw-done' : '' },
-        h('span.iw-objective-text', null, line.name),
-        h('span.iw-pin-count', null, line.progressText))),
+      pin.lines.map((line, index) => {
+        const hint = line.source?.bearing ?? line.clue;
+        return h('li', { key: index, class: line.done ? 'iw-done' : '' },
+          h('span.iw-objective-text', null, line.name, hint ? h('span.iw-pin-source', null, ' ' + hint) : null),
+          h('span.iw-pin-count', null, line.progressText));
+      }),
       pin.notes.map((note, index) => h('li.iw-pin-need', { key: `need-${index}` }, h('span', null, note)))));
 }
 
 /** The pin cards, for the foot of the field notes. `questCount`: the quests written above them. */
-export function pinCardsView(pins: readonly PinCardModel[], questCount: number): ViewNode[] {
+export function pinCardsView(pins: readonly PinCardModel[], questCount: number, compact = false): ViewNode[] {
   if (pins.length === 0) return [];
-  const folded = pinsFolded(questCount, pins.length);
+  const folded = compact || pinsFolded(questCount, pins.length);
   return [h('div.iw-pins', { key: 'pins', class: folded ? 'iw-pins-folded' : '', 'aria-label': 'Pinned' },
     pins.map((pin) => (folded ? foldedView(pin) : cardView(pin))))];
 }

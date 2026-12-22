@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { CAMP_LAYOUTS, ISLANDS, ISLANDS_BY_ID } from '../../src/data/index.ts';
 import { placeLanding, shoreGap } from '../../src/sim/country.ts';
 import { CAMP_CLEARING, CAMP_FURNITURE_CLEARING, LANE_HALF_WIDTH } from '../../src/sim/scatter.ts';
-import { terrainHeight } from '../../src/sim/index.ts';
+import { FIRST_LEAN_TO, PUT_IN, terrainHeight } from '../../src/sim/index.ts';
 import { PRESETS, floraFor, presetIdFor } from '../../src/look/presets.ts';
 import { VARIANTS, keepOutCircles, scatterIsland } from '../../src/look/scatter.ts';
 
@@ -30,6 +30,20 @@ describe('region presets', () => {
 });
 
 describe('scatter', () => {
+  it('frames the lean-to from the first island without a trunk across its entrance', () => {
+    const island = ISLANDS_BY_ID.home_knoll;
+    const camp = scatterIsland(island, floraFor(island));
+    const dx = PUT_IN.knee.x - FIRST_LEAN_TO.x, dz = PUT_IN.knee.z - FIRST_LEAN_TO.z;
+    const span = Math.hypot(dx, dz);
+    for (const tree of camp.filter((item) => TREES.includes(item.kind))) {
+      const x = tree.x - FIRST_LEAN_TO.x, z = tree.z - FIRST_LEAN_TO.z;
+      const depth = (x * dx + z * dz) / span;
+      if (depth > 0 && depth < span) expect(Math.abs(x * dz - z * dx) / span).toBeGreaterThan(2.4);
+    }
+    // A save records the gathered pine by this index.
+    expect(camp[52].kind).toBe('pine');
+  });
+
   it('gives the same placements every time', () => {
     for (const island of ISLANDS.slice(0, 4)) expect(scatterIsland(island, floraFor(island))).toEqual(scatterIsland(island, floraFor(island)));
   });

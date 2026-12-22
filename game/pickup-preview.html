@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Portage · Pickup preview</title>
+<style>
+  @font-face { font-family: Fell; src: url('./src/interface/fonts/im-fell-english-latin-400-normal.woff2'); }
+  body { margin: 0; height: 100dvh; display: flex; flex-direction: column; background: #1c423c; color: #fff5dc; font: 18px Fell, Georgia, serif; }
+  nav { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .6rem; padding: .6rem; }
+  span { margin-right: .8rem; font-size: 1.4rem; }
+  button, a { font: inherit; border: 1px solid #f5e5c6; border-radius: .23rem; padding: .32rem .78rem; color: inherit; text-decoration: none; background: transparent; cursor: pointer; }
+  button:hover, a:hover, :focus-visible { color: #1c423c; background: #fff5dc; }
+  iframe { border: 0; width: 100%; flex: 1; min-height: 0; }
+</style>
+</head>
+<body>
+<nav aria-label="Pickup preview">
+  <span>Pickup preview</span>
+  <button disabled>Replay</button>
+  <a id="scene" href="?reward">See quest reward</a>
+  <a href="./?shot=island&amp;live=1">Try gathering with F</a>
+</nav>
+<iframe title="Portage at First Fire" inert></iframe>
+<script type="module">
+  import { toastsFromEvents } from './src/client/viewmodels/toasts.ts';
+  const reward = new URLSearchParams(location.search).has('reward');
+  const frame = document.querySelector('iframe');
+  frame.src = reward ? './?at=quest2&seed=3' : './?shot=island';
+  const lake = frame.contentWindow;
+  if (reward) {
+    document.querySelector('span').textContent = 'Quest reward';
+    document.querySelector('#scene').textContent = 'See pickups';
+    document.querySelector('#scene').href = './pickup-preview.html';
+  }
+  const replay = document.querySelector('button');
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+  while (!lake.portage?.app.lastModel?.hud || lake.document.querySelector('#loading')) await wait(100);
+  const { app, session } = lake.portage;
+  const beforeCraft = reward ? structuredClone(session.game) : null;
+  app.debugSource = null;
+  const gain = (itemId, count, container = 'backpack') => ({ type: 'item_gained', itemId, count, container, playerId: 0 });
+  const scenes = [
+    [0, gain('driftwood', 3)],
+    [1450, gain('driftwood', 2), gain('berries', 2)],
+    [3500, gain('stone', 1, 'cargo'), gain('hatchet', 1, 'belt')],
+    [5500, { type: 'meter_low', meter: 'thirst' }],
+    [7100, { type: 'storm_warning', secondsUntilStorm: 90 }],
+  ];
+  let timers = [];
+  function play() {
+    timers.forEach(clearTimeout);
+    app.toasts.clear();
+    if (reward) {
+      // Craft in a fresh, unsaved game so the tracker and receipts share the same events.
+      const state = structuredClone(beforeCraft);
+      state.players[0].backpack = [
+        { itemId: 'stone', count: 2 }, { itemId: 'driftwood', count: 3 }, { itemId: 'fiber', count: 4 },
+      ];
+      session.adoptGame(state);
+      timers = [setTimeout(() => session.dispatch({ type: 'craft', recipeId: 'stone_knife' }), 1100)];
+      return;
+    }
+    timers = scenes.map(([delay, ...events]) => setTimeout(() => {
+      app.toasts.addAll(toastsFromEvents(events, session.game));
+    }, delay));
+  }
+  replay.disabled = false;
+  replay.onclick = play;
+  play();
+</script>
+</body>
+</html>

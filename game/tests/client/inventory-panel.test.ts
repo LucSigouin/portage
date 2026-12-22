@@ -110,25 +110,24 @@ describe('the inventory panel\'s model', () => {
     expect(named(buildInventoryPanel(state).backpack.slots[0], 'Drop')).toMatchObject({ enabled: false, note: 'Kept for An edge first' });
   });
 
-  it('numbers the belt by the tool keys as they are bound, and shows a spare slot only while a tool is on it', () => {
+  it('keeps belt positions separate from quick keys, and shows a spare slot only while a tool is on it', () => {
     const state = newGame();
     for (const toolId of ['stone_knife', 'hatchet', 'pry_bar', 'saw', 'hammer'] as const) give(state, toolId);
     const panel = buildInventoryPanel(state);
     expect(panel.belt.map((slot) => [slot.keyLabel, slot.toolId])).toEqual([
-      ['1', 'bailing_can'], ['2', 'stone_knife'], ['3', 'hatchet'], ['4', 'pry_bar'], ['5', 'saw'], ['', 'hammer'],
+      ['I', 'bailing_can'], ['II', 'stone_knife'], ['III', 'hatchet'], ['IV', 'pry_bar'], ['V', 'saw'], ['', 'hammer'],
     ]);
     // A tool: take it in hand, or send it to any number it is not on. A spare tool can go to all five.
     // Last, the menu's Drop line: off, with the rules' own reason (round 4).
-    expect(panel.belt[1].buttons.map((button) => button.label)).toEqual(['Hold', 'To 1', 'To 3', 'To 4', 'To 5', 'Drop']);
-    expect(panel.belt[5].buttons.map((button) => button.label)).toEqual(['Hold', 'To 1', 'To 2', 'To 3', 'To 4', 'To 5', 'Drop']);
+    expect(panel.belt[1].buttons.map((button) => button.label)).toEqual(['Hold', 'To I', 'To III', 'To IV', 'To V', 'Drop']);
+    expect(panel.belt[5].buttons.map((button) => button.label)).toEqual(['Hold', 'To I', 'To II', 'To III', 'To IV', 'To V', 'Drop']);
     expect(panel.belt[1].buttons.at(-1)).toEqual({ label: 'Drop', intent: panel.belt[1].drop, enabled: false, note: 'Tools stay on the belt. They are never dropped' });
     expect(panel.belt[5].buttons[2].intent).toEqual({ type: 'command', command: { type: 'move_tool', toolId: 'hammer', slot: 1 } });
     // The drop key on a tool sends a drop the rules refuse, so the player is told why.
     expect(panel.belt[0].drop).toEqual({ type: 'command', command: { type: 'discard', from: 'backpack', itemId: 'bailing_can', count: 1 } });
-    // Rebound keys show as they are bound; an unbound one falls back to its number.
     const bindings = { ...DEFAULT_SETTINGS.controls.keyBindings, tool1: ['KeyZ'], tool2: [] };
-    expect(buildInventoryPanel(state, 0, bindings).belt.slice(0, 3).map((slot) => slot.keyLabel)).toEqual(['Z', '2', '3']);
-    expect(buildInventoryPanel(state, 0, bindings).belt[2].buttons.map((button) => button.label)).toEqual(['Hold', 'To Z', 'To 2', 'To 4', 'To 5', 'Drop']);
+    expect(buildInventoryPanel(state, 0, bindings).quick.slice(0, 3).map((slot) => slot.keyLabel)).toEqual(['Z', 'unbound', '3']);
+    expect(buildInventoryPanel(state, 0, bindings).belt[2].buttons.map((button) => button.label)).toEqual(['Hold', 'To I', 'To II', 'To IV', 'To V', 'Drop']);
     // In hand: the tile says so, and its first button puts the tool away.
     state.players[0].selectedTool = 'hatchet';
     expect(buildInventoryPanel(state).belt[2]).toMatchObject({ selected: true });
@@ -148,27 +147,20 @@ describe('the inventory panel\'s model', () => {
 });
 
 describe('a tool moved to another number', () => {
-  it('shows there on the belt and on the hotbar, and that number\'s key then picks it', () => {
+  it('stays on the inventory belt and leaves the number keys for supplies', () => {
     const made = ashore((state) => give(state, 'hatchet'));
     const { session } = made.app;
-    const toThree = made.inventory().belt[1].buttons.find((button) => button.label === 'To 3')!;
+    const toThree = made.inventory().belt[1].buttons.find((button) => button.label === 'To III')!;
     session.handleIntent(toThree.intent);
     made.app.frame(FIXED_STEP);
     expect(made.inventory().belt.map((slot) => slot.toolId)).toEqual(['bailing_can', null, 'hatchet', null, null]);
-    expect(made.models.at(-1)!.hud!.hotbar.map((slot) => slot.toolId)).toEqual(['bailing_can', null, 'hatchet', null, null]);
-    // Back in play, key 3 takes the hatchet in hand; key 2, where it was, does nothing.
+    expect(made.models.at(-1)!.hud!.hotbar.every((slot) => !slot.itemId)).toBe(true);
+    session.handleIntent(made.inventory().belt[2].buttons[0].intent);
+    expect(made.game.players[0].selectedTool).toBe('hatchet');
     session.handleIntent({ type: 'close_panel' });
-    session.keyDown('Digit2');
-    session.keyUp('Digit2');
-    expect(made.game.players[0].selectedTool).toBeNull();
     session.keyDown('Digit3');
     session.keyUp('Digit3');
     expect(made.game.players[0].selectedTool).toBe('hatchet');
-    made.app.frame(FIXED_STEP);
-    expect(made.models.at(-1)!.hud!.hotbar[2]).toMatchObject({ toolId: 'hatchet', selected: true, keyLabel: '3' });
-    // The same key again puts it away.
-    session.keyDown('Digit3');
-    expect(made.game.players[0].selectedTool).toBeNull();
   });
 });
 
@@ -383,20 +375,16 @@ describe('a guest does all of it', () => {
     expect(guest.toasts()).toContain('Tools stay on the belt. They are never dropped.');
     expect(host.toasts()).not.toContain('A quest still needs that. It stays.');
 
-    // The guest moves the hatchet to 4: their own belt and hotbar change, the host's do not.
-    const toFour = guest.inventory().belt.find((slot) => slot.toolId === 'hatchet')!.buttons.find((button) => button.label === 'To 4')!;
+    // The guest moves the hatchet to 4: their own belt changes, the host's do not.
+    const toFour = guest.inventory().belt.find((slot) => slot.toolId === 'hatchet')!.buttons.find((button) => button.label === 'To IV')!;
     guest.app.session.handleIntent(toFour.intent);
     tick(0.5);
     expect(beltOf(game, sam).slice(0, 5)).toEqual(['bailing_can', null, null, 'hatchet', null]);
     expect(beltOf(game, game.players[0]).slice(0, 5)).toEqual(['bailing_can', 'hatchet', null, null, null]);
     expect(guest.inventory().belt.map((slot) => slot.toolId)).toEqual(['bailing_can', null, null, 'hatchet', null]);
-    expect(guest.models.at(-1)!.hud!.hotbar.map((slot) => slot.toolId)).toEqual(['bailing_can', null, null, 'hatchet', null]);
-    expect(buildHudModel(game, DEFAULT_SETTINGS, 0, 0).hotbar.map((slot) => slot.toolId)).toEqual(['bailing_can', 'hatchet', null, null, null]);
-    // Back in play, the guest's key 4 takes it in hand.
-    guest.app.session.handleIntent({ type: 'close_panel' });
-    tick(0.2);
-    guest.app.session.keyDown('Digit4');
-    guest.app.session.keyUp('Digit4');
+    expect(guest.models.at(-1)!.hud!.hotbar.every((slot) => !slot.itemId)).toBe(true);
+    expect(buildHudModel(game, DEFAULT_SETTINGS, 0, 0).hotbar.every((slot) => !slot.itemId)).toBe(true);
+    guest.app.session.handleIntent(guest.inventory().belt[3].buttons[0].intent);
     tick(0.5);
     expect(sam.selectedTool).toBe('hatchet');
     expect(game.players[0].selectedTool).toBeNull();

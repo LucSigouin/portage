@@ -4,13 +4,17 @@
  * beached. Pure: `reducePanels` takes a state and an action and returns the
  * next state plus effects for the session to carry out.
  */
-import type { AttachmentId, StationId } from '../data/index.ts';
+import type { AttachmentId, PlaceId, StationId } from '../data/index.ts';
 import type { NoteId } from '../data/bottles.ts';
+import type { FinishId } from '../data/finishes.ts';
+
+export type UpgradeId = AttachmentId | 'hull-0' | 'hull-1' | 'hull-2' | 'hull-3';
+export type UpgradePreview = { id: UpgradeId; view: 'bare' | 'on' | 'part' | 'list' };
 
 export type ScreenId = 'lobby' | 'game';
 
 export type PanelId =
-  | 'settings' | 'how_to_play' | 'credits' | 'pause' | 'inventory' | 'crafting' | 'canoe_builder'
+  | 'settings' | 'how_to_play' | 'changelog' | 'credits' | 'pause' | 'inventory' | 'crafting' | 'canoe_builder'
   | 'quest_log' | 'map' | 'dialogue' | 'save_slots' | 'confirm'
   /** Hosting a room on the relay, and joining one. Only reachable in a game built with a relay address. */
   | 'crew_host' | 'crew_join'
@@ -26,13 +30,13 @@ export type SettingsTabId = 'audio' | 'graphics' | 'controls' | 'gameplay' | 'ac
 export const SETTINGS_TABS: readonly SettingsTabId[] = ['audio', 'graphics', 'controls', 'gameplay', 'accessibility'];
 
 /** A menu of the boat's panel (key B): the canoe builder, or a crafting attachment built on the canoe. */
-export type BoatTabId = 'builder' | AttachmentId;
+export type BoatTabId = 'builder' | 'camp' | 'paint' | AttachmentId;
 
 /** Something that needs a yes before it happens. */
 export type ConfirmAction =
   | { type: 'delete_save'; slot: number }
   | { type: 'overwrite_save'; slot: number }
-  | { type: 'quit_to_lobby' }
+  | { type: 'quit_to_lobby'; retry?: boolean }
   | { type: 'reset_key_bindings' }
   /** The host takes a crewmate out of the game. `name` is theirs as the dialog says it. */
   | { type: 'remove_player'; playerId: number; name: string };
@@ -44,18 +48,24 @@ export interface PanelState {
   settingsTab: SettingsTabId;
   /** The menu the boat's panel shows. Set when the panel opens, and after that only by the player's own click. */
   boatTab: BoatTabId;
+  /** Local swatch only. No paint command until the player presses Apply. */
+  preview?: FinishId;
+  upgrade?: UpgradePreview;
+  campAim?: { x: number; y: number; turn: number };
   /**
    * The menu the crafting panel shows: the hands, or a station of the camp the player stands in (`handcraft.ts`).
    * The hands when left out. The crafting key always opens on the hands.
    */
   craftTab?: StationId;
+  /** Local pose only. Undefined while standing, otherwise the bearing to the fire. */
+  fireFacing?: number;
   /** What the confirm dialog on the stack is asking about. */
   confirm: ConfirmAction | null;
   /**
    * The notebook's page, and whether it is a jar's card (just found, or the trip plan at the start) or the book.
    * Left out: the book, on the newest note found. Reset whenever the notebook opens by its key.
    */
-  notebook?: { page: NoteId; card: boolean };
+  notebook?: { page: NoteId; card: boolean; placeId?: PlaceId; journal?: 'trip' | 'wildlife' };
 }
 
 /** The bits of the game the machine needs to rule on an action. */
@@ -79,7 +89,7 @@ interface PanelRule {
   group: PanelGroup;
   /** What the panel may open on top of, per screen. `root` is no panel at all. */
   parents: Partial<Record<ScreenId, readonly (PanelId | 'root')[]>>;
-  /** Full panels freeze the simulation while they are open. */
+  /** Whether this panel pauses a solo game. */
   pausesSimulation: boolean;
   needsBeachedCanoe: boolean;
 }
@@ -89,6 +99,7 @@ const GAME_ROOT = { game: ['root'] } as const;
 export const PANEL_RULES: Readonly<Record<PanelId, PanelRule>> = {
   settings: { group: 'menu', parents: { lobby: ['root'], game: ['pause'] }, pausesSimulation: true, needsBeachedCanoe: false },
   how_to_play: { group: 'menu', parents: { lobby: ['root'], game: ['pause'] }, pausesSimulation: true, needsBeachedCanoe: false },
+  changelog: { group: 'menu', parents: { lobby: ['root'], game: ['pause'] }, pausesSimulation: true, needsBeachedCanoe: false },
   credits: { group: 'menu', parents: { lobby: ['root'], game: ['root'] }, pausesSimulation: true, needsBeachedCanoe: false },
   // A host picks the game to share from the room's own panel.
   save_slots: { group: 'menu', parents: { lobby: ['root', 'crew_host'] }, pausesSimulation: true, needsBeachedCanoe: false },
@@ -104,7 +115,7 @@ export const PANEL_RULES: Readonly<Record<PanelId, PanelRule>> = {
   // The boat's menu opens afloat too: its stations craft on the water. Building still needs the canoe beached, and says so.
   canoe_builder: { group: 'gameplay', parents: GAME_ROOT, pausesSimulation: true, needsBeachedCanoe: false },
   quest_log: { group: 'gameplay', parents: GAME_ROOT, pausesSimulation: true, needsBeachedCanoe: false },
-  map: { group: 'gameplay', parents: GAME_ROOT, pausesSimulation: true, needsBeachedCanoe: false },
+  map: { group: 'gameplay', parents: GAME_ROOT, pausesSimulation: false, needsBeachedCanoe: false },
   notebook: { group: 'gameplay', parents: GAME_ROOT, pausesSimulation: true, needsBeachedCanoe: false },
   // A conversation holds the player still inside the rules engine; the world keeps moving.
   dialogue: { group: 'dialogue', parents: GAME_ROOT, pausesSimulation: false, needsBeachedCanoe: false },
@@ -129,12 +140,13 @@ export type PanelAction =
   | { type: 'close_all' }
   | { type: 'escape' }
   | { type: 'select_settings_tab'; tab: SettingsTabId }
-  | { type: 'select_boat_tab'; tab: BoatTabId }
+  | { type: 'preview_upgrade'; upgrade: UpgradePreview }
+  | { type: 'select_boat_tab'; tab: BoatTabId; preview?: FinishId }
   | { type: 'select_craft_tab'; tab: StationId }
   /** Open the notebook on a note: as its card (a jar just found, the trip plan) or as the book. */
   | { type: 'show_note'; page: NoteId; card: boolean }
   /** Turn the open notebook to a page. A card becomes the book. */
-  | { type: 'select_note_page'; page: NoteId }
+  | { type: 'select_note_page'; page: NoteId; placeId?: PlaceId; journal?: 'trip' | 'wildlife' }
   | { type: 'ask_confirm'; action: ConfirmAction }
   | { type: 'answer_confirm'; accepted: boolean }
   | { type: 'show_screen'; screen: ScreenId }
@@ -172,9 +184,9 @@ export function pausesSimulation(state: PanelState): boolean {
   return state.stack.some((panel) => PANEL_RULES[panel].pausesSimulation);
 }
 
-/** True while a panel or a menu covers the play view. A conversation leaves the world showing. */
+/** True while a panel or a menu covers the play view. The map and conversations leave the world showing. */
 export function coversPlayView(state: PanelState): boolean {
-  return state.stack.some((panel) => panel !== 'dialogue');
+  return state.stack.some((panel) => panel !== 'dialogue' && panel !== 'map');
 }
 
 /** True when keys should drive the canoe and the player: in the game with nothing open. */
@@ -195,7 +207,7 @@ function open(state: PanelState, panel: PanelId, context: PanelContext): PanelRe
   if (top === 'dialogue') return refuse('in_dialogue');
   if (rule.needsBeachedCanoe && !context.canoeBeached) return refuse('canoe_not_beached');
   // The boat's panel opens on the menu the context names, and holds it: nothing swaps under the player.
-  const boat = panel === 'canoe_builder' ? { ...state, boatTab: context.boatOpensOn ?? 'builder' } : state;
+  const boat = panel === 'canoe_builder' ? { ...state, boatTab: context.boatOpensOn ?? 'builder', preview: undefined, campAim: undefined } : state;
   // The crafting panel opens on the hands, whatever it showed last (Luc, Round 4).
   const crafting: PanelState = panel === 'crafting' ? { ...boat, craftTab: 'hands' } : boat;
   // The notebook by its key opens as the book, on the newest note: whatever page it showed last is gone.
@@ -256,8 +268,11 @@ export function reducePanels(state: PanelState, action: PanelAction, context: Pa
     case 'select_settings_tab':
       if (state.settingsTab === action.tab) return unchanged(state);
       return { state: { ...state, settingsTab: action.tab }, effects: [{ type: 'tab_changed', tab: action.tab }] };
+    case 'preview_upgrade':
+      return { state: { ...state, upgrade: action.upgrade }, effects: [] };
     case 'select_boat_tab':
-      return state.boatTab === action.tab ? unchanged(state) : { state: { ...state, boatTab: action.tab }, effects: [] };
+      return state.boatTab === action.tab && state.preview === action.preview ? unchanged(state)
+        : { state: { ...state, boatTab: action.tab, preview: action.preview, campAim: undefined }, effects: [] };
     case 'select_craft_tab':
       return (state.craftTab ?? 'hands') === action.tab ? unchanged(state) : { state: { ...state, craftTab: action.tab }, effects: [] };
     case 'show_note': {
@@ -269,8 +284,8 @@ export function reducePanels(state: PanelState, action: PanelAction, context: Pa
     case 'select_note_page': {
       if (topPanel(state) !== 'notebook') return unchanged(state);
       const now = state.notebook;
-      if (now && now.page === action.page && !now.card) return unchanged(state);
-      return { state: { ...state, notebook: { page: action.page, card: false } }, effects: [] };
+      if (now && now.page === action.page && now.placeId === action.placeId && now.journal === action.journal && !now.card) return unchanged(state);
+      return { state: { ...state, notebook: { page: action.page, card: false, placeId: action.placeId, journal: action.journal } }, effects: [] };
     }
     case 'ask_confirm':
       if (topPanel(state) === 'confirm') return unchanged(state);
@@ -285,7 +300,7 @@ export function reducePanels(state: PanelState, action: PanelAction, context: Pa
       return { state: { ...state, stack: state.stack.slice(0, -1), confirm: null }, effects };
     }
     case 'show_screen':
-      return { state: { ...state, screen: action.screen, stack: [], confirm: null }, effects: [] };
+      return { state: { ...state, screen: action.screen, stack: [], confirm: null, fireFacing: undefined }, effects: [] };
     case 'sync_dialogue': {
       const present = isPanelOpen(state, 'dialogue');
       if (action.open === present) return unchanged(state);

@@ -21,7 +21,7 @@ function inCamp(islandId: IslandId): GameState {
 
 function afloat(): GameState {
   const state = newGame();
-  build(state, 'firebox', 'workbench', 'smoker', 'forge');
+  build(state, 'firebox');
   floatCanoeAt(state, -40, 1085);
   return state;
 }

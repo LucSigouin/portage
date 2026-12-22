@@ -18,9 +18,9 @@ import { distanceToHull } from '../src/sim/interact.ts';
 import { canoeLandedHere } from '../src/sim/inventory.ts';
 import { beachCanoe } from '../src/sim/canoe.ts';
 import { islandAt, islandLanding } from '../src/sim/world.ts';
-import { afloatIn, bareShores, placesOn, twoBareShores, waterAstern } from './mainland-support.ts';
+import { afloatIn, bareShores, placesOn, twoBareShores } from './mainland-support.ts';
 import type { BareShore } from './mainland-support.ts';
-import { build, floatCanoeAt, give, newGame, run, runUntilFail } from './support.ts';
+import { build, floatCanoeAt, give, newGame, run, runUntilFail, standOn } from './support.ts';
 
 /** Paddle onto a bare shore of the Reach until the hull grounds. */
 function beachOn(state: GameState, shore: BareShore): void {
@@ -102,43 +102,24 @@ describe('beached beside a place, a little way along its shore', () => {
   });
 });
 
-describe('a capsize washes you to a landing on your own lake', () => {
+describe('capsize returns to the last island visited', () => {
   for (const water of COUNTRY.waters) {
-    it(`${water.kind} water ${water.id}: you wake on its shore, on your feet beside the hull`, () => {
+    it(`${water.kind} water ${water.id}: a closer shore cannot replace the last stop`, () => {
       const state = newGame();
       const spot = afloatIn(water.id);
+      const previous = placesOn(water.id).includes('home_knoll') ? 'cabin_roofs' : 'home_knoll';
+      standOn(state, previous);
       const events = capsizeAt(state, spot.x, spot.z);
       expect(state.statistics.fails).toBe(1);
       expect(state.canoe.beached).toBe(true);
-      // Never across land: the water under the stern is the water you went under on.
-      expect(waterAstern(state.canoe.position.x, state.canoe.position.z, state.canoe.heading)).toBe(water.id);
-      // On ground a walker can stand on, in reach of the hull.
       const player = state.players[0];
       expect(player.mode).toBe('foot');
       expect(terrainHeight(player.position.x, player.position.z)).toBeGreaterThanOrEqual(-TUNING.foot.disembarkDepth);
       expect(distanceToHull(state, player.position.x, player.position.z)).toBeLessThan(TUNING.canoe.boardRange);
-      // A place's landing where the lake has one, and then the nearest of them; a portage's end where it has none.
-      const washed = events.find((event) => event.type === 'washed_ashore');
-      const places = placesOn(water.id);
-      if (places.length === 0) {
-        expect(water.kind).toBe('side');
-        expect(washed).toMatchObject({ cause: 'capsized', islandId: null });
-        expect(state.canoe.lastBeached.islandId).toBeNull();
-        // At the end of a portage trail on this lake, so on ground a walker can leave: within a hull's length and a few steps of the mark.
-        const ends = COUNTRY.links.flatMap((link) => link.kind === 'portage' ? [link.path[0], link.path[link.path.length - 1]] : []);
-        const toTrail = Math.min(...ends.map((end) => Math.hypot(end.x - player.position.x, end.z - player.position.z)));
-        expect(toTrail).toBeLessThan(12);
-      } else {
-        const away = (placeId: (typeof places)[number]): number => {
-          const { approach } = islandLanding(placeId);
-          return Math.hypot(approach.x - spot.x, approach.z - spot.z);
-        };
-        const nearest = [...places].sort((first, second) => away(first) - away(second))[0];
-        expect(washed).toMatchObject({ cause: 'capsized', islandId: nearest });
-        const berth = landingBerth(nearest, state.canoe.hullTier);
-        expect(Math.hypot(state.canoe.position.x - berth.x, state.canoe.position.z - berth.z)).toBeLessThan(0.01);
-        expect(player.islandId).toBe(nearest);
-      }
+      expect(events.find(e => e.type === 'washed_ashore')).toMatchObject({ cause: 'capsized', islandId: previous });
+      const berth = landingBerth(previous, state.canoe.hullTier);
+      expect(Math.hypot(state.canoe.position.x - berth.x, state.canoe.position.z - berth.z)).toBeLessThan(0.01);
+      expect(player.islandId).toBe(previous);
     });
   }
 
@@ -161,7 +142,7 @@ describe('swim out, with no island names to go by', () => {
     setConnected(game, sam.id, true, true);
     Object.assign(sam, { mode: 'foot', seat: null, islandId: null, position: { x: here.wade.x, y: terrainHeight(here.wade.x, here.wade.z), z: here.wade.z } });
     drainEvents(game);
-    expect(distanceToHull(game, sam.position.x, sam.position.z)).toBeGreaterThan(TUNING.canoe.swimOutRange);
+    expect(distanceToHull(game, sam.position.x, sam.position.z)).toBeGreaterThan(TUNING.canoe.boardRange);
     expect(selectInteractable(game, sam.id)?.prompt ?? null).toBe(SWIM_OUT_PROMPT);
     expect(dispatch(game, { type: 'board' }, sam.id)).toMatchObject({ ok: true });
     expect(sam.mode).toBe('canoe');

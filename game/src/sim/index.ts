@@ -88,6 +88,9 @@
  * | Command | Does |
  * |---|---|
  * | `craft` | Make a recipe `count` times at a station in reach |
+ * | `build_camp` | Build a portable station on clear ground ahead |
+ * | `pack_camp` / `unpack_camp` | Pack one or all of your stations within 12 m, or unpack a group |
+ * | `place_camp` | Build or unpack one station at the chosen position and angle |
  * | `upgrade_hull` | Build the next hull tier (canoe beached, player at it) |
  * | `build_attachment` | Bolt on an attachment (canoe beached, player at it) |
  * | `stow_backpack` | Move the whole backpack into the cargo |
@@ -100,7 +103,7 @@
  * | `talk`, `choose_dialogue_option`, `end_dialogue` | Conversations |
  * | `accept_quest`, `turn_in_quest` | Side quests |
  * | `track_quest` | Follow a quest on this player's own card, or stop (`tracked: false`); up to three (`MAXIMUM_TRACKED`) |
- * | `toggle_lantern`, `set_sail`, `select_tool` | Canoe and tool belt switches |
+ * | `toggle_lantern`, `set_sail`, `select_tool`, `assign_quick`, `use_quick`, `move_quick` | Canoe, tool belt and quick supplies |
  * | `claim_rewards` | Collect rewards that did not fit earlier |
  * | `set_difficulty` | Relaxed (0.6 drain) or Standard |
  *
@@ -110,7 +113,8 @@
  * |---|---|
  * | `selectInteractable` | What the interact key would act on, its prompt, the command to send, what it is missing |
  * | `selectCraftableRecipes` | Every recipe: known, craftable, how many, missing inputs, tools and station |
- * | `selectBuildOptions` | The next hull tier and all 22 attachments: built, buildable, missing, transform |
+ * | `selectCamp` | Your stations, costs, pack range, reasons and placement previews |
+ * | `selectBuildOptions` | The next hull tier and all 19 attachments: built, buildable, missing, transform |
  * | `selectCanoeStats` | Stability, roughness here, cargo, speeds, leak, flood rate, sail factor, fog gear |
  * | `selectActiveQuests` / `selectQuestLog` | Quests with objective text, progress and required count |
  * | `selectCurrentMainQuest` | Id of the main quest in progress, null once the Beacon is lit |
@@ -181,6 +185,8 @@
 
 // --- Core -------------------------------------------------------------------
 export { createGame, step, drainEvents, hashState, FIXED_STEP, NEUTRAL_INPUT, addPlayer, removePlayer, STARTING_METERS } from './step.ts';
+export { canoeAtPutIn, PUT_IN, FIRST_LEAN_TO, PutInSequence } from './putin.ts';
+export type { ShorePhase, ShoreView } from './putin.ts';
 export { setConnected, setPlayerName, setPlayerCharacter, cleanPlayerName } from './step.ts';
 export { dispatch } from './commands.ts';
 // The on-foot step by itself, for a guest's screen to walk its own player ahead of the host's answer (`src/net/walk.ts`).
@@ -192,7 +198,8 @@ export {
 export { updatePlaces, placesKnownFromTraces, isAtPlace } from './places.ts';
 // The jump: how high a `Leap` is, and how long it lasts.
 export { airborne, blendLeap, leapHeight, LEAP_AIR_STEPS, LEAP_COAST_STEPS, LEAP_FALL_STEPS, LEAP_LAND_STEPS, LEAP_RISE_STEPS } from './foot.ts';
-export { playerOf, playersAboard, connectedPlayers, eventsFor } from './inventory.ts';
+export { atCanoe, playerOf, playersAboard, connectedPlayers, eventsFor } from './inventory.ts';
+export { QUICK_SLOT_COUNT, quickSlotsOf, restoreQuickSlots, validQuickSlot, validQuickSlots } from './quickslots.ts';
 export { BELT_SLOTS, NUMBERED_BELT_SLOTS, beltOf, discardRefusal, questHolding, roomFor } from './inventory.ts';
 // A dropped stack's way back.
 export { TAKE_BACK, standingDrop } from './takeback.ts';
@@ -206,8 +213,12 @@ export { STATE_VERSION, MAXIMUM_PLAYERS, MAXIMUM_NAME_LENGTH } from './types.ts'
 export type {
   GameState, GameOptions, PlayerState, Leap, CanoeState, WeatherState, QuestState, NodeState, DialogueState,
   Statistics, ItemStack, Vector3, StepInput, CrewInput, PlayerId, Command, Container, CommandResult, CommandSuccess,
-  CommandFailure, FailureReason, Missing, GameEvent, GameEventType, FailCause,
+  CommandFailure, FailureReason, Missing, GameEvent, GameEventType, FailCause, CampPiece,
 } from './types.ts';
+export { CAMP_STATIONS, CAMP_COSTS, CAMP_PACK_RANGE, CAMP_USE_RANGE, isCampStation } from '../data/camp.ts';
+export type { CampStation } from '../data/camp.ts';
+export { selectCamp, unpackStep } from './camp.ts';
+export type { CampView, CampOption, CampPlacement } from './camp.ts';
 
 // --- Selectors --------------------------------------------------------------
 export {
@@ -224,6 +235,7 @@ export { questWords } from './quests.ts';
 export { canoeStations } from './crafting.ts';
 export type { CanoeStation } from './crafting.ts';
 export type { Interactable } from './interact.ts';
+export { distanceToHull } from './interact.ts';
 export type { SleepBlock } from './survival.ts';
 
 // --- The crew's chart and each player's quest card --------------------------
@@ -257,10 +269,12 @@ export { attachmentTransformForHull, seatTransformForHull } from '../data/canoe.
 export { anchorSolids, approachTo, bodyBlocked, dressingAnchors, dressingSolids, freeSpotNear, solidIndex, TRUNK_RADIUS } from './solids.ts';
 export { nodeSolids, nodeYaw, survivorSolids } from './solids.ts';
 export { beachedInTheBush, clearSpot, standClear } from './interact.ts';
-export { SWIM_OUT_PROMPT, canSwimOut } from './swimout.ts';
+export { SWIM_OUT_PROMPT, canSwimOut, crewCanoeAcrossWater } from './swimout.ts';
 export type { DressingAnchor, SolidCircle, PlacedFootprint } from './solids.ts';
 export {
   LANDMARK_CLEARANCE, LANDMARK_FOOTPRINT, VARIANTS, hashText, islandHectares, keepOutCircles, scatterIsland, seededRandom,
   shoreLength,
 } from './scatter.ts';
 export type { FloraKind, Placement } from './scatter.ts';
+export { LODGE_DOOR, SLAP_SECONDS, lodgeRun, lodgeTwigs, returningLoon } from './lodge.ts';
+export { BELL_POST, BELL_PIER, BELL_HOURS, TOLL_INTERVAL, TOLLS, hasFinish } from './finishes.ts';

@@ -11,6 +11,7 @@ export interface Seat {
   link: GuestLink;
   /** What this guest holds, sent every frame. */
   input: Partial<StepInput>;
+  fireRest?: boolean;
   /** Every event the guest's screen was handed, in order. */
   events: GameEvent[];
   results: CommandOutcome[];
@@ -22,6 +23,7 @@ export interface Rig {
   seats: Seat[];
   /** What the host itself holds. */
   hostInput: Partial<StepInput>;
+  hostFireRest?: boolean;
   /** Every event the host drained, in order. */
   hostEvents: GameEvent[];
   /** Seat a guest. Give the same key to get the same player back. */
@@ -97,10 +99,10 @@ export function createRig(options: { game?: GameState; conditions?: Partial<Loop
     if (stepping) step(game, host.crewInput({ ...NEUTRAL_INPUT, ...rig.hostInput }, 0), FIXED_STEP);
     const events = drainEvents(game);
     rig.hostEvents.push(...events);
-    host.afterFrame(events, FIXED_STEP);
+    host.afterFrame(events, FIXED_STEP, rig.hostFireRest);
     for (const seat of rig.seats) {
       seat.link.update(FIXED_STEP);
-      seat.link.sendInput({ ...NEUTRAL_INPUT, ...seat.input });
+      seat.link.sendInput({ ...NEUTRAL_INPUT, ...seat.input }, seat.fireRest);
       seat.events.push(...seat.link.takeEvents());
       seat.results.push(...seat.link.takeResults());
     }

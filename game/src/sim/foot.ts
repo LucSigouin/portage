@@ -1,8 +1,13 @@
 import { TUNING } from '../data/tuning.ts';
+import { onBridge } from '../data/road.ts';
+import { PUT_IN } from '../data/putin.ts';
+import { distanceToHull } from './interact.ts';
 import type { GameState, Leap, PlayerState, StepInput } from './types.ts';
 import { COUNTRY_BOX, bushDepth, bushEdge } from './country.ts';
-import { bodyBlocked } from './solids.ts';
-import { bearingDifference, groundHeight } from './world.ts';
+import { bodyBlocked, campBlocks } from './solids.ts';
+import { bearingDifference, groundHeight, terrainHeight } from './world.ts';
+import { nearDock } from './dock.ts';
+import { trailDistance } from './footways.ts';
 
 /**
  * A walker is stopped this many metres short of the country's box. The rules' ground goes on for ever past the box
@@ -48,6 +53,9 @@ export function canWalk(fromX: number, fromZ: number, toX: number, toZ: number):
   if (past > 0 && past >= pastWalkEdge(fromX, fromZ)) return false;
   if (bushStops(fromX, fromZ, toX, toZ)) return false;
   const rise = toHeight - groundHeight(fromX, fromZ);
+  // Step onto the edge of a plank on land. A cliff or a steep hill
+  // elsewhere on the island still uses the usual slope limit.
+  if (rise <= .46 && (nearDock(toX, toZ) || onBridge(toX, toZ)) && toHeight > terrainHeight(toX, toZ)) return true;
   return rise / distance <= TUNING.foot.slopeLimit;
 }
 
@@ -228,8 +236,13 @@ export function stepOnFoot(state: GameState, player: PlayerState, input: StepInp
 
   // Trees, rocks and landmarks hold a walker (Luc's list, line 1). One already in one (put there by a landing, a
   // fail or an old save) is not held by it: they walk out, and from then on it holds them.
-  const held = !bodyBlocked(x, z);
-  const free = (toX: number, toZ: number): boolean => canWalk(x, z, toX, toZ) && (!held || !bodyBlocked(toX, toZ));
+  const boat = state.canoe.position;
+  const berth = state.canoe.beached && ((boat.x === PUT_IN.canoe.x && boat.z === PUT_IN.canoe.z)
+    || (onBridge(boat.x, boat.z) && boat.y >= groundHeight(boat.x, boat.z)));
+  const blocked = (px: number, pz: number): boolean => bodyBlocked(px, pz) || campBlocks(state, px, pz)
+    || (berth && distanceToHull(state, px, pz) < 0.61);
+  const held = !blocked(x, z);
+  const free = (toX: number, toZ: number): boolean => canWalk(x, z, toX, toZ) && (!held || !blocked(toX, toZ));
 
   // Try the full step. Into a solid or the bush: slide along it, the smallest turn first. Then along either axis.
   let nextX = x;
@@ -238,8 +251,11 @@ export function stepOnFoot(state: GameState, player: PlayerState, input: StepInp
     nextX = x + stepX;
     nextZ = z + stepZ;
   } else {
-    // The bush turns a walker along its edge as a wall does.
-    const slide = (held && bodyBlocked(x + stepX, z + stepZ)) || bushStops(x, z, x + stepX, z + stepZ) ? slideAlong(stepX, stepZ, free, x, z) : null;
+    // Follow the contour of a bank when the straight step up the painted
+    // path is too steep. Every sideways step still obeys the grade limit.
+    const deflect = (held && blocked(x + stepX, z + stepZ)) || bushStops(x, z, x + stepX, z + stepZ)
+      || (player.islandId && trailDistance(player.islandId, x, z) < 1.6);
+    const slide = deflect ? slideAlong(stepX, stepZ, free, x, z) : null;
     if (slide) {
       nextX = slide.x;
       nextZ = slide.z;

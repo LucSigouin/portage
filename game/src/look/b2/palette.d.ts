@@ -1,4 +1,4 @@
-import type { Color, DataTexture, IUniform, ShaderMaterial, Vector3, Vector4, Object3D } from 'three';
+import type { Color, DataTexture, IUniform, ShaderMaterial, Vector2, Vector3, Vector4, Object3D } from 'three';
 import type { WAVE_UNIFORMS } from './waves.js';
 
 /** B2's colours, as display values. */
@@ -23,6 +23,7 @@ export const GU: typeof WAVE_UNIFORMS & {
   /** The mirror's reach: two texels as an angle, the water's drag of its read, 1 to leave out what no water can show. */
   uMirror: IUniform<Vector3>;
   uPass: IUniform<number>;
+  uSteadyInk: IUniform<number>;
   uFine: IUniform<number>;
   uHatch: IUniform<number>;
   uPxK: IUniform<number>;
@@ -48,19 +49,41 @@ export const GU: typeof WAVE_UNIFORMS & {
   uWet: IUniform<number>;
   uRain: IUniform<number>;
   uWind: IUniform<Vector3>;
+  uSquall: IUniform<Vector4>;
+  uBreeze: IUniform<number>;
+  uBell: IUniform<Vector4>;
   uVeil: IUniform<number>;
+  uLowMist: IUniform<Vector2>;
   uStars: IUniform<number>;
   uAhead: IUniform<Vector4>;
   uAheadColor: IUniform<Color>;
   uAheadRain: IUniform<number>;
   uWeatherDetail: IUniform<number>;
   tNoise: IUniform<DataTexture>;
+  tLitter: IUniform<DataTexture | null>;
+  uLitter: IUniform<Vector3>;
+  uWalker: IUniform<Vector4>;
+  uWalls: IUniform<Vector4>;
+  uFittings: IUniform<Vector4>;
+  uWorkSpace: IUniform<number>;
+  uShadeStrength: IUniform<number>;
+  uBoots: IUniform<Vector3[]>;
+  uPaws: IUniform<Vector4>;
+  uContact: IUniform<number>;
+  uShadeMatrix: IUniform<import('three').Matrix4>;
+  uShadeDepth: IUniform<import('three').DepthTexture | null>;
 };
 
 export const NOISE: string;
 
 /** The wash-and-pen material for everything built with `Builder`. */
 export const inkMaterial: ShaderMaterial;
+export const cabinMaterial: ShaderMaterial;
+export const cutawayMaterial: ShaderMaterial;
+export const depotMaterial: ShaderMaterial;
+export const canopyMaterial: ShaderMaterial;
+export const mistMaterial: ShaderMaterial;
+export function undergrowthMaterial(atlas: import('three').Texture, reach: Vector4): ShaderMaterial;
 
 /** What a terrain preset may change. Colours are hex strings. */
 export interface TerrainPreset {

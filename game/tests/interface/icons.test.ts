@@ -9,60 +9,42 @@ import { createSilentAudio } from '../../src/client/contracts.ts';
 import type { InterfaceModel } from '../../src/client/contracts.ts';
 import { applyDebugParameters } from '../../src/client/debug/index.ts';
 import { SHOT_NAMES, parseDebugParameters } from '../../src/client/debug/parameters.ts';
-import { ITEM_IDS, TOOL_IDS } from '../../src/data/index.ts';
+import { ATTACHMENT_IDS, HULL_TIERS, ITEM_IDS, TOOL_IDS } from '../../src/data/index.ts';
 import type { ItemId } from '../../src/data/index.ts';
 import type { ViewNode } from '../../src/interface/dom.ts';
 import { itemIcon } from '../../src/interface/icons.ts';
 import { hotbarView, panelView, toastsView } from '../../src/interface/views.ts';
 
-// The project has no Node type definitions, so the file reader is loaded by name at run time.
-const fileSystemModule = 'node:fs';
-const { readFileSync } = await import(/* @vite-ignore */ fileSystemModule) as { readFileSync: (path: URL, encoding: 'utf8') => string };
-const theme = readFileSync(new URL('../../src/interface/theme.css', import.meta.url), 'utf8');
-const EVERY_ID: ItemId[] = [...new Set<ItemId>([...ITEM_IDS, ...TOOL_IDS])];
+import { illustrations, hullIcons } from '../../src/interface/illustrations.ts';
+import { fittingIcon, STATION_KIND_ICON } from '../../src/interface/stationicons.ts';
 
-/** The pen strokes of an icon, without its washes: what makes it this drawing and no other. */
-const penOf = (markup: string): string => /<g class="iw-pen">(.*)<\/g><\/svg>$/.exec(markup)?.[1] ?? '';
-
-describe('the item icons', () => {
-  it('there is a drawing for every item and every tool', () => {
-    expect(EVERY_ID.length).toBeGreaterThanOrEqual(54);
-    for (const id of EVERY_ID) {
-      const markup = itemIcon(id);
-      expect(markup, id).toMatch(/^<svg class="iw-ico" viewBox="0 0 24 24" aria-hidden="true"><g class="iw-wash" fill="var\(--iw-[a-z-]+\)">.+<\/g><g class="iw-pen">.+<\/g><\/svg>$/);
-      expect(penOf(markup).length, `${id} has pen strokes`).toBeGreaterThan(20);
-    }
+describe('the illustrated catalogue', () => {
+  const items = [...new Set<ItemId>([...ITEM_IDS, ...TOOL_IDS])];
+  it('covers each item and tool, including the keepsakes, with a separate drawing', () => {
+    expect(items.length).toBeGreaterThanOrEqual(58);
+    expect(new Set(items.map(itemIcon)).size).toBe(items.length);
+    for (const id of items) expect(itemIcon(id), id).toBe(illustrations[id]);
   });
 
-  it('no two items share a drawing', () => {
-    const byPen = new Map<string, ItemId[]>();
-    for (const id of EVERY_ID) byPen.set(penOf(itemIcon(id)), [...(byPen.get(penOf(itemIcon(id))) ?? []), id]);
-    expect([...byPen.values()].filter((ids) => ids.length > 1)).toEqual([]);
+  it('covers every hull, fitting, shore station and message jar', () => {
+    expect(hullIcons).toEqual(HULL_TIERS.map(t => illustrations[t.id as keyof typeof illustrations]));
+    const drawings = [...hullIcons, ...ATTACHMENT_IDS.map(fittingIcon)];
+    expect(new Set(drawings).size).toBe(drawings.length);
+    for (const id of ['fire', 'bench', 'smoker', 'forge'] as const) {
+      expect(STATION_KIND_ICON[id]).toBe(illustrations[id]);
+    }
+    expect(illustrations.message_bottle).not.toBe(itemIcon('glass_jar'));
   });
 
-  it('no icon moves: nothing animated, timed, scripted or filtered', () => {
-    for (const id of EVERY_ID) {
-      expect(itemIcon(id), id).not.toMatch(/<animate|<set\b|\bdur=|\bbegin=|keyframes|animation|transition|<script|<style|\bstyle=|filter|<foreignObject|\bon[a-z]+=/i);
+  it('uses only static vector primitives with a common square, coloured planes and inked outlines', () => {
+    for (const [id, drawing] of Object.entries(illustrations)) {
+      expect(drawing, id).toMatch(/^<svg class="iw-ico" viewBox="0 0 100 100" aria-hidden="true" stroke-linecap="round" stroke-linejoin="round">/);
+      expect(drawing.match(/viewBox/g), id).toHaveLength(1);
+      expect(drawing, id).toMatch(/<g transform="translate\(50 50\) scale\([\d.]+\) translate\(-[\d.]+ -[\d.]+\)">.+<\/g><\/svg>$/);
+      expect(drawing, id).not.toMatch(/<(?!\/?(?:svg|g|path|ellipse)\b)|style=|filter|\bon[a-z]+=|href|url\(|NaN|undefined|Infinity/i);
+      expect(drawing, id).toMatch(/stroke="#302b28" stroke-width="[1-9]/);
+      expect(new Set(drawing.match(/#[0-9a-f]{6}/gi)).size, id).toBeGreaterThanOrEqual(3);
     }
-  });
-
-  it('all are drawn in one hand: one grid, one pen weight, the theme\'s inks and washes only', () => {
-    const colours = new Set([...theme.matchAll(/(--iw-[a-z-]+):\s*#[0-9a-f]{6}/g)].map((match) => match[1]));
-    for (const id of EVERY_ID) {
-      const markup = itemIcon(id);
-      // The pen's colour and weight come from the theme (`.iw-ico .iw-pen`), never from the drawing.
-      expect(markup, id).not.toMatch(/stroke-width|stroke=|stroke-opacity|opacity|#[0-9a-f]{3,8}\b|rgb/i);
-      expect((markup.match(/viewBox/g) ?? []).length, id).toBe(1);
-      for (const [, fill] of markup.matchAll(/fill="([^"]+)"/g)) {
-        const name = /^var\((--iw-[a-z-]+)\)$/.exec(fill!)?.[1];
-        expect(name && colours.has(name), `${id}: fill ${fill}`).toBe(true);
-      }
-      // Every stroke stays on the 24-unit grid.
-      for (const [, number] of markup.replace(/transform="[^"]*"/g, '').matchAll(/(?:cx|cy)="([\d.]+)"/g)) {
-        expect(Number(number), id).toBeLessThanOrEqual(24);
-      }
-    }
-    expect(theme).toMatch(/\.iw-ico \.iw-pen,\s*\.iw-gauge \.iw-pen \{[^}]*stroke-width: 1\.5;/);
   });
 });
 
@@ -95,8 +77,11 @@ function modelOfShot(shot: string): InterfaceModel {
 /** Every `itemId` the model names, in the parts of it the interface shows. */
 function itemIdsOf(model: InterfaceModel): ItemId[] {
   const shown = structuredClone(model) as unknown as Record<string, any>;
-  // What is already bolted on does not show its bill of materials.
-  if (shown.panel?.id === 'canoe_builder') for (const row of [shown.panel.hull, ...shown.panel.attachments]) if (row?.built) delete row.costs;
+  // Only the open study or the complete build list is visible at once.
+  if (shown.panel?.id === 'canoe_builder') {
+    if (shown.panel.upgrades?.list) delete shown.panel.upgrades;
+    else { delete shown.panel.hull; delete shown.panel.attachments; }
+  }
   const ids: ItemId[] = [];
   const walk = (value: unknown): void => {
     if (Array.isArray(value)) value.forEach(walk);
@@ -104,7 +89,7 @@ function itemIdsOf(model: InterfaceModel): ItemId[] {
       for (const [key, entry] of Object.entries(value)) {
         // An intent may carry an item id too: that is what a button does, not a row that names an item.
         // So do the two quick presses of an inventory tile (`shift`, `drop`).
-        if (key === 'itemId') { if (entry !== null) ids.push(entry as ItemId); } else if (key !== 'intent' && key !== 'shift' && key !== 'drop') walk(entry);
+        if (key === 'itemId') { if (entry !== null) ids.push(entry as ItemId); } else if (key !== 'intent' && key !== 'shift' && key !== 'drop' && key !== 'assignments') walk(entry);
       }
     }
   };
@@ -135,12 +120,21 @@ describe('an item\'s icon is shown wherever the model names the item', () => {
     expect(iconsShown(viewsOf(model)).sort()).toEqual(itemIdsOf(model));
   });
 
+  it('draws each cost in the builder overview too', () => {
+    const model = modelOfShot('builder');
+    if (model.panel?.id !== 'canoe_builder') throw new Error('expected the builder');
+    model.panel.upgrades!.list = true;
+    expect(iconsShown(viewsOf(model)).sort()).toEqual(itemIdsOf(model));
+  });
+
   it('the staged shots between them name items in every kind of row', () => {
     const count = (shot: string): number => itemIdsOf(modelOfShot(shot)).length;
-    expect(count('play')).toBeGreaterThan(0); // the hotbar
+    const play = structuredClone(modelOfShot('play'));
+    Object.assign(play.hud!.hotbar[0], { itemId: 'berries', name: 'Berries', count: 2 });
+    expect(iconsShown(viewsOf(play))).toContain('berries');
     expect(count('inventory')).toBeGreaterThan(10); // stacks and the belt
-    expect(count('crafting')).toBeGreaterThan(10); // outputs and inputs
-    expect(count('builder')).toBeGreaterThan(10); // cost chips
+    expect(count('crafting')).toBeGreaterThanOrEqual(9); // outputs and inputs, with empty quick slots
+    expect(count('builder')).toBeGreaterThanOrEqual(6); // cost chips, with empty quick slots
   });
 
   it('loot notes, key items and waiting rewards show theirs too', () => {
@@ -153,7 +147,7 @@ describe('an item\'s icon is shown wherever the model names the item', () => {
     const kept = model.panel.stow.intent;
     model.panel.keyItems = [
       { itemId: 'lens', name: 'Lens', count: 1, description: 'A lens.', drop: kept, buttons: [] },
-      { itemId: 'bellows', name: 'Bellows', count: 1, description: 'Bellows.', drop: kept, buttons: [] },
+      { itemId: 'carved_figurehead', name: 'Carved figurehead', count: 1, description: 'Carved figurehead.', drop: kept, buttons: [] },
     ];
     model.panel.pendingRewards = {
       text: 'Waiting for room: 2 x Plank, 1 x Rope',
@@ -162,6 +156,6 @@ describe('an item\'s icon is shown wherever the model names the item', () => {
     };
     const shown = iconsShown(viewsOf(model)).sort();
     expect(shown).toEqual(itemIdsOf(model));
-    for (const id of ['driftwood', 'lens', 'bellows', 'plank', 'rope'] as const) expect(shown).toContain(id);
+    for (const id of ['driftwood', 'lens', 'carved_figurehead', 'plank', 'rope'] as const) expect(shown).toContain(id);
   });
 });

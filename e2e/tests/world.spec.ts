@@ -2,7 +2,7 @@
  * The drawn valley, checked in a real browser on the real graphics card:
  *
  * - a view from the water at each of the 25 places runs with a clean console;
- * - at each, every landmark and every scavenge node stands where the rules put it, on the rules' ground;
+ * - at each, every landmark and every scavenge node stands where the rules put it, with its supports on the ground;
  * - each view costs no more triangles than its budget (the lake country's own counts of 2026-11-15, see `TRIANGLES`);
  * - with a still camera not one pixel of the land changes at three islands, paused (the camp and its smoke,
  *   the church, the Beacon's summit) and while playing (the camp, the church, the orchard and farmhouse), with the
@@ -233,17 +233,82 @@ test('a view at each of the 25 places: clean console, everything at the rules\' 
         if (Math.abs(mesh.rotation.y + landmark.bearing + island.rotation) > 1e-6) wrong.push(`${landmark.kind} is off its bearing`);
         if (!mesh.geometry.userData.far) wrong.push(`${landmark.kind} is not drawn with every stroke at ${Math.round(view.distance)} m`);
       });
-      // Nodes: every node of the island is one instance, at its place, with its foot on the rules' ground.
+      // The wall-mounted tool belongs to the shed drawing. Check the actual
+      // pickup against its interaction range, including the landmark transform.
       let nodes = 0;
+      if (islandId === 'the_boathouse') {
+        const shed = meshes.find((m: any) => m.geometry.userData.landmark === 'boathouse');
+        const rack = data.NODES_BY_ID[data.NODE_IDS.toolRack];
+        const { aSection, position } = shed.geometry.attributes;
+        const p = shed.position.clone();
+        let vertices = 0;
+        for (let i = 0; i < position.count; i++) {
+          if (aSection.getX(i) !== 7) continue;
+          vertices++;
+          p.fromBufferAttribute(position, i).applyMatrix4(shed.matrix);
+          if (Math.hypot(p.x - rack.position.x, p.z - rack.position.z) > data.TUNING.foot.nodeRange
+            || p.y <= sim.terrainHeight(p.x, p.z)) wrong.push('Pry bar out of reach or underground');
+        }
+        if (vertices > 0 && shed.material.uniforms.uFittings.value.w === 0) nodes++;
+        else wrong.push('The pry bar is missing from the shed wall');
+      }
+      // The fitted drawings rest on the near triangles. Match grounded-nodes.test.ts
+      // for contact on both sides of the pivot and the local height of the base.
+      const ground = (window as any).portage.worldView.cameraGround.height;
+      const supports: Record<string, [number, number, number]> = {
+        stone_outcrop: [.85, .6, .003], clay_bank: [.95, .45, .003], driftwood_pile: [1.1, .35, .012],
+        garden_bed: [1, .6, .003], shed: [1, .95, -.8], machinery: [.64, .62, -.8], boat_wreck: [0, .65, .12],
+      };
       const matrix = view.group.matrix.clone();
       for (const nodeGroup of view.nodeGroups) {
+        const { batches, places } = nodeGroup.detail;
+        const occupied = batches.filter(Boolean).reduce((sum: number, batch: any) => sum + batch.mesh.count, 0);
+        if (occupied !== nodeGroup.definitions.length) wrong.push(`${occupied} instances for ${nodeGroup.definitions.length} nodes`);
         nodeGroup.definitions.forEach((node: any, index: number) => {
           nodes += 1;
-          nodeGroup.mesh.getMatrixAt(index, matrix);
+          const place = places[index];
+          const { mesh } = batches[place.batch];
+          if (!mesh.visible || place.index >= mesh.count) wrong.push(`${node.id} isn't in a visible batch`);
+          mesh.getMatrixAt(place.index, matrix);
           const [x, y, z] = [matrix.elements[12], matrix.elements[13], matrix.elements[14]];
           if (Math.hypot(x - node.position.x, z - node.position.z) > 1e-4) wrong.push(`${node.id} is off its place`);
-          if (!nodeGroup.floats && Math.abs(y - Math.max(0, sim.terrainHeight(node.position.x, node.position.z))) > 1e-4) wrong.push(`${node.id} is off the ground`);
-          if (!nodeGroup.mesh.geometry.getAttribute('aGone')) wrong.push(`${node.id} has no used-up drawing`);
+          const spent = mesh.geometry.getAttribute('aInst').getY(place.index) === 1;
+          const support = supports[node.typeId];
+          if (support) {
+            const [width, depth, below] = support;
+            const keel = node.typeId === 'boat_wreck';
+            const { position, aGone } = mesh.geometry.attributes;
+            const p = mesh.position.clone(), crest = p.clone().set(0, -Infinity, 0);
+            let left = -Infinity, right = -Infinity, front = -Infinity, back = -Infinity, gap = -Infinity;
+            for (let i = 0; i < position.count; i++) {
+              if (aGone?.getX(i) === (spent ? 1 : -1)) continue;
+              const u = position.getX(i), h = position.getY(i), v = position.getZ(i);
+              if (h > crest.y) crest.set(u, h, v);
+              if (h > below || (keel && Math.abs(u) >= .4)) continue;
+              p.set(u, h, v).applyMatrix4(matrix);
+              const height = p.y - ground(p.x, p.z);
+              gap = Math.max(gap, height);
+              if (height > 0) continue;
+              left = Math.max(left, -u);
+              right = Math.max(right, u);
+              front = Math.max(front, -v);
+              back = Math.max(back, v);
+            }
+            crest.applyMatrix4(matrix);
+            if (!(Math.abs(y - place.matrix.elements[13]) <= 1e-4)) wrong.push(`${node.id} lost its fitted height`);
+            if (!(Math.min(front, back) > depth && (keel || (Math.min(left, right) > width && gap < .005)))) wrong.push(`${node.id} lacks ground support`);
+            if (!(crest.y - ground(crest.x, crest.z) > .4)) wrong.push(`${node.id} is buried`);
+          } else if (!nodeGroup.floats && Math.abs(y - Math.max(0, sim.terrainHeight(node.position.x, node.position.z))) > 1e-4) wrong.push(`${node.id} is off the ground`);
+          if (node.typeId === 'fishing_spot') {
+            const cork = mesh.position.clone().set(.57, .22, -2.628).applyMatrix4(matrix);
+            if (sim.terrainHeight(cork.x, cork.z) >= 0) wrong.push(`${node.id} is casting onto land`);
+            if (mesh.geometry.getAttribute('aInst').getW(place.index) !== -1) wrong.push(`${node.id} is missing wave motion`);
+          }
+          if (place.batch === 0) {
+            if (!mesh.geometry.getAttribute('aGone')) wrong.push(`${node.id} has no used-up drawing`);
+          } else {
+            if (mesh.name !== node.typeId + (spent ? '.spent' : '.ready')) wrong.push(`${node.id} in the wrong state`);
+          }
         });
       }
       if (nodes !== (data.NODES_BY_ISLAND[islandId] ?? []).length) wrong.push(`${nodes} nodes drawn of ${(data.NODES_BY_ISLAND[islandId] ?? []).length}`);
@@ -267,9 +332,12 @@ for (const live of [false, true]) {
     // Knoll's camp in 400 ms while playing), and Luc lifted the rule that nothing moves by itself (2026-11-17: "i want
     // you to be as free as possible building the game"). What this test keeps is the land's own drawing holding still:
     // no boil and no shimmer in the ground, the trees, the rocks. So the movers are left out of its pictures. Checked
-    // 2026-11-17 (scratch/map/wave7/fix/logs/still-*.log): with animals off, all six views change 0 pixels, so
-    // nothing else new moves here (the camp's smoke and the plane included).
+    // Switch off the breeze and flickering flames as well. The simulation
+    // and camera run as usual. look.spec checks the moving foliage separately.
     await open(page, live, '&animals=0');
+    if (live) await page.evaluate(() => {
+      (window as any).portage.session.settings.accessibility.reduceCameraMotion = true;
+    });
     expect(await page.evaluate(() => (window as any).portage.worldView.probe().lineBoil)).toBe(BREAK.includes('boil') ? 1 : 0);
     const lines: string[] = [];
     // Looking down on the camp and its smoke, on the church, and on a third island: the crop is all land.
@@ -278,13 +346,24 @@ for (const live of [false, true]) {
     // there does not hold the same sky long enough to compare.
     const third = live ? (['orchard_hill', -0.05, 0, 44, 28] as const) : (['the_beacon', 0.03, 0.2, 80, 60] as const);
     for (const [id, along, across, height, back] of [['home_knoll', 0.05, -0.4, 26, 16], ['steeple_rock', 0, -0.05, 42, 26], third] as const) {
-      await page.evaluate(([islandId, spotAlong, spotAcross, eyeHeight, eyeBack]) => {
+      await page.evaluate(async ([islandId, spotAlong, spotAcross, eyeHeight, eyeBack, playing]) => {
         const { data, sim, view } = (window as any).world;
         const island = data.ISLANDS_BY_ID[islandId];
         const spot = data.spotPosition(island, { along: spotAlong, across: spotAcross });
         const ground = sim.terrainHeight(spot.x, spot.z);
         view([spot.x, ground + eyeHeight, spot.z + eyeBack], [spot.x, ground, spot.z]);
-      }, [id, along, across, height, back] as const);
+        if (playing) {
+          // A floating canoe on dry land drifts as the simulation moves it
+          // clear. That also moves the local shadow map beneath a fixed eye.
+          // Stand still ashore while the clock, weather and water keep running.
+          const { beachAt, teleport } = await import('/src/client/debug/staging.ts' as string);
+          const state = (window as any).portage.session.game;
+          const stand = sim.freeSpotNear(spot.x, spot.z + eyeBack + 9, 5);
+          if (!stand) throw Error(`No dry spot behind the eye at ${islandId}`);
+          beachAt(state, islandId);
+          teleport(state, islandId, stand.x, stand.z);
+        }
+      }, [id, along, across, height, back, live] as const);
       await page.waitForTimeout(live ? 2500 : 1200);
       const first = await page.screenshot({ clip: CROP });
       await page.waitForTimeout(400);
@@ -296,6 +375,84 @@ for (const live of [false, true]) {
     console.log(`${live ? 'playing' : 'paused'}: ${lines.join('; ')}`);
   });
 }
+
+test('the Pointer Landing shed opens to the walker and the crew takes the bar off its peg', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto(BASE + '/?shot=play&seed=3&live=1');
+  await page.waitForFunction(() => (window as any).portage?.session.game && !document.querySelector('#loading'));
+  await page.evaluate(async () => {
+    const { app, session } = (window as any).portage;
+    const { gameAfterQuest, beachAt, teleport } = await import('/src/client/debug/staging.ts' as string);
+    const game = gameAfterQuest(3, 'a_proper_edge');
+    beachAt(game, 'the_boathouse');
+    teleport(game, 'the_boathouse', -43.84, 602.76);
+    game.players[0].heading = -1.3735;
+    game.players[0].backpack = [];
+    session.game = game;
+    session.frozen = session.tripPlan = false;
+    app.snapCamera = true;
+  });
+  const shed = () => page.evaluate(() => {
+    const { session, worldView } = (window as any).portage;
+    const island = worldView.islands.find((i: any) => i.definition.id === 'the_boathouse');
+    const mesh = island?.group.children.find((m: any) => m.geometry?.userData?.landmark === 'boathouse');
+    if (!mesh?.visible || !mesh.material.defines.DEPOT) return null;
+    const { uWalls, uFittings } = mesh.material.uniforms;
+    return {
+      back: uWalls.value.z < 0, roof: uFittings.value.x < 0,
+      taken: !!uFittings.value.w, onBelt: session.game.tools.includes('pry_bar'),
+    };
+  });
+  await expect(page.locator('.iw-prompt')).toContainText('Shed wall');
+  await expect.poll(shed).toEqual({ back: true, roof: true, taken: false, onBelt: false });
+  await page.evaluate(() => { (window as any).portage.app.camera.yaw = 1.75; });
+  await expect.poll(shed).toEqual({ back: false, roof: false, taken: false, onBelt: false });
+  await page.keyboard.press('f');
+  await expect.poll(shed).toEqual({ back: false, roof: false, taken: true, onBelt: true });
+  expect(errors).toEqual([]);
+});
+
+test('F takes the iron at the stump and opens the radio office at its door', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto(BASE + '/?shot=play&seed=3&live=1');
+  await page.waitForFunction(() => (window as any).portage?.session.game && !document.querySelector('#loading'));
+  for (const site of [
+    { island: 'cabin_roofs', id: 'cabin_roofs.attic_chest', label: 'Chopping block', x: -117, z: 796.43, item: 'hatchet_head' },
+    { island: 'scrapyard_bar', id: 'scrapyard_bar.camp_office', label: 'Camp office', x: -670, z: 95.55, item: 'radio_crystal' },
+  ]) {
+    await page.evaluate(async ({ island, x, z }) => {
+      const { app, session } = (window as any).portage;
+      const { gameAfterQuest, beachAt, teleport } = await import('/src/client/debug/staging.ts' as string);
+      const game = gameAfterQuest(3, 'stop_the_leak');
+      beachAt(game, island);
+      teleport(game, island, x, z);
+      game.players[0].backpack = [];
+      game.tools.push('pry_bar');
+      session.game = game;
+      session.frozen = session.tripPlan = false;
+      app.snapCamera = true;
+    }, site);
+    const pickup = () => page.evaluate(({ island, id, item }) => {
+      const { session, worldView } = (window as any).portage;
+      const place = worldView.islands.find((i: any) => i.definition.id === island);
+      const group = place.nodeGroups.find((g: any) => g.definitions.some((node: any) => node.id === id));
+      const mesh = group.detail.batches[0].mesh;
+      if (!mesh.visible || mesh.count !== 1 || group.definitions.length !== 1) return null;
+      const geometry = mesh.geometry;
+      geometry.computeBoundingBox();
+      const top = geometry.boundingBox.max.y;
+      return { shape: item === 'hatchet_head' ? top < 1 && geometry.boundingBox.min.y > .49 : top > 4.5,
+        spent: geometry.getAttribute('aInst').getY(0), count: session.game.keyItems[item] ?? 0 };
+    }, site);
+    await expect(page.locator('.iw-prompt')).toContainText(site.label);
+    await expect.poll(pickup).toEqual({ shape: true, spent: 0, count: 0 });
+    await page.keyboard.press('f');
+    await expect.poll(pickup).toEqual({ shape: true, spent: 1, count: 1 });
+  }
+  expect(errors).toEqual([]);
+});
 
 test('a used-up node is drawn used up: what it gave is gone, and it was there before', async ({ page }) => {
   await open(page, false);
@@ -330,8 +487,11 @@ test('a used-up node is drawn used up: what it gave is gone, and it was there be
     for (const nodeGroup of view.nodeGroups) {
       const index = nodeGroup.definitions.findIndex((entry: any) => entry.id === id);
       if (index < 0) continue;
-      nodeGroup.mesh.setMatrixAt(index, nodeGroup.mesh.matrix.clone().makeScale(0, 0, 0));
-      nodeGroup.mesh.instanceMatrix.needsUpdate = true;
+      const place = nodeGroup.detail.places[index];
+      const { mesh } = nodeGroup.detail.batches[place.batch];
+      if (mesh.name !== 'cattail_stand.spent') throw Error('Expected the close, harvested drawing');
+      mesh.setMatrixAt(place.index, mesh.matrix.clone().makeScale(0, 0, 0));
+      mesh.instanceMatrix.needsUpdate = true;
     }
   }, node);
   const bare = await shoot();

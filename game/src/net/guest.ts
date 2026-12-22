@@ -243,6 +243,8 @@ function ownFigure(me: PlayerState, shown: WalkShown): PlayerState {
 }
 
 export class GuestLink {
+  fireSeats = 0;
+  private supportsFireRest = false;
   status: GuestStatus = 'joining';
   /** Why the host let this guest go. Null while it has not. */
   leaveReason: LeaveReason | null = null;
@@ -372,6 +374,8 @@ export class GuestLink {
     this.heardAt = this.clock;
     switch (message.type) {
       case 'welcome': {
+        this.supportsFireRest = message.fireRest === true;
+        this.fireSeats = 0;
         if (message.session !== this.session) {
           // A new game on the host: nothing held from before means anything.
           this.session = message.session;
@@ -418,6 +422,7 @@ export class GuestLink {
           state = { ...base.state, ...message.changed };
         }
         this.keep({ id: message.id, step: message.step, state, walked: message.walked }, message.hash);
+        if (this.held.at(-1)?.id === message.id) this.fireSeats = message.fireSeats ?? 0;
         break;
       }
       case 'events': {
@@ -575,14 +580,15 @@ export class GuestLink {
    * on the two frames after), 30 times a second while walking or while the
    * camera turns or the figure is in the air, and 20 times a second while nothing does.
    */
-  sendInput(input: StepInput): void {
+  sendInput(input: StepInput, fireRest = false): void {
     if (this.status !== 'playing' || this.knocking) return;
     const truth = this.held.at(-1);
     if (truth) this.walk.advance(this.frameSeconds, input, !this.walkHeld, truth.state, this.playerId, truth.walked);
     this.frameSeconds = 0;
 
     const text = JSON.stringify(input);
-    const keys = keysOf(input);
+    const sit = this.supportsFireRest && fireRest;
+    const keys = keysOf(input) + (sit ? ':sit' : '');
     const since = this.clock - this.inputSentAt;
     // In the air counts as walking: the host is walking this guest through the jump, and should not have to wait for it.
     const walking = Math.hypot(input.moveX, input.moveY) > 0.01 || airborne(this.walk.shown?.leap);
@@ -601,7 +607,7 @@ export class GuestLink {
     this.inputSeq += 1;
     this.send({
       v: PROTOCOL_VERSION, type: 'input', seq: this.inputSeq, have: this.have, events: this.nextEvent, input,
-      step: this.walk.step, walk: this.walk.wireRuns(),
+      step: this.walk.step, walk: this.walk.wireRuns(), ...(sit ? { fireRest: true } : {}),
     });
   }
 

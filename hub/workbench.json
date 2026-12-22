@@ -5,17 +5,1016 @@
     "steps[].state is done, running or next. pictures[].src is a path from the portage folder, or a path inside the site (shots/...)."
   ],
   "title": "Portage",
-  "subtitle": "Development log from November 19, 2026",
-  "updated": "2026-12-08, 11:30",
+  "subtitle": "The workbench · How Portage took shape",
+  "updated": "Updated December 21, 2026",
   "ask": "A flooded world and all you have is a canoe. Scavenge islands, craft, and build a crazy impressive canoe.",
   "now": [
     {
       "label": "Play it",
       "value": "portage.sigouin.net",
       "href": "https://portage.sigouin.net/"
+    },
+    {
+      "label": "Beta version",
+      "value": "1.0.931"
+    },
+    {
+      "label": "Latest entry",
+      "value": "New ink on the lakes",
+      "href": "#step-45"
+    },
+    {
+      "label": "Artwork",
+      "value": "Compare all 118 pairs",
+      "href": "https://portage.sigouin.net/art-comparisons"
+    },
+    {
+      "label": "Platform",
+      "value": "Desktop only"
+    },
+    {
+      "label": "Controls",
+      "value": "Keyboard and mouse"
+    },
+    {
+      "label": "New this trip",
+      "value": "New place prints, camp gear and canoe fittings"
+    },
+    {
+      "label": "On shore",
+      "value": "B opens camp. Pick a spot, then Build or Place."
+    },
+    {
+      "label": "Crew",
+      "value": "One to four paddlers"
     }
   ],
   "steps": [
+    {
+      "when": "Nov 10",
+      "title": "The rules",
+      "state": "done",
+      "asked": "A survival crafting game where you start with a canoe.",
+      "built": [
+        "12 main quests, 8 side quests",
+        "Hunger, thirst, energy, storms, capsizing",
+        "Crafting, 4 hulls, 19 attachments",
+        "Runs with no screen at all"
+      ],
+      "proof": [
+        "A bot plays from first bail to the Beacon"
+      ],
+      "snags": [],
+      "pictures": [],
+      "report": ""
+    },
+    {
+      "when": "Nov 10",
+      "title": "A playable grey-box, with sound",
+      "state": "done",
+      "asked": "It needs a nice lobby screen and menu with settings and everything.",
+      "built": [
+        "The whole game in plain grey shapes",
+        "Lobby, saves, settings, every key rebindable",
+        "Every sound made in code"
+      ],
+      "proof": [
+        "367 tests, 10 browser tests pressing real keys"
+      ],
+      "snags": [
+        "Nobody has listened to the sound yet"
+      ],
+      "pictures": [],
+      "report": ""
+    },
+    {
+      "when": "Nov 10",
+      "title": "Three looks to choose from",
+      "state": "done",
+      "asked": "Figure out the art style.",
+      "built": [
+        "A Cutbank, B Ink & Wash, C Blue Hour",
+        "Same scene in each, scored on six points"
+      ],
+      "proof": [
+        "Scores: 50, 50 and 45 out of 60",
+        "You picked B"
+      ],
+      "snags": [],
+      "pictures": [
+        {
+          "alt": "Look A, Cutbank",
+          "src": "hub/workbench-pics/look-a-play.jpg"
+        },
+        {
+          "alt": "Look B, Ink & Wash",
+          "src": "hub/workbench-pics/look-b-play.jpg"
+        },
+        {
+          "alt": "Look C, Blue Hour",
+          "src": "hub/workbench-pics/look-c-play.jpg"
+        }
+      ],
+      "report": ""
+    },
+    {
+      "when": "Nov 11",
+      "title": "B2: the look made sharp and still",
+      "state": "done",
+      "asked": "The weird moving/rippling effect... it's making me sick.",
+      "built": [
+        "The moving line effect is off for good",
+        "Draws at the screen's full size",
+        "More pen detail inside the washes"
+      ],
+      "proof": [
+        "0 land pixels move with a still camera",
+        "Sharp at 1080p, 1440p and 4K",
+        "You picked B2"
+      ],
+      "snags": [],
+      "pictures": [
+        {
+          "alt": "Look B2, the pick",
+          "src": "hub/workbench-pics/look-b2-play.jpg"
+        }
+      ],
+      "report": ""
+    },
+    {
+      "when": "Nov 11",
+      "title": "The look and the menus in the real game",
+      "state": "done",
+      "asked": "Let's plan to build B2.",
+      "built": [
+        "The real game drawn in B2",
+        "Ink & Wash lobby, menus and HUD"
+      ],
+      "proof": [
+        "477 tests, 31 browser tests",
+        "The bot finishes the game in the new look"
+      ],
+      "snags": [
+        "A frame-rate test failed on a busy Mac. Rule changed, then break-tested"
+      ],
+      "pictures": [
+        {
+          "alt": "The lobby",
+          "src": "hub/workbench-pics/step1-merged-lobby.jpg"
+        }
+      ],
+      "report": ""
+    },
+    {
+      "when": "Nov 11",
+      "title": "A player that never goes blurry",
+      "state": "done",
+      "asked": "The player should never derender or go blurry.",
+      "built": [
+        "Crew and canoe always drawn at full size",
+        "Picture quality climbs back after a slow spell",
+        "A far-away player gets a finer pen"
+      ],
+      "proof": [
+        "Found the cause: the whole picture shrank to 62%",
+        "Player keeps 96 to 99% of its sharpness"
+      ],
+      "snags": [
+        "The game did not get faster"
+      ],
+      "pictures": [
+        {
+          "alt": "A far-away player, before and after",
+          "src": "hub/workbench-pics/crewfit-far-figure-5120x2160-rung8-x3.jpg"
+        }
+      ],
+      "report": ""
+    },
+    {
+      "when": "Nov 11",
+      "title": "Rules for a crew of four",
+      "state": "done",
+      "asked": "Is this possible to do co-op? 4 players at once?",
+      "built": [
+        "Up to 4 players, one shared canoe",
+        "Tools belong to the whole crew",
+        "F is the action key, the lantern is L",
+        "Scavenging takes one press"
+      ],
+      "proof": [
+        "Solo plays the identical game on six seeds",
+        "Old saves still load"
+      ],
+      "snags": [
+        "One press did not shorten the game: 106 to 110 minutes"
+      ],
+      "pictures": [
+        {
+          "alt": "Four in the canoe",
+          "src": "hub/workbench-pics/step1-merged-crew-of-four-real.jpg"
+        }
+      ],
+      "report": ""
+    },
+    {
+      "when": "Nov 11",
+      "title": "Item icons",
+      "state": "done",
+      "asked": "Icons make it easy to remember.",
+      "built": [
+        "54 drawn icons, one per item",
+        "Shown in every panel that names an item"
+      ],
+      "proof": [
+        "Removing one drawing fails 6 checks"
+      ],
+      "snags": [
+        "Five may not read well: bellows, lodestone, spruce gum, roast roots, dried apple"
+      ],
+      "pictures": [
+        {
+          "alt": "All 54 icons",
+          "src": "hub/workbench-pics/icons-contact-sheet.jpg"
+        }
+      ],
+      "report": ""
+    },
+    {
+      "when": "Nov 11",
+      "title": "The crew, drawn properly",
+      "state": "done",
+      "asked": "",
+      "built": [
+        "Each player in their own seat and colours",
+        "Paddling, bailing, sleeping and walking for themselves"
+      ],
+      "proof": [
+        "Two players' screens match pixel for pixel",
+        "A drifting canoe shows nobody paddling"
+      ],
+      "snags": [],
+      "pictures": [
+        {
+          "alt": "Two bailing, two asleep",
+          "src": "hub/workbench-pics/crewfit-extra-two-bailing-two-asleep.jpg"
+        }
+      ],
+      "report": ""
+    },
+    {
+      "when": "Nov 11",
+      "title": "The canoe",
+      "state": "done",
+      "asked": "A crazy impressive canoe with other things on it.",
+      "built": [
+        "4 hull tiers you can tell apart",
+        "All 19 attachments, drawn for this hull",
+        "Odile, Wren and Tink as their own figures"
+      ],
+      "proof": [
+        "24 checks, each seen to fail when broken",
+        "60 fps fully fitted with four aboard"
+      ],
+      "snags": [
+        "The starting canoe is now grey, not red: your call",
+        "The hull's floor is drawn 5 cm shallow",
+        "Kneelers' paddles cross the outrigger decks"
+      ],
+      "pictures": [
+        {
+          "alt": "The four hull tiers",
+          "src": "hub/workbench-pics/canoe-1-hull-tiers.jpg"
+        },
+        {
+          "alt": "The fully fitted canoe, live",
+          "src": "hub/workbench-pics/step1-merged-live-upgraded-crew4.jpg"
+        }
+      ],
+      "report": ""
+    },
+    {
+      "when": "Nov 11",
+      "title": "The valley",
+      "state": "done",
+      "asked": "Scavenge islands for stock food and tools.",
+      "built": [
+        "Every landmark: steeple, silos, pylons, bridge, dam",
+        "All 22 scavenge node types",
+        "15 islands, each known by its outline"
+      ],
+      "proof": [
+        "0 land pixels move at four islands",
+        "21% fewer triangles to draw"
+      ],
+      "snags": [
+        "Cabin roofs and the scrap stack are weak",
+        "Nobody has watched it in motion"
+      ],
+      "pictures": [
+        {
+          "alt": "All 15 islands",
+          "src": "hub/workbench-pics/world-after-islands-after.jpg"
+        }
+      ],
+      "report": ""
+    },
+    {
+      "when": "Nov 11",
+      "title": "A HUD for the crew",
+      "state": "done",
+      "asked": "",
+      "built": [
+        "Crew list: colour, place, three small meters",
+        "Crewmates on the compass and the map",
+        "Notes for everyone: who made which tool"
+      ],
+      "proof": [
+        "Solo HUD is the same pixels as before"
+      ],
+      "snags": [
+        "A pixel test failed 1 run in 4: the graphics chip, not the game"
+      ],
+      "pictures": [
+        {
+          "alt": "The crew list",
+          "src": "hub/workbench-pics/crewhud-crew4-split-compass.jpg"
+        }
+      ],
+      "report": ""
+    },
+    {
+      "when": "Nov 11",
+      "title": "Live on sigouin.net",
+      "state": "done",
+      "asked": "I want to host it on my website.",
+      "built": [
+        "On sigouin.net, five deploys",
+        "This page: portage.sigouin.net/workbench",
+        "Private GitHub repo with 11 issues",
+        "One command builds, tests, uploads and checks"
+      ],
+      "proof": [
+        "Every live file hashes the same as the build",
+        "The live game takes a click and a key press",
+        "Two tabs played one game on the live site"
+      ],
+      "snags": [
+        "Cloudflare login had expired",
+        "I misread the sign-in: one failed run, nothing published"
+      ],
+      "pictures": [],
+      "report": ""
+    },
+    {
+      "when": "Nov 11",
+      "title": "Weather and night",
+      "state": "done",
+      "asked": "",
+      "built": [
+        "Rain as pen strokes, with rings on the water",
+        "Storm: a dark low sky, whitecaps, heavier rain",
+        "Fog that takes the far shore first",
+        "Night with stars",
+        "Light from the lantern, the campfire, the Beacon",
+        "The sky shows the next weather coming"
+      ],
+      "proof": [
+        "Paused in a storm at night: 0 pixels change",
+        "Brightness never jumps from frame to frame",
+        "60 fps in a storm at night",
+        "A lantern that never lights fails 2 checks"
+      ],
+      "snags": [
+        "No lightning, on purpose: it flashes",
+        "Rain falls through the canopy and the trees",
+        "Whether the storm feels calm is yours to judge"
+      ],
+      "pictures": [
+        {
+          "alt": "One view, six skies",
+          "src": "hub/workbench-pics/weather-sheet-same-view.jpg"
+        },
+        {
+          "alt": "Night, the lantern dark and lit",
+          "src": "hub/workbench-pics/weather-sheet-lantern.jpg"
+        }
+      ],
+      "report": ""
+    },
+    {
+      "when": "Nov 11",
+      "title": "Co-op groundwork",
+      "state": "done",
+      "asked": "How do I invite people?",
+      "built": [
+        "A player who drops keeps seat, things and place",
+        "The host runs the game, guests cannot cheat",
+        "Guests stay in step on a bad line",
+        "Two windows on one computer play one game"
+      ],
+      "proof": [
+        "Solo plays the identical game on six seeds",
+        "Three guests, one message in five lost: same game",
+        "Running a guest as player 0 fails 7 checks"
+      ],
+      "snags": [
+        "No relay yet: it does not cross the internet",
+        "A guest's own walking lags by the round trip",
+        "A dropped player strands whoever is ashore: your call"
+      ],
+      "pictures": [
+        {
+          "alt": "The guest's window: Luc hosts, Sam plays",
+          "src": "hub/workbench-pics/step1-merged-crew-guest.jpg"
+        }
+      ],
+      "report": ""
+    },
+    {
+      "when": "Nov 12",
+      "title": "Why it was choppy",
+      "state": "done",
+      "asked": "He said it's really choppy if he's not on low graphics.",
+      "built": [
+        "This Mac made 2 to 16 times slower, and measured",
+        "A one-link report a friend can run and paste back"
+      ],
+      "proof": [
+        "Cause: quality could only halve the cost, and took a minute",
+        "Second fault: the 60 cap was wrong on 75, 90 and 144 Hz screens",
+        "Ruled out: processor, triangles, shadows, memory"
+      ],
+      "snags": [
+        "Your friend's real computer is still unknown"
+      ],
+      "pictures": [
+        {
+          "alt": "The one-link report, finished",
+          "src": "hub/workbench-pics/perf-readout-shots-finished-1366x768.jpg"
+        }
+      ],
+      "report": ""
+    },
+    {
+      "when": "Nov 12",
+      "title": "Smooth on slower computers",
+      "state": "done",
+      "asked": "",
+      "built": [
+        "The game times the chip at load and starts at a quality that fits",
+        "Two lower quality steps: the world at 60% and 50%",
+        "It steps down in seconds, not a minute",
+        "Even drawing on 75, 90 and 144 Hz screens",
+        "The freeze on the first key press is gone"
+      ],
+      "proof": [
+        "4 times slower: 60 fps from 1.8 s. It was 50, after 47 s",
+        "This Mac: top quality for 5 minutes, 0 pixels different",
+        "The old rule put back fails 6 tests"
+      ],
+      "snags": [
+        "8 times slower: the review measured 44 fps, not the 59 reported",
+        "On your 5120 wide screen a storm may drop detail: your call"
+      ],
+      "pictures": [],
+      "report": ""
+    },
+    {
+      "when": "Nov 12",
+      "title": "Loose ends: valley, weather, canoe",
+      "state": "done",
+      "asked": "",
+      "built": [
+        "Rain stops at the trees and the canopy",
+        "The scrap stack reads as cars. Cabin roofs stand taller",
+        "The Beacon shows above the fog",
+        "Paddles clear the outrigger decks",
+        "Bark on the patched hull"
+      ],
+      "proof": [
+        "7 of 7 valley and weather flaws fixed",
+        "3 of 5 canoe flaws fixed",
+        "No frame got slower"
+      ],
+      "snags": [
+        "The ribbed hull is still crowded with four aboard",
+        "The cargo rack is unchanged",
+        "The firebox lost its pot and kettle: your call"
+      ],
+      "pictures": [
+        {
+          "alt": "Rain, before and after",
+          "src": "hub/workbench-pics/loose-vw-1-rain-side-by-side.jpg"
+        },
+        {
+          "alt": "Leaky against patched, before and after",
+          "src": "hub/workbench-pics/loose-canoe-sheets-item5-before-after.jpg"
+        }
+      ],
+      "report": ""
+    },
+    {
+      "when": "Nov 12",
+      "title": "Balance",
+      "state": "done",
+      "asked": "",
+      "built": [
+        "The wind swings round. It no longer jumps",
+        "Quarry benches are ground you stand on",
+        "Two numbers changed: the leak, and how much stew quenches"
+      ],
+      "proof": [
+        "Six bot runs finish with 0 fails",
+        "A careless bot still finishes"
+      ],
+      "snags": [
+        "Nobody has played it by hand since"
+      ],
+      "pictures": [],
+      "report": ""
+    },
+    {
+      "when": "Nov 12",
+      "title": "The asset viewer",
+      "state": "done",
+      "asked": "I could just see the asset by itself and maybe a grid panel underneath it.",
+      "built": [
+        "163 drawn things, each alone, on a grid",
+        "Turn, zoom, save a see-through picture",
+        "Live at portage.sigouin.net/viewer"
+      ],
+      "proof": [
+        "Counts read from the game's own tables",
+        "A still view changes 0 pixels",
+        "The live game page did not change"
+      ],
+      "snags": [
+        "Built by Sonnet 5.5, at your word"
+      ],
+      "pictures": [
+        {
+          "alt": "The long canoe in the viewer",
+          "src": "hub/workbench-pics/viewer-pics-hull-long-all-1920.jpg"
+        }
+      ],
+      "report": ""
+    },
+    {
+      "when": "Nov 12",
+      "title": "A quest that could not be finished",
+      "state": "done",
+      "asked": "I built the hatchet before getting the quest and now I'm soft locked.",
+      "built": [
+        "A step done early is ticked when the quest arrives",
+        "All 21 quests checked, 50 steps",
+        "A stuck save recovers by itself"
+      ],
+      "proof": [
+        "Two traps found: the hatchet head and the radio crystal",
+        "Six bot runs come out identical"
+      ],
+      "snags": [
+        "Crafts made early still do not count: your call"
+      ],
+      "pictures": [],
+      "report": ""
+    },
+    {
+      "when": "Nov 12",
+      "title": "Friends join by a link",
+      "state": "done",
+      "asked": "How do I invite people?",
+      "built": [
+        "A relay: one room for each crew code",
+        "Host a crew and Join a crew in the lobby",
+        "A guest's own walking answers in one frame"
+      ],
+      "proof": [
+        "Two browser profiles join by clicking, through the real relay code",
+        "A guest ends where the host says, to the centimetre",
+        "A fifth player let in fails a test"
+      ],
+      "snags": [
+        "Deployed later the same day: see \"Friends by a link, live\"",
+        "Never tried on two real computers"
+      ],
+      "pictures": [
+        {
+          "alt": "Host a crew: the code and the invite link",
+          "src": "hub/workbench-pics/relay-final-shots-3-host-room-open.jpg"
+        }
+      ],
+      "report": ""
+    },
+    {
+      "when": "Nov 12",
+      "title": "A fresh scored review",
+      "state": "done",
+      "asked": "",
+      "built": [
+        "A reviewer who built none of it played fifteen minutes",
+        "186 pictures, six scores, sixteen fixes"
+      ],
+      "proof": [
+        "The look 8, speed 8, friends 8",
+        "First minutes 7, the canoe 7, solid 6"
+      ],
+      "snags": [
+        "One guest can take every seat",
+        "An idle relay room never closes",
+        "You cannot sleep at the lean-to",
+        "Build has no payoff on screen"
+      ],
+      "pictures": [
+        {
+          "alt": "The fully fitted canoe, from the review",
+          "src": "hub/workbench-pics/review-shots-sheet-full.jpg"
+        }
+      ],
+      "report": ""
+    },
+    {
+      "when": "Nov 12",
+      "title": "The fix round",
+      "state": "done",
+      "asked": "I want to push it in less than an hour.",
+      "built": [
+        "Ten fixes from the review, each with its own test",
+        "One guest can no longer take every seat",
+        "The camp now reaches its bench and its bed",
+        "A guest whose line stalls is told so",
+        "The game also saves when a quest is done or a tool is found",
+        "Settings shows the version number"
+      ],
+      "proof": [
+        "1129 unit, 119 in a browser: all pass",
+        "30 checks broken on purpose, 30 caught",
+        "14 saved games from the live site load and finish"
+      ],
+      "snags": [
+        "Claude Code broke twice, so two helpers never started",
+        "Both jobs and the re-score ran the next night: see Nov 13"
+      ],
+      "pictures": [],
+      "report": ""
+    },
+    {
+      "when": "Nov 12",
+      "title": "A faster canoe",
+      "state": "done",
+      "asked": "The time between islands is super long. Change the speed to something that will not break the game.",
+      "built": [
+        "Paddle 3.2 m/s, was 2.2. Power stroke 4.2, was 3.2",
+        "The nearest island is about a minute and a half away, not two and a half",
+        "Rough water fills the canoe faster, by the same share"
+      ],
+      "proof": [
+        "1131 unit tests pass",
+        "Six bot runs finish with no fails",
+        "Two new tests: the sail stays quicker, rough water still stops a bare canoe"
+      ],
+      "snags": [
+        "Doubling was tried first and was live for half an hour",
+        "It let a paddler outrun the sail and slip through rough water",
+        "The browser tests ran that night: all pass"
+      ],
+      "pictures": [],
+      "report": ""
+    },
+    {
+      "when": "Nov 12",
+      "title": "Friends by a link, live",
+      "state": "done",
+      "asked": "Let us build the multiplayer link and the Cloudflare stuff.",
+      "built": [
+        "The relay runs on Cloudflare, on the game's own site",
+        "The live lobby has Host a crew and Join a crew",
+        "Copy the link, send it, your friend types a name",
+        "Only the game's own pages may use the relay"
+      ],
+      "proof": [
+        "A host and a guest met through the live relay: 52 ms there and back",
+        "Relay, co-op and lobby browser tests pass on this build",
+        "Every deploy now ends with two browsers in one canoe on the live site"
+      ],
+      "snags": [
+        "Never tried on two real computers: that one is yours",
+        "No limit yet on how often one address may dial",
+        "The free plan carries about 7 hours of four-player play a day"
+      ],
+      "pictures": [],
+      "report": ""
+    },
+    {
+      "when": "Nov 13",
+      "title": "Overnight: the re-score and four small fixes",
+      "state": "done",
+      "asked": "I am going to bed. I want it done by the time I wake up.",
+      "built": [
+        "The chip test at load now gives an honest first timing",
+        "The shaky speed test reads four runs and judges the middle",
+        "A refused autosave says so once, and stops retrying every frame",
+        "A full canoe gives the longest-away seat to a new friend",
+        "A fresh reviewer played 19 minutes and scored the low points again"
+      ],
+      "proof": [
+        "1146 unit, 119 in a browser: all pass on main",
+        "First fifteen minutes 7 to 8. Solid 6 to 7. Canoe stays 7",
+        "Every review fix that was checked works in real play",
+        "32 new checks broken on purpose, 32 caught"
+      ],
+      "snags": [
+        "The canoe stays 7: building has no payoff, the first hull upgrade does not show",
+        "Solid stays 7 until the seat fix is in and you rule on a dial limit",
+        "Slow chips were not the test: this Mac draws slower while its screen is on",
+        "Luc said yes in the morning: it went live on Nov 13"
+      ],
+      "pictures": [
+        {
+          "alt": "The lean-to at night now offers the bed",
+          "src": "hub/workbench-pics/rescore-shots-65-lean-to-after-19.jpg"
+        }
+      ],
+      "report": ""
+    },
+    {
+      "when": "Nov 13",
+      "title": "Your bugfix list, round 1",
+      "state": "done",
+      "asked": "Please read the bugfix.md and make a plan to spin up agents and fix all of these.",
+      "built": [
+        "Trees, rocks and landmarks are solid: you slide along them",
+        "Sleep is at a bed, not at the campfire",
+        "Health bottom left, quest top left, top right kept for the minimap",
+        "Island names show only at the shore or in the canoe",
+        "Q paddles for you until you press it again",
+        "Crafting shows a tick or a cross, no \"Needs\" lines",
+        "A red ! marks what a quest of yours needs crafted",
+        "Stow and craft from anywhere on the island the canoe is at",
+        "Lost one-time items can be made again",
+        "Walking reworked: eased starts and stops, the paddle stays in the canoe",
+        "The tool you hold is in the hand. Sharp outline. No campfire smoke",
+        "The rowing arms no longer go backwards or into the hull",
+        "F at the stump: \"Use the bench\"",
+        "The asset viewer is a guide: where to find each item, what it is for",
+        "A still view of the canoe each time you build, 2 seconds, any key ends it"
+      ],
+      "proof": [
+        "1409 unit tests pass with all eight branches merged",
+        "Six bot runs reach the Beacon with 0 fails",
+        "Old live saves still load and finish"
+      ],
+      "snags": [
+        "Not live, not in main: it waits for your yes",
+        "Browser tests have not run on it yet",
+        "Merged, the bot got stuck on Cabin Roofs. A fixer taught it to step clear",
+        "A player can still catch on one roof corner there. Any other direction frees them",
+        "The first hull patch shows less than aimed for",
+        "Canoe storage does not grow with the crew. My advice: leave it"
+      ],
+      "pictures": [],
+      "report": ""
+    },
+    {
+      "when": "Nov 13",
+      "title": "Round 2: every tree, a real map, three quests",
+      "state": "done",
+      "asked": "Any tree or collectable on an island should be usable. Track multiple quests at once.",
+      "built": [
+        "Every tree and boulder can be used: 977 of them",
+        "Everything that refills comes back in 10 minutes",
+        "A round map of the real valley, north up",
+        "Fog of war: it clears as the crew travels, shared by everyone",
+        "A minimap, top right",
+        "Up to three quests on your card, each player their own"
+      ],
+      "proof": [
+        "1449 unit tests pass with the map merged",
+        "17 old saves load as version 4 and reach the Beacon",
+        "Six bot runs, 0 fails. The map costs under a kilobyte per save"
+      ],
+      "snags": [
+        "With every tree usable the bot finishes 13 minutes sooner: 83, was 96",
+        "The map builder sat idle 43 minutes: my watcher missed its line. Fixed",
+        "Island names crowd each other in the Narrows on the full chart"
+      ],
+      "pictures": [
+        {
+          "alt": "The round map with fog of war, and the minimap top right",
+          "src": "hub/workbench-pics/fix-map-pics-2-map-mid-1920.jpg"
+        }
+      ],
+      "report": ""
+    },
+    {
+      "when": "Nov 13",
+      "title": "Round 3: eight builders at once",
+      "state": "done",
+      "asked": "Spin up as many agents as we can. I want this entire list in order asap. I also want to do round 3.",
+      "built": [
+        "Done: B opens on the water, with a menu for each station aboard",
+        "Done: recipes you cannot make here are hidden, not greyed",
+        "Done: a card in the middle of the screen at a new place",
+        "Done: three chests after the cargo rack, up to 40 stacks",
+        "Done: inventory as an icon grid, tool belt order, shift+click, hover+Q",
+        "Done: jump on Space, 0.9 m high. The camera does not hop",
+        "Done: the lobby shows your canoe from your last save, as a still sketch",
+        "Done: a feedback menu, and a store for the notes. Built here, not live",
+        "Done: ping the map, a still beam of light in your colour"
+      ],
+      "proof": [
+        "Each finished branch passed its own unit tests, 1433 to 1468",
+        "All nine branches merged: 1802 unit tests and 80 relay tests pass",
+        "The bot plays the identical game with each of them"
+      ],
+      "snags": [
+        "Two merged tests assumed the old save and wire versions. Fixed, seen red",
+        "A jump does not free the Cabin Roofs corner snag",
+        "First browser run, on eight branches: 137 pass, 19 red",
+        "Look, weather, speed, bot and viewer tests all pass",
+        "Red: co-op join, settings, clipping, the inventory, feedback, the lobby sketch",
+        "The lobby sketch and the new Feedback line overlap: a test caught it",
+        "Player 3 has a pale toque: their beam is a warm grey by day",
+        "Feedback has never touched Cloudflare: going live is four steps, yours to start",
+        "Eight builders queue for one test lock on this Mac",
+        "Nobody has watched the arrival card move: yours to judge",
+        "From straight behind, the deck chests hide behind the smoker and forge",
+        "A dropped stack is gone, with no \"are you sure\""
+      ],
+      "pictures": [
+        {
+          "alt": "B on the water: an icon for each station, the workbench menu open",
+          "src": "hub/workbench-pics/r3-stations-pictures-after-b-four-afloat-workbench-1920.jpg"
+        },
+        {
+          "alt": "The arrival card at Steeple Rock",
+          "src": "hub/workbench-pics/r3-arrival-shots-strip-1920-5-hold.jpg"
+        }
+      ],
+      "report": ""
+    },
+    {
+      "when": "Nov 13",
+      "title": "One test run, one fixer, one reviewer, one ask",
+      "state": "done",
+      "asked": "Wait for everything to be done to push anything, or ask me to push.",
+      "built": [
+        "Done: first run 137 pass, 19 red. The fixer made all 19 green",
+        "Done: final tree, all nine branches: 1804 unit, 80 relay, 155 of 156 browser",
+        "The 156th, the bot run, passed twice when run alone",
+        "Done: the review. List 8, look 9, together 8, plays 8, solid 7, friends 7",
+        "Done: the fix round. Take a drop back with Z, the map says how to mark, words fixed",
+        "Done: every test again on the fixed tree: 1864 unit, 87 relay, 163 browser, 0 red",
+        "Done: the second score. List 8, look 9, together 9, plays 8, solid 8, friends 8",
+        "The reviewer says: put it live",
+        "You said yes. It went live the same evening"
+      ],
+      "proof": [
+        "Three of the 19 were game bugs. Each is fixed, with a unit test",
+        "One was live already: writes to a closing connection in co-op",
+        "The bot reaches the Beacon in 89 minutes, 0 fails, 60 frames a second"
+      ],
+      "snags": [
+        "The bot run read 44 frames a second once, with the reviewer busy on this Mac",
+        "Its own work stayed at 2 to 3 ms a frame, so the chip was busy, not the game",
+        "The lobby Feedback line lost its side words, to clear the canoe sketch",
+        "Review: a stack dropped with Q is gone for good. It gets a way back",
+        "Review: nothing on the map says a click marks a spot",
+        "Review: quest 3 names the wrong island, How to Play is behind",
+        "Second review: the Z on the take-back note reads as a 2. Not fixed yet",
+        "Second review: a drop just before a capsize dodges the capsize. Not fixed yet"
+      ],
+      "pictures": [],
+      "report": ""
+    },
+    {
+      "when": "Nov 13",
+      "title": "Round 4: your notes from the Feedback menu",
+      "state": "done",
+      "asked": "Yes to all. And the main menu: can my canoe be the one floating around?",
+      "built": [
+        "You sent notes from the live game. All came through",
+        "Built: Z, I and 5 on a key cap are drawn so they read right",
+        "Built: a drop no longer dodges a capsize",
+        "Built: your saved canoe drifts behind the main menu. The still is gone",
+        "Built: C lists only what your hands can make",
+        "Built: the rain barrel, the fishing place and 16 more are solid",
+        "Built: F at a lit fire opens cooking",
+        "Built: an About panel right of the inventory, a click menu on a tile",
+        "Built: Give a stack to a crewmate standing close",
+        "Built: outline C, a full even line. Your pick",
+        "Built: four coats, one for each person",
+        "You said yes. It went live the next morning",
+        "Built: the rowing. A level carry across the bow, arms ahead of the chest",
+        "Built: a screen to pick who you are, four people"
+      ],
+      "proof": [
+        "The Feedback menu works end to end on the live game",
+        "2579 unit tests and 172 in a browser pass on the final tree",
+        "Six bot runs reach the Beacon, 0 fails",
+        "First review 8 9 9 8 8 7. After the fixes 9 9 9 8 9 8",
+        "The outline samples leave the live look alone: 0 pixels differ"
+      ],
+      "snags": [
+        "A requests feed on this page was started, then cancelled on your word",
+        "A hidden worker is stopped at 30 minutes. They now work in short legs",
+        "In a camp, C has cards that open the fire and the bench. Your call",
+        "Merged, the new stroke did not fit two of the four people. A fixer fitted it",
+        "Your Fable limit ran out mid-round. Opus 5.5 finished it",
+        "With a sheet open in a crew, the health bars hide. Your call"
+      ],
+      "pictures": [],
+      "report": ""
+    },
+    {
+      "when": "Nov 14",
+      "title": "Round 5: four of your open calls",
+      "state": "done",
+      "asked": "Spin a headless opus agent for all of these on high effort. Once done please review the rest and let me know.",
+      "built": [
+        "Crafting rows say the name once. Boil water still says Clean water",
+        "Full screen: a line under Settings, in the lobby and on the pause card",
+        "In a crew, a slim health row stays up behind any open sheet",
+        "Under outline C a paddle is brown wood with a fine edge again",
+        "Kept as they were, on the review's advice: the fire and bench cards in C, and \"Room for 7\""
+      ],
+      "proof": [
+        "2594 unit tests and 172 in a browser pass on the final tree",
+        "Six bot runs reach the Beacon, 0 fails, ending as live does",
+        "Frame rate alone, live against round 5: 59.9 a second both, 12 runs",
+        "Review 9 8 8 8 8: \"put it live as it is\""
+      ],
+      "snags": [
+        "You said go. It went live the same afternoon",
+        "The first review sent it back: the paddle fix cost frames, Boil water lost its words",
+        "The browser run found the slim health row broke the layout test. Fixed in the game, test unchanged",
+        "Under C a figure's arms and legs now take the thin line too. Your call",
+        "A real Esc in full screen can only be tried on your Mac"
+      ],
+      "pictures": [
+        {
+          "alt": "Before: the old pen, the paddle brown with a fine edge",
+          "src": "hub/workbench-pics/review-r5-shots-crop-paddle-today-ashore.jpg"
+        },
+        {
+          "alt": "Round 5: outline C, the paddle wood again, not a black stick",
+          "src": "hub/workbench-pics/review-r5-shots-crop-paddle-c-ashore.jpg"
+        },
+        {
+          "alt": "The campfire: each row names its thing once, Boil water says Clean water",
+          "src": "hub/workbench-pics/review-r5-shots-l2-craft-fire-1366.jpg"
+        },
+        {
+          "alt": "In a crew, the slim health row bottom left beside the open inventory",
+          "src": "hub/workbench-pics/review-r5-shots-l2-crew-inv-1366.jpg"
+        },
+        {
+          "alt": "Your call: under C a figure's limbs take the thin line, the head the bold one",
+          "src": "hub/workbench-pics/review-r5-shots-crop-island-c-trees.jpg"
+        }
+      ],
+      "report": ""
+    },
+    {
+      "when": "Nov 15",
+      "title": "Round 7: the play testers' notes",
+      "state": "done",
+      "asked": "Fix everything but 13, that's future plans. Keep sand.",
+      "built": [
+        "The red flags are off the islands. A name shows once charted",
+        "99 to a stack. Well fed: energy costs half",
+        "The sail fades from 45% to 5% near the wind",
+        "Rain barrels fill with rain, not the clock",
+        "Pin a recipe or a canoe piece: what you have, what is missing",
+        "In a crew, a canoe build asks for a vote",
+        "A new piece is shown to the whole crew, for 6 seconds",
+        "Left on an island: wade in, press F, you are aboard",
+        "A guest's canoe runs on when the line goes quiet"
+      ],
+      "proof": [
+        "2805 unit tests and 178 in a browser pass on the final tree",
+        "Six bot runs reach the Beacon, 0 fails",
+        "Stutter test: frames stood still went 99 to 0 on a 300 ms silence"
+      ],
+      "snags": [
+        "You said make everything live. No review round",
+        "Nobody has tried the vote or the pins in a real crew yet",
+        "Rain barrels were fixed on a best guess of the note",
+        "The bigger first island is built. It waits on a frame rate check",
+        "Old tabs reload once: the co-op wire is version 9"
+      ],
+      "pictures": [
+        {
+          "alt": "A crew vote: the card beside the canoe builder, Yes on Y and No on N",
+          "src": "hub/workbench-pics/r7-vote-shots-l3-voter-builder.jpg"
+        },
+        {
+          "alt": "A pin on each canoe piece in the builder",
+          "src": "hub/workbench-pics/r7-pins-shots-builder-1366.jpg"
+        }
+      ],
+      "report": ""
+    },
     {
       "when": "Dec 8",
       "title": "The revamp, wave A",
@@ -39,13 +1038,331 @@
       ],
       "pictures": [],
       "report": ""
+    },
+    {
+      "when": "Dec 16",
+      "title": "Take your camp with you",
+      "state": "done",
+      "asked": "Build a workshop on one island and carry it to the next.",
+      "built": [
+        "Build a campfire, workbench, smoker and forge on shore.",
+        "Pack nearby stations and unpack them on another island.",
+        "Craft tools ashore and fit upgrades by the beached canoe.",
+        "All four paddlers have new outfits and silhouettes.",
+        "Ink outlines stay steady as the camera turns and zooms."
+      ],
+      "proof": [
+        "3,598 unit tests and 14 targeted browser tests passed.",
+        "Four packed stations survived a reload and the trip between islands."
+      ],
+      "snags": [],
+      "pictures": [],
+      "report": ""
+    },
+    {
+      "when": "Dec 16",
+      "title": "The drawings come to the islands",
+      "state": "done",
+      "asked": "Bring all three art collections into play and smooth the paddlers’ outlines.",
+      "built": [
+        "Redraws, Field Notes and all 25 Atlas studies are in play.",
+        "Look for Odile’s orchard, Wren’s bell and Tink’s forge.",
+        "Empty jars and cut stalks show where you’ve gathered supplies.",
+        "Packed camps ride in the canoe with their owners.",
+        "All four portraits have cleaner ink around hats, coats and boots."
+      ],
+      "proof": [
+        "3,637 unit tests and 75 browser tests passed.",
+        "All 25 island approaches stayed within the drawing budget.",
+        "The forest speedup preserved every pixel in 50 comparison views."
+      ],
+      "snags": [],
+      "pictures": [],
+      "report": ""
+    },
+    {
+      "when": "Dec 17",
+      "title": "A living shore at First Fire",
+      "state": "done",
+      "asked": "Fill the islands with life and let the forest mark the edge of the trail.",
+      "built": [
+        "Watch for loons on the crossing and squirrels along the trail.",
+        "Branches part as you walk into the brush.",
+        "Preview a workbench when you have enough supplies.",
+        "Check which stations will move before you pack camp.",
+        "Follow your position even when you pan across the map."
+      ],
+      "proof": [
+        "Checked 25 landings, 41 landmarks and 232 gathering spots.",
+        "Moved a workbench and packed a separate fire on foot.",
+        "Played the main voyage through to the credits."
+      ],
+      "snags": [],
+      "pictures": [],
+      "report": ""
+    },
+    {
+      "when": "Dec 17",
+      "title": "Bring the crew home",
+      "state": "done",
+      "asked": "Let each paddler build a camp and catch up from shore.",
+      "built": [
+        "Choose a spot and rotate each station with Q or E.",
+        "Wade in and press F to join the canoe.",
+        "A sinking takes passengers back to their last landing.",
+        "Distant trees and ink soften into the lake mist.",
+        "Follow Tom to the Cairn and talk to Dad."
+      ],
+      "proof": [
+        "Moved one fire without disturbing the bench.",
+        "Rejoined a staged canoe over a kilometre away.",
+        "Both paddlers washed up together at Chopping Block."
+      ],
+      "snags": [],
+      "pictures": [],
+      "report": ""
+    },
+    {
+      "when": "Dec 18",
+      "title": "The road to Kettle Lake",
+      "state": "done",
+      "asked": "How did we get to the island with Dad’s canoe?",
+      "built": [
+        "Follow the gravel road from the bridge to the parked wagon.",
+        "Hear Tom’s revised letters and read your own notes alongside them.",
+        "Press K and choose Places to revisit arrival cards.",
+        "Open Tab to check meters and assign food and water.",
+        "Use driftwood, logs or planks for tool handles.",
+        "Watch loons turn away from your bow."
+      ],
+      "proof": [
+        "Sailed the tallest rig under the bridge in both directions.",
+        "Checked all 27 jars and loaded eight older saves.",
+        "Two paddlers tried the last drink. Only one could use it."
+      ],
+      "snags": [],
+      "pictures": [],
+      "report": ""
+    },
+    {
+      "when": "Dec 18",
+      "title": "1.0.928 · A bed for the next island",
+      "state": "done",
+      "asked": "",
+      "built": [
+        "Pack a bed at Shore Camp or sleep under a stopped canoe’s canopy.",
+        "Drag supplies between a pack, cargo and five quick slots.",
+        "Eat or drink from a stack until full.",
+        "Sail and carry the canoe 50% faster.",
+        "Ring Wren’s bell and reach the hoist at The Diggings."
+      ],
+      "proof": [
+        "Otters swim again at Otter Rock."
+      ],
+      "snags": [],
+      "pictures": [],
+      "report": ""
+    },
+    {
+      "when": "Dec 18",
+      "title": "1.0.929 · A map in your hands",
+      "state": "done",
+      "asked": "",
+      "built": [
+        "Zoom and pan while the world keeps moving.",
+        "Follow yellow markers for the main trail and red for side quests.",
+        "See which pickups went into the canoe.",
+        "Revisit releases from the title screen or pause menu.",
+        "Watch the gameplay trailer with English captions."
+      ],
+      "proof": [],
+      "snags": [],
+      "pictures": [
+        {
+          "src": "hub/workbench-pics/beta-map.jpg",
+          "alt": "The lake map open at Bell Dock with the next quest marked in yellow."
+        }
+      ],
+      "report": ""
+    },
+    {
+      "when": "Dec 18",
+      "title": "1.0.930 · The first crossing",
+      "state": "done",
+      "asked": "",
+      "built": [
+        "Learn paddling, map, quest and pack shortcuts on the way to First Fire.",
+        "Read 27 revised letters and hear the paddler’s replies.",
+        "Move 50% faster when carrying the canoe alone.",
+        "Clear the workbench reminder after 15 seconds at Pointer Landing."
+      ],
+      "proof": [],
+      "snags": [],
+      "pictures": [],
+      "report": ""
+    },
+    {
+      "when": "Dec 19",
+      "title": "The game jam submission",
+      "state": "done",
+      "asked": "",
+      "built": [
+        "Submitted the game with private trips for one to four paddlers.",
+        "Added platform invitations, player names, pause and mute."
+      ],
+      "proof": [
+        "The submitted game is archived. New updates go to the beta site."
+      ],
+      "snags": [],
+      "pictures": [],
+      "report": ""
+    },
+    {
+      "when": "Dec 21",
+      "title": "1.0.931 · New ink on the lakes",
+      "state": "done",
+      "asked": "",
+      "built": [
+        "Open the notebook for 20 new place prints.",
+        "Look for ten redrawn landmarks, from the bedroll to the struck pine.",
+        "See the new planter, rain catcher and firebox aboard the canoe.",
+        "Inspect eight pairs of close-ups in the canoe guide.",
+        "Compare 118 before-and-after studies, including 25 island miniatures."
+      ],
+      "proof": [
+        "Checked every pair and all 55 rotating views.",
+        "The planter clears the tin trunk while sailing and ashore.",
+        "The firebox leaves room for the forward paddler to bail."
+      ],
+      "snags": [],
+      "pictures": [
+        {
+          "src": "hub/workbench-pics/beta-place.jpg",
+          "alt": "The new tripod and pot at First Fire, between the bench and lean-to."
+        },
+        {
+          "src": "hub/workbench-pics/beta-upgraded.jpg",
+          "alt": "A fully fitted canoe under sail with the planter on the starboard deck."
+        }
+      ],
+      "report": ""
     }
   ],
-  "calls": [],
-  "snags": [],
-  "numbers": [],
-  "left": [],
-  "yours": [],
+  "calls": [
+    "3D, camera behind the canoe",
+    "Desktop only, with keyboard and mouse",
+    "Light survival, no enemies",
+    "Look B2: Ink & Wash, sharp",
+    "Nothing on screen may shimmer",
+    "The player never goes blurry",
+    "Fable 5.2 only",
+    "Co-op: rules now, network after",
+    "One shared canoe, crew of four",
+    "A found tool works for everyone",
+    "F acts, L is the lantern",
+    "Scavenging takes one press",
+    "Private repo, public play link",
+    "Stop after weather and the co-op groundwork",
+    "Keep it local until I test",
+    "Headless tests, one at a time",
+    "Sonnet for the asset viewer",
+    "The viewer is public at /viewer",
+    "Nothing into main without my yes",
+    "Test once, at the end",
+    "As many builders as have separate files",
+    "Workers compact at 40% context",
+    "Fable 5.2 on high for builders",
+    "Push it live, the Z can wait",
+    "One headless Opus agent for my open calls, on high effort",
+    "Review the rest, then I look it over before it goes live"
+  ],
+  "snags": [
+    "Wrong model alias at the start. Caught and switched to Fable 5.2",
+    "The hub address died when the Mac changed networks. Now on Tailscale",
+    "One worker got three jobs in one. Jobs are cut smaller now",
+    "An internet outage stalled a worker for 30 minutes",
+    "My deploy smoke test matched the wrong words. It reads the panel now",
+    "I misread the Cloudflare sign-in. One failed run, nothing published",
+    "I pushed a hub line its own check rejects. Fixed on the next commit",
+    "One browser test run hung for 10 minutes. Cause not found",
+    "A sound warning on 24 kHz headsets. Fixed",
+    "A pixel test failed 1 run in 4. The graphics chip, not the game",
+    "The bot test failed once on a busy Mac. Same code passed when quiet",
+    "The work account ran out overnight. The morning target was missed",
+    "Four sessions tested at once and the Mac froze. Now one test at a time",
+    "The Mac slept in the middle of a test, twice",
+    "Claude Code's install broke on Nov 12. No new worker until it is repaired",
+    "A builder waited 43 minutes on me: my watcher missed its line. Fixed and tested",
+    "My workbench words ran off a phone screen. The deploy's own check stopped it",
+    "Closing a finished worker can cut a test run it left going. Workers now wait for their own runs"
+  ],
+  "numbers": [
+    {
+      "label": "Commits",
+      "value": "918"
+    },
+    {
+      "label": "Worker runs",
+      "value": "135"
+    },
+    {
+      "label": "Unit tests",
+      "value": "4021"
+    },
+    {
+      "label": "Browser tests this round",
+      "value": "225"
+    },
+    {
+      "label": "Lines of game code",
+      "value": "53,000"
+    },
+    {
+      "label": "Issues",
+      "value": "12, 4 closed"
+    },
+    {
+      "label": "Deploys",
+      "value": "14"
+    },
+    {
+      "label": "Agent hours",
+      "value": "27 by Nov 13 morning"
+    },
+    {
+      "label": "Cost at API list prices",
+      "value": "$637 by Nov 13 morning"
+    }
+  ],
+  "left": [
+    {
+      "what": "The Cloudflare rate rule in front of the relay",
+      "hours": "yours"
+    },
+    {
+      "what": "Your calls from the review: sleep, the beam by day, the spruce, the birches",
+      "hours": "yours"
+    },
+    {
+      "what": "Play with a friend on two computers",
+      "hours": "yours"
+    }
+  ],
+  "yours": [
+    "Under C, a figure's arms and legs take the thin line beside a bold head",
+    "Full screen: press Esc once, then again, on your Mac",
+    "Boil water reads \"Boil water Clean water\", no colon: fine?",
+    "The map sheet sits 12 px over the tool belt at 1366 (older than round 5)",
+    "The arrival card: watch it once, Animated and Still",
+    "How walking and the jump feel in your hands",
+    "Chests: the names, the costs, and how they sit on the deck",
+    "The ping beam: bold enough by day, far away?",
+    "Your line \"sleep is at the campfire not the tent\": built as sleep only at a bed",
+    "A spruce hides you while you gather from it",
+    "Home Knoll birches give bark now, so the first voyage is optional",
+    "Host a crew and send the link to a friend on another computer",
+    "Storm, sound and motion: still yours to judge"
+  ],
   "links": [
     {
       "title": "Play the game",
@@ -54,6 +1371,22 @@
     {
       "title": "The asset viewer",
       "href": "https://portage.sigouin.net/viewer/"
+    },
+    {
+      "title": "Asset library",
+      "href": "https://portage.sigouin.net/viewer/library"
+    },
+    {
+      "title": "Before and after",
+      "href": "https://portage.sigouin.net/art-comparisons"
+    },
+    {
+      "title": "Captioned trailer",
+      "href": "https://portage.sigouin.net/trailer"
+    },
+    {
+      "title": "Player feedback",
+      "href": "https://portage.sigouin.net/feedback"
     },
     {
       "title": "A crew of four",
@@ -70,10 +1403,6 @@
     {
       "title": "Co-op, tab two: join",
       "href": "https://portage.sigouin.net/?join=lake&name=Sam"
-    },
-    {
-      "title": "The hub: everything else",
-      "href": "index.html"
     },
     {
       "title": "GitHub repo",

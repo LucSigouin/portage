@@ -1,11 +1,21 @@
-/** Wording shared by every view model: names, key labels, "needs 3 more plank". */
+/** Wording shared by every view model: names, key labels, "needs 3 more planks". */
 import { ATTACHMENTS, HULL_TIERS, ITEMS, STATIONS, TUNING } from '../../data/index.ts';
 import type { FlagId, ItemId } from '../../data/index.ts';
 import type { KeyBindings, InputAction } from '../../settings/index.ts';
-import type { FailureReason, Missing } from '../../sim/index.ts';
+import type { FailureReason, GameState, Missing } from '../../sim/index.ts';
 import type { RefusalReason } from '../panels.ts';
 
 export const itemName = (itemId: ItemId): string => ITEMS[itemId].name;
+
+/** Both the scoop animation ashore and the gauge afloat must wait for the
+ * actual crossing before they show 10%. Keep ordinary rounding thereafter. */
+export function waterPercent(state: GameState): number {
+  const level = state.canoe.waterLevel;
+  const rounded = Math.round(level);
+  const first = state.quests.bail_out;
+  return rounded === TUNING.canoe.firstBailLevel && level > rounded
+    && first.status === 'active' && !first.progress[0] ? rounded + 1 : rounded;
+}
 
 /** "3 x Plank". */
 export const countedName = (itemId: ItemId, count: number): string => `${count} x ${itemName(itemId)}`;
@@ -25,20 +35,33 @@ export function recipeOutputText(recipeName: string, itemId: ItemId, count: numb
 }
 
 export const FLAG_SOURCES: Record<FlagId, string> = {
+  hourglass_fish: 'the red fish sign on the Hourglass Portage',
+  loon_seen: 'the loon at Trout Dam',
+  wren_heard: 'the evening bell at Bell Dock',
+  pilot_log: 'the ranger’s log',
+  pilot_tin: 'the pilot’s tin',
   wren_taught_sailcloth: 'Wren to teach you',
   wren_gave_cloth: 'a word with Wren',
+  tink_signal: 'the clicks on Tink’s set',
   tink_gave_wrench: 'a word with Tink',
   odile_gave_welcome: 'a word with Odile',
   beacon_lit: 'the signal fire lit',
+  dad_found: 'remembering Dad at the Cairn',
   tom_found: 'a word with Tom',
   plane_passed: 'the plane over the fire',
 };
 
-/** Each thing still missing, as a short phrase: "3 more plank", "hammer", "the bench". */
+/** Each thing still missing, as a short phrase: "3 more planks", "hammer", "the bench". */
 export function missingParts(missing: Missing | null): string[] {
   if (!missing) return [];
   const parts: string[] = [];
-  for (const { itemId, count } of missing.items) parts.push(`${count} more ${itemName(itemId).toLowerCase()}`);
+  for (const { itemId, count } of missing.items) {
+    const material = itemName(itemId).toLowerCase();
+    const plural = count > 1 && (itemId === 'log' || itemId === 'plank');
+    parts.push(itemId === 'driftwood' && missing.handleWood
+      ? 'any wood (driftwood, log or plank)'
+      : `${count} more ${material}${plural ? 's' : ''}`);
+  }
   for (const toolId of missing.tools) parts.push(itemName(toolId).toLowerCase());
   if (missing.station) parts.push(missing.station === 'hands' ? 'free hands' : `the ${STATIONS[missing.station].name.toLowerCase()}`);
   if (missing.hullTier !== null) parts.push(`the ${HULL_TIERS[missing.hullTier].name.toLowerCase()}`);
@@ -47,7 +70,7 @@ export function missingParts(missing: Missing | null): string[] {
   return parts;
 }
 
-/** "Needs 3 more plank, hammer", or an empty string when nothing is missing. */
+/** "Needs 3 more planks, hammer", or an empty string when nothing is missing. */
 export function needsText(missing: Missing | null): string {
   const parts = missingParts(missing);
   return parts.length > 0 ? `Needs ${parts.join(', ')}` : '';
@@ -69,12 +92,14 @@ const FAILURE_TEXT: Record<FailureReason, string> = {
   inventory_full: 'No room.',
   hull_at_maximum: 'The hull is as good as it gets.',
   already_built: 'Already built.',
+  finish_locked: 'Find this design on the lake first.',
   canoe_not_beached: 'Beach the canoe first.',
   not_at_canoe: 'Go to the canoe first.',
   not_aboard: 'You need to be aboard.',
   already_aboard: 'You are already aboard.',
   no_shore_in_reach: 'No shore in reach.',
   item_not_held: 'You do not have that.',
+  already_full: 'Already full.',
   not_edible: 'You cannot eat that.',
   not_drinkable: 'You cannot drink that.',
   no_water_in_reach: 'No water in reach.',

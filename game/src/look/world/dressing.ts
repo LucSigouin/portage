@@ -17,15 +17,17 @@ import { dressingAnchors } from '../../sim/solids.ts';
 import type { DressingAnchor } from '../../sim/solids.ts';
 import { KIND } from '../b2/detail.js';
 import { snag, whitePine } from '../b2/flora.js';
-import { Builder } from '../b2/geo.js';
+import { Builder, nextId } from '../b2/geo.js';
 import type { Triple } from '../b2/geo.js';
-import { PAL } from '../b2/palette.js';
+import { canopyMaterial, cutawayMaterial, mistMaterial, PAL } from '../b2/palette.js';
 import { DAY, DUSK, NIGHT } from '../daylight.ts';
+import { nearGroundAt } from '../ground.ts';
 import type { Direction } from '../daylight.ts';
 import { presetIdFor } from '../presets.ts';
 import { instancedMesh } from '../props.ts';
 import type { InstanceTransform } from '../props.ts';
 import { hashText, seededRandom } from '../scatter.ts';
+import { splitStone } from './granite.ts';
 import { PEN, TONE } from './kit.ts';
 
 export interface Dressing {
@@ -55,16 +57,21 @@ export function disposeDressing(): void {
 /** A crag: a few frost-split blocks leaning on each other. `variant` 0 has moss on its head. */
 function crag(builder: Builder, variant: number, tones: readonly string[]): void {
   const random = seededRandom(400 + variant);
+  // Break the skyline around a high centre, keeping the seeded feet of every block.
+  const profiles = [
+    ['moss', 'shelf', 'quartz'],
+    ['bare', 'quartz', 'shelf', 'bare'],
+    ['shelf', 'shelf', 'bare', 'quartz', 'bare'],
+  ] as const;
   for (let block = 0; block < 3 + variant; block += 1) {
     const width = 1.7 + random() * 1.6;
     const height = 1.4 + random() * 1.7;
     const depth = 1.4 + random() * 1.3;
     const x = (random() - 0.5) * 2.8;
     const z = (random() - 0.5) * 2.2;
-    builder.box(width, height, depth, tones[block % tones.length], {
-      pos: [x, height / 2 - 0.5 + (block % 2) * 0.3, z], rot: [(random() - 0.5) * 0.4, random() * 3, (random() - 0.5) * 0.4], kind: KIND.STONE,
-    });
-    if (variant === 0 && block === 0) builder.box(width * 0.7, 0.08, depth * 0.7, PAL.moss, { pos: [x, height - 0.16, z], rot: [0, 0.4, 0], kind: KIND.PLAIN });
+    splitStone(builder, width, height, depth, tones[block % tones.length], {
+      pos: [x, height / 2 - 0.5 + (block % 2) * 0.3, z], rot: [(random() - 0.5) * 0.4, random() * 3, (random() - 0.5) * 0.4],
+    }, profiles[variant][block]);
   }
 }
 
@@ -244,6 +251,42 @@ export function fogKeeper(regionId: RegionId, bank: { x: number; z: number }): s
   return keeper;
 }
 
+/** A hewn fingerboard, with a coat of ochre and red paint on both faces.
+ * The broken tip of the post and its white blaze show above the bank. */
+function signboard(b: Builder): void {
+  const post = nextId(), panel = nextId();
+  const oak = { kind: KIND.WOOD, id: post };
+  const pigment = { kind: KIND.PAINT, id: panel };
+  b.beam([-.078, -.47, 0], [-.133, 1.51, 0], .113, '#784435', { ...oak, r2: .088 }, 7);
+  b.beam([-.133, 1.494, 0], [-.157, 1.563, 0], .088, '#dfa663', { ...oak, r2: .061 }, 7);
+  for (const y of [.63, .79]) b.cyl(.115, .113, .092, y < .7 ? '#fff1c4' : '#bc3823',
+    { pos: [-.109, y, 0], id: post, kind: KIND.PAINT }, 7);
+  const board = new THREE.Shape();
+  board.moveTo(-.688, -.21);
+  board.lineTo(-.696, .181);
+  board.lineTo(.422, .258);
+  board.lineTo(.812, .019);
+  board.lineTo(.478, -.224);
+  board.closePath();
+  // Two faces sandwich the post. The paint on the far side must read
+  // just as clearly from a canoe as from the top of the trail.
+  const cut = new THREE.ExtrudeGeometry(board, { depth: .092, bevelEnabled: false });
+  for (const z of [-.162, .07]) b.add(cut, '#f3b841', { pos: [0, 1.176, z], ...pigment });
+  cut.dispose();
+  for (const face of [-1, 1]) {
+    const side = (z: number) => (z + .105) * face;
+    const ink = { ...PEN, kind: KIND.PAINT };
+    b.box(.955, .123, .016, '#ad3421', { pos: [-.018, 1.181, side(.064)], rot: [0, 0, .031], ...ink });
+    for (const s of [-1, 1]) {
+      b.box(.343, .104, .017, '#ad3421', { pos: [.385, 1.19 + s * .069, side(.065)], rot: [0, 0, -.58 * s], ...ink });
+      b.box(.95, .029, .016, '#fff2bb', { pos: [-.141, 1.18 + s * .167, side(.064)], rot: [0, 0, .03 + .028 * s], ...ink });
+    }
+    for (const y of [1.084, 1.286]) b.cyl(.033, .03, .022, '#54372e', { pos: [-.579, y, side(.062)], rot: [Math.PI / 2, 0, 0], ...PEN }, 6);
+  }
+  for (const s of [-1, 1]) b.sphere(.17, s > 0 ? '#897c66' : '#8a905f',
+    { pos: [-.096 + s * .119, .005, .023], scale: [1, .89, 1.08], kind: KIND.STONE }, 5);
+}
+
 export function dressIsland(island: IslandDefinition): Dressing {
   const always = group();
   const close = group();
@@ -262,10 +305,16 @@ export function dressIsland(island: IslandDefinition): Dressing {
     counts[name] = (counts[name] ?? 0) + transforms.length;
     if (transforms.length === 0) return;
     const mesh = instancedMesh(geometry, transforms, seed + salt);
+    if (name === 'crag' || name === 'trail_sign') mesh.material = cutawayMaterial;
+    if (name === 'signal_pine') mesh.material = canopyMaterial;
+    if (name === 'fog_heap') mesh.material = mistMaterial;
     mesh.name = name;
     target.add(mesh);
   };
 
+  const signs = anchors.filter(a => a.kind === 'trail_sign')
+    .map(({ x, z, yaw, scale }) => ({ x, z, y: nearGroundAt(x, z), yaw, scale }));
+  if (signs.length) add(close, 'trail_sign', shape('trail_sign', 2480, signboard), signs, 80);
   // Steep ground is rocky: crags on the slopes of any high island.
   if (island.peakHeight >= 20) {
     const tones = preset === 'ridge' ? ['#a7a6a6', '#b4a9a6', '#8f9092'] : ['#b3aba3', '#c3a79c', '#a59f9b'];

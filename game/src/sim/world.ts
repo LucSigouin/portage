@@ -7,6 +7,8 @@ import { HULL_TIERS } from '../data/canoe.ts';
 import { TUNING } from '../data/tuning.ts';
 import { ISLANDS, QUARRY_BENCHES, REGIONS_BY_ID, VALLEY_HALF_WIDTH, WAVE_TABLE, spotPosition } from '../data/world.ts';
 import { countryCurrent, countryHeight, countryRegion, countryRoughness, placeAt, placeLanding, placeNear, walkable } from './country.ts';
+import { BRIDGE, bridgeFloor, onBridge } from '../data/road.ts';
+import { deckHeight, dockOverlap, onGangway } from './dock.ts';
 import type { Vector3 } from './types.ts';
 
 const smoothstep = (value: number): number => {
@@ -153,20 +155,21 @@ function benchTopAt(x: number, z: number): number | null {
 }
 
 /**
- * The height feet stand at, metres: the terrain, or the flat top of a quarry bench where one is
+ * The height feet stand at, metres: the terrain, Wren's boards or the flat top of a quarry bench where one is
  * drawn on it. `terrainHeight` stays the smooth hill the look models its ground and fits its
  * landmarks from; this is what walking, climbing and standing go by, so a bench's face is a wall
  * and its top is a floor.
  */
 export function groundHeight(x: number, z: number): number {
   const height = terrainHeight(x, z);
+  if (onBridge(x, z)) return Math.max(height, bridgeFloor(z));
   const bench = benchTopAt(x, z);
-  return bench !== null && bench > height ? bench : height;
+  return bench !== null && bench > height ? bench : deckHeight(x, z, height);
 }
 
 /** The old name of `placeAt`: the place a point is on or right beside, or null. */
 export function islandAt(x: number, z: number): IslandId | null {
-  return placeAt(x, z);
+  return onGangway(x, z) ? 'steeple_rock' : placeAt(x, z);
 }
 
 /** The old name of `placeNear`: the place closest to a point. */
@@ -223,7 +226,19 @@ export function hullGrounding(x: number, z: number, heading: number, hullTier: n
     terrainHeight(x, z),
     terrainHeight(x - forward.x * reach, z - forward.z * reach),
   );
-  return ground + dimensions.draft;
+  const depth = Math.max(ground + dimensions.draft, dockOverlap(x, z, heading, dimensions.length, dimensions.beam));
+  if (z < BRIDGE.north - 5 || z > BRIDGE.south + 5 || Math.abs(x - BRIDGE.x) > 8) return depth;
+  // Each ramp rests on a solid timber crib. Test both sets of rectangle axes, keeping
+  // the whole central opening free, including boats threading the gap diagonally.
+  const dx = x - BRIDGE.x, a = Math.abs(forward.x), b = Math.abs(forward.z);
+  const w = BRIDGE.halfWidth, d = BRIDGE.ramp / 2;
+  const l = dimensions.length / 2, r = dimensions.beam / 2;
+  const overlap = (dz: number): number => Math.min(
+    w + a * l + b * r - Math.abs(dx), d + b * l + a * r - Math.abs(dz),
+    l + a * w + b * d - Math.abs(dx * forward.x + dz * forward.z),
+    r + b * w + a * d - Math.abs(dx * forward.z - dz * forward.x),
+  );
+  return Math.max(depth, overlap(z - BRIDGE.north - d), overlap(z - BRIDGE.south + d));
 }
 
 /** Where a canoe run straight up an island's landing beach comes to rest. */

@@ -1,0 +1,153 @@
+{
+  "done": true,
+  "text": "PORTAGE PERFORMANCE READOUT\nBuild: 5292a0c (2026-12-15) with uncommitted changes, built, three.js 187\nRun: Thu Dec 17 2026 22:25:04 GMT-0500, took 31 s, test switches: none\n\nTHIS COMPUTER\nGraphics chip: ANGLE (Apple, ANGLE Metal Renderer: Apple M5, Unspecified Version)\nChip maker: Google Inc. (Apple)\nDrawn by software, not a chip: no\nBrowser: HeadlessChrome 153 on macOS (version 27.2.1, arm 64-bit)\nProcessors: 10. Memory: 16 GB or more. Power: plugged in.\nWindow: 1920 x 1080. Screen: 1920 x 1080. Screen density: 1.\nCanvas: 1920 x 1080 real pixels. World drawn at 1920 x 1080.\nScreen refresh: 60 Hz, measured (16.7 ms apart).\nWebGL: WebGL 2.0 (OpenGL ES 3.0 Chromium)\nWebGL limits: largest texture 16384, largest buffer 16384, samples 8, targets at once 8.\nWebGL extras: float targets yes, half-float targets yes, shader precision 23 bits, power asked for: high-performance.\n\nTHE GAME BY ITSELF (default settings: High preset, cap 60 a second, 20 seconds)\nFrames a second, every 2 s: 59 54 60 45 46 44 43 46 55 60\nLadder rung, every 2 s: 0 0 0 0 0 1 2 3 3 3\nAverage: 51.0 frames a second. Most the cap lets through on this screen: 60.\nLadder: 10.6 s rung 0 to 1, 12.6 s rung 1 to 2, 14.7 s rung 2 to 3. Ended on rung 3, shed: weather detail off, reflections 67%.\nTime between frames: middle 16.7 ms, 95th 33.4 ms, 99th 49.9 ms, worst 450 ms.\nFrames over 33 ms: 127 of 1019. Over 50 ms: 9.\nThe page's own script in a frame: middle 12.2 ms, 95th 23.5 ms, worst 465 ms.\nOne frame: 358 draw calls, 1.16 million triangles.\n\nHONEST COST OF ONE FRAME (frames drawn back to back and waited for, not held to the screen)\nTop quality (High, rung 0): 21.4 ms a frame (batches 10.4 to 29.5), up to 47 a second. 137 frames. World 1920 x 1080.\nLowest rung (High, rung 11): 6.2 ms a frame (batches 4.7 to 16.4), up to 161 a second. 396 frames. World 960 x 540.\nLow preset (Low, rung 0): 8.5 ms a frame (batches 6.7 to 15.8), up to 117 a second. 316 frames. World 1440 x 810.\n\nIN SHORT\nTo hold 60 a second a frame may take 16.7 ms.\nTop quality: 21.4 ms, too slow. Lowest rung: 6.2 ms, fits. Low preset: 8.5 ms, fits.\nBy itself the game ran at 51 a second and ended on rung 3.\n\nNotes: none.\nBrowser's full name: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/153.0.8010.12 Safari/537.36",
+  "data": {
+    "build": "5292a0c (2026-12-15) with uncommitted changes, built",
+    "three": "187",
+    "when": "Thu Dec 17 2026 22:25:04 GMT-0500",
+    "tookSeconds": 31.26339999997616,
+    "switches": [],
+    "environment": {
+      "chip": "ANGLE (Apple, ANGLE Metal Renderer: Apple M5, Unspecified Version)",
+      "chipMaker": "Google Inc. (Apple)",
+      "softwareDrawing": false,
+      "browser": "HeadlessChrome 153",
+      "system": "macOS (version 27.2.1, arm 64-bit)",
+      "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/153.0.8010.12 Safari/537.36",
+      "processors": 10,
+      "memoryGigabytes": 16,
+      "power": "plugged in",
+      "windowWidth": 1920,
+      "windowHeight": 1080,
+      "screenWidth": 1920,
+      "screenHeight": 1080,
+      "density": 1,
+      "canvasWidth": 1920,
+      "canvasHeight": 1080,
+      "webgl": {
+        "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+        "largestTexture": 16384,
+        "largestBuffer": 16384,
+        "samples": 8,
+        "targetsAtOnce": 8,
+        "floatTargets": true,
+        "halfFloatTargets": true,
+        "precisionBits": 23,
+        "powerPreference": "high-performance"
+      }
+    },
+    "refresh": {
+      "hertz": 59.88023952095874,
+      "milliseconds": 16.699999999999818
+    },
+    "capAllows": 59.88023952095874,
+    "worldWidth": 1920,
+    "worldHeight": 1080,
+    "watched": {
+      "seconds": 20,
+      "preset": "High",
+      "cap": 60,
+      "spanSeconds": 2,
+      "framesPerSecond": [
+        58.5,
+        54,
+        59.5,
+        44.5,
+        46,
+        43.5,
+        42.5,
+        46,
+        55,
+        60
+      ],
+      "rungs": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        2,
+        3,
+        3,
+        3
+      ],
+      "average": 50.95203808152326,
+      "changes": [
+        {
+          "seconds": 10.556400000035763,
+          "from": 0,
+          "to": 1
+        },
+        {
+          "seconds": 12.623000000035761,
+          "from": 1,
+          "to": 2
+        },
+        {
+          "seconds": 14.706200000035762,
+          "from": 2,
+          "to": 3
+        }
+      ],
+      "endRung": 3,
+      "shed": "shed: weather detail off, reflections 67%",
+      "frameTimes": {
+        "count": 1019,
+        "middle": 16.700000000000728,
+        "p95": 33.39999999999782,
+        "p99": 49.899999999999636,
+        "worst": 450,
+        "over33": 127,
+        "over50": 9
+      },
+      "script": {
+        "count": 1020,
+        "middle": 12.199999988079071,
+        "p95": 23.5,
+        "p99": 48.30000001192093,
+        "worst": 464.7000000476837,
+        "over33": 15,
+        "over50": 9
+      },
+      "drawCalls": 358,
+      "triangles": 1159317
+    },
+    "costs": [
+      {
+        "name": "Top quality",
+        "preset": "High",
+        "rung": 0,
+        "milliseconds": 21.416666666666668,
+        "quickest": 10.363636363636363,
+        "slowest": 29.5,
+        "frames": 137,
+        "worldWidth": 1920,
+        "worldHeight": 1080
+      },
+      {
+        "name": "Lowest rung",
+        "preset": "High",
+        "rung": 11,
+        "milliseconds": 6.204166668156783,
+        "quickest": 4.679166667163372,
+        "slowest": 16.400000035762787,
+        "frames": 396,
+        "worldWidth": 960,
+        "worldHeight": 540
+      },
+      {
+        "name": "Low preset",
+        "preset": "Low",
+        "rung": 0,
+        "milliseconds": 8.533333331346512,
+        "quickest": 6.731578946113586,
+        "slowest": 15.799999952316284,
+        "frames": 316,
+        "worldWidth": 1440,
+        "worldHeight": 810
+      }
+    ],
+    "notes": []
+  }
+}

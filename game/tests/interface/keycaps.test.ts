@@ -10,7 +10,7 @@ import type { PanelModel, ToastModel } from '../../src/client/contracts.ts';
 import { buildHowToPlayPanel, buildHudModel, buildInventoryPanel } from '../../src/client/viewmodels/index.ts';
 import { buildSettingsPanel } from '../../src/client/viewmodels/settings.ts';
 import { takeBackAction } from '../../src/client/viewmodels/takeback.ts';
-import { BOTTLES, TOOL_IDS } from '../../src/data/index.ts';
+import { BOTTLES } from '../../src/data/index.ts';
 import { createDefaultSettings } from '../../src/settings/index.ts';
 import { collectText } from '../../src/interface/dom.ts';
 import type { ViewChild, ViewNode } from '../../src/interface/dom.ts';
@@ -19,7 +19,7 @@ import { QUICK_PRESS_HINT } from '../../src/interface/inventoryview.ts';
 import { DRAWN_KEY_SIGNS, keyFace, keyedText } from '../../src/interface/keycaps.ts';
 import { toastActionView } from '../../src/interface/takeback.ts';
 import { hintView, hotbarView, panelView, promptView, toastsView } from '../../src/interface/views.ts';
-import { give, newGame, standOn } from '../support.ts';
+import { newGame, standOn } from '../support.ts';
 import { addPlayer } from '../../src/sim/step.ts';
 import { toastForEvent, ToastQueue } from '../../src/client/viewmodels/toasts.ts';
 
@@ -118,31 +118,31 @@ describe('every place a key is named', () => {
     expect(drawn([toastActionView(takeBackAction(1, false))])).toEqual([]);
   });
 
-  it('How to Play: the take-back cap and the fifth tool\'s cap are drawn, and so is any key bound to Z or I', () => {
+  it('How to Play: the take-back cap and the fifth quick slot cap are drawn, and so is any key bound to Z or I', () => {
     const settings = createDefaultSettings();
     const page = (): ViewNode[] => panelView({ title: 'How to Play', close: CLOSE, ...buildHowToPlayPanel(settings) });
     const caps = withClass(page(), 'iw-key');
     expect(caps.map((cap) => words([cap]))).toContain('Z');
-    // Down the page: "Tools 1 to 5", then "Take a drop back".
-    expect(drawn(page())).toEqual(['5', 'Z']);
+    // The take-back key comes before the quick slots under Staying alive.
+    expect(drawn(page())).toEqual(['Z', '5']);
     for (const cap of caps) expect(drawn([cap]), words([cap])).toEqual(DRAWN.includes(words([cap])) ? [words([cap])] : []);
     settings.controls.keyBindings.bail = ['KeyI'];
     settings.controls.keyBindings.jump = ['KeyZ', 'Space'];
     expect(drawn(page()).sort()).toEqual(['5', 'I', 'Z', 'Z']);
   });
 
-  it('the prompt and the tool belt', () => {
+  it('the prompt and the quick slots', () => {
     expect(drawn(promptView({ text: 'Board the canoe', keyLabel: 'Z', mode: 'press' }))).toEqual(['Z']);
     expect(drawn(promptView({ text: 'Board the canoe', keyLabel: 'F', mode: 'press' }))).toEqual([]);
-    const slot = { number: 1, keyLabel: 'I', toolId: null, itemId: null, name: '', selected: false, intent: null };
+    const slot = { number: 1, keyLabel: 'I', keyCodes: [], itemId: null, name: '', count: 0, intent: null };
     const belt = hotbarView([slot, { ...slot, number: 2, keyLabel: '2' }, { ...slot, number: 5, keyLabel: '5' }]);
     expect(drawn(belt)).toEqual(['I', '5']);
     expect(words(belt)).toBe('I25');
   });
 
-  it('the tool belt: a slot that holds a tool has its number drawn too', () => {
+  it('a stocked quick slot has its number drawn too', () => {
     const state = newGame();
-    for (const tool of TOOL_IDS) give(state, tool);
+    state.players[0].quickSlots = (['berries', 'clean_water', 'apple', 'stew', 'smoked_fish'] as const).map(itemId => ({ itemId, count: 1 }));
     const belt = hotbarView(buildHudModel(state, createDefaultSettings(), 0).hotbar);
     const held = find(belt, (node) => node.tag === 'button');
     expect(held).toHaveLength(5);
@@ -153,7 +153,7 @@ describe('every place a key is named', () => {
   it('the settings: a key bound to Z or I is drawn on its cap, and in the note that says so', () => {
     const settings = createDefaultSettings();
     const page = (notice: string): ViewNode[] => panelView({ title: 'Settings', close: CLOSE, ...buildSettingsPanel(settings, 'controls', null, notice, 'Version test') });
-    // Out of the box the fifth tool's key is the only such sign.
+    // Out of the box the fifth quick slot's key is the only such sign.
     expect(drawn(page(''))).toEqual(['5']);
     settings.controls.keyBindings.bail = ['KeyZ'];
     settings.controls.keyBindings.lantern = ['KeyL', 'KeyI'];
@@ -304,6 +304,7 @@ describe('a crewmate named I or Z gets no key box', () => {
         { type: 'item_lost', itemId: 'plank', count: 5, container: 'backpack', givenTo: mate.id, playerId: 0 },
         { type: 'spot_marked', who: mate.id },
         { type: 'crew_changed', who: mate.id, change: 'joined' },
+        { type: 'crew_changed', who: mate.id, change: 'away' },
         { type: 'crew_changed', who: mate.id, change: 'back' },
       ] as unknown as Parameters<typeof toastForEvent>[0][];
       const queue = new ToastQueue();
@@ -312,10 +313,20 @@ describe('a crewmate named I or Z gets no key box', () => {
         expect(input, event.type).not.toBeNull();
         expect(input!.text).toContain(name);
         queue.add(input!);
+        // Check the name while each status is on screen, before the next
+        // change for this seat replaces it.
+        const current = toastsView(queue.models());
+        expect(drawn(current)).toEqual([]);
+        expect(words(current)).toContain(input!.text);
+        if (event.type === 'crew_changed' && event.change === 'joined') {
+          expect(words(current)).toContain(`${name} joined the crew`);
+        }
       }
       const view = toastsView(queue.models());
-      expect(drawn(view)).toEqual([]);
-      expect(words(view)).toContain(`${name} joined the crew`);
+      expect(words(view)).toContain(`${name} is back`);
+      expect(words(view)).not.toContain(`${name} is away`);
+      expect(words(view)).not.toContain(`${name} joined the crew`);
+      expect(words(view)).toContain(`${name} marked a spot on the map`);
     });
   }
 });

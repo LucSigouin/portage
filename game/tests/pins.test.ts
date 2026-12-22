@@ -54,6 +54,22 @@ describe('a pinned recipe', () => {
     expect(recipes(state)).toEqual(['pitch', 'charcoal', 'stone_knife']);
   });
 
+  it('reclaims a finished tool slot before evicting a useful older recipe from a save', () => {
+    const state = newGame();
+    for (const recipeId of ['rope', 'stone_knife', 'pitch'] as const) {
+      dispatch(state, { type: 'pin_recipe', recipeId, pinned: true });
+    }
+    give(state, 'stone_knife');
+    const loaded = deserialize(serialize(state, 0));
+    if (!loaded.ok) throw new Error('did not load');
+    expect(recipes(loaded.state)).toEqual(['rope', 'stone_knife', 'pitch']);
+    expect(dispatch(loaded.state, { type: 'pin_recipe', recipeId: 'charcoal', pinned: true }).ok).toBe(true);
+    expect(recipes(loaded.state)).toEqual(['rope', 'pitch', 'charcoal']);
+    expect(dispatch(loaded.state, { type: 'pin_recipe', recipeId: 'stone_knife', pinned: true }))
+      .toMatchObject({ ok: false, reason: 'already_built' });
+    expect(recipes(loaded.state)).toEqual(['rope', 'pitch', 'charcoal']);
+  });
+
   it('is the player\'s own: a crewmate\'s list does not change', () => {
     const state = newGame();
     const mate = addPlayer(state)!;
@@ -175,17 +191,16 @@ describe('a guest\'s pins', () => {
 });
 
 describe('pins and saves', () => {
-  it('are kept in a save, and add nothing to its version (8 since the side lakes)', () => {
+  it('are kept in a save, and add nothing to its version (10 since workshops moved ashore)', () => {
     // The pins were 4: pins never moved the version, and the switch to the lake country took it to 5. It is 6 since
     // the fog of war went (`GameState.seen` dropped, the paper map's rules: `sim/types.ts`), not for the pins.
-    expect(STATE_VERSION).toBe(8);
+    expect(STATE_VERSION).toBe(10);
     const state = newGame();
     dispatch(state, { type: 'pin_recipe', recipeId: 'rope', pinned: true });
     dispatch(state, { type: 'pin_build', piece: 'cargo_rack', pinned: true });
     const loaded = deserialize(serialize(state, 0));
     if (!loaded.ok) throw new Error('did not load');
-    // Was 5: the save's own version, moved with `STATE_VERSION` above.
-    expect(loaded.state.version).toBe(8);
+    expect(loaded.state.version).toBe(STATE_VERSION);
     expect(loaded.migratedFrom).toBeNull();
     expect(recipes(loaded.state)).toEqual(['rope']);
     expect(pieces(loaded.state)).toEqual(['cargo_rack']);

@@ -76,10 +76,10 @@ describe('the rules hold every hard scavenge spot by circles fitted to its drawi
 describe('the rules stand each spot\'s circles where the look draws the spot', () => {
   it('turns a spot by the look\'s own rule', () => {
     // The look turns each spot inside `buildIsland`, where no test can call it: its line is read from the file.
-    expect(worldViewSource).toContain('yaw: (hashText(node.id) % 628) / 100,');
+    expect(worldViewSource).toContain('yaw: nodeYaw(node.id),');
     for (const node of NODES) {
       expect(rulesHash(node.id)).toBe(lookHash(node.id));
-      expect(nodeYaw(node.id)).toBe((lookHash(node.id) % 628) / 100);
+      if (node.typeId !== 'fishing_spot') expect(nodeYaw(node.id)).toBe((lookHash(node.id) % 628) / 100);
     }
   });
 
@@ -88,7 +88,7 @@ describe('the rules stand each spot\'s circles where the look draws the spot', (
     expect(node, 'one is placed').toBeDefined();
     // The instance as the world view makes it: the look's own matrix.
     const mesh = instancedMesh(nodeGeometry(typeId), [{
-      x: node.position.x, y: Math.max(0, terrainHeight(node.position.x, node.position.z)), z: node.position.z, yaw: (lookHash(node.id) % 628) / 100, scale: 1,
+      x: node.position.x, y: Math.max(0, terrainHeight(node.position.x, node.position.z)), z: node.position.z, yaw: nodeYaw(node.id), scale: 1,
     }], 1);
     const matrix = new THREE.Matrix4();
     mesh.getMatrixAt(0, matrix);

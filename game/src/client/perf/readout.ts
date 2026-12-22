@@ -198,6 +198,8 @@ export async function runPerfReadout(app: App, worldView: WorldView, gameLoop: F
     // The ladder's last rung. The ladder only moves on the frame times it is told, so it is told slow ones,
     // with nothing drawn, until it has stepped all the way down. Then the settings change that follows starts it over.
     if (look.probe) {
+      // Include the optional half-resolution floor in the benchmark.
+      worldView.applyGraphicsSettings({ ...defaults.graphics, dynamicResolution: true });
       const slow: FrameInfo = { frameSeconds: 0.1, simulatedSeconds: 0, elapsedSeconds: 0, paused: true, panelOpen: false, trackedQuestTarget: null };
       const lastRung = LADDER.length - 1;
       const giveUpAt = performance.now() + 1500;

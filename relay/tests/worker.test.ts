@@ -95,6 +95,8 @@ describe('the Worker\'s door', () => {
     const refused = [
       dial(PORT, freshCode(), 'host', { key: HOST_KEY, origin: 'https://evil.example' }),
       dial(PORT, freshCode(), 'host', { key: HOST_KEY, origin: 'https://sigouin.net.evil.example' }),
+      dial(PORT, freshCode(), 'host', { key: HOST_KEY, origin: 'https://othergame.opengamesandbox.com' }),
+      dial(PORT, freshCode(), 'host', { key: HOST_KEY, origin: 'https://qs2qbsxunhth.opengamesandbox.com.evil.example' }),
       dial(PORT, freshCode(), 'host', { key: HOST_KEY, origin: null }),
       dial(PORT, 'ABCDEF', 'host', { key: HOST_KEY }),
       dial(PORT, 'fhjklm', 'host', { key: HOST_KEY }),
@@ -106,8 +108,8 @@ describe('the Worker\'s door', () => {
     }
   });
 
-  it('lets in the site itself and this computer', async () => {
-    for (const origin of ['https://sigouin.net', 'http://localhost:5222', 'http://127.0.0.1:5230']) {
+  it('lets in the site itself, Portage on OpenGame and this computer', async () => {
+    for (const origin of ['https://sigouin.net', 'https://qs2qbsxunhth.opengamesandbox.com', 'http://localhost:5222', 'http://127.0.0.1:5230']) {
       const host = dial(PORT, freshCode(), 'host', { key: HOST_KEY, origin });
       await host.opened;
       assert.equal(host.socket.protocol, RELAY_PROTOCOL);

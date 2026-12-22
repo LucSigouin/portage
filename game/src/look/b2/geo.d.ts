@@ -45,6 +45,8 @@ export interface GridOptions {
 /** Merges primitives into one mesh. Each piece carries its colour, ink id, material tag and local frame. */
 export class Builder {
   constructor(seed?: number);
+  /** Vertex positions accumulated so far, in xyz triples. */
+  readonly p: readonly number[];
   rand: () => number;
   /** Applied to every piece added (not to grids). */
   base: Matrix4 | null;
@@ -57,7 +59,7 @@ export class Builder {
   cyl(radiusTop: number, radiusBottom: number, height: number, color: string, options?: PieceOptions, segments?: number): number;
   cone(radius: number, height: number, color: string, options?: PieceOptions, segments?: number): number;
   sphere(radius: number, color: string, options?: PieceOptions, segments?: number): number;
-  torus(radius: number, tube: number, color: string, options?: PieceOptions, segments?: number): number;
+  torus(radius: number, tube: number, color: string, options?: PieceOptions, segments?: number, radial?: number): number;
   beam(from: Triple, to: Triple, radius: number, color: string, options?: PieceOptions, segments?: number): number;
   plank(from: Triple, to: Triple, width: number, thickness: number, color: string, options?: PieceOptions): number;
   tube(points: Triple[], radius: number, color: string, options?: PieceOptions, segments?: number): number;

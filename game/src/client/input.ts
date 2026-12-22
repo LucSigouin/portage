@@ -8,11 +8,11 @@
  * - `sample` returns the held state as a `StepInput`, once per frame.
  * - `takeCameraInput` returns the orbit and zoom since the last call.
  */
-import type { StationId, ToolId } from '../data/index.ts';
+import type { StationId } from '../data/index.ts';
 import { actionForKey, cloneKeyBindings, rebindKey } from '../settings/index.ts';
 import type { InputAction, KeyBindings } from '../settings/index.ts';
 import { NEUTRAL_INPUT } from '../sim/index.ts';
-import type { Command, Interactable, StepInput } from '../sim/index.ts';
+import type { Command, Interactable, StepInput, quickSlotsOf } from '../sim/index.ts';
 import type { PanelId } from './panels.ts';
 
 /** What the input layer reads from the game to resolve a press. */
@@ -21,9 +21,8 @@ export interface InputSnapshot {
   /** `selectInteractable(state)`. */
   interactable: Interactable | null;
   sailRaised: boolean;
-  /** The tool belt, in hotbar order: this player's own (`beltOf`). Null is an empty slot. */
-  tools: readonly (ToolId | null)[];
-  selectedTool: ToolId | null;
+  /** The same one-serving commands as the clickable HUD slots. */
+  quick: ReturnType<typeof quickSlotsOf>;
   /** What the portage key sends now (`portageCommand`): lift, take hold, set down or let go. Null or left out: nothing. */
   portage?: Command | null;
 }
@@ -62,7 +61,7 @@ const PANEL_FOR_ACTION: Partial<Record<InputAction, PanelId>> = {
   inventory: 'inventory', craft: 'crafting', canoeBuilder: 'canoe_builder', questLog: 'quest_log', map: 'map', notebook: 'notebook',
 };
 
-const TOOL_SLOT_FOR_ACTION: Partial<Record<InputAction, number>> = {
+const QUICK_SLOT_FOR_ACTION: Partial<Record<InputAction, number>> = {
   tool1: 0, tool2: 1, tool3: 2, tool4: 3, tool5: 4,
 };
 
@@ -175,11 +174,9 @@ export class InputController {
       case 'sail':
         return [{ type: 'command', command: { type: 'set_sail', raised: !snapshot.sailRaised } }];
       default: {
-        const toolSlot = TOOL_SLOT_FOR_ACTION[action];
-        if (toolSlot === undefined) return [];
-        const toolId = snapshot.tools[toolSlot];
-        if (toolId === undefined || toolId === null) return [];
-        return [{ type: 'command', command: { type: 'select_tool', toolId: snapshot.selectedTool === toolId ? null : toolId } }];
+        const index = QUICK_SLOT_FOR_ACTION[action];
+        const command = index === undefined ? null : snapshot.quick[index]?.use;
+        return command ? [{ type: 'command', command }] : [];
       }
     }
   }

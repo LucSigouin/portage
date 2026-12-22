@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAIN_QUESTS, NODE_IDS } from '../src/data/index.ts';
+import { MAIN_QUESTS, NODES_BY_ID, NODE_IDS } from '../src/data/index.ts';
 import { JARS_PLACED } from '../src/data/quests.ts';
 import { NPCS } from '../src/data/dialogue.ts';
 import { ISLANDS_BY_ID, spotPosition } from '../src/data/world.ts';
@@ -10,7 +10,7 @@ import { ISLANDS_BY_ID, spotPosition } from '../src/data/world.ts';
  */
 const odile = spotPosition(ISLANDS_BY_ID[NPCS.odile.islandId], NPCS.odile.spot);
 import {
-  dispatch, selectActiveQuests, selectCurrentMainQuest, selectInteractable, selectQuestLog,
+  dispatch, drainEvents, selectActiveQuests, selectCurrentMainQuest, selectInteractable, selectQuestLog,
 } from '../src/sim/index.ts';
 import type { GameState } from '../src/sim/index.ts';
 import {
@@ -80,7 +80,7 @@ describe('the main line', () => {
     expect(state.quests.stop_the_leak.progress[2]).toBe(2);
   });
 
-  it('gates the Beacon lamp on the rest of its quest, and ends the main line when it is lit', () => {
+  it('gates the memory and ends the main line at Dad’s fire', () => {
     const state = newGame();
     for (const quest of MAIN_QUESTS.slice(0, 11)) state.quests[quest.id].status = 'completed';
     state.quests.the_beacon.status = 'active';
@@ -107,8 +107,14 @@ describe('the main line', () => {
     give(state, 'clean_water', 6, 'cargo');
     run(state, {}, 0.5);
     expect(state.quests.the_beacon.progress).toEqual([12, 1, 1, 0]);
-    expect(selectInteractable(state)).toMatchObject({ available: true, prompt: 'Light: Signal fire' });
-    const events = scavenge(state);
+    const dad = spotPosition(ISLANDS_BY_ID.the_beacon, NPCS.dad.spot);
+    expect(dad).toEqual(NODES_BY_ID[NODE_IDS.beaconLamp].position);
+    Object.assign(state.players[0].position, { x: dad.x, z: dad.z + 1.2 });
+    expect(selectInteractable(state)).toMatchObject({ kind: 'npc', prompt: 'Light Dad’s signal fire' });
+    expect(dispatch(state, { type: 'talk', npcId: 'dad' }).ok).toBe(true);
+    expect(state.flags.dad_found).toBe(true);
+    dispatch(state, { type: 'end_dialogue' });
+    const events = drainEvents(state);
     expect(events.map((event) => event.type)).toContain('game_completed');
     expect(state.flags.beacon_lit).toBe(true);
     expect(selectCurrentMainQuest(state)).toBeNull();
@@ -129,6 +135,8 @@ describe('side quests', () => {
     expect(dispatch(state, { type: 'accept_quest', questId: 'odile_windfall' })).toMatchObject({ ok: false, reason: 'npc_out_of_reach' });
     state.players[0].position.x = odile.x;
     state.players[0].position.z = odile.z + 1;
+    expect(dispatch(state, { type: 'talk', npcId: 'odile' }).ok).toBe(true);
+    dispatch(state, { type: 'end_dialogue' });
     expect(dispatch(state, { type: 'accept_quest', questId: 'odile_windfall' }).ok).toBe(true);
     expect(dispatch(state, { type: 'accept_quest', questId: 'odile_windfall' })).toMatchObject({ ok: false, reason: 'quest_not_available' });
     expect(dispatch(state, { type: 'turn_in_quest', questId: 'odile_windfall' })).toMatchObject({ ok: false, reason: 'quest_not_ready' });
@@ -185,6 +193,8 @@ describe('side quests', () => {
     standOn(state, 'orchard_hill');
     state.players[0].position.x = odile.x;
     state.players[0].position.z = odile.z + 1;
+    expect(dispatch(state, { type: 'talk', npcId: 'odile' }).ok).toBe(true);
+    dispatch(state, { type: 'end_dialogue' });
     dispatch(state, { type: 'accept_quest', questId: 'odile_windfall' });
     // Taking a quest puts it on the card, after the main line (the card holds three).
     expect(state.players[0].trackedQuestIds).toEqual(['bail_out', 'odile_windfall']);

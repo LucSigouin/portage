@@ -135,16 +135,20 @@ function tuft(spot: PaperSpot): string {
     + `M${n(x - 3.4 * u)} ${n(z + 0.9 * u)}l${n(6.8 * u)} 0`;
 }
 
+/** Metres on the sheet, shared with the lettering so it can clear the pole and hem. */
+export const TENT_INK = { halfWidth: px(8), base: px(4), poleHeight: px(14.5), stroke: px(.9) } as const;
+
 /** A tent at a camp: a rust ridge tent, its door open, a pole tip out of its peak. */
 function tent(spot: PaperSpot): { body: string; door: string; pole: string; halo: string } {
   const u = px(1);
   const { x } = spot;
-  const z = spot.z + 4 * u;
+  const { base, halfWidth, poleHeight } = TENT_INK;
+  const z = spot.z + base;
   return {
     halo: `M${n(x + 11 * u)} ${n(z - 5 * u)}A${n(11 * u)} ${n(11 * u)} 0 1 0 ${n(x - 11 * u)} ${n(z - 5 * u)}A${n(11 * u)} ${n(11 * u)} 0 1 0 ${n(x + 11 * u)} ${n(z - 5 * u)}Z`,
-    body: `M${n(x)} ${n(z - 12 * u)}L${n(x + 8 * u)} ${n(z)}L${n(x - 8 * u)} ${n(z)}Z`,
+    body: `M${n(x)} ${n(z - 12 * u)}L${n(x + halfWidth)} ${n(z)}L${n(x - halfWidth)} ${n(z)}Z`,
     door: `M${n(x)} ${n(z - 7 * u)}L${n(x + 2.5 * u)} ${n(z)}L${n(x - 2.5 * u)} ${n(z)}Z`,
-    pole: `M${n(x - 1.6 * u)} ${n(z - 14.5 * u)}L${n(x)} ${n(z - 12 * u)}L${n(x + 1.6 * u)} ${n(z - 14.5 * u)}`,
+    pole: `M${n(x - 1.6 * u)} ${n(z - poleHeight)}L${n(x)} ${n(z - 12 * u)}L${n(x + 1.6 * u)} ${n(z - poleHeight)}`,
   };
 }
 
@@ -308,11 +312,18 @@ export function paperInk(map: PaperMap): InkLayer[] {
   const trails = linesData(map.trails);
   layers.push({ part: 'trail ground', d: trails, stroke: CREAM, width: px(5), opacity: 0.6 });
   layers.push({ part: 'trails', d: trails, stroke: RUST, width: px(2.2), dash: [px(6), px(4)] });
+  // A continuous pale lane and timber ties distinguish the road from walkable portages.
+  if (map.access) {
+    const road = lineData(map.access.road);
+    layers.push({ part: 'access road', d: road, stroke: BROWN_INK, width: 5.2, opacity: 0.86 });
+    layers.push({ part: 'gravel', d: road, stroke: '#edcf98', width: 3.1 });
+    layers.push({ part: 'timber crossing', d: lineData(map.access.bridge), stroke: '#665343', width: 6.2, dash: [1.8, 3.6] });
+  }
   const tents = map.tents.map(tent);
   layers.push({ part: 'tent ground', d: tents.map((each) => each.halo).join(''), fill: CREAM, opacity: 0.6, soften: px(2) });
-  layers.push({ part: 'tents', d: tents.map((each) => each.body).join(''), fill: RUST, stroke: INK, width: px(0.9) });
+  layers.push({ part: 'tents', d: tents.map((each) => each.body).join(''), fill: RUST, stroke: INK, width: TENT_INK.stroke });
   layers.push({ part: 'tent doors', d: tents.map((each) => each.door).join(''), fill: CREAM });
-  layers.push({ part: 'tent poles', d: tents.map((each) => each.pole).join(''), stroke: INK, width: px(0.9) });
+  layers.push({ part: 'tent poles', d: tents.map((each) => each.pole).join(''), stroke: INK, width: TENT_INK.stroke });
 
   // The launch: a canoe drawn up at the start, in rust, with its paddle.
   {

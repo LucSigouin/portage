@@ -1,0 +1,134 @@
+/* Illustrated fittings share the builder's paper and controls. Only the open study fetches a canoe drawing. */
+.iw .iw-panel:has(.iw-guide) {
+  --tilt: 0deg;
+  --lake-ink: #15524e;
+  width: min(75rem, 95vw);
+  max-height: 94vh;
+  padding: 1.1rem 1.7rem .9rem;
+}
+.iw-panel:has(.iw-guide) .iw-boat-tabs { margin-top: .4rem; padding-bottom: .4rem; }
+.iw-panel:has(.iw-guide) .iw-boat-tab,
+.iw-panel:has(.iw-guide) :is(.iw-camp-tab, .iw-paint-tab) {
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+  padding: .32rem .6rem;
+  min-width: 0;
+}
+.iw-panel:has(.iw-guide) .iw-boat-ico svg { width: 1.65rem; height: 1.65rem; }
+.iw .iw-guide { margin-top: .62rem; }
+.iw-study { display: grid; grid-template-columns: minmax(16rem, 35%) 1fr; gap: 1.5rem; }
+.iw-study-index { border-right: 1px solid var(--iw-ink-faint); padding-right: 1.35rem; }
+.iw-study-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: .14rem; }
+.iw .iw-study-tabs button {
+  position: relative;
+  font: 1.04rem / 1.18 var(--iw-serif);
+  padding: .42rem .53rem;
+  border-radius: .12rem;
+}
+.iw-study-tabs .iw-group-done { margin-left: .22em; vertical-align: -.13em; color: var(--lake-ink); }
+.iw-study-tabs .iw-group-done .iw-tick { width: 1em; height: 1em; stroke: currentColor; stroke-width: 3; }
+.iw-study-tabs button[aria-pressed=true] .iw-group-done { color: inherit; }
+.iw .iw-study button:hover { background: #17544e17; }
+.iw .iw-study-tabs button[aria-pressed=true] { background: var(--iw-rust-deep); color: var(--iw-paper-bright); }
+.iw .iw-study-heading button[aria-pressed=true] { background: var(--lake-ink); }
+.iw-study-parts { margin-top: .65rem; }
+.iw .iw-study-parts button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 25% 1fr auto;
+  gap: .8rem;
+  text-align: left;
+  align-items: center;
+  font: 1.19rem / 1.12 var(--iw-serif);
+  padding: .22rem .55rem;
+  border-top: 1px dashed var(--iw-ink-faint);
+}
+.iw .iw-study-parts button[aria-pressed=true] { color: var(--lake-ink); background: #15524e1a; }
+.iw-study-parts .iw-study-icon { justify-self: center; }
+.iw-study-parts .iw-study-icon svg { width: clamp(2.6rem, 7.5vh, 4.55rem); height: auto; }
+.iw-study-heading { display: flex; align-items: center; justify-content: space-between; gap: .6rem; flex-wrap: wrap; }
+.iw .iw-study-heading h3 { font: italic 1.8rem / 1.15 var(--iw-serif); margin: 0; }
+.iw-study-heading .iw-study-tabs { border: 1px solid var(--iw-ink-faint); border-radius: .15rem; padding: .1rem; }
+.iw-study-water {
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse 46% 48% at center, #84b7c0ac 0%, #7faebb6e 60%, transparent 100%);
+}
+.iw-study-water.iw-alone { background: none; }
+.iw-study-water > div { position: relative; width: min(100%, 53vh); aspect-ratio: 1020 / 535; }
+.iw-study-water img { width: 100%; height: 100%; object-fit: contain; }
+.iw-study-water i {
+  position: absolute;
+  aspect-ratio: 1;
+  border: .15rem dashed var(--iw-rust-deep);
+  box-shadow: inset 0 0 0 .08rem #fff9e6, 0 0 0 .08rem #fff9e6;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+.iw .iw-study-effect { font: 1.12rem / 1.21 var(--iw-serif); margin: .05rem 0 .5rem; color: var(--lake-ink); }
+.iw-study-line {
+  display: grid;
+  grid-template-columns: 5.35rem auto;
+  align-items: center;
+  border-top: 1px dashed var(--iw-ink-faint);
+  padding: .32rem 0;
+  font: 1rem / 1.2 var(--iw-hand);
+}
+.iw-study-line em { font: italic 1.05rem var(--iw-serif); }
+.iw .iw-study-line .iw-costs { margin: 0; }
+.iw-study-actions { flex: 1; display: flex; gap: .75rem; align-items: center; }
+.iw-study-actions > span { flex: 1; color: var(--iw-rust-deep); font: 1rem / 1.2 var(--iw-hand); }
+.iw .iw-fit:enabled { background-color: var(--lake-ink); color: var(--iw-paper-bright); }
+.iw .iw-fit:enabled:hover { background-color: var(--iw-sage-deep); }
+.iw .iw-station-row img.iw-workmark { width: 100%; height: 5rem; object-fit: contain; }
+.iw .iw-camp-list .iw-station-row { grid-template-columns: 5.3rem minmax(0, 1fr) auto; }
+@media (max-height: 760px) {
+  .iw .iw-panel:has(.iw-guide) { padding-block: .7rem; }
+  .iw-study-water > div { width: min(100%, 45vh); }
+  .iw-study-line { padding-block: .18rem; }
+}
+@media (max-width: 860px) {
+  .iw-study { grid-template-columns: 1fr; gap: .9rem; }
+  .iw-study-index { padding-right: 0; border: 0; }
+  .iw-study-parts { display: flex; overflow-x: auto; }
+  .iw .iw-study-parts button { display: flex; flex-direction: column; gap: .25rem; min-width: 6rem; font-size: 0; }
+  .iw-study-parts button span { font-size: .98rem; text-align: center; }
+  .iw-study-actions { flex-wrap: wrap; gap: .4rem; }
+}
+.iw .iw-study-heading h3 {
+  text-transform: none;
+  letter-spacing: normal;
+  padding: 0;
+  border: 0;
+  color: var(--iw-ink);
+}
+.iw-study-heading h3::after { display: none; }
+.iw-study .iw-quest-mark {
+  display: inline-block;
+  margin-left: .28rem;
+  font: bold 1.08rem / 1 var(--iw-hand);
+  color: var(--iw-rust-deep);
+}
+.iw-study-tabs button[aria-pressed=true] .iw-quest-mark { color: var(--iw-paper-bright); }
+.iw-camp-recipes { margin-top: .27rem; }
+.iw-camp-recipes summary {
+  cursor: pointer;
+  font: 1rem / 1.18 var(--iw-serif);
+  color: var(--iw-rust-deep);
+  width: fit-content;
+}
+.iw-camp-recipes summary:hover { text-decoration: underline; }
+.iw-camp-recipes > div { display: flex; flex-wrap: wrap; gap: .27rem .9rem; margin: .45rem 0; }
+.iw-camp-recipes span { display: inline-flex; gap: .22rem; align-items: center; font: .94rem / 1.2 var(--iw-hand); }
+.iw-camp-recipes .iw-item-ico svg { width: 1.26rem; height: 1.26rem; }
+.iw .iw-camp-recipes p { font-style: italic; }
+.iw-fit-progress {
+  margin-top: .5rem;
+  font: .94rem/1.3 var(--iw-serif);
+  color: var(--lake-ink);
+  font-variant-numeric: tabular-nums;
+}
+.iw-fit-progress span { display: flex; gap: .8rem; align-items: center; }
+.iw-fit-progress i { flex: 1; height: .22rem; background: var(--iw-ink-faint); }
+.iw-fit-progress i::before { content: ''; display: block; height: 100%; width: calc(100% * var(--fraction)); background: currentColor; }

@@ -14,7 +14,9 @@ export const MINIMUM_PITCH = 1;
 export const MAXIMUM_PITCH = 89;
 
 export function viewFor(name: ViewName, subject: Subject, aspect: number, free: View | null): View {
-  const fit = subject.object ? fitDistance(subject, aspect) : 1;
+  // The plate renderer crops tightly. Give the interactive camera room for
+  // the whole bounding sphere, including the near end of a long canoe.
+  const fit = subject.object ? 1.3 * fitDistance(subject, aspect) : 1;
   switch (name) {
     case 'front': return { yaw: 180, pitch: 5, distance: fit, aim: 'centre' };
     case 'side': return { yaw: 90, pitch: 5, distance: fit, aim: 'centre' };
@@ -24,7 +26,7 @@ export function viewFor(name: ViewName, subject: Subject, aspect: number, free: 
         ? { yaw: 0, pitch: PADDLE_PITCH, distance: subject.paddle.distance, aim: 'paddle' }
         : { yaw: 0, pitch: PADDLE_PITCH, distance: fit, aim: 'centre' };
     case 'free': return free ?? { yaw: 215, pitch: 20, distance: fit, aim: 'centre' };
-    default: return { yaw: 215, pitch: 20, distance: fit, aim: 'centre' };
+    default: return { yaw: subject.paddle ? 247 : 215, pitch: 20, distance: fit, aim: 'centre' };
   }
 }
 

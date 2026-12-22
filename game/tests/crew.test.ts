@@ -208,11 +208,11 @@ describe('paddling together', () => {
     }
   });
 
-  it('lets a crew of power strokes beat the sail limit, and back-paddlers add up too', () => {
+  it('keeps four power strokes just below full sail on the patched canoe, and adds back-paddlers too', () => {
     const solo = speedWith(1, [{ paddle: 1, powerStroke: true }]);
     const four = speedWith(4, Array.from({ length: 4 }, () => ({ paddle: 1, powerStroke: true })));
     expect(four / solo).toBeCloseTo(1.75, 6);
-    expect(four).toBeGreaterThan(TUNING.canoe.sailMaximumSpeed);
+    expect(four).toBeLessThan(TUNING.canoe.sailMaximumSpeed);
     const back = speedWith(1, [{ paddle: -1 }]);
     expect(speedWith(2, [{ paddle: -1 }, { paddle: -1 }]) / back).toBeCloseTo(1.25, 6);
     // Pulling against each other costs speed.
@@ -696,10 +696,8 @@ describe('failing in a crew', () => {
     state.weather.secondsRemaining = 99999;
     state.canoe.cargo.push({ itemId: 'plank', count: 20 }, { itemId: 'nails', count: 5 });
     state.canoe.waterLevel = 99.9;
-    // Stage 5: a capsize washes up at the nearest landing on its own lake (it was the respawn point, Home Knoll,
-    // which is a lake away from the Reach by land). Worked out from the lake data, not typed in.
-    const washUp = nearestLandingOn(chop.x, chop.z);
-    expect(washUp).not.toBe('home_knoll');
+    const washUp = 'home_knoll';
+    expect(washUp).not.toBe(nearestLandingOn(chop.x, chop.z));
     const [first, second, ashore] = state.players;
     const landing = islandLanding('birch_islet').shore;
     putAshore(ashore, 'birch_islet', landing.x, landing.z);

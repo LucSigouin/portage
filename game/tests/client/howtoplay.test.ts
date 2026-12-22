@@ -36,7 +36,7 @@ describe('How to Play says what round 3 added', () => {
     expect(HOW_TO_PLAY_DROP_KEY).toBe(keyLabel(DROP_KEY_CODE));
     expect(keysOf(`Take a drop back, within ${TOAST_SECONDS.warning} s`)).toBe(keyLabel(TAKE_BACK_KEY_CODE));
     expect(TAKE_BACK.seconds).toBeGreaterThanOrEqual(TOAST_SECONDS.warning);
-    expect(QUICK_PRESS_HINT).toContain(`${HOW_TO_PLAY_DROP_KEY} with the pointer on a tile: drop it.`);
+    expect(QUICK_PRESS_HINT).toContain(`${HOW_TO_PLAY_DROP_KEY} with the pointer on a tile drops it.`);
     expect(QUICK_PRESS_HINT).toContain(`${keyLabel(TAKE_BACK_KEY_CODE)} takes a drop back`);
   });
 
@@ -56,6 +56,17 @@ describe('How to Play says what round 3 added', () => {
     expect(keysOf('Quest log: track up to three quests')).toBe('J');
   });
 
+  it('shows both the five default supply keys and the bindings a player chose', () => {
+    const label = 'Quick slots for food and water';
+    expect(keysOf(label)).toBe('1, 2, 3, 4, 5');
+    const rebound = createDefaultSettings();
+    rebound.controls.keyBindings.tool3 = ['KeyX'];
+    const controls = buildHowToPlayPanel(rebound).sections.flatMap((section) => section.controls);
+    expect(controls).toContainEqual({ label, keys: '1, 2, X, 4, 5' });
+    expect(everyWord).toContain('Drag food or water into a quick slot');
+    expect(everyWord).toContain('The whole stack moves.');
+  });
+
   it('the jump, with its key as it is bound, and the auto-paddle', () => {
     expect(section('On foot').controls).toContainEqual({ label: 'Jump', keys: 'Space' });
     expect(section('In the canoe').controls).toContainEqual({ label: 'Auto-paddle: press again, or paddle, to stop', keys: 'Q' });
@@ -69,8 +80,8 @@ describe('How to Play says what round 3 added', () => {
     expect(again).toContainEqual({ label: 'Pointer on a stack: drop it', keys: 'Q' });
   });
 
-  it('B opens the builder and the station menus, afloat too', () => {
-    expect(keysOf('The canoe: its builder (beached), its stations (afloat too)')).toBe('B');
+  it('B opens Shore camp and the canoe builder and station menus', () => {
+    expect(keysOf('Shore camp, canoe builder and stations')).toBe('B');
   });
 });
 

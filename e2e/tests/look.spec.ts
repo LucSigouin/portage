@@ -2,7 +2,7 @@
  * The Ink & Wash look, checked in a real browser on the real graphics card:
  *
  * - it draws the screen's full size at 1920×1080, 2560×1440 and 3840×2160;
- * - paused, with a still camera, not one pixel of the land changes (and none while playing either);
+ * - the ground holds still as plants bend, and the entire painting holds still on pause;
  * - the canoe is drawn at the rules engine's height, on water drawn at the rules engine's height;
  * - it holds 55 frames a second on the water, with the full canoe, on a mid-game island, and zoomed
  *   fully out on an island with the ladder still on rung 0;
@@ -26,6 +26,7 @@
  * `&rung=11` (size), `&boil=1` (steadiness), `&bench=24` (frame rate), `&hero=0` (hero size and sharpness),
  * `&heropen=0` (the far figure), `&hullwater=1` (the hull floor). The crew checks are broken in the source: see game/LOOK.md.
  */
+import { setDynamicResolution } from './resolution';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 
@@ -61,6 +62,7 @@ interface Hooks {
   portage: {
     session: {
       frozen: boolean;
+      settings: { accessibility: { reduceCameraMotion: boolean } };
       game: {
         canoe: { hullTier: number; speed: number; waterLevel: number };
         players: { asleep: boolean; position: { x: number; y: number; z: number } }[];
@@ -129,8 +131,8 @@ const probe = (page: Page): Promise<Probe> =>
   page.evaluate(() => (window as unknown as { portage: { worldView: { probe: () => Probe } } }).portage.worldView.probe());
 
 /** Count the pixels that differ between two PNG captures of the same size. */
-async function differingPixels(page: Page, first: Buffer, second: Buffer): Promise<{ different: number; total: number }> {
-  return page.evaluate(async ([firstPng, secondPng]) => {
+async function differingPixels(page: Page, first: Buffer, second: Buffer, window?: Probe['hero']['windows'][number]) {
+  return page.evaluate(async ({ firstPng, secondPng, window }) => {
     const pixelsOf = async (base64: string): Promise<ImageData> => {
       const bytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
       const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
@@ -140,12 +142,17 @@ async function differingPixels(page: Page, first: Buffer, second: Buffer): Promi
       return context.getImageData(0, 0, bitmap.width, bitmap.height);
     };
     const [left, right] = [await pixelsOf(firstPng), await pixelsOf(secondPng)];
-    let different = 0;
+    let different = 0, outside = 0;
     for (let offset = 0; offset < left.data.length; offset += 4) {
-      if (left.data[offset] !== right.data[offset] || left.data[offset + 1] !== right.data[offset + 1] || left.data[offset + 2] !== right.data[offset + 2]) different += 1;
+      if (left.data[offset] === right.data[offset] && left.data[offset + 1] === right.data[offset + 1] && left.data[offset + 2] === right.data[offset + 2]) continue;
+      different += 1;
+      if (window) {
+        const x = (offset / 4) % left.width, y = left.height - 1 - Math.floor(offset / 4 / left.width);
+        if (x < window.x || x >= window.x + window.w || y < window.y || y >= window.y + window.h) outside += 1;
+      }
     }
-    return { different, total: left.data.length / 4 };
-  }, [first.toString('base64'), second.toString('base64')]);
+    return { different, total: left.data.length / 4, outside };
+  }, { firstPng: first.toString('base64'), secondPng: second.toString('base64'), window });
 }
 
 /** Roll the mouse wheel until the camera is as far out as it goes. */
@@ -281,8 +288,17 @@ for (const [width, height] of [[1920, 1080], [2560, 1440], [3840, 2160]]) {
   });
 }
 
-// Land only, in the staged island view: rock, moss and trees, clear of the sky, the water, the player and the HUD.
+// Both former soil samples now include full-height leaves. Keep those
+// rectangles for wind and sample the open path on either side of the fern.
 const LAND = { x: 60, y: 600, width: 700, height: 300 };
+const FLOWERS = { x: 1030, y: 390, width: 155, height: 305 };
+const BELOW_FLOWERS = { x: 1030, y: 550, width: 155, height: 145 };
+const PATH_EDGE = { x: 1156, y: 709, width: 244, height: 196 };
+const GROUND = [
+  { x: 1160, y: 709, width: 258, height: 169 },
+  { x: 1020, y: 538, width: 162, height: 95 },
+  { x: 1336, y: 600, width: 115, height: 104 },
+];
 
 /**
  * Two captures 400 ms apart, taken on one rung of the frame-rate ladder. A ladder step redraws the world on
@@ -322,14 +338,32 @@ test('paused, with a still camera, no pixel of the land changes', async ({ page 
   expect(view.different).toBe(0);
 });
 
-test('while playing, with a still camera, no pixel of the land changes', async ({ page }) => {
-  await open(page, 'shot=island&live=1', 3000);
-  const first = await page.screenshot({ clip: LAND });
-  await page.waitForTimeout(400);
-  const second = await page.screenshot({ clip: LAND });
-  const land = await differingPixels(page, first, second);
-  console.log(`playing: land crop ${land.different} of ${land.total} pixels changed in 400 ms`);
-  expect(land.different).toBe(0);
+test('while playing, the ground stays still in the wind and reduced motion stills the foliage', async ({ page }) => {
+  await open(page, 'shot=island&live=1&hold=1', 3000);
+  const changes = async (clip: typeof LAND) => {
+    const { first, second } = await stillPair(page, clip);
+    return (await differingPixels(page, first, second)).different;
+  };
+  const checkSoil = async () => {
+    for (const patch of GROUND) {
+      expect(await changes(patch), `bare path at ${patch.x}, ${patch.y} must stay still`).toBe(0);
+    }
+  };
+  expect(GROUND.reduce((sum, p) => sum + p.width * p.height, 0)).toBeGreaterThanOrEqual(244 * 196 + 155 * 145);
+  await checkSoil();
+  expect(await changes(PATH_EDGE), 'the breeze reaches the leaves at the bottom of the path').toBeGreaterThan(0);
+  expect(await changes(BELOW_FLOWERS), 'the breeze reaches the shrub below the flowers').toBeGreaterThan(0);
+  expect(await changes(FLOWERS), 'the breeze reaches the flowers beside the path').toBeGreaterThan(0);
+  expect(await changes(LAND), 'the breeze reaches the patch of spruce').toBeGreaterThan(0);
+  await page.evaluate(async () => {
+    (window as unknown as Hooks).portage.session.settings.accessibility.reduceCameraMotion = true;
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+  });
+  await checkSoil();
+  expect(await changes(PATH_EDGE), 'the path edge holds still with reduced motion').toBe(0);
+  expect(await changes(BELOW_FLOWERS), 'the shrub below the flowers holds still with reduced motion').toBe(0);
+  expect(await changes(FLOWERS), 'the flowers hold still with reduced motion').toBe(0);
+  expect(await changes(LAND), 'every pixel in the original 700 × 300 crop holds still').toBe(0);
 });
 
 for (const shot of ['play', 'storm']) {
@@ -383,6 +417,7 @@ for (const [name, width, height, query, zoomOut] of [
   test(`the heroes are drawn at the window's size ${name}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await open(page, query);
+    await setDynamicResolution(page, true);
     if (zoomOut) await zoomFullyOut(page);
     const canvas = await page.evaluate(() => {
       const element = document.querySelector<HTMLCanvasElement>('#world canvas')!;
@@ -456,6 +491,7 @@ for (const [name, width, height, zoomOut] of [
     for (const rung of [0, 11]) {
       // On foot on that open ground, with the `island` shot's camera (8 m back, 0.42 down).
       await open(page, `shot=at&x=${ground!.x}&z=${ground!.z}&cam=8,0.42&rung=${rung}&hold=1`);
+      await setDynamicResolution(page, true);
       if (process.env.LOOK_CROPS) await page.screenshot({ path: `${process.env.LOOK_CROPS}-${name.replace(/\W+/g, '-')}-rung${rung}.png` });
       if (zoomOut) await zoomFullyOut(page);
       crops[rung] = await playerCrop(page);
@@ -507,7 +543,7 @@ test('the chip is timed at load: a slow chip starts on its rung with no change s
   await page.setViewportSize({ width: 960, height: 540 });
   await open(page, 'shot=play&live=1', 500);
   const fast = await probe(page);
-  // 24 times the work: a chip too slow for any rung. It starts on the last one, at half size, and that is not a change.
+  // 24 times the work: a chip too slow for any rung. It starts on the last one, still at full size, and that is not a change.
   await open(page, 'shot=play&live=1&bench=24', 500);
   const slow = await probe(page);
   // The off switch: the ladder starts at the top and is still warming up.
@@ -519,10 +555,10 @@ test('the chip is timed at load: a slow chip starts on its rung with no change s
   console.log(`chip test: this machine ${told(fast)}; 24 times the work ${told(slow)}, world ${slow.drawingWidth}×${slow.drawingHeight}; switched off ${told(off)}, rung ${off.rung}`);
   expect(fast.ladder.chipTest?.rung).toBe(0);
   expect(fast.rung).toBe(0);
-  expect(slow.ladder.chipTest?.rung).toBe(11);
-  expect(slow.rung).toBe(11);
+  expect(slow.ladder.chipTest?.rung).toBe(7);
+  expect(slow.rung).toBe(7);
   expect(slow.ladder.changes).toEqual([]);
-  expect([slow.drawingWidth, slow.drawingHeight]).toEqual([480, 270]);
+  expect([slow.drawingWidth, slow.drawingHeight]).toEqual([960, 540]);
   expect([slow.canvasWidth, slow.canvasHeight]).toEqual([960, 540]);
   // Half a second, and a little over for the rung it was on when time ran out.
   expect(slow.ladder.chipTest!.took).toBeLessThan(1500);
@@ -568,6 +604,7 @@ for (const [name, query, crew, stray, windowsAtLeast] of [
   test(`the whole crew is drawn (${name})`, async ({ page }) => {
     const problems = watchConsole(page);
     await open(page, `${query}&rung=11&hold=1`);
+    await setDynamicResolution(page, true);
     if (stray) {
       await page.evaluate(() => { (window as unknown as Hooks).portage.session.game.players[2].position.x -= 4; });
       await page.waitForTimeout(300);
@@ -709,6 +746,7 @@ for (const [width, height] of [[1920, 1080], [5120, 2160]] as const) {
     const span: Record<string, number> = {};
     for (const [name, query, zoomOut] of [['near', '', false], ['far', '', true], ['far, full pen', '&heropen=0', true]] as const) {
       await open(page, `shot=island&rung=11&hold=1${query}`);
+      await setDynamicResolution(page, true);
       if (zoomOut) await zoomFullyOut(page);
       shares[name] = await paintShares(page, await playerCrop(page));
       const look = await probe(page);
@@ -745,13 +783,15 @@ test('the thin pen leaves the closest views alone, and the staged views get the 
   // The pen is whole where the window's height covers no more than 6 m of world: with the camera all the way in.
   // There, with the thin pen and with the full pen everywhere, the picture is the same one, pixel for pixel.
   // The canoe is seen side on, so that the whole hull is at the closest distance and none of it runs off into the thinning.
-  for (const [shot, camera] of [['island', `${CLOSEST.foot},0.34`], ['play', `${CLOSEST.canoe},0.07,1.57`], ['upgraded', `${CLOSEST.canoe},0.07,1.57`]] as const) {
+  // Look inland to isolate the walker. In the original view the canoe is also visible through the trees.
+  for (const [shot, camera] of [['island', `${CLOSEST.foot},0.34,0`], ['play', `${CLOSEST.canoe},0.07,1.57`], ['upgraded', `${CLOSEST.canoe},0.07,1.57`]] as const) {
     const captures: Buffer[] = [];
     for (const query of ['', '&heropen=0']) {
       await open(page, `shot=${shot}&hold=1&cam=${camera}${query}`);
       await page.addStyleTag({ content: '#interface { visibility: hidden !important; }' });
       const look = await probe(page);
       expect(look.hero.span, `shot=${shot}, camera all the way in`).toBeLessThan(GAME_PEN.start);
+      if (shot === 'island') expect(look.hero.windows).toHaveLength(1);
       expect(look.hero.pen, `shot=${shot}, camera all the way in`).toBe(1);
       captures.push(await page.screenshot());
     }
@@ -763,6 +803,25 @@ test('the thin pen leaves the closest views alone, and the staged views get the 
     if (shot === 'upgraded') expect(changed.different).toBeLessThan(changed.total / 1000);
     else expect(changed.different).toBe(0);
   }
+  // Face the beach as well. Only the distant hull can take a thinner line.
+  const beach: Buffer[] = [];
+  let hull: Probe['hero']['windows'][number] | undefined;
+  for (const query of ['', '&heropen=0']) {
+    await open(page, `shot=island&hold=1&cam=${CLOSEST.foot},0.34${query}`);
+    await page.addStyleTag({ content: '#interface { visibility: hidden !important; }' });
+    const { hero } = await probe(page);
+    expect(hero.pen).toBe(1);
+    expect(hero.windows).toHaveLength(2);
+    const [canoe, walker] = hero.windows;
+    expect(canoe.x).toBeGreaterThan(walker.x + walker.w);
+    if (hull) expect(canoe).toEqual(hull);
+    hull = canoe;
+    beach.push(await page.screenshot());
+  }
+  const onShore = await differingPixels(page, beach[0], beach[1], hull);
+  expect(onShore.outside, 'all pixels outside the distant canoe stay identical').toBe(0);
+  expect(onShore.different, 'the distant canoe has a thinner line').toBeGreaterThan(0);
+
   // The staged cameras stand further back than 6 m of world, so the game's pen has begun to thin in each of them:
   // about three quarters of its width on the figure ashore, more on the paddler seen from behind, about half on
   // the upgraded canoe (its camera is 10.5 m out). Each is the law's value for the world its window covers,
@@ -839,4 +898,68 @@ test('every staged view runs with a clean console', async ({ page }) => {
     expect(problems, `shot=${shot}`).toEqual([]);
   }
   console.log(`${SHOTS.length} views, console clean`);
+});
+
+test('thin outlines stay attached on both sides at full and reduced resolution', async ({ page }) => {
+  // An empty same-origin document loads the test mesh without starting another game.
+  await page.goto(`${BASE}/favicon.svg`);
+  const strips = [
+    [1080, 4, 2, true, 6], [1080, 6.5, 2, true, 2], [1080, 12, 2, true, 6],
+    [1080, 4, 2, false, 6], [1080, 4, 2, false, 2], [1080, 16, 2, false, 2], [360, 120, 1, false, 6],
+  ] as const;
+  for (const strip of strips) {
+    const [left, right, skyLeft, skyRight, centre] = await page.evaluate(async (args) => {
+      const { penStrip } = await import('/tests/look/pen-strip.ts' as string);
+      return penStrip(...args) as number[][];
+    }, strip);
+    // A black frame, filled-in pole, detached line, or missing stretch of ink must fail.
+    const [height, depth, , hero, width] = strip;
+    const label = `${height}p, ${depth} m, ${width}px ${hero ? 'hero' : 'world'}`;
+    expect(Math.min(...skyLeft, ...skyRight), label).toBeGreaterThan(245);
+    expect(Math.min(...centre), label).toBeGreaterThan(130);
+    expect(Math.max(...left, ...right), label).toBeLessThan(210);
+    expect(Math.max(...left, ...right) - Math.min(...left, ...right), label).toBeLessThan(8);
+  }
+});
+
+test('a narrow world prop keeps the same outline as a paddle as it turns and recedes', async ({ page }) => {
+  await page.goto(`${BASE}/favicon.svg`);
+  // Two pixels across, like the legs of the heron or the fishing stand.
+  // The background alternates between sky, rock and foliage that draws its own detail.
+  for (const [depth, tilt, ground] of [[4, 0, false], [8, 0, true], [11, 0.07, false], [12, 0.68, true], [12, -0.72, false], [32, 0, true], [4, 0, 'foliage'], [12, 0.68, 'foliage']] as const) {
+    const label = `${depth} m, ${tilt} radians against ${ground === 'foliage' ? 'foliage' : ground ? 'rock' : 'sky'}`;
+    const [world, hero] = await page.evaluate(async ({ depth, tilt, ground }) => {
+      const { penStrip } = await import('/tests/look/pen-strip.ts' as string);
+      return [false, true].map((isHero) => penStrip(1080, depth, 2, isHero, 2, tilt, ground) as number[][]);
+    }, { depth, tilt, ground });
+    const [left, right, beyondLeft, beyondRight, centre, background] = world;
+    expect(Math.min(...background), label).toBeGreaterThan(240);
+    for (const margin of [beyondLeft, beyondRight]) {
+      expect(Math.max(...margin.map((value, i) => Math.abs(value - background[i]))), label).toBeLessThan(3);
+    }
+    expect(Math.min(...centre), label).toBeGreaterThan(115);
+    expect(Math.max(...left, ...right), label).toBeLessThan(230);
+    // Check both sides and the fill independently. A consistently heavy
+    // stroke can be unbroken and still swallow a whole leg.
+    for (const part of [0, 1, 4]) {
+      const delta = world[part].map((value, i) => Math.abs(value - hero[part][i]));
+      expect(delta.reduce((a, b) => a + b) / delta.length, label).toBeLessThan(5);
+    }
+  }
+});
+
+test('100% render scale survives the lowest quality, resizing and toggling dynamic resolution', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 540 });
+  await open(page, 'shot=play&rung=11&hold=1');
+  const size = async () => {
+    const view = await probe(page);
+    return [view.drawingWidth, view.drawingHeight, view.quality.resolution];
+  };
+  expect(await size()).toEqual([960, 540, 1]);
+  await setDynamicResolution(page, true);
+  await expect.poll(size).toEqual([480, 270, 0.5]);
+  await setDynamicResolution(page, false);
+  await expect.poll(size).toEqual([960, 540, 1]);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await expect.poll(size).toEqual([1280, 720, 1]);
 });

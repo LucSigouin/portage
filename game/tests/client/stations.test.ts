@@ -33,7 +33,7 @@ const stationsCss = readFileSync(new URL('../../src/interface/stations.css', imp
 
 const MID_LAKE = { x: -40, z: 1085 };
 const CLOSE = { label: 'Close', intent: { type: 'close_panel' as const }, enabled: true, note: null };
-const CRAFTING_PARTS: AttachmentId[] = ['firebox', 'workbench', 'smoker', 'forge'];
+const CRAFTING_PARTS: AttachmentId[] = ['firebox'];
 
 /** A ribbed canoe on open water with these parts built, player 0 aboard. */
 function afloat(...attachmentIds: AttachmentId[]): GameState {
@@ -137,7 +137,7 @@ describe('hidden, not greyed: a recipe whose station is out of reach is not list
     // "Stop the leak" asks for pitch, and pitch is cooked at a fire. No fire here: the recipe is not listed.
     expect(beach.stations.flatMap((station) => station.recipes).map((recipe) => recipe.recipeId)).not.toContain('pitch');
     expect(beach.elsewhere).toEqual([{
-      stationId: 'fire', questText: 'For Stop the leak', text: 'Pitch needs a fire: any camp, or a firebox built on the canoe.',
+      stationId: 'fire', questText: 'For Stop the leak', text: 'Pitch needs a fire: a campfire in Shore camp, or any camp, or a firebox built on the canoe.',
     }]);
     const drawn = panelView({ ...beach, title: 'Crafting', close: CLOSE });
     const lines = find(drawn, hasClass('iw-elsewhere'));
@@ -161,12 +161,11 @@ describe('hidden, not greyed: a recipe whose station is out of reach is not list
     standOn(state, 'cabin_roofs');
     // The first quest asks for nothing that is made at a station.
     expect(buildCraftingPanel(state).elsewhere).toEqual([]);
-    // "Ribs and rails" asks for a saw and a hammer: the bench. The firebox built aboard is named as built.
+    // All three tools for "Ribs and rails" can be made at the bench.
     atQuest(state, 'ribs_and_rails');
-    build(state, 'workbench');
     teleport(state, 'cabin_roofs', -330, 985);
     expect(buildCraftingPanel(state).elsewhere).toEqual([{
-      stationId: 'bench', questText: 'For Ribs and rails', text: 'Saw and hammer need a bench: the camp on First Fire, or the workbench on the canoe.',
+      stationId: 'bench', questText: 'For Ribs and rails', text: 'Saw, hammer and pry bar need a bench: a workbench in Shore camp, or the camp on First Fire.',
     }]);
   });
 });
@@ -177,7 +176,7 @@ describe('the boat\'s menu: the row of icons', () => {
     const panel = buildCanoeBuilderPanel(state);
     expect(panel.tabs.map((tab) => [tab.tab, tab.label, tab.selected, tab.enabled])).toEqual([['builder', 'Canoe builder', true, true]]);
     expect(panel.station).toBeNull();
-    expect(panel.stationsHint).toBe('No station aboard yet. Build a firebox, a workbench, a smoker or a forge, and it gets its own menu here, to use on the water.');
+    expect(panel.stationsHint).toBe('Fit a firebox to cook and stay warm afloat. Set up the workbench, smoker and forge in Shore camp.');
     expect(boatOpensOn(state)).toBe('builder');
     // Afloat the builder says why nothing can be built, and still lists every part.
     expect(panel.blockedText).toBe('Beach the canoe to work on it.');
@@ -185,12 +184,12 @@ describe('the boat\'s menu: the row of icons', () => {
   });
 
   it('adds one icon for each crafting attachment that is built, in the builder\'s order, and none for one that is not', () => {
-    const two = afloat('workbench', 'firebox', 'outrigger_port', 'cargo_rack');
-    expect(tabsOf(two)).toEqual(['builder', 'firebox', 'workbench']);
+    const two = afloat('firebox', 'outrigger_port', 'cargo_rack');
+    expect(tabsOf(two)).toEqual(['builder', 'firebox']);
     expect(buildCanoeBuilderPanel(two).stationsHint).toBe('');
-    const four = afloat('forge', 'smoker', 'workbench', 'firebox', 'outrigger_port', 'outrigger_starboard', 'planter', 'map_table');
+    const four = afloat('firebox', 'outrigger_port', 'outrigger_starboard', 'planter', 'map_table');
     expect(tabsOf(four)).toEqual(['builder', ...CRAFTING_PARTS]);
-    expect(buildCanoeBuilderPanel(four).tabs.map((tab) => tab.label)).toEqual(['Canoe builder', 'Firebox', 'Workbench', 'Smoker', 'Forge']);
+    expect(buildCanoeBuilderPanel(four).tabs.map((tab) => tab.label)).toEqual(['Canoe builder', 'Firebox']);
     // Every crafting attachment in the data gets an icon: the row is read from the data, not typed in.
     const every = afloat(...ATTACHMENT_IDS);
     expect(tabsOf(every).slice(1)).toEqual(ATTACHMENT_IDS.filter((attachmentId) => ATTACHMENTS[attachmentId].station !== null));
@@ -199,27 +198,27 @@ describe('the boat\'s menu: the row of icons', () => {
   it('has a drawing of its own for each station and for the builder', () => {
     expect([...STATION_ICON_IDS].sort()).toEqual(ATTACHMENT_IDS.filter((attachmentId) => ATTACHMENTS[attachmentId].station !== null).sort());
     const drawings = [BUILDER_ICON, ...CRAFTING_PARTS.map((attachmentId) => stationIcon(attachmentId))];
-    expect(new Set(drawings).size).toBe(5);
+    expect(new Set(drawings).size).toBe(2);
     for (const drawing of drawings) {
-      expect(drawing).toMatch(/^<svg class="iw-ico" viewBox="0 0 24 24"/);
-      expect(drawing).toContain('class="iw-pen"');
-      expect(drawing).toContain('class="iw-wash"');
+      if (drawing === BUILDER_ICON) expect(drawing).toContain('class="iw-pen"');
+      else expect(drawing).toContain('viewBox="0 0 100 100"');
+      expect(drawing).toContain('<path');
       expect(drawing).not.toMatch(/animate|transition/);
     }
   });
 
   it('draws each icon as a card that names its menu, and marks the one that is open', () => {
-    const state = afloat('firebox', 'forge', 'outrigger_starboard');
-    const drawn = panelView({ ...buildCanoeBuilderPanel(state, 0, 'forge'), title: 'Forge', close: CLOSE });
+    const state = afloat('firebox', 'outrigger_starboard');
+    const drawn = panelView({ ...buildCanoeBuilderPanel(state, 0, 'firebox'), title: 'Firebox', close: CLOSE });
     const cards = find(drawn, hasClass('iw-boat-tab'));
-    expect(cards.map((card) => card.attributes['data-boat-tab'])).toEqual(['builder', 'firebox', 'forge']);
-    expect(cards.map((card) => collectText([card]))).toEqual(['Canoe builder', 'Firebox', 'Forge']);
+    expect(cards.map((card) => card.attributes['data-boat-tab'])).toEqual(['builder', 'firebox']);
+    expect(cards.map((card) => collectText([card]))).toEqual(['Canoe builder', 'Firebox']);
     // The name is the card's label by itself (the browser spec reads it there: a card may also carry a red !).
-    expect(cards.map((card) => collectText(find([card], hasClass('iw-label'))))).toEqual(['Canoe builder', 'Firebox', 'Forge']);
-    expect(cards.map((card) => card.classes.split(' ').includes('iw-on'))).toEqual([false, false, true]);
-    expect(cards.map((card) => card.attributes['aria-current'] ?? null)).toEqual([null, null, 'page']);
+    expect(cards.map((card) => collectText(find([card], hasClass('iw-label'))))).toEqual(['Canoe builder', 'Firebox']);
+    expect(cards.map((card) => card.classes.split(' ').includes('iw-on'))).toEqual([false, true]);
+    expect(cards.map((card) => card.attributes['aria-current'] ?? null)).toEqual([null, 'page']);
     expect(cards.map((card) => card.intent)).toEqual([
-      { type: 'select_boat_tab', tab: 'builder' }, { type: 'select_boat_tab', tab: 'firebox' }, { type: 'select_boat_tab', tab: 'forge' },
+      { type: 'select_boat_tab', tab: 'builder' }, { type: 'select_boat_tab', tab: 'firebox' },
     ]);
     for (const card of cards) expect(find([card], hasClass('iw-boat-ico'))[0].html).toBe(stationIcon(card.attributes['data-boat-tab'] as BoatTabId));
     // The row sits above the body, outside it: it does not scroll away with the recipes.
@@ -231,12 +230,12 @@ describe('the boat\'s menu: the row of icons', () => {
   });
 
   it('puts the red ! on the card whose menu makes what an open quest asks for', () => {
-    const state = atQuest(afloat('firebox', 'workbench', 'outrigger_port'), 'stop_the_leak');
+    const state = atQuest(afloat('firebox', 'outrigger_port'), 'stop_the_leak');
     state.canoe.hullTier = 0; // the leaky canoe: the patched hull is the next one, and the quest's
     const tabs = buildCanoeBuilderPanel(state).tabs;
-    // "Stop the leak": cook pitch (the firebox), patch the hull (the builder). The workbench makes nothing it wants.
+    // "Stop the leak": cook pitch (the firebox), patch the hull (the builder).
     expect(tabs.map((tab) => [tab.tab, tab.questText])).toEqual([
-      ['builder', 'For Stop the leak'], ['firebox', 'For Stop the leak'], ['workbench', ''],
+      ['builder', 'For Stop the leak'], ['firebox', 'For Stop the leak'],
     ]);
   });
 });
@@ -278,7 +277,7 @@ describe('the boat\'s menu: one menu per station', () => {
 
   it('shows the canoe builder for a tab that is no station on this canoe', () => {
     const state = afloat('firebox');
-    for (const tab of ['builder', 'forge', 'cargo_rack'] as const) {
+    for (const tab of ['builder', 'mast_sail', 'cargo_rack'] as const) {
       const panel = buildCanoeBuilderPanel(state, 0, tab);
       expect(panel.station, tab).toBeNull();
       expect(panel.title, tab).toBeUndefined();
@@ -287,10 +286,10 @@ describe('the boat\'s menu: one menu per station', () => {
   });
 
   it('swaps plainly: each menu is a body of its own, and nothing in the row\'s styles moves', () => {
-    const state = afloat('firebox', 'workbench', 'outrigger_port');
+    const state = afloat('firebox', 'outrigger_port');
     const bodyKey = (tab: BoatTabId): string | null =>
       find(panelView({ ...buildCanoeBuilderPanel(state, 0, tab), title: 'x', close: CLOSE }), hasClass('iw-body'))[0].key;
-    expect(new Set([bodyKey('builder'), bodyKey('firebox'), bodyKey('workbench')]).size).toBe(3);
+    expect(new Set([bodyKey('builder'), bodyKey('firebox'), bodyKey('camp')]).size).toBe(3);
     expect(stationsCss.length).toBeGreaterThan(500);
     // Comments aside, no rule animates, eases or shifts a card.
     const rules = stationsCss.replace(/\/\*[\s\S]*?\*\//g, '');
@@ -304,7 +303,7 @@ describe('the boat\'s menu afloat', () => {
   });
 
   it('opens on the first station aboard when afloat, and on the canoe builder when beached or with none', () => {
-    const state = afloat('workbench', 'firebox', 'outrigger_port');
+    const state = afloat('firebox', 'outrigger_port');
     expect(boatOpensOn(state)).toBe('firebox');
     expect(boatPanel(state)).toMatchObject({ title: 'Firebox', station: { attachmentId: 'firebox' } });
     standOn(state, 'cabin_roofs');
@@ -316,9 +315,6 @@ describe('the boat\'s menu afloat', () => {
 
   for (const [attachmentId, recipeId, inputs] of [
     ['firebox', 'pitch', [['spruce_gum', 2], ['driftwood', 1]]],
-    ['workbench', 'hammer', [['scrap_metal', 2], ['driftwood', 1], ['rope', 1]]],
-    ['smoker', 'smoked_fish', [['raw_fish', 1], ['driftwood', 1]]],
-    ['forge', 'metal_sheet', [['scrap_metal', 3], ['charcoal', 1]]],
   ] as const) {
     it(`the ${attachmentId}'s Make button works on open water, for the host and for a guest aboard`, () => {
       for (const who of ['host', 'guest'] as const) {
@@ -339,7 +335,7 @@ describe('the boat\'s menu afloat', () => {
   it('gives a guest the same row and the same menus as the host', () => {
     const state = afloat(...CRAFTING_PARTS, 'outrigger_port', 'outrigger_starboard');
     const guest = addPlayer(state)!;
-    expect(buildCanoeBuilderPanel(state, guest.id, 'smoker')).toEqual(buildCanoeBuilderPanel(state, 0, 'smoker'));
+    expect(buildCanoeBuilderPanel(state, guest.id, 'firebox')).toEqual(buildCanoeBuilderPanel(state, 0, 'firebox'));
     expect(boatOpensOn(state, guest.id)).toBe('firebox');
     expect(boatPanel(state, guest.id).station!.recipes.map((recipe) => recipe.recipeId)).toEqual(recipesOf('fire'));
   });
@@ -347,18 +343,18 @@ describe('the boat\'s menu afloat', () => {
   it('keeps a station\'s icon for a player who walked off, unpressable, and lists nothing they cannot make', () => {
     const state = newGame();
     state.canoe.hullTier = 2;
-    build(state, 'firebox', 'workbench', 'outrigger_port');
+    build(state, 'firebox', 'outrigger_port');
     standOn(state, 'cabin_roofs');
     // Beside the landed canoe the stations work on foot.
-    expect(buildCanoeBuilderPanel(state).tabs.map((tab) => tab.enabled)).toEqual([true, true, true]);
+    expect(buildCanoeBuilderPanel(state).tabs.map((tab) => tab.enabled)).toEqual([true, true]);
     expect(buildCanoeBuilderPanel(state, 0, 'firebox').station!.recipes.length).toBe(recipesOf('fire').length);
     teleport(state, 'cabin_roofs', -330, 985);
     const away = buildCanoeBuilderPanel(state);
     expect(away.tabs.map((tab) => [tab.tab, tab.enabled, tab.note])).toEqual([
-      ['builder', true, ''], ['firebox', false, 'At the canoe'], ['workbench', false, 'At the canoe'],
+      ['builder', true, ''], ['firebox', false, 'At the canoe'],
     ]);
     const cards = find(panelView({ ...away, title: 'Canoe builder', close: CLOSE }), hasClass('iw-boat-tab'));
-    expect(cards.map((card) => card.attributes.disabled)).toEqual([false, true, true]);
+    expect(cards.map((card) => card.attributes.disabled)).toEqual([false, true]);
     // A menu left open while the canoe went: it says so and lists no recipe.
     expect(buildCanoeBuilderPanel(state, 0, 'firebox').station).toMatchObject({ blockedText: 'Walk to the canoe to use the firebox.', recipes: [] });
     // And the crafting panel up here lists hand recipes only.
@@ -373,13 +369,13 @@ describe('the boat\'s menu holds the tab it opened on', () => {
     let panels = reducePanels(createPanelState('game'), { type: 'toggle', panel: 'canoe_builder' }, AFLOAT).state;
     expect(panels).toMatchObject({ stack: ['canoe_builder'], boatTab: 'firebox' });
     // The canoe is beached under the open panel (a crewmate landed it): the menu does not swap by itself.
-    const state = afloat('firebox', 'workbench', 'outrigger_port');
+    const state = afloat('firebox', 'outrigger_port');
     standOn(state, 'cabin_roofs');
     expect(boatOpensOn(state)).toBe('builder');
     expect(boatPanel(state, 0, panels).station?.attachmentId).toBe('firebox');
     // A click does.
-    panels = reducePanels(panels, { type: 'select_boat_tab', tab: 'workbench' }, AFLOAT).state;
-    expect(boatPanel(state, 0, panels).station?.attachmentId).toBe('workbench');
+    panels = reducePanels(panels, { type: 'select_boat_tab', tab: 'camp' }, AFLOAT).state;
+    expect(boatPanel(state, 0, panels).camp).not.toBeNull();
     panels = reducePanels(panels, { type: 'select_boat_tab', tab: 'builder' }, AFLOAT).state;
     expect(boatPanel(state, 0, panels).station).toBeNull();
     // Closed and opened again, it starts over from where the canoe is now.
@@ -401,7 +397,7 @@ describe('the boat\'s menu holds the tab it opened on', () => {
     session.newGame(0);
     const state = session.game!;
     state.canoe.hullTier = 2;
-    build(state, 'firebox', 'workbench', 'outrigger_port');
+    build(state, 'firebox', 'outrigger_port');
     floatCanoeAt(state, MID_LAKE.x, MID_LAKE.z);
     give(state, 'spruce_gum', 2, 'cargo');
     give(state, 'driftwood', 1, 'cargo');
@@ -409,16 +405,127 @@ describe('the boat\'s menu holds the tab it opened on', () => {
     expect(session.panels).toMatchObject({ stack: ['canoe_builder'], boatTab: 'firebox' });
     expect(signals.filter((signal) => signal.type === 'notice')).toEqual([]);
     signals.length = 0;
-    session.handleIntent({ type: 'select_boat_tab', tab: 'workbench' });
-    expect(session.panels.boatTab).toBe('workbench');
+    session.handleIntent({ type: 'select_boat_tab', tab: 'camp' });
+    expect(session.panels.boatTab).toBe('camp');
     expect(signals).toEqual([{ type: 'interface_sound', sound: 'tab' }]);
     // The same card again: nothing changes and nothing sounds.
     signals.length = 0;
-    session.handleIntent({ type: 'select_boat_tab', tab: 'workbench' });
+    session.handleIntent({ type: 'select_boat_tab', tab: 'camp' });
     expect(signals).toEqual([]);
     session.handleIntent({ type: 'select_boat_tab', tab: 'firebox' });
     session.handleIntent({ type: 'command', command: { type: 'craft', recipeId: 'pitch', count: 1 } });
     expect(state.canoe.cargo.some((stack) => stack.itemId === 'pitch')).toBe(true);
     expect(session.panels.stack).toEqual(['canoe_builder']);
+  });
+});
+
+describe('the shore camp page', () => {
+  it('opens the page promised at the first landing, for a packed camp and when away from the canoe', () => {
+    const state = newGame();
+    standOn(state, 'home_knoll');
+    state.quests.first_haul.status = 'active';
+    expect(boatPanel(state).title).toBe('Shore camp');
+    state.camp = [{ station: 'bench', owner: 0, position: null, islandId: null, heading: 0 }];
+    state.quests.first_haul.status = 'completed';
+    expect(boatPanel(state).title).toBe('Shore camp');
+    expect(boatPanel(state).camp?.bag).toBe('Packed · 1 / 5');
+    state.camp = [];
+    expect(boatOpensOn(state)).toBe('builder');
+    teleportToCamp(state, 'home_knoll');
+    expect(boatOpensOn(state)).toBe('camp');
+  });
+
+  it('counts only my packed stations and explains an empty pack when my camp is set up', () => {
+    const state = newGame();
+    standOn(state, 'home_knoll');
+    const camp = () => buildCanoeBuilderPanel(state, 0, 'camp').camp!;
+    expect(camp()).toMatchObject({ bag: 'Packed · 0 / 5', manifest: 'Straps outside your backpack' });
+    const { x, z } = state.players[0].position;
+    const guest = addPlayer(state)!;
+    state.camp = [
+      { owner: 0, station: 'fire', islandId: 'home_knoll', position: { x: x + 3, z }, heading: 0 },
+      { owner: guest.id, station: 'forge', islandId: 'home_knoll', position: { x: x + 4, z }, heading: 0 },
+      { owner: guest.id, station: 'smoker', islandId: null, position: null, heading: 0 },
+    ];
+    expect(camp().manifest).toBe('1 station set up');
+    state.camp.push({ owner: 0, station: 'bench', islandId: 'home_knoll', position: { x: x + 6, z }, heading: 0 });
+    expect(camp()).toMatchObject({ bag: 'Packed · 0 / 5', manifest: '2 stations set up', pack: { label: 'Pack camp (2)' } });
+    expect(dispatch(state, { type: 'pack_camp' }).ok).toBe(true);
+    expect(camp()).toMatchObject({ bag: 'Packed · 2 / 5', manifest: 'Campfire · Workbench' });
+    expect(buildCanoeBuilderPanel(state, guest.id, 'camp').camp).toMatchObject({ bag: 'Packed · 1 / 5', manifest: 'Smoker' });
+  });
+
+  it('distinguishes work, packing and leaving a station behind', () => {
+    const state = newGame();
+    standOn(state, 'cabin_roofs');
+    const { x, z } = state.players[0].position;
+    const statusAt = (distance: number) => {
+      state.camp = [{ station: 'bench', owner: 0, heading: 0, islandId: 'cabin_roofs', position: { x: x + distance, z } }];
+      const camp = buildCanoeBuilderPanel(state, 0, 'camp').camp!;
+      const bench = camp.rows.find((row) => row.station === 'bench')!;
+      return [bench.status, Boolean(bench.recipes), camp.pack.enabled];
+    };
+    expect(statusAt(6)).toEqual([expect.stringContaining('Craft and pack'), true, true]);
+    expect(statusAt(12)).toEqual([expect.stringContaining('Pack only'), false, true]);
+    expect(statusAt(13)).toEqual([expect.stringContaining('Stays here'), false, false]);
+  });
+
+  it('keeps my fire’s distance while a crewmate’s closer fire supplies the recipes', () => {
+    const state = newGame(3, { crew: 2 });
+    standOn(state, 'supper_rock');
+    expect(dispatch(state, { type: 'disembark' }, 1).ok).toBe(true);
+    const { x, z } = state.players[1].position;
+    state.camp = [
+      { owner: 0, station: 'fire', islandId: 'supper_rock', heading: 0, position: { x: x + 3, z } },
+      { owner: 1, station: 'fire', islandId: 'supper_rock', heading: 0, position: { x: x + 6.25, z } },
+    ];
+    const camp = () => buildCanoeBuilderPanel(state, 1, 'camp').camp!;
+    const shared = camp();
+    expect(shared.pack.label).toBe('Pack camp (1)');
+    expect(shared.rows.find(row => row.station === 'fire')).toMatchObject({
+      status: 'Supper Rock · 7 m · Pack yours · Recipes at another nearby station',
+      recipes: { enabled: true, intent: { type: 'use_station', station: 'fire' } },
+    });
+    expect(dispatch(state, { type: 'pack_camp' }, 0).ok).toBe(true);
+    expect(camp().rows.find(row => row.station === 'fire')).toMatchObject({
+      status: 'Supper Rock · 7 m · Pack only', recipes: null,
+    });
+  });
+
+  it('recognises a permanent bench nearby and prefers my own bench when both are in reach', () => {
+    const state = newGame();
+    teleportToCamp(state, 'home_knoll');
+    const { x, z } = state.players[0].position;
+    const position = { x: x + 9, z };
+    state.camp = [{ owner: 0, station: 'bench', islandId: 'home_knoll', heading: 0, position }];
+    const bench = () => buildCanoeBuilderPanel(state, 0, 'camp').camp!.rows.find(row => row.station === 'bench')!;
+    expect(bench()).toMatchObject({
+      status: 'First Fire · 9 m · Pack yours · Recipes at another nearby station',
+      recipes: { enabled: true, intent: { type: 'use_station', station: 'bench' } },
+    });
+    position.x = x + 6;
+    expect(bench().status).toBe('First Fire · 6 m · Craft and pack');
+  });
+});
+
+describe('room for a craft', () => {
+  it('offers the batch that frees the log slot when a single board cut would overflow', () => {
+    const state = newGame();
+    standOn(state, 'home_knoll');
+    teleportToCamp(state, 'home_knoll');
+    give(state, 'saw');
+    give(state, 'log', 3);
+    give(state, 'stone', 7 * 99);
+    give(state, 'driftwood', 8 * 99, 'cargo');
+    const before = JSON.stringify(state);
+    const row = () => buildCraftingPanel(state, 0, createDefaultSettings().controls.keyBindings, 'bench')
+      .stations.flatMap((station) => station.recipes).find((recipe) => recipe.recipeId === 'plank')!;
+    expect(row().craft).toMatchObject({ enabled: false, label: 'No room' });
+    expect(row().sourceText).toContain('Free a supply slot (Tab)');
+    expect(row().craftAll).toMatchObject({ enabled: true, label: 'Make 3' });
+    expect(JSON.stringify(state)).toBe(before);
+    expect(dispatch(state, { type: 'craft', recipeId: 'plank' })).toMatchObject({ ok: false, reason: 'inventory_full' });
+    expect(dispatch(state, { type: 'craft', recipeId: 'plank', count: 3 }).ok).toBe(true);
+    expect(state.players[0].backpack).toContainEqual({ itemId: 'plank', count: 6 });
   });
 });

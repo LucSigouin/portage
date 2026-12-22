@@ -87,16 +87,15 @@ export const COUNTRY_TERRAIN: Partial<TerrainPreset> = { mossA: '#86a07a', mossB
 const has = (island: IslandDefinition, ...kinds: LandmarkKind[]): boolean =>
   island.landmarks.some((landmark) => kinds.includes(landmark.kind));
 
-/**
- * Bare granite round a place, by what stands on it: Drying Rocks is "Bare granite and a drying rack" (BUILD.md,
- * section 1), drawn like the Cairn's bare rock (lore review 1b, fix 6: its ground read as meadow). The ground there is
- * drawn as if steep (`BARE_ROCK_LEVEL`, a normal's y: the shader puts moss only above about 0.9, broken by its noise),
- * out to `bareRockReach` metres from the place's middle, fading over its last third. 0: none.
- */
+/** The Cairn, Whistle Rock and Drying Rocks all stand on exposed granite.
+ * Let the ground and both layers of planting agree about the tree line. */
+export const exposedRock = (island: IslandDefinition): boolean => has(island, 'radio_tower', 'red_canoe', 'drying_rack');
+
+/** Paint flat slabs with the granite of a steep slope. Fade over the last third. */
 export const BARE_ROCK_LEVEL = 0.62;
 
 export function bareRockReach(island: IslandDefinition): number {
-  return has(island, 'drying_rack') ? Math.max(island.radiusX, island.radiusZ) + 8 : 0;
+  return exposedRock(island) ? Math.max(island.radiusX, island.radiusZ) + 8 : 0;
 }
 
 /** The preset for an island, from its data alone. */
@@ -124,6 +123,6 @@ export function floraFor(island: IslandDefinition): FloraMix {
   if (has(island, 'fire_tower')) Object.assign(mix, { spruce: 0.45, pine: 0.55 });
   // The Cairn stands on bare rock at the top of the lake, Whistle Rock is a bare islet with no trees (LORE.md), and
   // Drying Rocks is "Bare granite and a drying rack" (BUILD.md, section 1).
-  if (has(island, 'radio_tower', 'red_canoe', 'drying_rack')) mix.treesPerHectare = 0;
+  if (exposedRock(island)) mix.treesPerHectare = 0;
   return mix;
 }

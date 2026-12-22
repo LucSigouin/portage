@@ -16,6 +16,7 @@
  */
 import { expect, test } from '@playwright/test';
 import type { Browser, BrowserContext, Page } from '@playwright/test';
+import { skipOpening, waitForLobby } from './put-in.ts';
 
 const BASE = process.env.PORTAGE_URL ?? 'http://localhost:5220';
 
@@ -68,9 +69,7 @@ async function arrive(page: Page, address = `${BASE}/`): Promise<string[]> {
   });
   page.on('pageerror', (error) => problems.push(`pageerror: ${error.message}`));
   await page.goto(address);
-  await page.waitForFunction(() => (window as unknown as { portage?: unknown }).portage !== undefined);
-  await page.evaluate(() => document.fonts.ready);
-  await page.locator('.iw-lobby-col .iw-mi').first().waitFor();
+  await waitForLobby(page);
   return problems;
 }
 
@@ -200,6 +199,7 @@ test('a new game: slot, then the screen, then the game starts as the pick', asyn
   expect(await read(page)).toMatchObject({ screen: 'lobby', picks: [], saves: 0, kept: null });
 
   await page.locator(`${SHEET} .cs-start`).click();
+  await skipOpening(page);
   await inGame(page);
   expect(await read(page)).toMatchObject({ screen: 'game', open: [], role: 'solo', picks: ['trapper'], slot: 0, kept: 'trapper' });
   expect(problems).toEqual([]);
@@ -302,6 +302,7 @@ test('the keys: Left and Right move the mark, Tab walks the sheet in order, Ente
   expect(await marked(page)).toBe('angler');
   expect((await read(page)).screen).toBe('lobby');
   await page.keyboard.press('Enter');
+  await skipOpening(page);
   await inGame(page);
   expect(await read(page)).toMatchObject({ picks: ['angler'], kept: 'angler', slot: 0 });
   expect(problems).toEqual([]);
@@ -383,6 +384,47 @@ for (const size of [{ width: 1920, height: 1080 }, { width: 1366, height: 768 },
   });
 }
 
+for (const scale of [1, 2]) {
+  test(`the four rendered portraits keep a smooth, unbroken edge at ${scale}x`, async ({ browser }) => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: scale });
+    try {
+      const problems = await arrive(page, `${BASE}/?shot=cast`);
+      const ink = page.locator(`${SHEET} .cs-card canvas.cs-pic`);
+      await expect(ink).toHaveCount(4);
+      const edges = await ink.evaluateAll(pictures => pictures.map(element => {
+        const canvas = element as HTMLCanvasElement;
+        const {width, height} = canvas;
+        const data = canvas.getContext('2d')!.getImageData(0,0,width,height).data;
+        const shades = new Set<number>();
+        let solid = 0, holes = 0, clipped = 0;
+        for(let y=0; y<height; y++) for(let x=0; x<width; x++){
+          const a = (y*width+x)*4+3, alpha = data[a];
+          if(alpha>15 && alpha<239) shades.add(alpha);
+          if(alpha>=248){
+            solid++;
+            if (!x || !y || x===width-1 || y===height-1) clipped++;
+          }
+          if(alpha<125 && data[a-4]>200 && data[a+4]>200 && data[a-width*4]>200 && data[a+width*4]>200) holes++;
+        }
+        return { coverage: solid/(width*height), shades: shades.size, holes, clipped };
+      }));
+      for (const [index, edge] of edges.entries()) {
+        // A missing drawing, a clipped hat/boot and isolated transparent
+        // pixels in solid ink are separate regressions. Single-sample ink
+        // gave about 30 partial alpha values on these same silhouettes.
+        expect(edge.coverage, CAST[index]).toBeGreaterThan(.16);
+        expect(edge.coverage, CAST[index]).toBeLessThan(.4);
+        expect(edge.shades, CAST[index]).toBeGreaterThan(40);
+        expect(edge.holes, CAST[index]).toBe(0);
+        expect(edge.clipped, CAST[index]).toBe(0);
+      }
+      expect(problems).toEqual([]);
+    } finally {
+      await page.close();
+    }
+  });
+}
+
 test('the pictures: asked for once for all four, after the third frame, and a picture arriving moves nothing', async ({ page }) => {
   await arrive(page, `${BASE}/?shot=cast`);
   await expect(page.locator(SHEET)).toBeVisible();
@@ -454,9 +496,9 @@ test('a reload keeps the pick: Continue is the same person, and the next new gam
   await toTheScreen(page);
   await card(page, 'scout').click();
   await page.locator(`${SHEET} .cs-start`).click();
+  await skipOpening(page);
   await inGame(page);
   // Out by the pause menu, so the game is saved as a player would save it.
-  await page.waitForTimeout(1500);
   await page.keyboard.press('Escape');
   await page.locator('.iw-panel-pause').getByRole('button', { name: 'Save and quit to the lobby' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Save and quit' }).click();
@@ -464,18 +506,18 @@ test('a reload keeps the pick: Continue is the same person, and the next new gam
   expect(await read(page)).toMatchObject({ saves: 1, kept: 'scout' });
 
   await page.reload();
-  await page.waitForFunction(() => (window as unknown as { portage?: unknown }).portage !== undefined);
-  await page.locator('.iw-lobby-col .iw-mi').first().waitFor();
-  // Continue: no screen, and the same person.
+  await waitForLobby(page);
+  // Continue goes straight back to shore as the same person.
   await page.getByRole('button', { name: 'Continue' }).click();
   await inGame(page);
+  await expect(page.locator('.iw-cinema')).toHaveCount(0);
+  await expect(page.locator('.iw-put-in[data-phase="inspect"]')).toBeVisible();
   expect(await read(page)).toMatchObject({ open: [], picks: ['scout'], slot: 0 });
   await expect(page.locator(SHEET)).toHaveCount(0);
 
   // After another reload, a new game in the next slot: last time's pick is the one marked.
   await page.reload();
-  await page.waitForFunction(() => (window as unknown as { portage?: unknown }).portage !== undefined);
-  await page.locator('.iw-lobby-col .iw-mi').first().waitFor();
+  await waitForLobby(page);
   await toTheScreen(page);
   await expect(page.locator(`${SHEET} .iw-sub`)).toHaveText('A new game in slot 2');
   expect(await marked(page)).toBe('scout');
@@ -487,8 +529,8 @@ test('a slot that holds a game asks to confirm first, then the screen, then the 
   await arrive(page);
   await toTheScreen(page);
   await page.locator(`${SHEET} .cs-start`).click();
+  await skipOpening(page);
   await inGame(page);
-  await page.waitForTimeout(1500);
   await page.keyboard.press('Escape');
   await page.locator('.iw-panel-pause').getByRole('button', { name: 'Save and quit to the lobby' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Save and quit' }).click();
@@ -516,6 +558,7 @@ test('a slot that holds a game asks to confirm first, then the screen, then the 
   await ask.getByRole('button', { name: 'Start new game' }).click();
   await card(page, 'angler').click();
   await page.locator(`${SHEET} .cs-start`).click();
+  await skipOpening(page);
   await inGame(page);
   expect(await read(page)).toMatchObject({ picks: ['angler'], slot: 0 });
 });
@@ -545,6 +588,7 @@ test('two browsers: the host starts as one, the guest joins as another through t
   await expect(host.locator(SHEET)).toBeVisible();
   await card(host, 'trapper').click();
   await host.locator(`${SHEET} .cs-start`).click();
+  await skipOpening(host);
   await inGame(host);
   expect(await read(host)).toMatchObject({ role: 'host', picks: ['trapper'], names: ['Luc'] });
 
@@ -565,6 +609,7 @@ test('two browsers: the host starts as one, the guest joins as another through t
   await expect(guest.locator(`${SHEET} .cs-start`)).toHaveText('Join as The Scout');
   await guest.locator(`${SHEET} .cs-start`).click();
   await inGame(guest);
+  await expect(guest.locator('.iw-cinema')).toHaveCount(0);
 
   // Each sees both, as who they picked, from the first state on.
   await expect(host.locator('.iw-crew .iw-mate')).toHaveCount(2);
@@ -586,6 +631,7 @@ test('two browsers: the host starts as one, the guest joins as another through t
   await card(back, 'angler').click();
   await back.locator(`${SHEET} .cs-start`).click();
   await inGame(back);
+  await expect(back.locator('.iw-cinema')).toHaveCount(0);
   await expect(host.locator('.iw-crew .iw-mate.iw-away')).toHaveCount(0);
   await expect.poll(async () => (await read(host)).picks).toEqual(['trapper', 'angler']);
   expect(await read(back)).toMatchObject({ role: 'guest', picks: ['trapper', 'angler'], names: ['Luc', 'Sam'] });

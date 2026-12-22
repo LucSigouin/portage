@@ -4,19 +4,6 @@
    was earned, it is written on letter by letter, then underlined (chart.ts marks it data-fresh). Nothing else
    here moves. */
 
-/* On a narrow screen the legend goes under the sheet, and the sheet is never wider than the screen. */
-.iw-chart {
-  max-width: calc(100vw - 5rem);
-  max-height: calc((100vw - 5rem) * 3000 / 2200);
-}
-@media (max-width: 700px) {
-  .iw-map-body {
-    grid-template-columns: 1fr;
-    justify-items: center;
-    gap: 0.8rem;
-  }
-}
-
 /* Zoom (chart.ts, MapChart): the names and the marks lie on a layer the size of the sheet at the map's zoom, so they
    follow the paper and keep their own size. At the whole sheet the layer is the card, as before zoom. Zoomed in, the
    card cuts what lies past its edge, and a drag shows the closed hand. */
@@ -38,21 +25,73 @@
   cursor: grabbing;
 }
 
+/* The locator rides the window. Drags, marks and camp flags still reach the paper below. */
+.iw-chart[data-player-edge]::before, .iw-chart[data-player-edge]::after {
+  content: '';
+  position: absolute;
+  left: var(--player-x);
+  top: var(--player-y);
+  z-index: 6;
+  pointer-events: none;
+  font: bold var(--player-size)/1 var(--iw-hand);
+  border: .1em solid var(--iw-ink);
+  box-shadow: 0 0 0 .07em var(--iw-paper-bright);
+}
+.iw-chart[data-player-edge]::before {
+  width: .86em;
+  height: .86em;
+  background: var(--iw-rust-fill);
+  transform: translate(-50%, -50%) rotate(var(--player-angle)) translateX(.95em) rotate(45deg);
+}
+.iw-chart[data-player-edge]::after {
+  content: attr(data-player-edge);
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  width: 2.2em;
+  height: 2.2em;
+  border-radius: 50%;
+  background: var(--iw-paper-bright);
+  color: var(--iw-ink);
+}
+
 .iw-place-name {
   position: absolute;
   z-index: 1;
-  transform: translate(-50%, -50%) rotate(var(--tilt, 0deg));
+  transform: translate(-50%, -50%);
   font-family: var(--iw-hand);
-  font-size: 0.8rem;
+  /* On wide windows the interface grows faster than the paper. Use the
+     card height here so the hand keeps its size as the crew zooms in. */
+  font-size: min(0.8rem, var(--chart-height) * .0215);
   line-height: 1;
   white-space: nowrap;
   text-align: center;
-  color: #2b2620;
+  color: #24221f;
   pointer-events: none;
-  /* A little paper round the ink, so a name reads over the trees. */
-  text-shadow: 0 0 0.12rem rgba(236, 226, 198, 0.95), 0 0 0.3rem rgba(236, 226, 198, 0.8);
+}
+.iw-place-writing {
+  display: block;
+  transform: rotate(var(--tilt, 0deg));
+  /* Lift the wash under the writing, leaving the contours visible. */
+  text-shadow: 0 0 .08em var(--iw-paper-bright), 0 0 .14em var(--iw-paper-bright), 0 0 .25em var(--iw-paper);
+}
+.iw-place-writing::before {
+  content: '';
+  position: absolute;
+  inset: -.29em -.66em -.24em;
+  z-index: -1;
+  --wash: radial-gradient(ellipse closest-side, #f8eed2da 42%, #f8eed290 76%, transparent 100%);
+  background: var(--wash);
+}
+/* At close range a spruce can be taller than the writing. Feather a little
+   more paper under the outer letters, where the central wash runs out. */
+.iw-chart[data-zoomed] .iw-place-writing::before {
+  background: var(--wash),
+    radial-gradient(ellipse 22% 50% at 22% 50%, #f8eed2a6 25%, transparent),
+    radial-gradient(ellipse 22% 50% at 78% 50%, #f8eed2a6 25%, transparent);
 }
 .iw-name-ink {
+  font-weight: bold;
   display: inline-block;
 }
 .iw-name-ink i {
@@ -66,7 +105,7 @@
   width: calc(var(--stroke, 0.7) * 100%);
   height: 0.28em;
   margin: -0.05em auto 0;
-  border-bottom: 0.09rem solid currentColor;
+  border-bottom: 0.1125em solid currentColor;
   border-radius: 0 0 60% 45% / 0 0 100% 70%;
   transform: rotate(var(--stroke-tilt, 0deg));
   transform-origin: left center;
@@ -74,8 +113,8 @@
 }
 .iw-place-name small {
   display: block;
-  margin-top: 0.05rem;
-  font-size: 0.68rem;
+  margin-top: 0.075em;
+  font-size: 0.85em;
   color: #4a4136;
 }
 
@@ -102,3 +141,32 @@
     animation: none;
   }
 }
+
+.iw-search-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.iw-search-main { --ring: #ffdc22; --edge: #79550d; }
+.iw-search-side { --ring: #f34432; --edge: #7c231b; }
+.iw-search-ring {
+  box-sizing: border-box;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: .24rem solid var(--ring);
+  background: color-mix(in srgb, var(--ring) 22%, transparent);
+  box-shadow: 0 0 0 1px var(--edge), inset 0 0 0 1px var(--edge);
+}
+.iw-search-layer .iw-search-ring {
+  position: absolute;
+  transform: translate(-50%, -50%);
+}
+.iw-search-key .iw-search-ring {
+  flex: none;
+  width: 1em;
+  border-width: .15em;
+  margin-inline: .15em;
+}
+.iw-search-key { border-bottom: 1px dashed var(--iw-ink-faint); }
+.iw-search-key span { margin-left: auto; text-align: right; }

@@ -1,39 +1,17 @@
-/**
- * The cast: the four people a player can be (`data/cast.ts`), drawn on the paddler's own rig.
- *
- * - The voyageur is the paddler the game has always drawn: `createPaddler`'s own drawing, piece for piece. Only its
- *   coat and trousers are turned to the voyageur's own colours where a seat's differ (in seat 1 they do not).
- * - The trapper, the angler and the scout are that same rig redrawn (`createPaddler` in `b2/canoe.js` calls
- *   `dressAs` once the figure is made): the torso's mesh gets another drawing (body, head, headgear and what is
- *   carried), and each limb's mesh another thickness and colour. The joints, the limb lengths, the poses and the
- *   number of meshes are the paddler's, so every pose the paddler has, each of them has.
- *
- * Told apart by outline before colour, the way the three survivors are (`characters.ts`):
- * - trapper: broad and heavy. A fur hat with ear flaps, a full beard, a short thick jacket, a bedroll across the back.
- * - angler: tall and lean. A rain hat with a long back brim, an oilskin coat to the knee, tall boots, a creel at the hip.
- * - scout: small and quick. A pointed hood and a short cape, a fringe and a braid, a map case slung across the back.
- *
- * What is whose colour (`CAST_COATS`, `castOutfit`): the coat and the trousers are the character's own, the same in
- * every seat; only the headgear takes the seat's toque colour (`CREW_MARKS`). So four people read as four at a
- * glance, the HUD's colour still finds a player by their head, and two friends who pick the same person are still two.
- * Each coat is the one its character's player number wore before the four had coats of their own, so a crew of
- * four in its first picks looks as it always has, and the voyageur in seat 1 is the paddler to the pixel.
- *
- * Two things differ from the paddler in build, and neither is in a pose:
- * - `torso.scale` (`CAST_BUILD[id].scale`): the pose reads the shoulders through the torso's own matrix, so a
- *   taller, a broader or a smaller torso carries its shoulders with it. Each drawing below is written in the
- *   figure's real metres from the hips; the builder takes the scale back out.
- * - the limbs' thickness, drawn into each limb's own unit mesh (the pose spans a unit cylinder between two joints).
- *
- * A figure faces +z, as the paddler does. Nothing here moves: no cloth swings, no braid sways.
- */
+/** Portage's four playable figures. The same meshes appear in the picker, on shore and aboard.
+ * Dress in real metres above the hip, with +z forward. Torso scale sets the shoulders for the
+ * existing pose solver. The inverse goes into the drawing so it doesn't scale a second time.
+ * Limbs run from -0.5 to 0.5 along y, stretched from the near joint to the far one by setSpan. */
 import * as THREE from 'three';
 import { isCharacterId } from '../data/cast.ts';
 import type { CharacterId } from '../data/cast.ts';
+import { GOLD, HIDE, LINEN, SEAM, SIDES, SLATE, loft, oval } from './cast-shapes.ts';
+import { drawCoat } from './cast-outfits.ts';
+import type { HeadRange } from './cast-outfits.ts';
 import { KIND } from './b2/detail.js';
 import { Builder, nextId } from './b2/geo.js';
 import type { Triple } from './b2/geo.js';
-import { PAL } from './b2/palette.js';
+import { PAL, inkMaterial } from './b2/palette.js';
 
 /** What a seat wears (`CREW_MARKS`): the colours a figure is dressed in. */
 export interface CastOutfit { coat: string; toque: string; legs: string }
@@ -41,11 +19,7 @@ export interface CastOutfit { coat: string; toque: string; legs: string }
 /** A character's own clothes, the same in every seat. */
 export interface CastCoat { coat: string; legs: string }
 
-/**
- * What each of the four wears, from the game's palette: an ochre wool coat (the paddler's own), a blue jacket, a
- * sage-green oilskin, a terracotta tunic and cape. Each is the coat and trousers of the player number that stood for
- * that character (`characterOf`), so a first crew of four looks as it always has. Four hues of one value range, told apart by day and at dusk.
- */
+/** Palette shared with the crew marks. The coat stays with the character. The hat follows the seat. */
 export const CAST_COATS: Readonly<Record<CharacterId, CastCoat>> = {
   voyageur: { coat: PAL.ochre, legs: '#57697b' },
   trapper: { coat: PAL.barrelBlue, legs: PAL.bark },
@@ -64,9 +38,6 @@ export interface CastLimbs {
   thigh: THREE.Mesh; shin: THREE.Mesh; knee: THREE.Mesh; boot: THREE.Mesh;
 }
 
-/** The paddler's figure, handed over to be redrawn: the torso's group (its one mesh is the body and head) and both sides' limbs. */
-export interface CastRig { torso: THREE.Group; L: CastLimbs; R: CastLimbs }
-
 /** A stiff thing a figure carries or wears, as a capsule in the figure's real metres from its hips (the torso's space). */
 export interface CastSolid { name: string; from: Triple; to: Triple; radius: number }
 
@@ -81,23 +52,6 @@ export interface CastBuild {
   /** What sticks out of this one: the things most likely to pass through a hull, a paddle or a crewmate. */
   solids: readonly CastSolid[];
 }
-
-const FUR = '#6b5443';
-const FUR_PALE = '#8f7860';
-const BEARD = '#75604f';
-const BLANKET = '#d9ceb2';
-const LEATHER = '#8a5f41';
-const LEATHER_DARK = '#4a3a30';
-const BRASS = '#c9a14a';
-const WICKER = '#b08a5e';
-const WICKER_DARK = '#8d6d4d';
-const RUBBER = '#3f3a36';
-const GREY_HAIR = '#cfcbc0';
-const RED_HAIR = '#a5562e';
-const MITT = '#454d5c';
-const SKIN_RUDDY = '#dba98a';
-const SKIN_TAN = '#c89f7c';
-const SKIN_FAIR = '#f0d2b4';
 
 /** How each of the four is built. The voyageur's numbers are the paddler's own. */
 export const CAST_BUILD: Readonly<Record<CharacterId, CastBuild>> = {
@@ -116,7 +70,7 @@ export const CAST_BUILD: Readonly<Record<CharacterId, CastBuild>> = {
       { name: 'back brim', from: [0, 0.835, -0.05], to: [0, 0.787, -0.225], radius: 0.014 },
       { name: 'back brim, left', from: [0.165, 0.835, -0.05], to: [0.1, 0.795, -0.2], radius: 0.014 },
       { name: 'back brim, right', from: [-0.165, 0.835, -0.05], to: [-0.1, 0.795, -0.2], radius: 0.014 },
-      { name: 'creel', from: [0.05, 0.27, -0.163], to: [0.15, 0.27, -0.163], radius: 0.055 },
+      { name: 'creel', from: [0.05, 0.27, -0.142], to: [0.15, 0.27, -0.142], radius: 0.055 },
     ],
   },
   scout: {
@@ -129,249 +83,152 @@ export const CAST_BUILD: Readonly<Record<CharacterId, CastBuild>> = {
   },
 };
 
-const HALF_TURN = Math.PI / 2;
+const KNIT = '#b73727';
+const RUBBER = '#34423e';
 
-/** The ink id a limb's mesh was made with: its redrawn pieces keep it, so a sleeve is still one outline with its elbow. */
-const inkOf = (mesh: THREE.Mesh): number => mesh.geometry.getAttribute('aInfo').getX(0);
-
-/** Draw a mesh again: `draw` fills a builder, and its geometry takes the old one's place. */
-function redraw(mesh: THREE.Mesh, seed: number, draw: (builder: Builder) => void): void {
-  const builder = new Builder(seed);
-  draw(builder);
-  mesh.geometry.dispose();
-  mesh.geometry = builder.geometry();
+/** Shaped toes and soles always point forward, even when a calf swings back. */
+function boots(b: Builder, who: CharacterId, boot: number): void {
+  const trapper = who === 'trapper', tall = who === 'angler';
+  const width = trapper ? .083 : who === 'scout' ? .059 : .071;
+  const length = who === 'scout' ? .097 : .104;
+  const leather = tall ? RUBBER : who === 'voyageur' ? '#73422d' : HIDE;
+  const toe = { id: boot, sides: 12, kind: KIND.PLAIN };
+  loft(b, '#302d32', [[-.05, width, length], [-.042, width * 1.03, length * 1.02], [-.021, width * 1.03, length * 1.02]], toe);
+  loft(b, leather, [
+    [-.021, width, length], [.011, width, length], [.035, width * .94, length * .9, -.008],
+    [.059, width * .88, .072, -.031], [.111, width * .88, .069, -.034],
+  ], toe);
+  if (!tall) {
+    loft(b, trapper ? '#ceb087' : SEAM, [
+      [.085, width * .93, .073, -.032], [.093, width, .071, -.032], [.124, width, .071, -.032],
+      [.13, width * .94, .07, -.032],
+    ], toe);
+    for (const s of SIDES) b.beam([s * .028, .046, .062], [-s * .027, .072, .034], .005, '#e6b76f', { id: boot, flat: true, kind: KIND.PLAIN }, 5);
+  } else loft(b, '#cc9946', [[.068, .065, .074, -.032], [.082, .065, .074, -.032]], toe);
 }
 
-/** A limb's rod, in the unit space the pose spans between two joints: `near` at the first joint, `far` at the second. */
-const rod = (b: Builder, near: number, colour: string, id: number, far = near, kind: number = KIND.PLAIN): number =>
-  b.cyl(far, near, 1, colour, { id, flat: true, kind: kind as never }, 8);
-
-/** A joint's ball, or a mitt, in its own unit space. */
-const ball = (b: Builder, radius: number, colour: string, id: number): number => b.sphere(radius, colour, { id, flat: true, kind: KIND.PLAIN }, 8);
-
-/** A skin head with two ink eyes looking down +z. Returns its ink id, so a nose or a cheek can join it. */
-function face(b: Builder, y: number, z: number, radius: number, skin: string, scale: Triple = [1, 1, 1], eyes = 0.052): number {
-  const id = b.sphere(radius, skin, { pos: [0, y, z], scale, flat: true, kind: KIND.PLAIN }, 12);
-  for (const side of [-eyes, eyes]) b.sphere(0.02, PAL.ink, { pos: [side, y - 0.015, z + radius * scale[2] - 0.007], id, flat: true, kind: KIND.PLAIN }, 6);
-  return id;
+/** Draw directly into one mesh per animated part. The cuff travels with the forearm and the
+ * Angler's coat splits above the knees so that the tails follow the legs when kneeling. */
+function limbs(who: CharacterId, outfit: CastOutfit, coat: number, side: number): CastLimbs {
+  const { arm, leg } = CAST_BUILD[who];
+  const trapper = who === 'trapper', angler = who === 'angler', scout = who === 'scout';
+  const glove = trapper ? '#57392c' : scout ? '#77452d' : SLATE;
+  const trim = trapper ? '#e2c295' : scout ? '#345657' : angler ? '#e8ba5b' : KNIT;
+  const elbow = trapper ? 1 : arm;
+  const sleeve = nextId(), trouser = nextId(), boot = nextId();
+  const stitch = { id: sleeve, sides: 10 };
+  const cloth = { id: trouser, sides: 10 };
+  const gaiter = { id: boot, sides: 10, kind: KIND.PLAIN };
+  let seed = side > 0 ? 600 : 620;
+  const part = (draw: (b: Builder) => void) => {
+    const b = new Builder(seed++);
+    draw(b);
+    return b.mesh();
+  };
+  return {
+    upper: part(b => {
+      loft(b, outfit.coat, [
+        [-.68, arm * .43, arm * .46], [-.59, arm * 1.06, arm * 1.04], [-.45, arm * 1.31, arm * 1.28],
+        [-.18, arm * 1.29, arm * 1.25], [.32, elbow * 1.04, elbow * 1.02], [.5, elbow, elbow],
+      ], stitch);
+    }),
+    fore: part(b => {
+      loft(b, outfit.coat, [
+        [-.5, elbow * 1.1, elbow * 1.1], [-.28, arm * 1.27, arm * 1.24], [.12, arm * 1.32, arm * 1.32],
+        [.235, arm * 1.32, arm * 1.32], [.32, arm * 1.14, arm * 1.14],
+      ], stitch);
+      const cuff = arm * 1.26;
+      loft(b, trim, [[.245, cuff, cuff], [.27, cuff * 1.07, cuff * 1.07], [.421, cuff, cuff]], stitch);
+      loft(b, scout ? GOLD : angler ? PAL.pineDark : LINEN, [[.302, cuff * 1.08, cuff * 1.08], [.342, cuff * 1.07, cuff * 1.07]], stitch);
+    }),
+    elbow: part(b => oval(b, outfit.coat, [0, 0, 0], [elbow, elbow, elbow], sleeve)),
+    mitt: part(b => {
+      const r = trapper ? 1.15 : scout ? .93 : 1.03;
+      const id = oval(b, glove, [0, -.08, 0], [.91 * r, 1.12 * r, r], undefined, undefined, 10);
+      oval(b, glove, [-.62 * side * r, .02, .56 * r], [.44 * r, .63 * r, .46 * r], id, [.32, 0, -.32 * side]);
+    }),
+    thigh: part(b => {
+      loft(b, outfit.legs, [
+        [-.55, leg, leg], [-.3, leg * 1.12, leg * 1.24], [.22, leg * 1.1, leg * 1.15],
+        [.36, leg * 1.12, leg * 1.1], [.5, leg * .91, leg * .91],
+      ], cloth);
+      if (angler) {
+        loft(b, outfit.coat, [[-.51, 1.16, 1.36], [-.32, 1.22, 1.31], [.263, 1.36, 1.34]], { ...cloth, id: coat });
+        loft(b, PAL.pineDark, [[.226, 1.39, 1.355], [.274, 1.395, 1.355]], { ...cloth, id: coat });
+      }
+    }),
+    shin: part(b => {
+      if (!angler) {
+        loft(b, outfit.legs, [[-.5, leg * 1.065, leg * 1.065], [-.31, leg * 1.09, leg * 1.09], [.17, leg * .89, leg * .9]], cloth);
+      }
+      const y = angler ? -.51 : scout ? -.2 : trapper ? -.12 : .016;
+      const r = angler ? 1.12 : scout ? .96 : 1.13;
+      loft(b, angler ? RUBBER : scout ? HIDE : SEAM, [[y, r, r], [y + .1, 1.02 * r, 1.03 * r], [.32, .65 * r, .66 * r]], gaiter);
+      loft(b, trim, [[y, r * 1.07, r * 1.07], [y + .09, r * 1.07, r * 1.07]], gaiter);
+      if (!trapper) loft(b, angler ? PAL.pine : LINEN, [[y + .085, r * 1.05, r * 1.05], [y + .13, r * 1.05, r * 1.05]], gaiter);
+    }),
+    knee: part(b => {
+      const r = angler ? .95 : leg * .94;
+      oval(b, angler ? RUBBER : outfit.legs, [0, 0, 0], [r, r, r], angler ? boot : trouser);
+    }),
+    boot: part(b => boots(b, who, boot)),
+  };
 }
 
-/**
- * A strap slung over one shoulder and under the other arm: a flattened loop round the body. `lean` tips its top
- * toward the figure's right shoulder (negative: the left), `depth` is how far it stands off the spine, front and back.
- */
-function strap(b: Builder, y: number, radius: number, lean: number, depth: number, colour: string): void {
-  b.torus(radius, 0.014, colour, { pos: [0, y, 0], rot: [0, HALF_TURN, lean], order: 'ZYX', scale: [depth / radius, 1, 1], kind: KIND.PLAIN }, 18);
-}
+/** Resting marks on shore. Hands and feet are offsets in metres from the walking pose.
+ * Leave the paddle, a carried tool, jumps and sleep to their own poses. */
+interface Stance { right: Triple; left: Triple; spread: number; step: number; tilt: number; lean: number; turn: number }
+const STANCES: Record<CharacterId, Stance> = {
+  voyageur: { right: [.06, .222, .034], left: [.013, 0, -.027], spread: .024, step: .09, tilt: .018, lean: .014, turn: .047 },
+  trapper: { right: [-.06, .052, .074], left: [.06, .04, .076], spread: .08, step: -.086, tilt: .014, lean: .03, turn: -.08 },
+  angler: { right: [.171, .448, .14], left: [-.02, -.014, -.048], spread: -.008, step: -.166, tilt: -.018, lean: .003, turn: -.12 },
+  scout: { right: [.112, .26, .126], left: [.042, .043, .057], spread: .053, step: -.198, tilt: .096, lean: .057, turn: .095 },
+};
 
-/**
- * Arms and legs of one thickness and the seat's colours: sleeves in the coat's, trousers in the legs'.
- * `elbow`: the elbow's own thickness, where a heavy arm must still pass what the paddler's does.
- */
-function plainLimbs(rig: CastRig, seed: number, outfit: CastOutfit, arm: number, leg: number, mitt: { size: number; colour: string }, elbow = arm): void {
-  [rig.L, rig.R].forEach((side, index) => {
-    const at = seed + index * 10;
-    const sleeve = inkOf(side.upper);
-    const trouser = inkOf(side.thigh);
-    redraw(side.upper, at, (b) => rod(b, arm, outfit.coat, sleeve, elbow));
-    redraw(side.fore, at + 1, (b) => rod(b, elbow, outfit.coat, sleeve, arm * 0.94));
-    redraw(side.elbow, at + 2, (b) => ball(b, elbow, outfit.coat, sleeve));
-    redraw(side.mitt, at + 3, (b) => ball(b, mitt.size, mitt.colour, inkOf(side.mitt)));
-    redraw(side.thigh, at + 4, (b) => rod(b, leg, outfit.legs, trouser));
-    redraw(side.shin, at + 5, (b) => rod(b, leg, outfit.legs, trouser, leg * 0.94));
-    redraw(side.knee, at + 6, (b) => ball(b, leg, outfit.legs, trouser));
-  });
-}
-
-/** A builder for a torso drawn in the figure's real metres: the torso's own scale is taken back out of every piece. */
-function torsoBuilder(rig: CastRig, seed: number, scale: Triple): Builder {
-  rig.torso.scale.set(...scale);
-  const builder = new Builder(seed);
-  builder.root = new THREE.Matrix4().makeScale(1 / scale[0], 1 / scale[1], 1 / scale[2]);
-  builder.kind = KIND.CLOTH;
-  return builder;
-}
-
-function finishTorso(rig: CastRig, builder: Builder): void {
-  const mesh = rig.torso.children[0] as THREE.Mesh;
-  mesh.geometry.dispose();
-  mesh.geometry = builder.geometry();
-}
-
-/** Broad and heavy, knows the woods: a fur hat with ear flaps, a full beard, a short thick jacket, a bedroll across the back. */
-function trapper(rig: CastRig, outfit: CastOutfit): void {
-  const b = torsoBuilder(rig, 61, CAST_BUILD.trapper.scale);
-  // the jacket: short and thick over a deep chest and belly, a fur hem, three toggles down the front. It is no
-  // deeper behind than the paddler's coat: a kneeler in the next seat lays a paddle across there.
-  const jacket = b.sphere(0.2, outfit.coat, { pos: [0, 0.27, 0.04], scale: [1.06, 1.25, 1.1], flat: true }, 12);
-  b.cyl(0.176, 0.178, 0.16, outfit.coat, { pos: [0, 0.08, 0], id: jacket, flat: true }, 10);
-  b.sphere(0.2, outfit.coat, { pos: [0, 0.482, 0], scale: [1.56, 0.56, 1], id: jacket, flat: true }, 10);
-  b.torus(0.168, 0.022, FUR, { pos: [0, 0.045, 0], rot: [HALF_TURN, 0, 0], kind: KIND.PLAIN }, 12);
-  for (const y of [0.2, 0.28, 0.36]) {
-    b.box(0.075, 0.02, 0.014, LEATHER_DARK, { pos: [0, y, 0.04 + 0.22 * Math.sqrt(1 - ((y - 0.27) / 0.25) ** 2) + 0.002], id: jacket, flat: true, kind: KIND.PLAIN });
+/** Keep the head, features and hat rigid as one piece, still in the coat's
+ * single draw. The Scout's hood softens into the fixed seam at the cape.
+ * Detached bones work in the drawing's own space, avoiding world-coordinate
+ * roundoff at the tiny ink marks of a face far out on the lake. */
+function articulate(torso: THREE.Group, geometry: THREE.BufferGeometry, head: HeadRange, who: CharacterId): THREE.Bone {
+  const points = geometry.getAttribute('position');
+  const indices = new Uint8Array(points.count * 4);
+  const weights = new Uint8Array(points.count * 4);
+  for (let i = 0; i < points.count; i++) {
+    const portrait = i >= head.from && i < (head.until ?? points.count);
+    const hood = who === 'scout' ? THREE.MathUtils.smoothstep(points.getY(i), 0.405, 0.545) : 1;
+    const weight = portrait ? Math.round(255 * hood) : 0;
+    indices[i * 4 + 1] = 1;
+    weights[i * 4] = 255 - weight;
+    weights[i * 4 + 1] = weight;
   }
-  // a fur collar up to the ears
-  b.torus(0.115, 0.055, FUR, { pos: [0, 0.587, -0.005], rot: [HALF_TURN, 0, 0], kind: KIND.PLAIN }, 12);
-  // a big ruddy head, a round nose, a full beard and a moustache over it
-  const head = face(b, 0.747, 0.012, 0.142, SKIN_RUDDY);
-  b.sphere(0.03, '#cf9478', { pos: [0, 0.734, 0.156], id: head, flat: true, kind: KIND.PLAIN }, 6);
-  const beard = b.sphere(0.13, BEARD, { pos: [0, 0.624, 0.085], scale: [1, 0.77, 0.72], flat: true, kind: KIND.PLAIN }, 10);
-  b.sphere(0.06, FUR_PALE, { pos: [0, 0.687, 0.152], scale: [1.6, 0.45, 0.5], id: beard, flat: true, kind: KIND.PLAIN }, 8);
-  // the fur hat: a cloth crown in the seat's colour, a thick fur band rolled up round it, a flap down over each ear
-  b.sphere(0.16, outfit.toque, { pos: [0, 0.855, -0.002], scale: [1.03, 0.6, 1.03], flat: true }, 12);
-  const band = b.torus(0.162, 0.046, FUR, { pos: [0, 0.822, -0.002], rot: [HALF_TURN + 0.08, 0, 0], kind: KIND.PLAIN }, 14);
-  for (const side of [-1, 1]) b.sphere(1, FUR, { pos: [side * 0.19, 0.7, -0.01], scale: [0.05, 0.14, 0.085], id: band, flat: true, kind: KIND.PLAIN }, 8);
-  // the bedroll across the shoulder blades, a blanket rolled tight, two straps round it, hung from a strap over the
-  // right shoulder. It lies close: a fully fitted canoe leaves under 30 cm behind a seat, and today's stroke
-  // folds the upper hand's elbow in behind the shoulder blade, so it is no thicker than the gap between the two.
-  const roll: Triple = [0, 0, HALF_TURN + 0.06];
-  b.cyl(0.048, 0.048, 0.64, BLANKET, { pos: [0, 0.5, -0.236], rot: roll }, 10);
-  for (const along of [-0.19, 0.19]) {
-    b.cyl(0.054, 0.054, 0.04, PAL.rustDark, { pos: [along * Math.cos(0.06), 0.5 + along * Math.sin(0.06), -0.236], rot: roll, kind: KIND.PLAIN }, 10);
-  }
-  strap(b, 0.29, 0.275, 0.55, 0.2, LEATHER_DARK);
-  finishTorso(rig, b);
-
-  const { arm, leg } = CAST_BUILD.trapper;
-  // heavy arms, but the elbow is the paddler's own: on a fully fitted canoe a kneeler's elbow passes the map table by a hair
-  plainLimbs(rig, 600, outfit, arm, leg, { size: 1.1, colour: LEATHER_DARK }, 1);
-  // heavy boots with a fur top
-  [rig.L, rig.R].forEach((side, index) => redraw(side.boot, 608 + index * 10, (boots) => {
-    boots.box(0.12, 0.095, 0.21, '#4a3a30', { id: inkOf(side.boot), flat: true, kind: KIND.PLAIN });
-    boots.box(0.13, 0.045, 0.14, FUR, { pos: [0, 0.062, -0.03], flat: true, kind: KIND.PLAIN });
-  }));
+  geometry.setAttribute('skinIndex', new THREE.Uint8BufferAttribute(indices, 4));
+  geometry.setAttribute('skinWeight', new THREE.Uint8BufferAttribute(weights, 4, true));
+  const body = new THREE.Bone();
+  const neck = new THREE.Bone();
+  neck.position.y = who === 'scout' ? 0.49 : 0.53;
+  neck.updateMatrixWorld();
+  const mesh = new THREE.SkinnedMesh(geometry, inkMaterial);
+  mesh.bindMode = THREE.DetachedBindMode;
+  mesh.bind(new THREE.Skeleton([body, neck]), new THREE.Matrix4());
+  // Allow the crown to move without walking the face vertices each frame.
+  mesh.boundingSphere = geometry.boundingSphere!.clone();
+  mesh.boundingSphere.radius += 0.14;
+  geometry.addEventListener('dispose', () => mesh.skeleton.dispose());
+  torso.add(mesh);
+  return neck;
 }
 
-/** Tall and lean, never far from the water: a rain hat with a long back brim, an oilskin coat to the knee, tall boots, a creel at the hip. */
-function angler(rig: CastRig, outfit: CastOutfit): void {
-  const b = torsoBuilder(rig, 62, CAST_BUILD.angler.scale);
-  // the oilskin: narrow, a storm flap and three clasps, the collar turned up
-  const coat = b.cyl(0.118, 0.165, 0.52, outfit.coat, { pos: [0, 0.26, 0], flat: true }, 10);
-  b.sphere(0.15, outfit.coat, { pos: [0, 0.5, 0], scale: [1.34, 0.5, 0.9], id: coat, flat: true }, 10);
-  b.box(0.012, 0.44, 0.01, PAL.ink, { pos: [0.03, 0.27, 0.146], rot: [0.09, 0, 0], id: coat, flat: true, kind: KIND.PLAIN });
-  for (const y of [0.16, 0.28, 0.4]) b.box(0.04, 0.022, 0.012, BRASS, { pos: [0.012, y, 0.171 - y * 0.09], id: coat, flat: true, kind: KIND.PLAIN });
-  b.cyl(0.085, 0.105, 0.13, outfit.coat, { pos: [0, 0.615, 0], flat: true }, 10);
-  // a long weathered face on a long neck, a grey moustache that droops past the mouth
-  // (the moustache is one soft shape in the face's own ink: two small rods, each with its own line, read as a blot)
-  const head = face(b, 0.8, 0.01, 0.122, SKIN_TAN, [0.94, 1.08, 0.96], 0.047);
-  b.sphere(0.055, GREY_HAIR, { pos: [0, 0.742, 0.112], scale: [1.5, 0.42, 0.5], id: head, flat: true, kind: KIND.PLAIN }, 8);
-  // the rain hat, all of it the seat's colour: a round crown, the brim short and turned up in front, longer and low
-  // behind (24 cm from the middle of the head: more would reach the canopy's hoop behind a kneeler)
-  const hat = b.sphere(0.13, outfit.toque, { pos: [0, 0.895, -0.005], scale: [1, 0.74, 1], flat: true }, 12);
-  b.cyl(0.17, 0.178, 0.02, outfit.toque, { pos: [0, 0.835, -0.05], rot: [-0.26, 0, 0], scale: [1, 1, 1.1], id: hat, flat: true }, 16);
-  b.torus(0.131, 0.012, PAL.ink, { pos: [0, 0.853, -0.02], rot: [HALF_TURN - 0.26, 0, 0], id: hat, flat: true, kind: KIND.PLAIN }, 12);
-  // the creel: a small wicker basket on the left hip, carried high and close at the small of the back (a kneeler
-  // behind lays a paddle across at hip height), a lid, a peg, on a strap over the right shoulder
-  const turn: Triple = [0, 0.2, 0];
-  b.box(0.17, 0.095, 0.085, WICKER, { pos: [0.1, 0.26, -0.165], rot: turn, kind: KIND.CANE });
-  b.box(0.18, 0.024, 0.095, WICKER_DARK, { pos: [0.1, 0.318, -0.165], rot: turn, kind: KIND.CANE });
-  b.sphere(0.015, PAL.woodLight, { pos: [0.09, 0.298, -0.212], flat: true, kind: KIND.PLAIN }, 6);
-  strap(b, 0.37, 0.215, 0.52, 0.15, LEATHER);
-  finishTorso(rig, b);
-
-  const { arm, leg } = CAST_BUILD.angler;
-  plainLimbs(rig, 620, outfit, arm, leg, { size: 0.94, colour: MITT });
-  [rig.L, rig.R].forEach((side, index) => {
-    const at = 627 + index * 10;
-    const trouser = inkOf(side.thigh);
-    const boot = inkOf(side.boot);
-    // the coat's skirt hangs on each thigh, to just above the knee and a little wider there: one outline with the
-    // coat. It stops short of the knee so a kneeler's hem stays off the floor.
-    redraw(side.thigh, at, (limb) => {
-      rod(limb, leg, outfit.legs, trouser);
-      limb.cyl(1.36, 1.1, 0.82, outfit.coat, { pos: [0, -0.09, 0], id: coat, flat: true, kind: KIND.CLOTH }, 10);
-    });
-    // tall boots: the shin, the knee and the foot are one boot
-    redraw(side.shin, at + 1, (limb) => rod(limb, 1.1, RUBBER, boot, 1.04));
-    redraw(side.knee, at + 2, (limb) => ball(limb, 0.95, RUBBER, boot));
-    redraw(side.boot, at + 3, (limb) => limb.box(0.1, 0.09, 0.21, RUBBER, { id: boot, flat: true, kind: KIND.PLAIN }));
-  });
-}
-
-/** Small and quick, first up every hill: a pointed hood and a short cape, a fringe and a braid, a map case slung across the back. */
-function scout(rig: CastRig, outfit: CastOutfit): void {
-  const b = torsoBuilder(rig, 63, CAST_BUILD.scout.scale);
-  // a short narrow tunic and a belt with a pouch
-  const tunic = b.cyl(0.1, 0.145, 0.42, outfit.coat, { pos: [0, 0.21, 0], flat: true }, 10);
-  b.sphere(0.125, outfit.coat, { pos: [0, 0.428, 0], scale: [1.42, 0.5, 0.9], id: tunic, flat: true }, 10);
-  b.torus(0.13, 0.016, LEATHER_DARK, { pos: [0, 0.14, 0], rot: [HALF_TURN, 0, 0], kind: KIND.PLAIN }, 12);
-  b.box(0.07, 0.08, 0.045, LEATHER, { pos: [-0.085, 0.11, 0.12], rot: [0, -0.35, 0], kind: KIND.PLAIN });
-  // the cape, the scout's own colour (the hood above it is the seat's): over the shoulders, short at the front and the sides, a point down the back
-  const rings = 16;
-  const cape: THREE.Vector3[][] = [[], [], [], []];
-  for (let step = 0; step <= rings; step += 1) {
-    const angle = (step / rings) * Math.PI * 2;
-    const [across, ahead] = [Math.sin(angle), Math.cos(angle)];
-    const back = Math.max(0, -ahead) ** 1.5;
-    const front = Math.max(0, ahead);
-    cape[0].push(new THREE.Vector3(across * 0.08, 0.5, ahead * 0.075));
-    cape[1].push(new THREE.Vector3(across * 0.15, 0.48, ahead * 0.11));
-    cape[2].push(new THREE.Vector3(across * 0.212, 0.435, ahead * (0.14 + 0.02 * back)));
-    cape[3].push(new THREE.Vector3(across * 0.25, 0.325 + 0.04 * front - 0.155 * back, ahead * (0.155 + 0.045 * back)));
-  }
-  const cloak = nextId();
-  b.grid(cape, () => outfit.coat, () => cloak, { kind: KIND.CLOTH });
-  b.sphere(0.022, BRASS, { pos: [0, 0.47, 0.118], flat: true, kind: KIND.PLAIN }, 6);
-  // a small fair face, a red fringe
-  face(b, 0.645, 0.01, 0.125, SKIN_FAIR, [1, 1, 1], 0.05);
-  const hair = b.sphere(0.06, RED_HAIR, { pos: [0, 0.719, 0.112], scale: [1.55, 0.5, 0.5], flat: true, kind: KIND.PLAIN }, 8);
-  // the hood, up, its point standing up and back: it shows from the front
-  b.sphere(0.15, outfit.toque, { pos: [0, 0.675, -0.045], scale: [1, 1, 0.95], id: cloak, flat: true }, 12);
-  b.cone(0.085, 0.22, outfit.toque, { pos: [0, 0.775, -0.11], rot: [-0.6, 0, 0], id: cloak, flat: true }, 9);
-  // a braid out of the side of the hood, down the front of the left shoulder, close to the body, tied with a ribbon
-  b.tube([[0.118, 0.61, 0.005], [0.14, 0.53, 0.055], [0.132, 0.455, 0.1]], 0.023, RED_HAIR, { id: hair, flat: true, kind: KIND.ROPE, steps: 8 }, 6);
-  b.sphere(0.028, PAL.rust, { pos: [0.131, 0.437, 0.106], flat: true, kind: KIND.PLAIN }, 7);
-  // the map case: a leather tube slung low across the back, capped at both ends, lying on the cape under the
-  // shoulder blades. Higher, today's stroke folds the upper hand's elbow into it; further out, it reaches the
-  // gear behind a kneeler on a fully fitted canoe.
-  const lean = HALF_TURN + 0.18;
-  const tilt: Triple = [0, 0, lean];
-  const [dx, dy] = [-Math.sin(lean), Math.cos(lean)];
-  b.cyl(0.035, 0.035, 0.34, LEATHER, { pos: [0, 0.34, -0.19], rot: tilt, kind: KIND.PLAIN }, 9);
-  for (const end of [-1, 1]) {
-    b.cyl(0.04, 0.04, 0.04, LEATHER_DARK, { pos: [dx * end * 0.155, 0.34 + dy * end * 0.155, -0.19], rot: tilt, kind: KIND.PLAIN }, 9);
-  }
-  strap(b, 0.325, 0.206, 0.68, 0.158, LEATHER_DARK);
-  finishTorso(rig, b);
-
-  const { arm, leg } = CAST_BUILD.scout;
-  plainLimbs(rig, 640, outfit, arm, leg, { size: 0.9, colour: '#6f5a4c' });
-  [rig.L, rig.R].forEach((side, index) => redraw(side.boot, 648 + index * 10, (boots) => {
-    boots.box(0.09, 0.08, 0.19, '#6b4a35', { id: inkOf(side.boot), flat: true, kind: KIND.PLAIN });
-  }));
-}
-
-/** Every vertex of `mesh` in colour `from` takes colour `to`. */
-function recolour(mesh: THREE.Mesh, from: string, to: string): void {
-  const [was, now] = [new THREE.Color(from), new THREE.Color(to)];
-  const colours = mesh.geometry.getAttribute('aColor');
-  for (let index = 0; index < colours.count; index += 1) {
-    if (Math.abs(colours.getX(index) - was.r) + Math.abs(colours.getY(index) - was.g) + Math.abs(colours.getZ(index) - was.b) < 1e-4) colours.setXYZ(index, now.r, now.g, now.b);
-  }
-  colours.needsUpdate = true;
-}
-
-/**
- * The voyageur keeps `createPaddler`'s drawing, only its coat and trousers turned from the seat's colours to the
- * voyageur's own. In seat 1 they are the same colours, so nothing is touched at all.
- */
-function voyageur(rig: CastRig, seat: CastOutfit): void {
-  const own = CAST_COATS.voyageur;
-  const meshes = [rig.torso.children[0] as THREE.Mesh, ...[rig.L, rig.R].flatMap((side) => Object.values(side).filter((value): value is THREE.Mesh => value instanceof THREE.Mesh))];
-  for (const [from, to] of [[seat.coat, own.coat], [seat.legs, own.legs]] as const) {
-    if (from !== to) for (const mesh of meshes) recolour(mesh, from, to);
-  }
-}
-
-const DRESS: Record<Exclude<CharacterId, 'voyageur'>, (rig: CastRig, outfit: CastOutfit) => void> = { trapper, angler, scout };
-
-/**
- * Redraw the paddler's figure as one of the cast, in their own coat and the seat's headgear (`outfit` is the
- * seat's colours). The voyageur, and anything that is not one of the four, is `createPaddler`'s own drawing
- * in the voyageur's coat.
- */
-export function dressAs(character: unknown, rig: CastRig, outfit: CastOutfit): void {
+/** A missing character (including an old save) wears the Voyageur's outfit. */
+export function dressAs(character: unknown, torso: THREE.Group, seat: CastOutfit): { L: CastLimbs; R: CastLimbs; stance: Stance; neck: THREE.Bone } {
   const who = isCharacterId(character) ? character : 'voyageur';
-  if (who === 'voyageur') voyageur(rig, outfit);
-  else DRESS[who](rig, castOutfit(who, outfit));
+  const outfit = castOutfit(who, seat);
+  const scale = CAST_BUILD[who].scale;
+  torso.scale.set(...scale);
+  const b = new Builder(60);
+  b.root = new THREE.Matrix4().makeScale(1 / scale[0], 1 / scale[1], 1 / scale[2]);
+  b.kind = KIND.CLOTH;
+  const head = { from: 0 };
+  const coat = drawCoat[who](b, outfit, head);
+  const neck = articulate(torso, b.geometry(), head, who);
+  return { L: limbs(who, outfit, coat, 1), R: limbs(who, outfit, coat, -1), stance: STANCES[who], neck };
 }

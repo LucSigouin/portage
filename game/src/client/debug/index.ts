@@ -27,7 +27,10 @@ export function applyDebugParameters(app: App, parameters: DebugParameters): voi
     const shot = stageShot(parameters.shot, seed, { placeId: parameters.placeId, point: parameters.point });
     if (shot.state) session.adoptGame(stageVote(addIdleCrew(shot.state, parameters.crew), parameters.vote ?? null));
     if (shot.panel) session.handleIntent({ type: 'open_panel', panel: shot.panel });
+    // A packed camp can otherwise take precedence over the builder in a staged voyage.
+    if (parameters.shot === 'builder') session.handleIntent({ type: 'select_boat_tab', tab: 'builder' });
     if (shot.note) session.showNote(shot.note);
+    if (parameters.shot === 'lore') session.handleIntent({ type: 'notebook_page', page: 'trip_plan' });
     // `?shot=cast`: the first slot's "New game here", which leads to the pick screen.
     if (parameters.shot === 'cast') session.handleIntent({ type: 'new_game', slot: 0 });
     if (shot.state) {

@@ -56,9 +56,14 @@ export const LADDER: readonly Partial<Quality>[] = [
   { resolution: WORLD_FLOOR, forest: 0 },
 ];
 
+// Skip the resolution steps entirely when the player picks a fixed scale.
+// The last step can still simplify the forest on a slow device.
+const FIXED_LADDER = LADDER.map(({ resolution, ...step }) => step)
+  .filter((step, index) => index === 0 || Object.keys(step).length > 0);
+
 const REFLECTION_BY_WATER_DETAIL = { low: 0, medium: 0.5, high: 0.75 } as const;
 const INK_BY_PRESET = { low: 1, medium: 1.5, high: 2, ultra: 2 } as const;
-/** Hatching in the shadow tone: the look's only shadows. */
+/** Hatching in the shadow tone. Local sun shadows follow the same control. */
 export const HATCH_BY_SHADOWS = { off: 0, low: 0.6, high: 1 } as const;
 /** Metres between water vertices where the waves are drawn. */
 export const WATER_CELL_BY_DETAIL = { low: 2, medium: 1.5, high: 1 } as const;
@@ -90,18 +95,44 @@ export function forestForm(rendererName: string | null | undefined, forestQualit
   return forestQuality > 0 ? 'full' : 'stands';
 }
 
+/**
+ * On a known CPU renderer, timing repeated full-resolution lake frames can
+ * keep the graphics warning behind the loader for a minute. Start at the
+ * lightest preset and let the ladder climb once the player is on the lake.
+ * An unknown renderer gets the same measurement as an accelerated one.
+ */
+export function openingQuality(rendererName: string | null, switches: URLSearchParams) {
+  const hold = switches.has('hold');
+  const measure = switches.get('chiptest') !== '0' && !hold && !switches.has('rung');
+  const software = measure && isSoftwareRenderer(rendererName) && switches.get('chiptest') !== '1' && !switches.has('bench');
+  return {
+    hold,
+    startRung: software ? LADDER.length - 1 : Number(switches.get('rung')) || 0,
+    chipTest: measure && !software,
+    warmLobby: !software,
+  };
+}
+
 /** The ceiling with the first `rung` rungs of the ladder applied. A rung never raises anything. */
-export function qualityAt(ceiling: Quality, rung: number): Quality {
+export function qualityAt(ceiling: Quality, rung: number, steps = LADDER): Quality {
   const quality = { ...ceiling };
-  for (let index = 1; index <= Math.min(rung, LADDER.length - 1); index += 1) {
-    const step = LADDER[index];
+  for (let index = 1; index <= Math.min(rung, steps.length - 1); index += 1) {
+    const step = steps[index];
     for (const key of Object.keys(step) as (keyof Quality)[]) quality[key] = Math.min(quality[key], step[key] ?? quality[key]);
   }
   return quality;
 }
 
+/** Fixed scale is relative to the actual canvas, including on Retina
+ * screens. Limit supersampling without reducing the native canvas. */
+export function fixedPixelRatio(width: number, height: number, devicePixelRatio: number, scale: number): number {
+  const native = windowPixelRatio(width, height, devicePixelRatio);
+  const cap = Math.sqrt((2 * PIXEL_BUDGET) / Math.max(1, width * height));
+  return Math.min(native * scale, Math.max(native, cap));
+}
+
 /**
- * Renderer pixel ratio. At render scale 1 the drawing is the screen's full
+ * Renderer pixel ratio for dynamic resolution. At render scale 1 the drawing is the screen's full
  * size: 1:1 on a 1x screen up to 3840×2160, and above 1x on a dense screen
  * while it stays inside the pixel budget. `resolution` is the ladder's share:
  * with the render scale it never takes the world under `WORLD_FLOOR`.
@@ -287,6 +318,8 @@ export class FrameLadder {
   rung: number;
   /** Every change this session, oldest first. */
   readonly changes: LadderChange[] = [];
+  private steps = LADDER;
+  private readonly initialRung: number;
   private readonly hold: boolean;
   private readonly ask: boolean;
   /** The best rung still allowed: every rung above it is out for the session. */
@@ -315,7 +348,24 @@ export class FrameLadder {
   constructor(options: { hold?: boolean; startRung?: number; ask?: boolean } = {}) {
     this.hold = options.hold ?? false;
     this.ask = options.ask ?? false;
-    this.rung = Math.max(0, Math.min(LADDER.length - 1, options.startRung ?? 0));
+    this.initialRung = options.startRung ?? 0;
+    this.rung = Math.max(0, Math.min(this.lastRung, this.initialRung));
+  }
+
+  get lastRung(): number {
+    return this.steps.length - 1;
+  }
+
+  setDynamicResolution(enabled: boolean): void {
+    const steps = enabled ? LADDER : FIXED_LADDER;
+    if (steps === this.steps) return;
+    this.steps = steps;
+    this.reset();
+    this.rung = Math.min(this.lastRung, Math.max(0, this.initialRung));
+  }
+
+  quality(ceiling: Quality, rung = this.rung): Quality {
+    return qualityAt(ceiling, rung, this.steps);
   }
 
   /** The best rung the ladder may still climb to this session. */
@@ -349,7 +399,7 @@ export class FrameLadder {
 
   /** The chip test's verdict: start on this rung. Not a change: nothing has been shown yet. */
   startOn(rung: number): void {
-    if (!this.hold) this.rung = Math.max(0, Math.min(LADDER.length - 1, rung));
+    if (!this.hold) this.rung = Math.max(0, Math.min(this.lastRung, rung));
   }
 
   /** The work has changed (a game begins): find the level again, with quick steps down allowed. */
@@ -428,7 +478,7 @@ export class FrameLadder {
       if (this.goodSeconds >= CLIMB_AFTER_SECONDS) this.finding = false;
     }
     const rested = this.clock - this.lastChange;
-    const last = LADDER.length - 1;
+    const last = this.lastRung;
     if (this.slowWindows >= 4 && this.rung < last) {
       if (rested < (this.finding && !this.lastWentUp ? DOWN_AGAIN_SECONDS : LADDER_REST_SECONDS)) return false;
       // A rung that runs long straight after the climb to it has had its one try.

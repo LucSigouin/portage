@@ -1,5 +1,6 @@
 import type { FlagId, IslandId, ItemAmount, ItemId, NpcId, ObjectiveDefinition, QuestDefinition, QuestId } from './types.ts';
-import { NODES, NODE_IDS } from './nodes.ts';
+import { NODES } from './nodes.ts';
+import { TUNING } from './tuning.ts';
 
 const amount = (itemId: ItemId, count: number): ItemAmount => ({ itemId, count });
 
@@ -103,18 +104,18 @@ function sideQuest(
 /** The main line, in order, south to north (BUILD.md section 4). It is also the tutorial. */
 export const MAIN_QUESTS: QuestDefinition[] = [
   mainQuest(1, 'bail_out', 'Bail out',
-    'Dad’s canoe has been dry ten years and it is filling. Bail, then get ashore at Tom’s first camp, {place:home_knoll|the lean-to across the bay, east of the put-in|First Fire}.',
+    'Dad’s canoe has been dry ten years and it is filling. Bail, then get ashore at Tom’s first camp, {place:home_knoll|the lean-to across the bay|First Fire}.',
     [
-      { type: 'bail', waterAtMost: 10, text: 'Bail the canoe nearly dry' },
-      { type: 'land', islandId: 'home_knoll', text: 'Land at {place:home_knoll|the lean-to east of the put-in|First Fire}' },
+      { type: 'bail', waterAtMost: TUNING.canoe.firstBailLevel, text: 'Bail the canoe nearly dry' },
+      { type: 'land', islandId: 'home_knoll', text: 'Land at {place:home_knoll|the lean-to across the bay|First Fire}' },
     ],
     [amount('berries', 4), amount('clean_water', 2)]),
   mainQuest(2, 'first_haul', 'An edge first',
     'Tom’s first jar says it: everything starts with an edge. Gather what the camp offers and make a knife.',
     [
-      { type: 'have_item', itemId: 'driftwood', count: 3, text: 'Gather driftwood' },
-      { type: 'have_item', itemId: 'fiber', count: 4, text: 'Pull cattail fiber' },
-      { type: 'have_tool', toolId: 'stone_knife', text: 'Make a stone knife' },
+      { type: 'have_item', itemId: 'driftwood', count: 3, usedIn: 'stone_knife', text: 'Gather driftwood' },
+      { type: 'have_item', itemId: 'fiber', count: 4, usedIn: 'stone_knife', text: 'Pull cattail fiber' },
+      { type: 'have_tool', toolId: 'stone_knife', text: 'Make a stone knife (2 stones)' },
     ],
     [amount('rope', 1)]),
   mainQuest(3, 'stop_the_leak', 'Stop the leak',
@@ -122,14 +123,14 @@ export const MAIN_QUESTS: QuestDefinition[] = [
     // section 4 says First Fire has no birch; the data says it has a few (`tests/quest-words.test.ts` holds both facts).
     'Gum from the spruce, bark from any birch. {place:birch_islet|The white point through the narrows|Birch Point} is thick with them. Cook pitch and patch the seams.',
     [
-      { type: 'have_item', itemId: 'spruce_gum', count: 4, text: 'Scrape spruce gum' },
+      { type: 'have_item', itemId: 'spruce_gum', count: 4, usedIn: 'pitch', text: 'Scrape spruce gum' },
       { type: 'have_item', itemId: 'birch_bark', count: 3, text: 'Peel birch bark, plenty on {place:birch_islet|the white point|Birch Point}' },
       { type: 'craft', itemIds: ['pitch'], count: 2, text: 'Cook pitch at the campfire' },
       { type: 'hull', tier: 1, text: 'Patch the hull' },
     ],
     [amount('cooked_fish', 1)]),
   mainQuest(4, 'something_to_eat', 'Something to eat',
-    'Tom ate his fish raw. Do better: forage, boil water, cook, and sleep.',
+    'A hot supper and a dry bed would do me good. Forage for roots, boil water, cook a meal and get some sleep.',
     [
       { type: 'have_item', itemId: 'cattail_root', count: 2, text: 'Forage cattail roots' },
       { type: 'craft', itemIds: ['clean_water'], count: 1, text: 'Boil water' },
@@ -145,7 +146,7 @@ export const MAIN_QUESTS: QuestDefinition[] = [
   mainQuest(6, 'ribs_and_rails', 'Ribs and rails',
     '{place:the_boathouse|The old depot up the west fork|Pointer Landing} has a pry bar and a saw blade. With planks, the canoe takes new ribs.',
     [
-      { type: 'have_tool', toolId: 'pry_bar', text: 'Take the pry bar from {place:the_boathouse|the old depot|Pointer Landing}' },
+      { type: 'have_tool', toolId: 'pry_bar', text: 'Get a pry bar at {place:the_boathouse|the old depot|Pointer Landing} or make one at a bench' },
       { type: 'have_tool', toolId: 'saw', text: 'Find the saw blade and build the saw' },
       { type: 'have_tool', toolId: 'hammer', text: 'Make a hammer' },
       { type: 'hull', tier: 2, text: 'Rib the hull' },
@@ -188,17 +189,16 @@ export const MAIN_QUESTS: QuestDefinition[] = [
       { type: 'land', islandId: 'fire_tower_ridge', text: 'Land {place:fire_tower_ridge|below the fire tower|at Tower Landing}' },
       { type: 'have_item', itemId: 'beacon_bearing', count: 1, text: 'Take a bearing from the sighting table' },
     ]),
-  // The clicks come from Whistle Rock, where Tom is (ending A, BUILD.md 4.12): land there, find him, then light the fire.
-  // The fire is gated on every other step (`questGateOpen`), so Tom is always found before it is lit.
+  // Keep all four progress slots so a crew midway through a saved journey can finish it.
   mainQuest(12, 'the_beacon', 'Bring him home',
-    'Tom is somewhere in the fog, keying three clicks at dusk. Stock the canoe, follow the clicks to {place:whistle_rock|the rock they come from|Whistle Rock}, and light Dad’s fire at {place:the_beacon|the cairn on the top shore|The Cairn}.',
+    'Tom is somewhere in the fog, keying three clicks at dusk. Stock the canoe, follow the clicks to {place:whistle_rock|the rock they come from|Whistle Rock}, and light Dad’s signal fire at {place:the_beacon|the cairn on the top shore|The Cairn}.',
     [
       { type: 'stock', stockFood: 6, cleanWater: 6, text: 'Stock 6 food that keeps and 6 clean water in the cargo' },
       { type: 'land', islandId: 'whistle_rock', text: '{place:whistle_rock|Follow the clicks to their rock|Land on Whistle Rock}' },
       { type: 'talk', npcId: 'tom', text: 'Find Tom' },
-      { type: 'node', nodeId: NODE_IDS.beaconLamp, text: 'Light Dad’s fire at {place:the_beacon|the cairn|The Cairn}' },
+      { type: 'talk', npcId: 'dad', text: 'Light Dad’s signal fire at {place:the_beacon|the cairn|The Cairn}' },
     ],
-    [], ['beacon_lit']),
+    [], ['dad_found', 'beacon_lit']),
 ];
 
 /** The jars standing in the country: 27 since the side lakes' five were placed (wave 7). */
@@ -226,12 +226,12 @@ export const SIDE_QUESTS: QuestDefinition[] = [
     [{ type: 'deliver', itemId: 'rope', count: 4, text: 'Bring Wren 4 rope' }],
     [amount('signal_flag', 1), amount('cloth', 3)], ['the_bellkeeper']),
   sideQuest('tink_hot_work', 'Hot work', 'tink',
-    'Tink will part with her old bellows for fuel and stock.',
+    'Bring Tink fuel and scrap. She’ll teach you to make twice as much hardware per batch.',
     [
       { type: 'deliver', itemId: 'charcoal', count: 4, text: 'Bring Tink 4 charcoal' },
       { type: 'deliver', itemId: 'scrap_metal', count: 6, text: 'Bring Tink 6 scrap metal' },
     ],
-    [amount('bellows', 1)]),
+    []),
   sideQuest('tink_heavy_lifting', 'Heavy lifting', 'tink',
     'Tink wants to see a winch that works. Build one and haul something up.',
     [
