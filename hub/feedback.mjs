@@ -36,7 +36,8 @@ const RELEASE = '1.0';
 const GAME = 'https://portage.sigouin.net/';
 
 const KINDS = ['bug', 'idea', 'other'];
-const STATES = ['open', 'handled', 'check'];
+/** closed: answered with no release to name (built and not out yet, parked, or kept as it is). Its tag says which. */
+const STATES = ['open', 'handled', 'closed', 'check'];
 /** A job's size, in the order the page shows the groups. */
 const SIZES = ['small', 'medium', 'big', 'answered'];
 /** A note with more lines than this shows its first lines, and folds the rest away. */
@@ -50,6 +51,7 @@ const LABELS = {
   total: 'Notes',
   handled: 'Handled',
   open: 'Open',
+  closed: 'Closed',
   version: 'Game version',
   play: 'Play it',
   utc: 'Times are UTC.',
@@ -111,6 +113,7 @@ function checkWords(words) {
     for (const key of ['quest', 'where', 'fixed', 'tag']) if (typeof note[key] !== 'string') fault(`${where}: "${key}" must be text. Leave it "" when there is none.`);
     if (note.state === 'handled' && !/^\d+\.\d+\.\d+$/.test(note.fixed)) fault(`${where} is handled, so "fixed" must be the version that fixed it, like 1.0.410. It is "${note.fixed}".`);
     if (note.state !== 'handled' && note.fixed !== '') fault(`${where} is ${note.state}, so "fixed" must be "". It is "${note.fixed}".`);
+    if (note.state === 'closed' && note.tag === '') fault(`${where} is closed, so "tag" must say why.`);
     if (!Array.isArray(note.related)) fault(`${where}: "related" must be a list of note numbers. Leave it [] when there is none.`);
     if (typeof note.shortened !== 'boolean') fault(`${where}: "shortened" must be true or false.`);
   }
@@ -190,20 +193,21 @@ function saidHtml(note) {
 
 function noteHtml(note, jobs) {
   const handled = note.state === 'handled';
-  const state = handled ? 'Handled' : WORDS.open;
+  const state = handled ? LABELS.handled : note.state === 'closed' ? LABELS.closed : WORDS.open;
   const title = note.title || note.text.split('\n')[0].slice(0, 80);
   const who = [escapeHtml(note.from), escapeHtml(versionText(note.version)), whenHtml(note.when), escapeHtml(note.quest), escapeHtml(note.where)]
     .filter(Boolean).join(' \u00b7 ');
   const tags = [
-    note.tag ? escapeHtml(note.tag) : '',
+    note.tag && note.state !== 'closed' ? escapeHtml(note.tag) : '',
     ...note.related.map((other) => `${WORDS.related} <a href="#note-${other}">#${other}</a>`),
     note.shortened ? WORDS.shortened : '',
   ].filter(Boolean);
   return `<li class="note is-${note.state}" id="note-${note.n}" data-state="${note.state}"><details>`
     + `<summary><span class="pip">#${note.n}</span><strong>${escapeHtml(title)}</strong>`
     + `<span class="kind">${KIND_LABEL[note.kind]}</span><span class="date">${whenHtml(note.when, true)}</span>`
-    + `<span class="state">${handled ? TICK : DAB}${state}</span></summary><div class="report">`
+    + `<span class="state">${note.state === 'open' ? DAB : TICK}${state}</span></summary><div class="report">`
     + (handled ? `<p class="resolved">${WORDS.fixed} ${escapeHtml(note.fixed)}</p>` : '')
+    + (note.state === 'closed' ? `<p class="resolved">${escapeHtml(note.tag)}</p>` : '')
     + saidHtml(note)
     + (jobs.length ? `<p class="fix">${WORDS.planned} ${jobs.map((job) => `<a href="#job-${job.id}">${escapeHtml(job.title)}</a>`).join(', ')}</p>` : '')
     + `<p class="who">${who}</p>`
@@ -260,6 +264,7 @@ export function buildFeedback(out, { words = JSON.parse(read(join(HUB, 'feedback
     notes: players.length,
     handled: players.filter((note) => note.state === 'handled').length,
     open: players.filter((note) => note.state === 'open').length,
+    closed: players.filter((note) => note.state === 'closed').length,
     checks: checks.length,
     jobs: words.plan.jobs.length,
   };
@@ -301,7 +306,8 @@ export function buildFeedback(out, { words = JSON.parse(read(join(HUB, 'feedback
     plan_hidden: counts.jobs ? '' : ' hidden',
     notes_hidden: counts.notes ? '' : ' hidden',
     checks_hidden: counts.checks ? '' : ' hidden',
-    filter: button('all', LABELS.all, counts.notes, true) + button('open', LABELS.open, counts.open, false) + button('handled', LABELS.handled, counts.handled, false),
+    filter: button('all', LABELS.all, counts.notes, true) + button('open', LABELS.open, counts.open, false) + button('handled', LABELS.handled, counts.handled, false)
+      + (counts.closed ? button('closed', LABELS.closed, counts.closed, false) : ''),
     notes: players.map((note) => noteHtml(note, jobsOf(note))).join('\n'),
     plan_heading: escapeHtml(words.plan.heading),
     plan_intro: escapeHtml(words.plan.intro),
@@ -312,7 +318,7 @@ export function buildFeedback(out, { words = JSON.parse(read(join(HUB, 'feedback
     ...Object.fromEntries(Object.entries(LABELS).map(([key, label]) => [`label_${key}`, label])),
   });
   writeFileSync(join(folder, 'feedback.html'), html);
-  say(`feedback.html ${counts.notes} notes, ${counts.handled} handled, ${counts.open} open, ${counts.jobs} jobs in the plan, ${counts.checks} deploy checks, ${fonts.length} fonts, ${(Buffer.byteLength(html) / 1024).toFixed(0)} KB of HTML: ${folder}`);
+  say(`feedback.html ${counts.notes} notes, ${counts.handled} handled, ${counts.closed} closed, ${counts.open} open, ${counts.jobs} jobs in the plan, ${counts.checks} deploy checks, ${fonts.length} fonts, ${(Buffer.byteLength(html) / 1024).toFixed(0)} KB of HTML: ${folder}`);
   return { file: join(folder, 'feedback.html'), counts };
 }
 
