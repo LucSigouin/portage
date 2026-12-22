@@ -357,6 +357,7 @@ export class App {
       offerUnpack,
       pins,
       paused: session.paused,
+      paddlingOn: session.mapOverCanoe && session.input.autoPaddle,
       cameraYaw: this.camera.yaw,
       toasts: this.toasts.models((dropId) => session.game !== null && standingDrop(session.game, session.localPlayerId, dropId) !== null),
       slots: session.slotSummaries(),

@@ -16,13 +16,17 @@ import type { ItemAmount, ItemCategory, ItemId, ObjectiveDefinition, ToolId } fr
 import type { GameState } from '../../sim/index.ts';
 import { questWords } from '../../sim/index.ts';
 import { shownInLog } from '../../sim/tracking.ts';
-import type { InfoLineModel, ItemInfoModel } from './types.ts';
+import type { InfoLineModel, ItemInfoModel, ItemStamp } from './types.ts';
 
 /** The most names one line lists before it says how many more there are. */
 export const INFO_NAMES_SHOWN = 4;
 
 const KIND_WORDS: Record<ItemCategory, string> = {
   raw: 'Raw material', refined: 'Made by the crew', food: 'Food', stock: 'Stock food', tool: 'Tool', unique: 'Key item', quest: 'Quest item',
+};
+
+const KIND_STAMP: Record<ItemCategory, ItemStamp> = {
+  raw: 'material', refined: 'part', food: 'food', stock: 'food', tool: 'tool', unique: 'key', quest: 'key',
 };
 
 const unique = (names: string[]): string[] => [...new Set(names)];
@@ -100,7 +104,11 @@ function build(itemId: ItemId): ItemInfoModel {
   // Food that keeps says so (the crew stocks it for the long crossing). Anything else that is eaten or drunk is
   // food or drink, whatever its table calls it: boiled water is "made by the crew" and is a drink first.
   const eaten = item.category !== 'stock' && item.edible !== null;
-  return { kind: eaten ? (item.isDrink ? 'Drink' : 'Food') : KIND_WORDS[item.category], uses };
+  return {
+    kind: eaten ? (item.isDrink ? 'Drink' : 'Food') : KIND_WORDS[item.category],
+    stamp: item.isDrink ? 'drink' : eaten ? 'food' : KIND_STAMP[item.category],
+    uses,
+  };
 }
 
 const known = new Map<ItemId, ItemInfoModel>();

@@ -452,7 +452,7 @@ html.iw-document {
   left: 50%;
   --iw-mark-offset: calc(var(--iw-degree) * var(--at));
   transform: translateX(clamp(calc(-50cqw - var(--iw-mark-offset)), -50%, calc(50cqw - var(--iw-mark-offset) - 100%)));
-  top: calc(100% + 0.5rem);
+  top: calc(100% + 0.5rem + var(--lane, 0) * 1.6rem);
   padding: 0.14rem 0.5rem 0.02rem;
   font-family: var(--iw-hand);
   font-size: 0.84rem;
@@ -470,10 +470,13 @@ html.iw-document {
 .iw-night .iw-mark-quest .iw-ico {
   filter: drop-shadow(0 0 .08rem #fff3d2);
 }
-.iw-mark-canoe .iw-mark-chip,
-.iw-mark-respawn .iw-mark-chip {
-  top: calc(100% + 2.1rem);
+.iw-mark .iw-goal {
+  width: 1.45rem;
+  height: 1.45rem;
 }
+/* The way on is never under another mark. */
+.iw-mark-quest { z-index: 2 }
+.iw-mark-side { z-index: 1 }
 /* Behind you: pinned to the end of the strip, with the way to turn. */
 .iw-mark.iw-off-left .iw-mark-chip::before {
   content: '\2039\00a0';

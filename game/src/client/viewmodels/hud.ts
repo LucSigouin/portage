@@ -7,11 +7,12 @@ import type { KeyBindings, Settings } from '../../settings/index.ts';
 import {
   MAXIMUM_TRACKED, beachedInTheBush, quickSlotsOf, bearingBetween, bearingDifference, bearingVector, canoeAtPutIn, hullGrounding, PUT_IN,
   crewCanoeAcrossWater, playerOf, selectActiveQuests, selectCanoeStats, selectInteractable,
-  selectMeters, selectTimeOfDay, selectTrackedQuestTarget, selectWeather,
+  selectMeters, selectTimeOfDay, selectWeather,
 } from '../../sim/index.ts';
 import type { CanoeState, GameState, PlayerId, PlayerState, QuestView, TimeOfDay } from '../../sim/index.ts';
 import { HOST_QUIET_TEXT } from './crew.ts';
 import { atTheShore } from './shore.ts';
+import { compassPings, mainGoal, sideGoal } from './compassmarks.ts';
 import { nextStep } from './questguide.ts';
 import { buildPinCards } from './pins.ts';
 import { carryHint, portageLine, portagePrompt } from './portage.ts';
@@ -163,7 +164,7 @@ function buildTrackers(state: GameState, playerId: PlayerId, settings: Settings)
   }));
 }
 
-function buildCompass(state: GameState, cameraYaw: number, trackedQuestId: string | null, playerId: PlayerId): CompassModel {
+function buildCompass(state: GameState, cameraYaw: number, playerId: PlayerId): CompassModel {
   const { x, z } = playerOf(state, playerId).position;
   const mark = (id: string, kind: CompassMarkModel['kind'], label: string, bearing: number, distance: number | null): CompassMarkModel => ({
     id, kind, label,
@@ -179,15 +180,19 @@ function buildCompass(state: GameState, cameraYaw: number, trackedQuestId: strin
   ];
   // Steer to the objective itself. The chart pin sits in the middle of the
   // island, which can be another 70 m inland when the bow touches sand.
-  const target = selectTrackedQuestTarget(state, playerId);
-  if (target && target.questId === trackedQuestId) {
-    const landing = target.questId === 'bail_out';
-    const atBeach = state.canoe.beached && state.canoe.lastBeached.islandId === target.islandId;
-    const point = target.position;
-    if (!(landing && atBeach && playerOf(state, playerId).mode === 'canoe')) {
-      const label = landing ? 'Landing' : QUEST_LIST.find((quest) => quest.id === target.questId)!.name;
-      marks.push(mark('quest', 'quest', label, bearingBetween(x, z, point.x, point.z), Math.hypot(point.x - x, point.z - z)));
-    }
+  const at = (id: string, kind: CompassMarkModel['kind'], goal: { label: string; x: number; z: number; about?: boolean }): CompassMarkModel => {
+    const made = mark(id, kind, goal.label, bearingBetween(x, z, goal.x, goal.z), Math.hypot(goal.x - x, goal.z - z));
+    return goal.about ? { ...made, distanceText: `about ${made.distanceText}` } : made;
+  };
+  const main = mainGoal(state, playerId);
+  // The beach the first quest asks for is under the bow already: nothing left to point at.
+  const landed = main?.questId === 'bail_out' && playerOf(state, playerId).mode === 'canoe'
+    && state.canoe.beached && state.canoe.lastBeached.islandId === 'home_knoll';
+  if (main && !landed) marks.push(at('quest', 'quest', main));
+  const side = sideGoal(state, playerId);
+  if (side) marks.push(at('side', 'side', side));
+  for (const ping of compassPings(state, playerId, (id) => crewName(state, id))) {
+    marks.push({ ...at(`ping-${ping.playerId}`, 'ping', ping), color: ping.color });
   }
   if (playerOf(state, playerId).mode === 'foot') {
     const point = state.canoe.position;
@@ -391,7 +396,7 @@ export function buildHudModel(
     tracker,
     trackers,
     pins,
-    compass: buildCompass(state, cameraYaw, tracker?.questId ?? null, playerId),
+    compass: buildCompass(state, cameraYaw, playerId),
     prompt,
     clockText: `Day ${time.day}, ${time.clock}`,
     night: time.isNight,

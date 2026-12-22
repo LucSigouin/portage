@@ -799,7 +799,7 @@ export class Session {
     }
     this.simulatedSeconds = Math.max(0, Math.min(0.25, view.playedSeconds - playedBefore));
 
-    const input = this.input.sample(this.inputSnapshot(), cameraYaw);
+    const input = this.sampleKeys(cameraYaw);
     this.lastInput = input;
     guest.sendInput(input, this.panels.fireFacing !== undefined);
     // The keys just walked this guest's own figure: draw it, and aim the camera, where it is now and not a frame late.
@@ -826,7 +826,7 @@ export class Session {
   }
 
   private stepWithKeys(game: GameState, seconds: number, cameraYaw: number): void {
-    const input = this.input.sample(this.inputSnapshot(), cameraYaw);
+    const input = this.sampleKeys(cameraYaw);
     this.lastInput = input;
     // The trip plan goes at the first stroke, turn or step. Bailing first is what it asks for: that keeps it up.
     if (this.tripPlan && (input.paddle !== 0 || input.steer !== 0 || input.moveX !== 0 || input.moveY !== 0)) this.tripPlan = false;
@@ -1027,6 +1027,16 @@ export class Session {
 
   // --- Keys -------------------------------------------------------------------
 
+  /** Aboard with the map open and nothing over it: the one panel the auto-paddle goes on under (feedback 60). */
+  get mapOverCanoe(): boolean {
+    return this.game !== null && !this.driver && !this.work && !this.paused && this.screen === 'game'
+      && this.panels.stack.length === 1 && topPanel(this.panels) === 'map' && playerOf(this.game, this.localPlayerId).mode === 'canoe';
+  }
+
+  private sampleKeys(cameraYaw: number): StepInput {
+    return this.mapOverCanoe ? this.input.sampleUnderMap(cameraYaw) : this.input.sample(this.inputSnapshot(), cameraYaw);
+  }
+
   /** What the input layer needs from the game, or null when keys do not drive it. */
   inputSnapshot(): InputSnapshot | null {
     const game = this.game;
@@ -1078,6 +1088,10 @@ export class Session {
     if (!repeat && game && !this.driver && !this.frozen && this.screen === 'game' && topPanel(this.panels) === 'inventory'
       && playerOf(game, this.localPlayerId).mode === 'canoe') {
       const switched = this.input.autoPaddleKeyInInventory(keyCode);
+      if (switched) return void this.applyOutcome(switched);
+    }
+    if (!repeat && this.mapOverCanoe) {
+      const switched = this.input.autoPaddleKeyUnderMap(keyCode);
       if (switched) return void this.applyOutcome(switched);
     }
     for (const outcome of this.input.keyDown(keyCode, repeat, this.inputSnapshot())) this.applyOutcome(outcome);

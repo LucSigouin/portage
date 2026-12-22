@@ -224,7 +224,7 @@ export type { CampView, CampOption, CampPlacement } from './camp.ts';
 export {
   selectInteractable, selectCraftableRecipes, selectBuildOptions, selectCanoeStats, selectActiveQuests,
   selectQuestLog, selectCurrentMainQuest, selectMap, selectRespawnPoint, selectTimeOfDay, selectWeather,
-  selectDialogue, selectInventory, selectMeters, selectTrackedQuestTarget,
+  selectDialogue, selectInventory, selectMeters, selectQuestTarget, selectSurvivorTarget, selectTrackedQuestTarget,
 } from './selectors.ts';
 export type {
   RecipeAvailability, BuildOptions, CanoeStats, ObjectiveView, QuestView, MapMarker, MapData,

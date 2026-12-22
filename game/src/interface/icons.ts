@@ -73,6 +73,19 @@ export const ICON = import.meta.env?.MODE === 'beta' ? {
 /** One reusable drawing per item, from the smallest recipe chip to the full inventory card. */
 export const itemIcon = (itemId: ItemId): string => illustrations[itemId];
 
+const MARK_BADGE = (fill: string, ink: string, glyph: string): string =>
+  '<svg class="iw-ico iw-goal" viewBox="0 0 28 28" aria-hidden="true"><path d="M14 2.500C21 2.200 25.800 7.300 25.500 14.200 25.200 21 20.700 25.700 13.700 25.500 6.700 25.300 2.300 20.500 2.500 13.700 2.700 7 7.300 2.700 14 2.500Z" '
+  + `fill="${fill}" stroke="#2a2b33" stroke-width="1.7"/><g fill="none" stroke="${ink}" stroke-linecap="round">${glyph}</g></svg>`;
+
+/** The compass's marks for a quest: told apart by the sign first, the colour second. */
+export const MAIN_QUEST_MARK = MARK_BADGE('#e9b53c', '#2a2b33', '<path d="M14 7.200v8" stroke-width="3.400"/><path d="M14 20v.02" stroke-width="3.900"/>');
+export const SIDE_QUEST_MARK = MARK_BADGE('#b5432e', '#fff7e6',
+  '<path d="M10.300 10.900c.2-2.400 1.700-3.700 3.900-3.700 2.300 0 3.900 1.300 3.900 3.300 0 2.600-3.700 2.900-3.800 5.500" stroke-width="2.700"/><path d="M14.200 20.300v.02" stroke-width="3.600"/>');
+
+/** A spot a player marked, in their colour. */
+export const pingIcon = (color: string): string => '<svg class="iw-ico iw-goal" viewBox="0 0 28 28" aria-hidden="true">'
+  + `<path d="M14 2 17 11 24.500 14 17 17 14 26 11 17 3.500 14 11 11Z" fill="${color}" stroke="#2a2b33" stroke-width="1.700" stroke-linejoin="round"/></svg>`;
+
 /** Canoe-in-section gauge: how much water is in the boat. `level` is 0 to 1. */
 export function waterGauge(level: number, patterned: boolean): string {
   const surface = (19 - Math.max(0, Math.min(1, level)) * 9.5).toFixed(2);

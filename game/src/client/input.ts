@@ -210,6 +210,25 @@ export class InputController {
     return { type: 'auto_paddle', on: this.autoPaddling };
   }
 
+  /**
+   * The same with the map open: the auto-paddle key switches it, and a paddle key stops it. The map leaves the canoe
+   * under way (feedback 60), so every key that stops it in play has to stop it here too.
+   */
+  autoPaddleKeyUnderMap(keyCode: string): InputOutcome | null {
+    if (this.captureTarget) return null;
+    const action = actionForKey(this.options.keyBindings, keyCode, 'canoe');
+    if (action === 'autoPaddle') return this.autoPaddleKeyInInventory(keyCode);
+    if (!this.autoPaddling || (action !== 'paddle' && action !== 'backPaddle')) return null;
+    this.autoPaddling = false;
+    return { type: 'auto_paddle', on: false };
+  }
+
+  /** The input under the open map: the auto-paddle goes on, straight ahead, and nothing else is held. */
+  sampleUnderMap(cameraYaw: number): StepInput {
+    this.jumpKey = 'up';
+    return { ...NEUTRAL_INPUT, cameraYaw, paddle: this.autoPaddling ? 1 : 0 };
+  }
+
   keyUp(keyCode: string): void {
     this.held.delete(keyCode);
   }

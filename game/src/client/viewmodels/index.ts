@@ -69,6 +69,8 @@ export interface InterfaceModelInput {
   /** Shared between the card and the little red pins drawn on the island. */
   pins?: PinCardModel[];
   paused: boolean;
+  /** The auto-paddle is on under the open map: the map says so, with the key that stops it. */
+  paddlingOn?: boolean;
   /** Bearing the camera looks along, radians. */
   cameraYaw: number;
   toasts: ToastModel[];
@@ -165,7 +167,8 @@ export function buildPanelModel(panel: PanelId, input: InterfaceModelInput): Pan
     case 'quest_log':
       return game ? { ...frame, ...buildQuestLogPanel(game, playerId, input.settings.controls.keyBindings, input.settings.gameplay.hints) } : null;
     case 'map':
-      return game ? { ...frame, ...buildMapPanel(game, playerId, input.cameraYaw) } : null;
+      return game ? { ...frame, ...buildMapPanel(game, playerId, input.cameraYaw),
+        ...(input.paddlingOn ? { paddling: { keyLabel: primaryKey(input.settings.controls.keyBindings, 'autoPaddle') } } : {}) } : null;
     case 'notebook':
       // A jar's card says what it is in its own title; the book is the Notebook.
       return game ? { ...frame, ...buildNotebookPanel(game, input.panels.notebook, input.settings.controls.keyBindings, playerId, input.expedition) } : null;

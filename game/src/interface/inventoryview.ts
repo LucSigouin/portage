@@ -23,6 +23,7 @@ import type { BeltSlotModel, ButtonModel, InterfaceIntent, ItemSlotModel, PanelM
 import type { ItemId } from '../data/index.ts';
 import { control, h } from './dom.ts';
 import type { ViewNode } from './dom.ts';
+import { STAMPS } from './stamps.ts';
 import { ICON, itemIcon, toqueIcon } from './icons.ts';
 import { keyFace, keyedText } from './keycaps.ts';
 import { BUCKET_ICON, STOW_ICON } from './inventoryicons.ts';
@@ -210,7 +211,8 @@ function infoView(panel: InventoryModel, tile: Tile | null): ViewNode {
         itemIconView(tile.itemId),
         h('div.iw-info-title', null,
           h('b.iw-info-name', null, tile.name),
-          h('span.iw-info-kind', null, [info?.kind ?? '', tile.countText].filter((part) => part !== '').join(' · ')))),
+          h('span.iw-info-kind', { class: info ? `iw-stamped iw-stamp-${info.stamp}` : '' },
+            info ? h('i.iw-kind-stamp', { html: STAMPS[info.stamp], 'aria-hidden': 'true' }) : null, [info?.kind ?? '', tile.countText].filter((part) => part !== '').join(' · ')))),
       h('p.iw-info-about', { key: 'about' }, tile.description),
       info && info.uses.length > 0 ? h('ul.iw-info-uses', { key: 'uses' },
         info.uses.map((line, index) => h('li', { key: index }, h('b', null, `${line.lead}:`), ' ', line.text))) : null,

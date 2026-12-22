@@ -105,9 +105,10 @@ export interface ChartModel {
 
 export interface CompassMarkModel {
   id: string;
-  kind: 'cardinal' | 'quest' | 'canoe' | 'respawn' | 'crew';
+  /** `quest` is the main line's yellow !, `side` the one red ? of a side quest, `ping` a spot a player marked. */
+  kind: 'cardinal' | 'quest' | 'side' | 'ping' | 'canoe' | 'respawn' | 'crew';
   label: string;
-  /** Crew marks only: the crewmate's toque colour, and their place in the crew (0 to 3). */
+  /** Crew marks and pings only: the player's toque colour. Crew marks also: their place in the crew (0 to 3). */
   color?: string;
   crewIndex?: number;
   /** Bearing from the player, degrees, 0 = north, clockwise. */
@@ -305,8 +306,12 @@ export interface InfoLineModel {
 }
 
 /** What the info panel says of an item beyond its name and its words: its kind, and what it is for. */
+/** The six stamps of the item card: one drawing and one colour each (`interface/stamps.ts`). */
+export type ItemStamp = 'food' | 'drink' | 'material' | 'part' | 'tool' | 'key';
+
 export interface ItemInfoModel {
   kind: string;
+  stamp: ItemStamp;
   uses: InfoLineModel[];
 }
 
@@ -611,6 +616,8 @@ export type PanelModel = { title: string; close: ButtonModel } & (
     camps?: MapCampModel[];
     /** The marks standing (the crew's pings), in player order: a legend row each. Absent: none. */
     marks?: MapMarkModel[];
+    /** The canoe is still going under the map, on the auto-paddle: the key that stops it. Absent: it is not. */
+    paddling?: { keyLabel: string };
     /** One line that says how a spot is marked and how a mark is taken down. Absent or empty: no line. */
     markHint?: string;
   }

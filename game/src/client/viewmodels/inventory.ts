@@ -160,7 +160,7 @@ export function buildInventoryPanel(state: GameState, playerId: PlayerId = 0, bi
     if (itemId === null || info[itemId]) return;
     const fixed = itemInfo(itemId);
     const asked = questLines(state, itemId);
-    info[itemId] = asked.length > 0 ? { kind: fixed.kind, uses: [...asked, ...fixed.uses] } : fixed;
+    info[itemId] = asked.length > 0 ? { ...fixed, uses: [...asked, ...fixed.uses] } : fixed;
   };
   for (const slot of belt) describe(slot.itemId);
   for (const slot of backpack) describe(slot.itemId);

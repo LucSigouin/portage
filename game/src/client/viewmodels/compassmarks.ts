@@ -1,0 +1,84 @@
+/**
+ * What the compass points at beside the canoe, the camp and the crew (feedback 61): a yellow ! for the main quest,
+ * one red ? for a side quest, and the spots the crew has pinged.
+ *
+ * - The ! is always the main line, whatever the player's card follows. It stands on the exact spot under the same rule
+ *   as the map's quest marks (named, in sight, or marked by the radio). Before that it points at the middle of the
+ *   ring the paper map already draws, says "about", and goes out inside the ring: from there it is a search.
+ * - The ? is one mark at most: the first side quest on the player's card that has a place, else the nearest one
+ *   within `SIDE_QUEST_NEAR_METRES`, a survivor with something to ask included.
+ */
+import { NPCS, QUEST_LIST } from '../../data/index.ts';
+import { islandCharted, pingColour, playerOf, selectActiveQuests, selectQuestTarget, selectSurvivorTarget, standingPings } from '../../sim/index.ts';
+import type { GameState, PlayerId, QuestView } from '../../sim/index.ts';
+import { searchAreas } from './searchareas.ts';
+
+/** How near a side quest nobody follows has to be before the compass speaks of it. */
+export const SIDE_QUEST_NEAR_METRES = 300;
+/** Half the ring the map draws round a search (280 m across, `gamepanels.ts`). */
+export const SEARCH_RING_METRES = 140;
+
+export interface CompassGoal {
+  questId: string;
+  label: string;
+  x: number;
+  z: number;
+  /** True when the spot is only the middle of the map's search ring. */
+  about: boolean;
+}
+
+function goalOf(state: GameState, quest: QuestView, playerId: PlayerId): CompassGoal | null {
+  const exact = selectQuestTarget(state, quest.questId, playerId);
+  if (exact) return { questId: quest.questId, label: quest.questId === 'bail_out' ? 'Landing' : quest.name, x: exact.position.x, z: exact.position.z, about: false };
+  const area = searchAreas([quest])[0];
+  if (!area) return null;
+  const { x, z } = playerOf(state, playerId).position;
+  if (Math.hypot(area.x - x, area.z - z) <= SEARCH_RING_METRES) return null;
+  return { questId: quest.questId, label: quest.name, x: area.x, z: area.z, about: true };
+}
+
+/** Where the main line goes next, or null when its step is done where the player stands, or anywhere. */
+export function mainGoal(state: GameState, playerId: PlayerId): CompassGoal | null {
+  const main = selectActiveQuests(state, playerId).find((quest) => quest.kind === 'main');
+  return main ? goalOf(state, main, playerId) : null;
+}
+
+export function sideGoal(state: GameState, playerId: PlayerId): CompassGoal | null {
+  const { x, z } = playerOf(state, playerId).position;
+  const sides = selectActiveQuests(state, playerId).filter((quest) => quest.kind === 'side');
+  for (const quest of sides) {
+    if (!quest.tracked) continue;
+    const goal = goalOf(state, quest, playerId);
+    if (goal) return goal;
+  }
+  let nearest: CompassGoal | null = null;
+  let best = SIDE_QUEST_NEAR_METRES;
+  const offer = (goal: CompassGoal | null): void => {
+    if (!goal || goal.about) return;
+    const distance = Math.hypot(goal.x - x, goal.z - z);
+    if (distance >= best) return;
+    best = distance;
+    nearest = goal;
+  };
+  for (const quest of sides) if (!quest.tracked) offer(goalOf(state, quest, playerId));
+  // A survivor with something to ask. Until the crew has been ashore there, the mark names nobody.
+  for (const quest of QUEST_LIST) {
+    if (quest.kind !== 'side' || !quest.giver || state.quests[quest.id].status !== 'available') continue;
+    const at = selectSurvivorTarget(state, quest.giver, playerId);
+    if (at) offer({ questId: quest.id, label: islandCharted(state, NPCS[quest.giver].islandId) ? NPCS[quest.giver].name : 'Look ashore', x: at.x, z: at.z, about: false });
+  }
+  return nearest;
+}
+
+export interface CompassPing { playerId: PlayerId; label: string; color: string; x: number; z: number }
+
+/** The spots standing, the player's own among them, each in its player's colour. `nameOf`: as the crew reads them. */
+export function compassPings(state: GameState, playerId: PlayerId, nameOf: (id: PlayerId) => string): CompassPing[] {
+  return standingPings(state).map((ping) => {
+    const name = nameOf(ping.playerId);
+    return {
+      playerId: ping.playerId, x: ping.x, z: ping.z, color: pingColour(ping.playerId),
+      label: ping.playerId === playerId ? 'Your ping' : `${name}${/s$/i.test(name) ? '’' : '’s'} ping`,
+    };
+  });
+}

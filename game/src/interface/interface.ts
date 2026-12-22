@@ -45,7 +45,8 @@ const MAP_ZOOM_KEYS: Readonly<Record<string, 'in' | 'out' | 'whole'>> = {
 };
 import { feedbackInputIntent, focusFeedbackNote } from './feedback.ts';
 import { castKeyDown, focusMarkedCard } from './cast.ts';
-import { FILTER_DEFINITIONS, ICON, toqueIcon } from './icons.ts';
+import { COMPASS_PIN, chipLanes } from './chiplanes.ts';
+import { FILTER_DEFINITIONS, ICON, MAIN_QUEST_MARK, SIDE_QUEST_MARK, pingIcon, toqueIcon } from './icons.ts';
 import { KettleLake } from './kettle.ts';
 import { paperTexture, tornPageOutline } from './paper.ts';
 import {
@@ -62,10 +63,7 @@ interface Part {
   nodes: ViewNode[];
 }
 
-/** The strip shows 90 degrees either side of dead ahead. Marks further round than this are pinned to its end with an arrow. */
-const COMPASS_PIN = 84;
-
-const MARK_ICON: Record<string, string> = { quest: ICON.flag, canoe: ICON.canoe, respawn: ICON.camp };
+const MARK_ICON: Record<string, string> = { quest: MAIN_QUEST_MARK, side: SIDE_QUEST_MARK, canoe: ICON.canoe, respawn: ICON.camp };
 
 /** The four faces of the notebook. */
 const FACES = ['1em "IM Fell English"', 'italic 1em "IM Fell English"', '1em "Kalam"', '700 1em "Kalam"'];
@@ -88,7 +86,7 @@ class CompassStrip {
   private readonly track: HTMLElement;
   private readonly letters: HTMLElement;
   private readonly marks: HTMLElement;
-  private readonly markElements = new Map<string, { root: HTMLElement; text: HTMLElement | null; position: string; label: string }>();
+  private readonly markElements = new Map<string, { root: HTMLElement; text: HTMLElement | null; position: string; label: string; lane: number }>();
   private heading = Number.NaN;
   private lettersSignature = '';
 
@@ -107,6 +105,19 @@ class CompassStrip {
     this.marks = element('iw-marks', this.element);
     element('iw-needle', this.element, 'i');
   }
+
+  /** The strip's width in rem. Read again only when the window or the type size changes: a read a frame would cost a layout. */
+  private stripRem(): number {
+    const key = `${window.innerWidth}x${document.documentElement.style.fontSize}`;
+    if (key !== this.measured.key) {
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      const width = this.element.clientWidth / rem;
+      if (width === 0) return 30; // not shown yet: measure when it is
+      this.measured = { key, width };
+    }
+    return this.measured.width;
+  }
+  private measured = { key: '', width: 30 };
 
   update(compass: CompassModel): void {
     // The strip moves in whole degrees. The model carries fractions, for a strip that slides on a
@@ -148,10 +159,10 @@ class CompassStrip {
           holder.innerHTML = toqueIcon(mark.color ?? '');
           root.dataset.player = mark.id;
           root.style.setProperty('--n', String(mark.crewIndex ?? 0));
-          entry = { root, text: null, position: '', label: '' };
+          entry = { root, text: null, position: '', label: '', lane: 0 };
         } else {
-          holder.innerHTML = MARK_ICON[mark.kind] ?? ICON.flag;
-          entry = { root, text: element('iw-mark-chip', root, 'span'), position: '', label: '' };
+          holder.innerHTML = mark.kind === 'ping' ? pingIcon(mark.color ?? '') : MARK_ICON[mark.kind] ?? ICON.flag;
+          entry = { root, text: element('iw-mark-chip', root, 'span'), position: '', label: '', lane: 0 };
         }
         this.markElements.set(mark.id, entry);
       }
@@ -172,6 +183,13 @@ class CompassStrip {
         if (entry.text) entry.text.textContent = label;
         else entry.root.title = label;
       }
+    }
+    const lanes = chipLanes(compass.marks, this.stripRem());
+    for (const [id, lane] of lanes) {
+      const entry = this.markElements.get(id);
+      if (!entry || entry.lane === lane) continue;
+      entry.lane = lane;
+      entry.root.style.setProperty('--lane', String(lane));
     }
     for (const [id, entry] of this.markElements) {
       if (wanted.has(id)) continue;

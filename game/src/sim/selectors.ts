@@ -315,15 +315,26 @@ export interface QuestTarget {
  */
 export function selectTrackedQuestTarget(state: GameState, playerId: PlayerId = 0): QuestTarget | null {
   const quest = selectActiveQuests(state, playerId)[0];
-  if (!quest) return null;
-  const place = objectivePlace(state, quest.questId);
-  if (!place) return null;
-  const player = playerOf(state, playerId);
-  const marked = islandCharted(state, place.islandId) || radioMarks(state, place.islandId)
-    || placeInSight(place.islandId, player.position.x, player.position.z);
-  if (!marked) return null;
+  return quest ? selectQuestTarget(state, quest.questId, playerId) : null;
+}
+
+const placeMarked = (state: GameState, islandId: IslandId, playerId: PlayerId): boolean => {
+  const { x, z } = playerOf(state, playerId).position;
+  return islandCharted(state, islandId) || radioMarks(state, islandId) || placeInSight(islandId, x, z);
+};
+
+/** Where a survivor stands, under the same rule as a quest's place. */
+export function selectSurvivorTarget(state: GameState, npcId: NpcId, playerId: PlayerId = 0): { x: number; z: number } | null {
+  const { islandId, spot } = NPCS[npcId];
+  return placeMarked(state, islandId, playerId) ? spotPosition(ISLANDS_BY_ID[islandId], spot) : null;
+}
+
+/** The next step of any open quest, under the rule above. */
+export function selectQuestTarget(state: GameState, questId: QuestId, playerId: PlayerId = 0): QuestTarget | null {
+  const place = objectivePlace(state, questId);
+  if (!place || !placeMarked(state, place.islandId, playerId)) return null;
   return {
-    questId: quest.questId,
+    questId,
     islandId: place.islandId,
     position: { x: place.x, y: Math.max(0, terrainHeight(place.x, place.z)), z: place.z },
   };

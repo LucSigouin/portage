@@ -136,9 +136,13 @@ describe('in a crew, the card is each player\'s own', () => {
     expect(buildHudModel(state, DEFAULT_SETTINGS, 0, 1).tracker!.questId).toBe('odile_windfall');
     expect(selectTrackedQuestTarget(state, 1)!.questId).toBe('odile_windfall');
     expect(selectTrackedQuestTarget(state, 0)!.questId).toBe('bail_out');
-    // The compass points at the first quest on each one's own card.
-    const questMark = (playerId: number) => buildHudModel(state, DEFAULT_SETTINGS, 0, playerId).compass.marks.filter((mark) => mark.kind === 'quest');
-    expect(questMark(1).map((mark) => mark.label)).toEqual(['Windfall']);
+    // The compass's red ? is each one's own pick. The yellow ! is the main line's on every screen (feedback 61).
+    const labels = (playerId: number, kind: 'quest' | 'side') =>
+      buildHudModel(state, DEFAULT_SETTINGS, 0, playerId).compass.marks.filter((mark) => mark.kind === kind).map((mark) => mark.label);
+    expect(labels(1, 'side')).toEqual(['Windfall']);
+    expect(labels(0, 'side')).not.toEqual(['Windfall']);
+    expect(labels(1, 'quest')).toEqual(['Landing']);
+    expect(labels(0, 'quest')).toEqual(['Landing']);
   });
 
   it('a new crewmate starts out following the main quest in progress', () => {

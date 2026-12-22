@@ -2,6 +2,7 @@ import type { PanelModel } from '../client/contracts.ts';
 import { LAKE_BOX } from '../data/lakes.ts';
 import { h } from './dom.ts';
 import type { ViewNode } from './dom.ts';
+import { keyFace } from './keycaps.ts';
 import { mapTools } from './mapicons.ts';
 import './heldmap.css';
 
@@ -42,6 +43,8 @@ export function heldMap(panel: MapPanel, chart: ViewNode, sketch: ViewNode | nul
     h('div.iw-body.iw-map-body', { key: 'body' },
       h('div.iw-map-paper', null, chart,
         h('header', null, h('h2', null, 'Lake ', panel.title.toLowerCase()), h('span', null, panel.summary)),
+        panel.paddling ? h('p.iw-map-paddling', { key: 'paddling', role: 'status' },
+          panel.paddling.keyLabel ? h('kbd', null, keyFace(panel.paddling.keyLabel)) : null, 'Still paddling') : null,
         h('i.iw-brass', { role: 'img', 'aria-label': 'North points right' }),
         h('nav.iw-chart-tools', { 'aria-label': 'Map controls' },
           tool('locate', 'Find my position'), tool('out', 'Zoom out'),
