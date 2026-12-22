@@ -1,0 +1,49 @@
+/* The paddler's card: three slips at the right, half way down, clear of the voice card over it and the tabs under it. */
+.iw-side {
+  position: absolute;
+  right: 1.6rem;
+  top: 50%;
+  translate: 0 -50%;
+  display: grid;
+  justify-items: end;
+  gap: 0.42rem;
+  /* It comes in full, then steps back once it has been read. A line that wants doing stays full. */
+  animation: iw-side-rest 0.8s 7s both ease-out;
+}
+.iw-side:hover, .iw-side:has(.iw-side-urgent) { animation: none }
+@keyframes iw-side-rest { from { opacity: 1 } to { opacity: 0.72 } }
+.iw .iw-side-act {
+  --tilt: -0.5deg;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.5rem;
+  padding: 0.16rem 0.8rem 0.16rem 0.55rem;
+  color: var(--iw-ink);
+  text-align: left;
+}
+.iw .iw-side-act:nth-child(2) { --tilt: 0.6deg }
+.iw-side-act::before { box-shadow: 0.08rem 0.15rem 0 #16232b70, 0 0.2rem 0.55rem #17263250 }
+button.iw-side-act:hover::before { background-color: var(--iw-paper-bright) }
+button.iw-side-act:hover::after { border-color: var(--iw-rust) }
+.iw-side-act kbd {
+  min-width: 1.4rem;
+  padding: 0.1rem 0.28rem 0;
+  color: #fff2d7;
+  font: 700 0.86rem/1.25 var(--iw-hand);
+  text-align: center;
+  white-space: nowrap;
+  background: #273e41;
+  border: 1px solid #242629;
+  border-radius: 0.25rem 0.17rem 0.27rem 0.18rem;
+}
+.iw-side-act kbd.iw-long-key { font-size: 0.66rem }
+.iw-side-act i svg { display: block; width: 1.7rem; height: 1.7rem }
+.iw-side-words { display: grid }
+.iw-side-act strong { font: 700 0.95rem/1.15 var(--iw-hand) }
+.iw-side-act small { font: 0.8rem/1.15 var(--iw-hand); color: var(--iw-ink-soft) }
+.iw-side-urgent strong, .iw-side-urgent small { color: var(--iw-rust-deep) }
+/* On a narrow window the words make way: the key and the drawing are enough, and the canoe stays in sight. */
+@media (max-width: 760px) {
+  .iw-side-act small { display: none }
+}

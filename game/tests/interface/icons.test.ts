@@ -134,7 +134,7 @@ describe('an item\'s icon is shown wherever the model names the item', () => {
     expect(iconsShown(viewsOf(play))).toContain('berries');
     expect(count('inventory')).toBeGreaterThan(10); // stacks and the belt
     expect(count('crafting')).toBeGreaterThanOrEqual(9); // outputs and inputs, with empty quick slots
-    expect(count('builder')).toBeGreaterThanOrEqual(6); // cost chips, with empty quick slots
+    expect(count('builder')).toBeGreaterThanOrEqual(5); // cost chips, with empty quick slots (6 before the rack moved up, feedback 62)
   });
 
   it('loot notes, key items and waiting rewards show theirs too', () => {

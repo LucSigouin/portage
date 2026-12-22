@@ -10,6 +10,7 @@ import {
   distanceToBed, emit, emptyMissing, grantItems, hasAttachment, hasMissing, hasTool, portableInReach,
 } from './inventory.ts';
 import { distanceToWild, forgetRefilledWild, wildNodesNear } from './gathering.ts';
+import { paddleInReach } from './crossing.ts';
 import { dadAtCairn } from './lastact.ts';
 import { questGateOpen, updateQuests } from './quests.ts';
 import { nextRandom, randomInteger } from './random.ts';
@@ -46,6 +47,7 @@ export type Interactable =
   }
   | { kind: 'npc'; npcId: NpcId; name: string; prompt: string; command: Command; distance: number }
   | { kind: 'bell'; name: string; prompt: string; command: Command; distance: number }
+  | { kind: 'paddle'; name: string; prompt: string; command: Command; distance: number }
   | { kind: 'pilot'; name: string; prompt: string; command: Command; distance: number }
   | { kind: 'board'; name: string; prompt: string; command: Command; distance: number }
   | { kind: 'land'; name: string; prompt: string; command: Command; distance: number }
@@ -331,6 +333,10 @@ export function findInteractable(state: GameState, player: PlayerState): Interac
     for (const definition of CANOE_NODES) {
       const distance = Math.hypot(definition.position.x - state.canoe.position.x, definition.position.z - state.canoe.position.z);
       if (distance <= TUNING.foot.canoeNodeRange) consider(nodeInteractable(state, player, definition, distance));
+    }
+    const paddle = paddleInReach(state, player);
+    if (paddle !== null) {
+      consider({ kind: 'paddle', name: 'Tom’s old paddle', prompt: 'Take Tom’s old paddle', command: { type: 'take_paddle' }, distance: paddle });
     }
     if (!best && disembarkSpot(state)) {
       best = { kind: 'land', name: 'Shore', prompt: 'Land', command: { type: 'disembark' }, distance: 0 };

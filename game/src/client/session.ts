@@ -21,6 +21,7 @@ import {
 import type { Command, CommandResult, GameEvent, GameState, PlayerId, StepInput } from '../sim/index.ts';
 import { standClear } from '../sim/index.ts';
 import { portageCommand } from '../sim/index.ts';
+import { lineCommand } from './viewmodels/sideactions.ts';
 import { canoeName } from '../data/canoe-name.ts';
 import { BackdropCanoe } from './backdrop.ts';
 import { BUILT_VIEW_FRAME_CAP, BUILT_VIEW_SECONDS, CAMP_BUILD_SECONDS, askEnded, builtPieceOf, crewBuilt, isBuildCommand, ownBuilt } from './builtview.ts';
@@ -1038,6 +1039,9 @@ export class Session {
     return this.mapOverCanoe ? this.input.sampleUnderMap(cameraYaw) : this.input.sample(this.inputSnapshot(), cameraYaw);
   }
 
+  /** The camera's owner turns it once round the canoe (`app.ts`). */
+  onLookAround: (() => void) | null = null;
+
   /** What the input layer needs from the game, or null when keys do not drive it. */
   inputSnapshot(): InputSnapshot | null {
     const game = this.game;
@@ -1048,6 +1052,7 @@ export class Session {
       mode: player.mode === 'canoe' ? 'canoe' : 'foot',
       interactable: player.mode === 'portage' ? null : selectInteractable(game, this.localPlayerId),
       portage: portageCommand(game, this.localPlayerId),
+      line: lineCommand(game, this.localPlayerId),
       sailRaised: game.canoe.sailRaised,
       quick: quickSlotsOf(game, player),
     };
@@ -1127,6 +1132,9 @@ export class Session {
         break;
       case 'auto_paddle':
         this.autoPaddleNotice(outcome.on);
+        break;
+      case 'look_around':
+        this.onLookAround?.();
         break;
       case 'rebind_cancelled':
         this.bindingNotice = '';
@@ -1395,6 +1403,9 @@ export class Session {
         break;
       case 'shore_action':
         this.shoreAction(false);
+        break;
+      case 'look_around':
+        if (this.inputSnapshot()?.mode === 'canoe') this.onLookAround?.();
         break;
       case 'dismiss_note':
         if (this.tripPlan) this.sound('close');

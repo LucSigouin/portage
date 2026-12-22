@@ -9,6 +9,7 @@
  *   within `SIDE_QUEST_NEAR_METRES`, a survivor with something to ask included.
  */
 import { NPCS, QUEST_LIST } from '../../data/index.ts';
+import { TOMS_PADDLE } from '../../data/crossing.ts';
 import { islandCharted, pingColour, playerOf, selectActiveQuests, selectQuestTarget, selectSurvivorTarget, standingPings } from '../../sim/index.ts';
 import type { GameState, PlayerId, QuestView } from '../../sim/index.ts';
 import { searchAreas } from './searchareas.ts';
@@ -74,6 +75,11 @@ function chooseSideGoal(state: GameState, playerId: PlayerId, x: number, z: numb
     if (quest.kind !== 'side' || !quest.giver || state.quests[quest.id].status !== 'available') continue;
     const at = selectSurvivorTarget(state, quest.giver, playerId);
     if (at) offer({ questId: quest.id, label: islandCharted(state, NPCS[quest.giver].islandId) ? NPCS[quest.giver].name : 'Look ashore', x: at.x, z: at.z, about: false });
+  }
+  // Tom's old paddle, to a crew coming by in the canoe: what it is they see for themselves (`sim/crossing.ts`).
+  if (!state.flags.toms_paddle && playerOf(state, playerId).mode === 'canoe'
+    && Math.hypot(TOMS_PADDLE.x - x, TOMS_PADDLE.z - z) < TOMS_PADDLE.seenMetres) {
+    offer({ questId: 'toms_paddle', label: 'Something in a pine', x: TOMS_PADDLE.x, z: TOMS_PADDLE.z, about: false });
   }
   return nearest;
 }

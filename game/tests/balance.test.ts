@@ -178,7 +178,7 @@ describe('a carry is a few minutes\' walk, not a wall (wave 8: the bot portages)
   });
 
   // With Chopping Block by Hourglass Carry the six detours on seed 3 add
-  // 39 minutes (77 min to 117 min). Keep room for different weather.
+  // 40 minutes (81 min to 120 min). Keep room for different weather.
   it("adds half an hour to two hours of play for all six of Dad's side quests", () => {
     const without = runBot({ seed: 3 });
     const withSpots = runBot({ seed: 3, sideQuests: true });

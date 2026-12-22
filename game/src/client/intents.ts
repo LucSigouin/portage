@@ -55,6 +55,8 @@ export type InterfaceIntent =
   | { type: 'dismiss_note' }
   /** The action printed over the cedar canoe on the starting island. */
   | { type: 'shore_action' }
+  /** One slow turn of the camera round the canoe: the side card, and its key (feedback 64). */
+  | { type: 'look_around' }
   /** Local screenings from the credits leave saves untouched. */
   | { type: 'replay_intro' }
   | { type: 'replay_outro' }

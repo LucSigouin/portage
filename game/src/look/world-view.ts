@@ -41,6 +41,7 @@ import type { Water } from './b2/water.js';
 import { WAVES, setShoreMap } from './b2/waves.js';
 import { CanoeView } from './canoe.ts';
 import { CampView } from './camp.ts';
+import { CrossingShore, TrailedLine } from './crossing-shore.ts';
 import { CampSites } from './camp-sites.ts';
 import type { FigureReport } from './canoe.ts';
 import { nodeDetail, disposeCloseArt, CloseArt } from './close-art.ts';
@@ -92,6 +93,8 @@ import type { WeatherLook } from './weather.ts';
 
 /** Draw distances, metres from an island's shoreline. Each pair is (switch on, switch off): the gap stops flicker at the edge. */
 const ISLAND_DRAWN = 1700;
+/** The camps whose smoke stands over the trees to steer by: the first one, and Bell Dock at the end of the first crossing. */
+const SMOKE_GUIDES: ReadonlySet<string> = new Set([START.islandId, 'steeple_rock']);
 const FULL_TREES = [650, 700] as const;
 const SMALL_PROPS = [220, 250] as const;
 const NODES_DRAWN = [320, 340] as const;
@@ -293,6 +296,9 @@ export class InkWashWorldView implements WorldView {
   protected readonly beacon = new THREE.Group();
   /** Dad's fire at the cairn, and the plane that answers it (the last act: `signal-fire.ts`, `bush-plane.ts`). */
   protected readonly signalFire = new SignalFire();
+  /** The headland's shore on the way to Bell Dock, and the line a paddler trails. */
+  private crossingShore: CrossingShore | null = null;
+  private readonly trailedLine = new TrailedLine();
   protected readonly plane = new BushPlane();
   protected readonly mirrorHidden: THREE.Object3D[] = [];
   /** What the pen's buffer leaves out this frame: wholly past the mist's last line (`hideInFog`). Shown again before the next pass. */
@@ -447,6 +453,8 @@ export class InkWashWorldView implements WorldView {
     this.forestForced = switches.get('forest');
     this.showForest(forestForm(this.rendererName, this.ladder.quality(this.ceiling).forest, this.forestForced));
     for (const definition of ISLANDS) this.islands.push(this.buildIsland(definition));
+    this.crossingShore = new CrossingShore();
+    this.scene.add(this.crossingShore.group);
     this.buildBeacon();
     this.marks = this.buildMarks();
 
@@ -480,7 +488,7 @@ export class InkWashWorldView implements WorldView {
       const mesh = new THREE.Mesh(landmarkGeometry(landmark.kind), material);
       const spot = spotPosition(definition, landmark.spot);
       mesh.position.set(spot.x, Math.max(0, terrainHeight(spot.x, spot.z)) - 0.1, spot.z);
-      if (landmark.kind === 'campfire') this.camp.addHearth(mesh.position, definition.id === START.islandId);
+      if (landmark.kind === 'campfire') this.camp.addHearth(mesh.position, SMOKE_GUIDES.has(definition.id));
       mesh.rotation.y = -(landmark.bearing + definition.rotation);
       mesh.updateMatrix();
       if (landmark.kind === 'boathouse') this.depot = new Depot(mesh.matrix.clone().multiply(DEPOT_FRAME));
@@ -709,6 +717,8 @@ export class InkWashWorldView implements WorldView {
     this.syncWake(state, dips);
     this.syncNodes(state, frame.pinnedNodes);
     this.effects.update(this.paintSeconds);
+    this.crossingShore?.sync(state, this.paintTime * GU.uBreeze.value);
+    this.trailedLine.sync(state, this.canoe.group, this.paintTime * GU.uBreeze.value);
     this.signalFire.sync(state);
     this.beacon.visible = this.signalFire.burning;
     this.plane.sync(state, crewOf(state).local.position);
@@ -1404,6 +1414,8 @@ export class InkWashWorldView implements WorldView {
     this.understory?.dispose();
     this.shadows.dispose();
     this.camp.dispose();
+    this.crossingShore?.dispose();
+    this.trailedLine.dispose();
     this.canoe.dispose();
     this.effects.dispose();
     this.glows.dispose();

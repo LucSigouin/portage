@@ -18,7 +18,7 @@ import {
   spotPosition,
 } from '../data/index.ts';
 import {
-  FIXED_STEP, NEUTRAL_INPUT, bearingBetween, bearingDifference, createGame, dispatch, drainEvents, freeSpotNear,
+  FIXED_STEP, NEUTRAL_INPUT, bearingBetween, bearingDifference, createGame, crossingBeat, dispatch, drainEvents, freeSpotNear,
   islandLanding, nearestIsland, regionAt, selectActiveQuests, selectCanoeStats, selectDialogue, selectInteractable,
   selectInventory, selectTimeOfDay, step, terrainHeight,
 } from '../sim/index.ts';
@@ -765,6 +765,9 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
     }
   }
 
+  /** The wind of the crossing to Bell Dock roughens the water too, but no storm comes with it: nothing to shelter from. */
+  const squall = (): boolean => crossingBeat(state) !== null;
+
   /** True when a storm would make any water on the straight run to a point too rough. */
   const stormWouldSwamp = (from: Point, to: Point): boolean => {
     // The water under the run itself: a region is a lake now, not a band of the valley from west to east. A straight
@@ -801,7 +804,7 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
     let waited = false;
     for (;;) {
       const weather = state.weather;
-      const stormNow = weather.kind === 'storm' || weather.stormLevel > 0.02;
+      const stormNow = weather.kind === 'storm' || (weather.stormLevel > 0.02 && !squall());
       const stormSoon = !habits.ignoresForecast && weather.nextKind === 'storm' && weather.secondsRemaining < travelSeconds;
       if (!stormNow && !stormSoon) break;
       if (!waited) {
@@ -828,7 +831,7 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
    */
   const stormRefuge = (goal: Point, destination: IslandId | null): IslandId | null => {
     const weather = state.weather;
-    const stormNow = weather.kind === 'storm' || weather.stormLevel > 0.02;
+    const stormNow = weather.kind === 'storm' || (weather.stormLevel > 0.02 && !squall());
     const eta = (distance(canoe.position, goal) * 1.15) / 2 + 25;
     if (!stormNow && (habits.ignoresForecast || !(weather.nextKind === 'storm' && weather.secondsRemaining < eta))) return null;
     if (!stormWouldSwamp(canoe.position, goal)) return null;

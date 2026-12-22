@@ -367,7 +367,7 @@ function layoutProblems(): string[] {
     const scroller = parent.closest('.iw-body');
     const scrollerBox = scroller?.getBoundingClientRect();
     // The four letters round the map's chart sit on its rim on purpose, half in and half out: the card they stay inside is the panel.
-    const cards = '.iw-panel, .iw-crew, .iw-vitals, .iw-notes, .iw-prompt, .iw-toast, .iw-hint, .iw-debug, .iw-chart, .iw-mark-chip';
+    const cards = '.iw-panel, .iw-crew, .iw-vitals, .iw-notes, .iw-prompt, .iw-toast, .iw-hint, .iw-side, .iw-debug, .iw-chart, .iw-mark-chip';
     const card = parent.closest('.iw-rim-letter') ? parent.closest('.iw-panel') : parent.closest(cards);
     // A line of handwriting is boxed taller than it is drawn (the face has long ascenders), so allow that much above and below.
     const slack = Number.parseFloat(getComputedStyle(parent).fontSize) * 0.45;
@@ -1174,7 +1174,7 @@ test('nothing redraws itself, and opening a panel moves nothing else', async ({ 
       expect(same, `${view.name}: ${selector} keeps changing with nothing happening`).toBe(true);
     }
   };
-  await samePixels(SHOTS.find((shot) => shot.name === 'play')!, ['.iw-vitals', '.iw-notes', '.iw-hotbar', '.iw-compass', '.iw-hint']);
+  await samePixels(SHOTS.find((shot) => shot.name === 'play')!, ['.iw-vitals', '.iw-notes', '.iw-hotbar', '.iw-compass', '.iw-side']);
   await samePixels(SHOTS.find((shot) => shot.name === 'inventory')!, ['.iw-panel']);
   await samePixels(MENUS.find((view) => view.name === 'inventory, a tile\'s menu open')!, ['.iw-panel']);
 
@@ -1470,7 +1470,7 @@ function crewCardProblems(): string[] {
   // The vitals stand bottom left (Luc's bugfix list, line 13), and the crew card on top of them.
   if (card.bottom > vitals.top) problems.push('the crew card is not over the vitals card');
   if (Math.abs(card.left - vitals.left) > 0.5 || Math.abs(card.width - vitals.width) > 0.5) problems.push('the crew card is not lined up with the vitals card');
-  for (const selector of ['.iw-vitals', '.iw-notes', '.iw-strip', '.iw-mark-chip', '.iw-hotbar', '.iw-hint', '.iw-prompt', '.iw-toast', '.iw-debug']) {
+  for (const selector of ['.iw-vitals', '.iw-notes', '.iw-strip', '.iw-mark-chip', '.iw-hotbar', '.iw-side', '.iw-hint', '.iw-prompt', '.iw-toast', '.iw-debug']) {
     for (const other of document.querySelectorAll(selector)) {
       const box = other.getBoundingClientRect();
       if (box.width === 0 || box.height === 0) continue;
@@ -1522,7 +1522,7 @@ function hudLayoutProblems(): string[] {
   if (document.querySelector('.iw-minimap, [aria-label*="inimap"]')) problems.push('a minimap is in the page');
   // Only the optional debug readout uses the vote corner. It yields to a vote.
   const corner = { left: width - 17 * rem, top: 0, right: width, bottom: 17 * rem };
-  const cards = ['.iw-gear', '.iw-journey', '.iw-vitals', '.iw-crew', '.iw-notes', '.iw-strip', '.iw-mark-chip', '.iw-hotbar', '.iw-hint', '.iw-prompt', '.iw-toast', '.iw-debug'];
+  const cards = ['.iw-gear', '.iw-journey', '.iw-vitals', '.iw-crew', '.iw-notes', '.iw-strip', '.iw-mark-chip', '.iw-hotbar', '.iw-side', '.iw-hint', '.iw-prompt', '.iw-toast', '.iw-debug'];
   const placed: { selector: string; box: DOMRect }[] = [];
   for (const selector of cards) {
     for (const element of document.querySelectorAll(selector)) {

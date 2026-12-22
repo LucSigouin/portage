@@ -384,7 +384,8 @@ describe('Q with the inventory open and the pointer off every tile', () => {
     expect(ashoreGame.app.session.input.autoPaddle).toBe(false);
     const made = afloat();
     const { session } = made.app;
-    for (const panel of ['map', 'quest_log', 'crafting'] as const) {
+    // The map is the one that lets it through: a crew paddles on under it (feedback 60, `feedback-dec21.test.ts`).
+    for (const panel of ['quest_log', 'crafting'] as const) {
       session.handleIntent({ type: 'open_panel', panel });
       made.key('KeyQ');
       expect(session.input.autoPaddle, panel).toBe(false);

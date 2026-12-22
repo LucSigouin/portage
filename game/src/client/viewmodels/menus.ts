@@ -159,6 +159,7 @@ export function buildHowToPlayPanel(settings: Settings): PanelBody<'how_to_play'
           control('Power stroke (costs energy)', 'powerStroke'),
           control('Bail (hold)', 'bail'),
           control('Lantern, sail', 'lantern', 'sail'),
+          control('Trail a line (with the fishing rig), look around', 'trailLine', 'lookAround'),
           control('Land, or haul up what is alongside (one press)', 'interact'),
         ],
       },

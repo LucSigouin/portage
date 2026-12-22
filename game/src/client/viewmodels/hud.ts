@@ -12,6 +12,8 @@ import {
 import type { CanoeState, GameState, PlayerId, PlayerState, QuestView, TimeOfDay } from '../../sim/index.ts';
 import { HOST_QUIET_TEXT } from './crew.ts';
 import { atTheShore } from './shore.ts';
+import { crossingWords } from './crossing.ts';
+import { buildSideActions } from './sideactions.ts';
 import { compassPings, mainGoal, sideGoal } from './compassmarks.ts';
 import { nextStep } from './questguide.ts';
 import { buildPinCards } from './pins.ts';
@@ -315,7 +317,9 @@ function buildHint(state: GameState, settings: Settings, playerId: PlayerId, pro
   const player = playerOf(state, playerId);
   const aboard = player.mode === 'canoe';
   const firstBail = aboard && meters.waterLevel > TUNING.canoe.firstBailLevel && bailStepOpen(state);
-  if (firstBail || (aboard && !state.canoe.beached && meters.waterLevel >= 40 && !player.bailing)) {
+  // Once the bay is crossed the paddler's card at the right asks for it instead (`sideactions.ts`).
+  const bayCrossed = state.quests.bail_out.status === 'completed';
+  if (firstBail || (aboard && !bayCrossed && !state.canoe.beached && meters.waterLevel >= 40 && !player.bailing)) {
     return `Hold ${primaryKey(bindings, 'bail')} to bail.`;
   }
   if (canoeAtPutIn(state) && aboard) {
@@ -340,6 +344,8 @@ function buildHint(state: GameState, settings: Settings, playerId: PlayerId, pro
   if (!prompt && crewCanoeAcrossWater(state, player)) {
     return `Your crew is away. Wade in and press ${primaryKey(bindings, 'interact')} to rejoin the canoe.`;
   }
+  const crossing = crossingWords(state, playerId);
+  if (crossing) return crossing;
   if (canoeAtPutIn(state) && !aboard && playerId === 0) return 'Walk back to Dad’s canoe at the water’s edge.';
   // Anywhere else, bailing is done from inside the canoe.
   if (!aboard && bailStepOpen(state)) {
@@ -407,6 +413,7 @@ export function buildHudModel(
     placeText: player.mode === 'canoe' ? REGIONS_BY_ID[player.regionId].name : island ?? 'On shore',
     islandNames: atTheShore(player),
     canoeLines: buildCanoeLines(state, playerId),
+    sideActions: buildSideActions(state, settings, playerId),
     hint: hint && typeof hint === 'object' ? hint.warning : hint,
     hintWarning: !!hint && typeof hint === 'object',
     lineNote: hostQuiet ? HOST_QUIET_TEXT : null,

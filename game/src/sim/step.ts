@@ -26,6 +26,7 @@ import { defaultTracking } from './tracking.ts';
 import { updateChart } from './charted.ts';
 import { islandAt, landingBerth, regionAt, waterRoughnessAt, waveHeight } from './world.ts';
 import { drainPortageEnergy, releasePortage, standBesideCarry, stepPortage } from './portage.ts';
+import { stepCrossing } from './crossing.ts';
 import { stepLastAct } from './lastact.ts';
 
 /** The fixed simulation step, seconds. */
@@ -249,6 +250,7 @@ function fixedStep(state: GameState, inputs: readonly (StepInput | undefined)[],
   state.tick += 1;
   state.time += deltaSeconds;
   state.playedSeconds += deltaSeconds;
+  stepCrossing(state, deltaSeconds);
   updateWeather(state, deltaSeconds);
 
   // A conversation or a bed holds a player still. So does being away.

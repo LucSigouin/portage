@@ -86,7 +86,7 @@ describe('lobby and save slots', () => {
     const { session } = harness();
     expect(session.screen).toBe('lobby');
     expect(session.game).toBeNull();
-    expect(session.settings.audio).toEqual({ master: 0.5, music: 0.5, effects: 0.5, ambience: 0.5 });
+    expect(session.settings.audio).toEqual({ master: 0.5, music: 0.5, effects: 0.5, ambience: 0.5, voices: true });
     expect(session.latestSlot()).toBeNull();
     const before = session.backdrop.time;
     expect(session.advance(0.2, 0)).toEqual([]);

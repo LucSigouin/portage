@@ -17,6 +17,7 @@ import type { PanelId, ScreenId, SettingsTabId } from '../panels.ts';
 import type { BoatStationModel, BoatTabModel, CraftElsewhereModel } from './stations.ts';
 import type { CraftDoorModel } from './handcraft.ts';
 import type { ArrivalModel } from './arrival.ts';
+import type { SideActionModel } from './sideactions.ts';
 import type { PinCardModel, PinToggleModel } from './pins.ts';
 
 export type Tone = 'info' | 'good' | 'warning' | 'danger';
@@ -193,6 +194,8 @@ export interface HudModel {
   /** "Clear, rain in 3 min". */
   weatherText: string;
   stormWarning: boolean;
+  /** What a paddler can do right now, three at most (`sideactions.ts`). Empty ashore. */
+  sideActions: SideActionModel[];
   /** "The Shallows", or the island name when standing on one. */
   placeText: string;
   /**

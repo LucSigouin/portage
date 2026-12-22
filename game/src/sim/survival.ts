@@ -3,6 +3,7 @@ import type { IslandId, ItemAmount } from '../data/types.ts';
 import { TUNING } from '../data/tuning.ts';
 import { WEATHER } from '../data/weather.ts';
 import { beachCanoe, settleCanoe } from './canoe.ts';
+import { strokeEffort } from './crossing.ts';
 import { clearSpot, disembarkSpot, shoreSpotBeside } from './interact.ts';
 import {
   addToStacks, atCanoe, campInReach, cargoSlots, connectedPlayers, distanceToBed, emit, freeSeat, hasAttachment, playersAboard, portableInReach,
@@ -76,7 +77,7 @@ export function updateSurvival(state: GameState, player: PlayerState, input: { m
   if (player.exerting) {
     const effort = costShare * (1 - bonus(state, 'dads_envelope'));
     if (player.mode === 'foot' && !player.bailing) energyRate -= tuning.runEnergyPerSecond * effort;
-    else energyRate -= (player.bailing ? tuning.bailEnergyPerSecond : tuning.powerStrokeEnergyPerSecond) * effort;
+    else energyRate -= (player.bailing ? tuning.bailEnergyPerSecond : tuning.powerStrokeEnergyPerSecond * strokeEffort(state)) * effort;
   } else {
     energyRate += input.moving ? tuning.lightActivityEnergyPerSecond : tuning.restEnergyPerSecond;
   }
@@ -104,6 +105,21 @@ function addToCargo(state: GameState, itemId: ItemAmount['itemId'], count: numbe
   return count - leftover;
 }
 
+/** A trailed line fishes between a drift and a power stroke. Slower it sinks, faster it skips. Metres per second. */
+export const LINE_SPEED = { minimum: 0.4, maximum: 4 } as const;
+
+/** True while a line can be out at all: the rig is built, the canoe is afloat and someone is aboard to mind it. */
+export function lineHolds(state: GameState): boolean {
+  return hasAttachment(state, 'fishing_rig') && !state.canoe.beached && state.canoe.portagedBy.length === 0
+    && state.players.some((player) => player.mode === 'canoe' && player.connected);
+}
+
+/** True while the trailed line can take a fish: out, and at a speed a fish follows. */
+export function lineFishes(state: GameState): boolean {
+  const speed = Math.abs(state.canoe.speed);
+  return state.canoe.lineOut === true && speed >= LINE_SPEED.minimum && speed <= LINE_SPEED.maximum;
+}
+
 /**
  * Attachments that work by themselves: the rain catcher, the fishing rig and
  * the planter. Runs every step and through sleep.
@@ -119,7 +135,8 @@ export function updatePassiveAttachments(state: GameState, deltaSeconds: number,
       emit(state, { type: 'rain_collected' });
     }
   }
-  if (hasAttachment(state, 'fishing_rig') && canoe.beached) {
+  if (canoe.lineOut && !lineHolds(state)) delete canoe.lineOut;
+  if (hasAttachment(state, 'fishing_rig') && (canoe.beached || lineFishes(state))) {
     canoe.fishProgress = Math.min(1, canoe.fishProgress + deltaSeconds * (1 + bonus(state, 'dads_spot_1')) / TUNING.canoe.fishingRigSecondsPerFish);
     if (canoe.fishProgress >= 1 && addToCargo(state, 'raw_fish', 1) > 0) {
       canoe.fishProgress = 0;

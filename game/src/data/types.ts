@@ -89,7 +89,9 @@ export type FlagId =
   /** Tom has told you what happened (his first words on Whistle Rock). */
   | 'tom_found'
   /** The bush plane has crossed over Dad's lit fire, once (`sim/lastact.ts`). */
-  | 'plane_passed';
+  | 'plane_passed'
+  /** Tom's old paddle, out of the pine on the way to Bell Dock (`sim/crossing.ts`). */
+  | 'toms_paddle';
 
 export type RecipeId =
   | 'stone_knife' | 'rope' | 'hatchet' | 'fishing_rod'

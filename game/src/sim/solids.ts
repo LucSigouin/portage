@@ -19,6 +19,7 @@ import { roadBlocked } from '../data/road.ts';
 import { PUT_IN, SHORE_SOLIDS } from '../data/putin.ts';
 import type { GameState } from './types.ts';
 import { NPCS, NPC_IDS } from '../data/dialogue.ts';
+import { SHORE_SIGHTS } from '../data/crossing.ts';
 import { HERON_RADIUS, LANDMARK_FOOTPRINTS, NODE_SOLIDS, SURVIVOR_RADIUS } from '../data/footprints.ts';
 import type { Footprint } from '../data/footprints.ts';
 import { FOOTPRINT_CELL } from '../data/footprints.ts';
@@ -355,6 +356,12 @@ export function solidIndex(): SolidIndex {
     index.circles.push(...scatterSolids(island, scatterIsland(island, floraMixFor(island))), ...dressingSolids(island));
     index.circles.push(...(NODES_BY_ISLAND[island.id] ?? []).flatMap(nodeSolids), ...survivorSolids(island));
     index.footprints.push(...placedFootprints(island));
+  }
+  // What stands along the headland on the way to Bell Dock (`data/crossing.ts`).
+  for (const sight of SHORE_SIGHTS) {
+    for (const [east, south, radius] of sight.solids) {
+      index.circles.push({ x: sight.x + east, z: sight.z + south, radius, kind: sight.kind, islandId: 'steeple_rock' });
+    }
   }
   index.circles.forEach((circle, at) => {
     file(index, circle.x - circle.radius, circle.x + circle.radius, circle.z - circle.radius, circle.z + circle.radius, (entry) => entry.circles.push(at));

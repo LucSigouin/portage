@@ -61,12 +61,12 @@ function burn(mesh: THREE.InstancedMesh, time: number): void {
 
 /** A single translucent brush stroke. At First Fire it rises above the
  * treetops to guide the crossing. A smoker gets a short curl at its vent. */
-function smoke(hearth = false): THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial> {
+function smoke(hearth = false, ahead = false): THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial> {
   const material = new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
-    uniforms: { t: { value: 0 }, wind: GU.uWind, fog: GU.uFogDensity, dark: GU.uDark, uPass: GU.uPass, hearth: { value: +hearth } },
+    uniforms: { t: { value: 0 }, wind: GU.uWind, fog: GU.uFogDensity, dark: GU.uDark, uPass: GU.uPass, hearth: { value: +hearth }, ahead: { value: +ahead } },
     vertexShader: /* glsl */ `
-      uniform float t, fog, hearth;
+      uniform float t, fog, hearth, ahead;
       uniform vec3 wind;
       out vec2 at;
       out float opacity;
@@ -74,7 +74,7 @@ function smoke(hearth = false): THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMate
         float h = uv.y;
         float distanceToFire = distance(cameraPosition, modelMatrix[3].xyz);
         float plume = hearth * smoothstep(9., 85., distanceToFire);
-        float height = mix(1.89 + 1.48*h, .64 + (6.3 + 7.2*plume)*h, hearth);
+        float height = mix(1.89 + 1.48*h, .64 + (6.3 + (7.2 + 11.*ahead)*plume)*h, hearth);
         vec4 p = modelMatrix * vec4(0., height, 0., 1.);
         p.xz += wind.xy * min(1.25,wind.z*.19) * h*h * (1. + 2.3*hearth + 4.*plume);
         vec4 eye = viewMatrix * p;
@@ -84,12 +84,12 @@ function smoke(hearth = false): THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMate
         eye.x += mix(curl, drift*(.53 + 1.18*plume), hearth)
           + position.x*(.126 + .39*h)*(1. + 1.55*hearth + 6.7*plume);
         at = uv;
-        opacity = exp(eye.z * fog) * (1. - h) * smoothstep(0., .065, h);
-        if(hearth > .5) opacity *= (.52 + 1.9*plume) * (1. - smoothstep(190., 242., distanceToFire));
+        opacity = exp(eye.z * fog * (1. - .9*ahead)) * (1. - h) * smoothstep(0., .065, h);
+        if(hearth > .5) opacity *= (.52 + 1.9*plume) * (1. - smoothstep(190. + 60.*ahead, 242. + 56.*ahead, distanceToFire));
         gl_Position = projectionMatrix * eye;
       }`,
     fragmentShader: /* glsl */ `
-      uniform float dark, t, hearth;
+      uniform float dark, t, hearth, ahead;
       uniform int uPass;
       in vec2 at;
       in float opacity;
@@ -101,7 +101,7 @@ function smoke(hearth = false): THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMate
         float edge = .38 + .084*sin(15.*at.y - 3.*time);
         float body = 1. - smoothstep(edge-.04,edge,abs(x));
         float line = 1. - smoothstep(.028,.055+.06*hearth,abs(x+.22*sin(at.y*12.-time*2.)));
-        wash = vec4(vec3(.95,.91,.84)*(1.-dark*.5), min(.9,opacity*(.29*body+.35*line)));
+        wash = vec4(mix(vec3(.95,.91,.84), vec3(.47,.49,.53), ahead)*(1.-dark*.5), min(.9,opacity*(.29*body+.35*line)));
       }`,
   });
   const sheet = new THREE.PlaneGeometry(1, 1, 1, ISLAND_BUDGET.smokeSegments);
@@ -171,7 +171,7 @@ export class CampView {
   private readonly placed = new Set<string>();
   private readonly packs = new Map<PlayerId, THREE.Mesh>();
   private readonly hearths: THREE.InstancedMesh[] = [];
-  private trail?: ReturnType<typeof smoke>;
+  private readonly trails: ReturnType<typeof smoke>[] = [];
 
   /** The permanent cooking pots are already lit in the rules and throw
    * light after dusk. Seat the flame on the logs below the hanging pot. */
@@ -183,18 +183,20 @@ export class CampView {
     this.hearths.push(fire);
     this.group.add(fire);
     if (guide) {
-      this.trail = smoke(true);
-      this.trail.position.copy(at);
-      this.trail.name = 'First Fire smoke';
-      this.group.add(this.trail);
+      // Seen across the big lake against its mist, a pale smoke is no smoke: the second stands taller and greyer.
+      const trail = smoke(true, this.trails.length > 0);
+      trail.position.copy(at);
+      trail.name = this.trails.length ? 'smoke ahead' : 'First Fire smoke';
+      this.trails.push(trail);
+      this.group.add(trail);
     }
   }
 
   sync(state: GameState, crew: Pick<CanoeView, 'figureOf'> | null, time: number): void {
     const here = crewOf(state).local.position;
-    if (this.trail) {
-      this.trail.visible = Math.hypot(here.x - this.trail.position.x, here.z - this.trail.position.z) < 265;
-      this.trail.material.uniforms.t.value = time;
+    for (const trail of this.trails) {
+      trail.visible = Math.hypot(here.x - trail.position.x, here.z - trail.position.z) < (trail.material.uniforms.ahead.value ? 300 : 265);
+      trail.material.uniforms.t.value = time;
     }
     for (const fire of this.hearths) {
       const distance = Math.hypot(here.x - fire.position.x, here.z - fire.position.z);
@@ -261,9 +263,11 @@ export class CampView {
       fire.dispose();
     }
     this.hearths.length = 0;
-    this.trail?.geometry.dispose();
-    this.trail?.material.dispose();
-    this.trail = undefined;
+    for (const trail of this.trails) {
+      trail.geometry.dispose();
+      trail.material.dispose();
+    }
+    this.trails.length = 0;
     this.group.clear();
   }
 }

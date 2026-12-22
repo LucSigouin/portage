@@ -10,7 +10,7 @@
  */
 import type { RegionId, WeatherKind } from '../data/index.ts';
 import {
-  FIXED_STEP, LODGE_DOOR, airborne, lodgeRun, playerOf, selectInventory, selectMeters, selectTimeOfDay, selectWeather, waterRoughnessAt,
+  FIXED_STEP, LODGE_DOOR, airborne, crossingBeat, lodgeRun, loonsNow, playerOf, selectInventory, selectMeters, selectTimeOfDay, selectWeather, waterRoughnessAt,
 } from '../sim/index.ts';
 import type { GameState, PlayerId } from '../sim/index.ts';
 import { placeGround, placeNear } from '../sim/country.ts';
@@ -68,6 +68,8 @@ export interface LayerInputs {
   country: CountryInputs;
   /** At Trout Dam the visible tail, including a guest's stroke, cues the sound. */
   lodge?: { slap?: number; distance?: number };
+  /** The loons of the channel on the way to Bell Dock: loud, then silent, and the small birds with them (`sim/crossing.ts`). */
+  loons?: 'usual' | 'near' | 'quiet';
 }
 
 /** A calm morning in the Shallows, for the lobby's live scene. */
@@ -131,6 +133,7 @@ export function campShare(inputs: LayerInputs): number {
 
 /** How busy the day birds are, 0 to about 1.6 at dawn. */
 export function birdActivity(inputs: LayerInputs): number {
+  if (inputs.loons === 'quiet') return 0;
   const daylight = 1 - nightShare(inputs.hour);
   const calm = (1 - 0.8 * inputs.rain) * (1 - inputs.stormLevel) * (1 - 0.6 * inputs.fog);
   return daylight * calm * (1 - 0.75 * inputs.openWater) * (1 + 0.8 * dawnShare(inputs.hour));
@@ -141,6 +144,8 @@ export function birdActivity(inputs: LayerInputs): number {
  * and dawn, and all night in fog"). At Whistle Rock one surfaces beside the rock each dusk and calls.
  */
 export function loonActivity(inputs: LayerInputs): number {
+  if (inputs.loons === 'quiet') return 0;
+  if (inputs.loons === 'near') return 2.4;
   const hours = Math.max(
     nightShare(inputs.hour), 0.8 * duskShare(inputs.hour), 0.6 * dawnShare(inputs.hour), 0.5 * inputs.fog, 0.06,
   );
@@ -240,10 +245,12 @@ export function deriveLayerInputs(state: GameState, memory: DeriveMemory, frameS
   }
   return {
     lodge,
+    loons: aboard ? loonsNow(state) : 'usual',
     roughness: waterRoughnessAt(player.position.x, player.position.z, weather.stormLevel),
     windSpeed: weather.windSpeed,
     rain: weather.raining ? (weather.kind === 'storm' ? 0.6 + 0.4 * weather.stormLevel : 0.65) : 0,
-    stormLevel: weather.stormLevel,
+    // The wind of the crossing roughens the water with no storm behind it: no thunder, and no storm music.
+    stormLevel: weather.kind !== 'storm' && crossingBeat(state) !== null ? 0 : weather.stormLevel,
     fog: weather.kind === 'fog' ? 1 : player.regionId === 'fog' ? 0.8 : 0,
     hour: selectTimeOfDay(state).hour,
     regionId: player.regionId,
@@ -701,7 +708,7 @@ export function createLayers(
       () => randomBetween(35, 90) / loons, (delay) => {
         const voice = pool.open({
           bus: 'ambience', label: 'loon', priority: 2, delay, pan: randomPan(0.8),
-          gain: randomBetween(0.06, 0.1), reverb: 0.7,
+          gain: randomBetween(0.06, 0.1) * (inputs.loons === 'near' ? 1.6 : 1), reverb: 0.7,
         });
         if (voice) loonCall(voice);
       });

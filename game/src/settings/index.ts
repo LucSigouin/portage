@@ -23,6 +23,8 @@ export interface SettingsStorage {
 export type InputAction =
   // canoe
   | 'paddle' | 'backPaddle' | 'autoPaddle' | 'steerPort' | 'steerStarboard' | 'powerStroke' | 'bail' | 'lantern' | 'sail'
+  // canoe: the two on the card at the right (`viewmodels/sideactions.ts`)
+  | 'trailLine' | 'lookAround'
   // on foot
   | 'moveForward' | 'moveBack' | 'moveLeft' | 'moveRight' | 'run' | 'jump'
   // on foot: carry the canoe over land, set it down (`sim/portage.ts`)
@@ -36,6 +38,7 @@ export type InputAction =
 
 export const INPUT_ACTIONS: InputAction[] = [
   'paddle', 'backPaddle', 'autoPaddle', 'steerPort', 'steerStarboard', 'powerStroke', 'bail', 'lantern', 'sail',
+  'trailLine', 'lookAround',
   'moveForward', 'moveBack', 'moveLeft', 'moveRight', 'run', 'jump',
   'portage',
   'interact',
@@ -48,7 +51,7 @@ export type InputContext = 'canoe' | 'foot' | 'always';
 
 export const ACTION_CONTEXT: Record<InputAction, InputContext> = {
   paddle: 'canoe', backPaddle: 'canoe', autoPaddle: 'canoe', steerPort: 'canoe', steerStarboard: 'canoe', powerStroke: 'canoe',
-  bail: 'canoe', lantern: 'canoe', sail: 'canoe',
+  bail: 'canoe', lantern: 'canoe', sail: 'canoe', trailLine: 'canoe', lookAround: 'canoe',
   moveForward: 'foot', moveBack: 'foot', moveLeft: 'foot', moveRight: 'foot', run: 'foot', jump: 'foot',
   portage: 'foot',
   interact: 'always',
@@ -59,6 +62,7 @@ export const ACTION_CONTEXT: Record<InputAction, InputContext> = {
 export const ACTION_LABELS: Record<InputAction, string> = {
   paddle: 'Paddle', backPaddle: 'Back-paddle', autoPaddle: 'Auto-paddle (on and off)', steerPort: 'Steer to port', steerStarboard: 'Steer to starboard',
   powerStroke: 'Power stroke', bail: 'Bail (hold)', lantern: 'Lantern', sail: 'Raise or lower sail',
+  trailLine: 'Trail a line, bring it in', lookAround: 'Look around',
   moveForward: 'Walk forward', moveBack: 'Walk back', moveLeft: 'Walk left', moveRight: 'Walk right', run: 'Run', jump: 'Jump',
   portage: 'Carry the canoe, set it down',
   interact: 'Land / interact / scavenge / board',
@@ -82,6 +86,8 @@ export const DEFAULT_KEY_BINDINGS: Readonly<KeyBindings> = Object.freeze({
   bail: ['KeyR'],
   lantern: ['KeyL'],
   sail: ['KeyV'],
+  trailLine: ['KeyG'],
+  lookAround: ['KeyT'],
   moveForward: ['KeyW', 'ArrowUp'],
   moveBack: ['KeyS', 'ArrowDown'],
   moveLeft: ['KeyA', 'ArrowLeft'],

@@ -18,13 +18,14 @@ import {
 } from './inventory.ts';
 import { assignQuick, moveQuick } from './quickslots.ts';
 import { discardRefusal, moveTool } from './inventory.ts';
+import { takePaddle } from './crossing.ts';
 import { dadAtCairn } from './lastact.ts';
 import { canSwimOut } from './swimout.ts';
 import { returnLostGifts } from './keepsakes.ts';
 import { paintCanoe } from './finishes.ts';
 import { readPilot } from './pilot.ts';
 import { acceptQuest, notifyTalked, turnInQuest, updateQuests } from './quests.ts';
-import { sleep, sleepBlocked } from './survival.ts';
+import { lineHolds, sleep, sleepBlocked } from './survival.ts';
 import { setTracked } from './tracking.ts';
 import { clearPing, placePing } from './pings.ts';
 import { dropFromStacks, takeBack } from './takeback.ts';
@@ -442,6 +443,24 @@ export function dispatch(state: GameState, command: Command, playerId: PlayerId 
       emit(state, { type: 'lantern_toggled', lit: canoe.lanternLit });
       return success();
     }
+    case 'trail_line': {
+      if (!hasAttachment(state, 'fishing_rig')) {
+        const missing = emptyMissing();
+        missing.attachments.push('fishing_rig');
+        return failure('missing_requirements', missing);
+      }
+      if (player.mode !== 'canoe') return failure('not_aboard');
+      // Pulled up on a shore the rig fishes by itself.
+      if (command.out && !lineHolds(state)) return failure('nothing_in_reach');
+      if ((canoe.lineOut === true) !== command.out) {
+        if (command.out) canoe.lineOut = true;
+        else delete canoe.lineOut;
+        emit(state, { type: 'line_trailed', out: command.out }, player);
+      }
+      return success();
+    }
+    case 'take_paddle':
+      return takePaddle(state, player) ? success() : failure('nothing_in_reach');
     case 'select_tool':
       if (command.toolId !== null && !hasTool(state, command.toolId)) return failure('tool_not_owned');
       player.selectedTool = command.toolId;

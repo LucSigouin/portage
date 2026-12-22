@@ -15,6 +15,7 @@ import { applyDebugParameters } from '../../src/client/debug/index.ts';
 import { SHOT_NAMES, parseDebugParameters } from '../../src/client/debug/parameters.ts';
 import { buildMapPanel } from '../../src/client/viewmodels/index.ts';
 import { TUNING, WEATHER, WEATHER_KINDS } from '../../src/data/index.ts';
+import { sideActionsView } from '../../src/interface/sideactions/view.ts';
 import { collectIntents, collectText, h } from '../../src/interface/dom.ts';
 import type { ViewNode } from '../../src/interface/dom.ts';
 import { inventoryBodyView, tileMenuView } from '../../src/interface/inventoryview.ts';
@@ -117,7 +118,7 @@ function viewsOf(model: InterfaceModel): ViewNode[] {
   const { lobby, hud, panel, confirm, debug } = model;
   return [
     ...(lobby ? lobbyView(lobby) : []),
-    ...(hud ? [...vitalsView(hud, model.patternedMeters), ...notesView(hud), ...hotbarView(hud.hotbar)] : []),
+    ...(hud ? [...vitalsView(hud, model.patternedMeters), ...notesView(hud), ...hotbarView(hud.hotbar), ...sideActionsView(hud.sideActions)] : []),
     // One standing slip: the line's trouble when there is any, the tip otherwise (`InkInterface.update`).
     ...(hud?.lineNote ? lineNoteView(hud.lineNote) : hud?.hint ? hintView(hud.hint) : []),
     ...(hud?.prompt ? promptView(hud.prompt) : []),

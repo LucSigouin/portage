@@ -25,6 +25,8 @@ export interface InputSnapshot {
   quick: ReturnType<typeof quickSlotsOf>;
   /** What the portage key sends now (`portageCommand`): lift, take hold, set down or let go. Null or left out: nothing. */
   portage?: Command | null;
+  /** What the fishing line's key sends now (`lineCommand`): out, in, or nothing. */
+  line?: Command | null;
 }
 
 export type InputOutcome =
@@ -37,7 +39,9 @@ export type InputOutcome =
   | { type: 'rebound'; action: InputAction; slot: number; keyCode: string; bindings: KeyBindings; unbound: InputAction[] }
   | { type: 'rebind_cancelled' }
   /** The auto-paddle went on or off (Luc's list, line 14). */
-  | { type: 'auto_paddle'; on: boolean };
+  | { type: 'auto_paddle'; on: boolean }
+  /** One slow turn of the camera round the canoe (feedback 64). */
+  | { type: 'look_around' };
 
 export interface InputOptions {
   keyBindings: KeyBindings;
@@ -171,6 +175,10 @@ export class InputController {
         return snapshot.portage ? [{ type: 'command', command: snapshot.portage }] : [];
       case 'lantern':
         return [{ type: 'command', command: { type: 'toggle_lantern' } }];
+      case 'trailLine':
+        return snapshot.line ? [{ type: 'command', command: snapshot.line }] : [];
+      case 'lookAround':
+        return [{ type: 'look_around' }];
       case 'sail':
         return [{ type: 'command', command: { type: 'set_sail', raised: !snapshot.sailRaised } }];
       default: {

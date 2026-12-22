@@ -4,6 +4,7 @@ import type { IslandId } from '../data/types.ts';
 import { ISLANDS } from '../data/world.ts';
 import { TUNING } from '../data/tuning.ts';
 import { WEATHER } from '../data/weather.ts';
+import { floodUnderSquall, squallPush } from './crossing.ts';
 import { emit, hasAttachment } from './inventory.ts';
 import { countryWayOut, placeShoreGap } from './country.ts';
 import type { GameState, PlayerState, StepInput } from './types.ts';
@@ -51,7 +52,8 @@ export function sailFactor(heading: number, windDirection: number, hasRudder: bo
 /** Water coming over the side per second at the canoe's position. */
 export function floodRate(state: GameState): number {
   const roughness = waterRoughnessAt(state.canoe.position.x, state.canoe.position.z, state.weather.stormLevel);
-  return Math.max(0, roughness - canoeStability(state)) * TUNING.canoe.floodPerSecondPerExcess;
+  const stability = canoeStability(state);
+  return floodUnderSquall(state, Math.max(0, roughness - stability) * TUNING.canoe.floodPerSecondPerExcess, stability);
 }
 
 /**
@@ -210,7 +212,7 @@ export function stepCanoe(state: GameState, crew: readonly CrewMember[], deltaSe
   let velocityZ = -Math.cos(canoe.heading) * canoe.speed;
   if (!canoe.beached) {
     const current = currentAt(canoe.position.x, canoe.position.z);
-    const drift = state.weather.windSpeed * tuning.windDriftShare;
+    const drift = state.weather.windSpeed * tuning.windDriftShare + squallPush(state);
     velocityX += current.x + Math.sin(state.weather.windDirection) * drift;
     velocityZ += current.z - Math.cos(state.weather.windDirection) * drift;
   }

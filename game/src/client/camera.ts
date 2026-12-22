@@ -172,6 +172,9 @@ export function subjectFromState(state: GameState, input: Pick<StepInput, 'moveX
   };
 }
 
+/** Radians a second: once round in nine seconds. */
+const LOOK_AROUND_RATE = (2 * Math.PI) / 9;
+
 export class ChaseCamera {
   /** Bearing the camera looks along. Feed it to `StepInput.cameraYaw`. */
   yaw = 0;
@@ -185,6 +188,8 @@ export class ChaseCamera {
   /** A distance placed by hand (`setOrbit`), or null. While it holds, the zoom limits do not act. */
   private heldDistance: number | null = null;
   private departing = false;
+  /** Radians left of a look round the canoe (`lookAround`). */
+  private sweep = 0;
 
   /** Jump straight behind the subject: a new game, a load, a respawn. */
   snapBehind(subject: CameraSubject, departure = false): void {
@@ -205,6 +210,28 @@ export class ChaseCamera {
       this.pitch = 0.15;
       this.distance = 5.8;
     }
+  }
+
+  /**
+   * One slow turn round the canoe and back (feedback 64). The key again, or a hand on the mouse, stops it there.
+   * With reduced camera motion there is no glide: each press looks a quarter turn further round.
+   */
+  lookAround(): void {
+    this.departing = false;
+    this.sweep = this.sweep > 0 ? 0 : 2 * Math.PI;
+  }
+
+  private stepSweep(orbiting: boolean, reduceMotion: boolean, frameSeconds: number): void {
+    if (this.sweep <= 0) return;
+    if (orbiting || this.mode !== 'canoe') {
+      this.sweep = 0;
+      return;
+    }
+    const step = reduceMotion ? Math.PI / 2 : Math.min(this.sweep, LOOK_AROUND_RATE * frameSeconds);
+    this.yaw += step;
+    this.sweep = reduceMotion ? 0 : this.sweep - step;
+    // The camera's own way back behind the canoe waits until the look is over.
+    this.secondsSinceOrbit = 0;
   }
 
   /**
@@ -248,6 +275,8 @@ export class ChaseCamera {
     if (input.zoomDelta !== 0) this.heldDistance = null;
     this.distance = this.heldDistance ?? clamp(this.distance * Math.exp(input.zoomDelta), tuning.minimumDistance, tuning.maximumDistance);
     this.secondsSinceOrbit = orbiting ? 0 : this.secondsSinceOrbit + frameSeconds;
+
+    this.stepSweep(orbiting, options.reduceMotion, frameSeconds);
 
     // Aboard, swing back behind the canoe once the mouse has been left alone. On foot, never: only the mouse turns it.
     if (options.autoCentre && tuning.recentreRate > 0 && subject.moving && this.secondsSinceOrbit >= RECENTRE_DELAY_SECONDS) {

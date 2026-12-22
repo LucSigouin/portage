@@ -22,7 +22,8 @@ describe('event cues', () => {
     // The camp, earning and applying a finish, and the two loose pages.
     // 58 adds the crew ringing Wren’s bell.
     // 59: a line of a talk, spoken.
-    expect(EVENT_TYPES.length).toBe(59);
+    // 61: a line put out or reeled in, and Tom's old paddle lifted down (feedback 63 and 64).
+    expect(EVENT_TYPES.length).toBe(61);
   });
 
   it('plays paper for both pages and one brass catch for the crew reward', () => {

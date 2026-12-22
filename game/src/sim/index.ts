@@ -103,6 +103,7 @@
  * | `talk`, `choose_dialogue_option`, `end_dialogue` | Conversations |
  * | `accept_quest`, `turn_in_quest` | Side quests |
  * | `track_quest` | Follow a quest on this player's own card, or stop (`tracked: false`); up to three (`MAXIMUM_TRACKED`) |
+ * | `trail_line`, `take_paddle` | The fishing line astern, and Tom's old paddle on the way to Bell Dock |
  * | `toggle_lantern`, `set_sail`, `select_tool`, `assign_quick`, `use_quick`, `move_quick` | Canoe, tool belt and quick supplies |
  * | `claim_rewards` | Collect rewards that did not fit earlier |
  * | `set_difficulty` | Relaxed (0.6 drain) or Standard |
@@ -231,6 +232,9 @@ export type {
   RespawnPoint, TimeOfDay, WeatherView, DialogueView, InventoryView, Meters, QuestTarget,
 } from './selectors.ts';
 export { islandCharted } from './charted.ts';
+// The authored crossing to Bell Dock, and the line a paddler trails.
+export { crossingBeat, crossingSeconds, loonsNow, openness, squallLevel, strokeEffort } from './crossing.ts';
+export { LINE_SPEED, lineFishes, lineHolds } from './survival.ts';
 export { questWords } from './quests.ts';
 export { canoeStations } from './crafting.ts';
 export type { CanoeStation } from './crafting.ts';

@@ -279,6 +279,10 @@ export function deserialize(
     alarms.some((t, i) => !Number.isFinite(t) || t < 0 || t > time || (i > 0 && alarms[i - 1] >= t)))) {
     delete envelope.state.lodgeAlarms;
   }
+  // The crossing's one mark (`sim/crossing.ts`) and the trailed line: junk in a hand-edited save is dropped, and the save loads.
+  const quiet: unknown = envelope.state.loonsQuietAt;
+  if (quiet !== undefined && !(typeof quiet === 'number' && Number.isFinite(quiet) && quiet >= 0 && quiet <= time)) delete envelope.state.loonsQuietAt;
+  if (canoe.lineOut !== undefined && canoe.lineOut !== true) delete canoe.lineOut;
   // Who a player is (the pick screen, `data/cast.ts`): a value this build does not know is dropped, and the save loads.
   for (const player of envelope.state.players as unknown[]) {
     if (typeof player === 'object' && player !== null && 'character' in player && !isCharacterId(player.character)) delete player.character;

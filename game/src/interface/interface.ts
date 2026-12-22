@@ -26,6 +26,7 @@ import { crossingView, shortcutsView } from './shortcuts/view.ts';
 import { DROP_KEY_CODE, quickIntent } from './inventoryview.ts';
 import { TileMenu } from './inventorymenu.ts';
 import { toastKeyIntent } from './takeback.ts';
+import { sideActionsView } from './sideactions/view.ts';
 import { voteKeyIntent, voteView } from './vote.ts';
 import type { ViewNode } from './dom.ts';
 import './edgecards.css';
@@ -54,7 +55,7 @@ import {
   vitalsView,
 } from './views.ts';
 
-type PartName = 'lobby' | 'vitals' | 'notes' | 'hint' | 'prompt' | 'hotbar' | 'pickups' | 'toasts' | 'vote' | 'arrival' | 'note' | 'panel' | 'confirm' | 'built' | 'work' | 'debug';
+type PartName = 'lobby' | 'vitals' | 'notes' | 'hint' | 'prompt' | 'hotbar' | 'side' | 'pickups' | 'toasts' | 'vote' | 'arrival' | 'note' | 'panel' | 'confirm' | 'built' | 'work' | 'debug';
 
 interface Part {
   element: HTMLElement;
@@ -284,6 +285,7 @@ export class InkInterface implements GameInterface {
     part('hint', 'iw-part', this.hud);
     part('prompt', 'iw-part', this.hud);
     part('hotbar', 'iw-part', this.hud);
+    part('side', 'iw-part', this.hud);
     part('pickups', 'iw-pickups', this.hud);
     part('toasts', 'iw-toasts', root);
     part('vote', 'iw-vote', root);
@@ -812,6 +814,9 @@ export class InkInterface implements GameInterface {
     this.draw('hotbar', hud ? JSON.stringify([hud.hotbar, shortcuts, tip?.panel]) : '', () => [
       ...hotbarView(hud!.hotbar), ...shortcutsView(shortcuts, tip?.panel),
     ]);
+    // The paddler's card stands only over open play: a sheet, a talk, a note or a card in the middle takes the screen.
+    const beside = shortcuts && !model.arrival ? hud!.sideActions : [];
+    this.draw('side', beside.length ? JSON.stringify(beside) : '', () => sideActionsView(beside));
     if (hud) {
       this.hud.classList.toggle('iw-night', hud.night);
       this.compass.update(hud.compass);

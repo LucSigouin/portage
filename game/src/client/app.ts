@@ -84,6 +84,7 @@ export class App {
     this.forceFrameRate = options.forceFrameRate ?? false;
     this.reducedMotion = options.reducedMotion === true;
     this.session = new Session(options);
+    this.session.onLookAround = () => this.camera.lookAround();
     this.session.subscribe((signal) => this.onSignal(signal));
     this.audio.setVolumes(this.session.settings.audio);
     this.worldView.applyGraphicsSettings(this.session.settings.graphics);

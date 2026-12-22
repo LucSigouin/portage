@@ -20,9 +20,11 @@ const SEED = BOT_SEED;
  *
  * Measured again on 2026-12-21, with four canoe parts in the main line (feedback 62). It was already quicker than its pins
  * before them (79.7 on average when pinned, 67.4 that day); with them it is 64.7: the cargo rack comes four quests sooner.
+ * And again the same day with the wind on the way to Bell Dock (feedback 63): 69.6 on average. Seed 3 now meets a storm on the
+ * way to Fast water and sits it out, which is most of what moved.
  */
-const MEASURED_MAIN_LINE: Record<number, number> = { 3: 65.0, 1: 66.4, 2: 59.3, 7: 67.5, 20: 63.6, 33: 66.5 };
-const MEASURED_WITH_SIDE_QUESTS: Record<number, number> = { 3: 120.0, 1: 116.0, 2: 118.2, 7: 96.7, 20: 119.6, 33: 104.1 };
+const MEASURED_MAIN_LINE: Record<number, number> = { 3: 80.6, 1: 65.6, 2: 61.6, 7: 70.5, 20: 73.8, 33: 65.7 };
+const MEASURED_WITH_SIDE_QUESTS: Record<number, number> = { 3: 120.4, 1: 116.0, 2: 114.1, 7: 107.5, 20: 122.4, 33: 106.1 };
 const MAIN_LINE_MARGIN = 15;
 const SIDE_QUESTS_MARGIN = 30;
 
@@ -45,7 +47,7 @@ function expectCleanRun(report: BotReport): void {
 
 describe('the headless bot', () => {
   // Was 65 to 180, printed and not pinned since the lake country (stage 3c); pinned again in stage 10 (wave 8):
-  // measured 65.0 minutes on seed 3, 15 minutes either side (see MEASURED_MAIN_LINE).
+  // measured 80.6 minutes on seed 3, 15 minutes either side (see MEASURED_MAIN_LINE).
   it('plays the main line to the Beacon on Standard without a single fail, within its measured range', () => {
     const report = runBot({ seed: SEED, difficulty: 'standard' });
     console.log(`\n${formatReport(report)}\n`);
@@ -75,10 +77,10 @@ describe('the headless bot', () => {
     }
     console.log(`other seeds, minutes of play: ${minutes.map((value) => value.toFixed(1)).join(', ')}`);
     // Weather moves a single run by a quarter of an hour either way; the average holds the target. Was a mean of 65 to
-    // 180 and each over 55 and under 180; pinned to the measured runs (mean 64.7).
+    // 180 and each over 55 and under 180; pinned to the measured runs (mean of these five 67.4).
     const mean = minutes.reduce((sum, value) => sum + value, 0) / minutes.length;
-    expect(mean).toBeGreaterThanOrEqual(54.7);
-    expect(mean).toBeLessThanOrEqual(74.7);
+    expect(mean).toBeGreaterThanOrEqual(57.4);
+    expect(mean).toBeLessThanOrEqual(77.4);
     [1, 2, 7, 20, 33].forEach((seed, index) => {
       expect(minutes[index], `seed ${seed}`).toBeGreaterThanOrEqual(MEASURED_MAIN_LINE[seed]! - MAIN_LINE_MARGIN);
       expect(minutes[index], `seed ${seed}`).toBeLessThanOrEqual(MEASURED_MAIN_LINE[seed]! + MAIN_LINE_MARGIN);

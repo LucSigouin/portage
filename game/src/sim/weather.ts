@@ -3,6 +3,7 @@ import { TUNING } from '../data/tuning.ts';
 import { WEATHER, WEATHER_KINDS } from '../data/weather.ts';
 import { emit } from './inventory.ts';
 import { nextRandom, randomBetween } from './random.ts';
+import { squallRoughness } from './crossing.ts';
 import type { GameState, WeatherState } from './types.ts';
 import { bearingDifference } from './world.ts';
 
@@ -68,7 +69,8 @@ export function updateWeather(state: GameState, deltaSeconds: number): void {
     emit(state, { type: 'weather_changed', kind: weather.kind });
     rollNextWeather(state);
   }
-  const stormTarget = WEATHER[weather.kind].roughnessBonus;
+  // The wind on the way to Bell Dock roughens the water under this canoe, and only out of the lee (`crossing.ts`).
+  const stormTarget = Math.max(WEATHER[weather.kind].roughnessBonus, squallRoughness(state));
   const stormStep = deltaSeconds / TUNING.weather.stormRampSeconds;
   if (weather.stormLevel < stormTarget) weather.stormLevel = Math.min(stormTarget, weather.stormLevel + stormStep);
   else if (weather.stormLevel > stormTarget) weather.stormLevel = Math.max(stormTarget, weather.stormLevel - stormStep);

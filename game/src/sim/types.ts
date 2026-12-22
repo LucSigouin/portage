@@ -248,6 +248,8 @@ export interface CanoeState {
   lastBeached: { x: number; z: number; heading: number; islandId: IslandId | null };
   sailRaised: boolean;
   lanternLit: boolean;
+  /** A line trails astern from the fishing rig (`trail_line`). Absent when it is in. */
+  lineOut?: true;
   /** True while anyone aboard is bailing. */
   bailing: boolean;
   /** True while the fog is turning the canoe around. */
@@ -357,6 +359,8 @@ export interface GameState {
   lastPilotPage?: { page: PilotPage; jars: number };
   /** Power strokes that interrupted a Trout Dam delivery in the last day. */
   lodgeAlarms?: number[];
+  /** When the loons went quiet at the mouth of the channel, in `time` seconds (`sim/crossing.ts`). Absent until the crew gets there. */
+  loonsQuietAt?: number;
   /** When Dad's signal fire was lit, in `time` seconds (`sim/lastact.ts`). Absent before, and in a save lit before the plane was built: no plane then. */
   beaconLitAt?: number;
   /** False while the ending card is open, true after dismissal. Older free-play saves have neither. */
@@ -416,6 +420,10 @@ export type Command =
   /** Follow a quest on this player's card (`tracked` true, the default) or stop. `questId` null stops following all. */
   | { type: 'track_quest'; questId: QuestId | null; tracked?: boolean }
   | { type: 'toggle_lantern' }
+  /** Let a line out astern from the fishing rig, or bring it in. */
+  | { type: 'trail_line'; out: boolean }
+  /** Take Tom's old paddle out of the leaning pine (`sim/crossing.ts`). */
+  | { type: 'take_paddle' }
   | { type: 'select_tool'; toolId: ToolId | null }
   /** Put a tool on a slot of this player's own belt (0 is the first). The tool that was there takes its old slot. */
   | { type: 'move_tool'; toolId: ToolId; slot: number }
@@ -601,6 +609,8 @@ type GameEventBody =
   | { type: 'spoken'; npcId: NpcId; nodeId: string; optionIndex?: number }
   | { type: 'lantern_toggled'; lit: boolean }
   | { type: 'sail_changed'; raised: boolean }
+  | { type: 'line_trailed'; out: boolean }
+  | { type: 'paddle_found' }
   | { type: 'rain_collected' }
   | { type: 'fish_caught' }
   | { type: 'planter_harvested' }

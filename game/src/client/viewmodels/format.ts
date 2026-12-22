@@ -49,6 +49,7 @@ export const FLAG_SOURCES: Record<FlagId, string> = {
   dad_found: 'remembering Dad at the Cairn',
   tom_found: 'a word with Tom',
   plane_passed: 'the plane over the fire',
+  toms_paddle: 'Tom’s old paddle',
 };
 
 /** Each thing still missing, as a short phrase: "3 more planks", "hammer", "the bench". */

@@ -65,7 +65,8 @@ import type { WireRun } from './walk.ts';
  * 21: a guest can assign a quick slot and carry the five shortcuts between crews.
  * 22: shore beds, ringing the bell, moving stacks, personal quick supplies and eating or drinking from one stack.
  * 23: Chopping Block moved, Birch Point has a camp, and Tom's second and third jars traded numbers.
- * 24: what is said in a talk is an event (`spoken`), and four main quests ask for a canoe part. A tab on 23 would keep a
+ * 24: what is said in a talk is an event (`spoken`), a guest may send `trail_line` and `take_paddle`, and four main
+ *     quests ask for a canoe part. A tab on 23 would keep a
  *     shorter list of steps than the host sends progress for, so it must reload.
  */
 export const PROTOCOL_VERSION = 24;
@@ -265,6 +266,8 @@ const COMMAND_READERS: { [Type in Command['type']]: (raw: Raw) => Command | null
     && (raw.tracked === undefined || typeof raw.tracked === 'boolean')
     ? { type: 'track_quest', questId: raw.questId, ...(raw.tracked === undefined ? {} : { tracked: raw.tracked }) } as Command : null),
   toggle_lantern: bare('toggle_lantern'),
+  trail_line: (raw) => (hasOnly(raw, ['type', 'out']) && typeof raw.out === 'boolean' ? { type: 'trail_line', out: raw.out } : null),
+  take_paddle: bare('take_paddle'),
   select_tool: (raw) => (hasOnly(raw, ['type', 'toolId']) && (raw.toolId === null || (TOOL_IDS as unknown[]).includes(raw.toolId))
     ? { type: 'select_tool', toolId: raw.toolId } as Command : null),
   assign_quick: (raw) => validQuickSlot(raw.slot, raw.itemId) && (hasOnly(raw, ['type', 'itemId', 'slot'])
