@@ -7,11 +7,7 @@
   display: grid;
   justify-items: end;
   gap: 0.42rem;
-  /* It comes in full, then steps back once it has been read. A line that wants doing stays full. */
-  animation: iw-side-rest 0.8s 7s both ease-out;
 }
-.iw-side:hover, .iw-side:has(.iw-side-urgent) { animation: none }
-@keyframes iw-side-rest { from { opacity: 1 } to { opacity: 0.72 } }
 .iw .iw-side-act {
   --tilt: -0.5deg;
   display: flex;
