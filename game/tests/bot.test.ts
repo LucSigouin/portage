@@ -17,9 +17,12 @@ const SEED = BOT_SEED;
  * line is pinned at 15 minutes either side. With the side quests on the run is twice as long, ten carries and five side
  * lakes besides, and swings further: one change to how long the bot rests before a carry (a minute or so a carry)
  * moved the six seeds by -26 to +28 minutes, each run meeting different weather after it. So 30 minutes either side.
+ *
+ * Measured again on 2026-12-21, with four canoe parts in the main line (feedback 62). It was already quicker than its pins
+ * before them (79.7 on average when pinned, 67.4 that day); with them it is 64.7: the cargo rack comes four quests sooner.
  */
-const MEASURED_MAIN_LINE: Record<number, number> = { 3: 80.5, 1: 72.4, 2: 76.6, 7: 83.1, 20: 87.7, 33: 78.8 };
-const MEASURED_WITH_SIDE_QUESTS: Record<number, number> = { 3: 126.6, 1: 128.3, 2: 115.2, 7: 108.5, 20: 115.2, 33: 119.1 };
+const MEASURED_MAIN_LINE: Record<number, number> = { 3: 65.0, 1: 66.4, 2: 59.3, 7: 67.5, 20: 63.6, 33: 66.5 };
+const MEASURED_WITH_SIDE_QUESTS: Record<number, number> = { 3: 120.0, 1: 116.0, 2: 118.2, 7: 96.7, 20: 119.6, 33: 104.1 };
 const MAIN_LINE_MARGIN = 15;
 const SIDE_QUESTS_MARGIN = 30;
 
@@ -42,7 +45,7 @@ function expectCleanRun(report: BotReport): void {
 
 describe('the headless bot', () => {
   // Was 65 to 180, printed and not pinned since the lake country (stage 3c); pinned again in stage 10 (wave 8):
-  // measured 80.5 minutes on seed 3, 15 minutes either side (see MEASURED_MAIN_LINE).
+  // measured 65.0 minutes on seed 3, 15 minutes either side (see MEASURED_MAIN_LINE).
   it('plays the main line to the Beacon on Standard without a single fail, within its measured range', () => {
     const report = runBot({ seed: SEED, difficulty: 'standard' });
     console.log(`\n${formatReport(report)}\n`);
@@ -55,7 +58,7 @@ describe('the headless bot', () => {
     for (const quest of DADS_SPOT_QUESTS) expect(report.state.quests[quest.id].status, quest.id).not.toBe('completed');
     // It really built the canoe up: both outriggers, sail, rudder, radio, lantern, long hull.
     expect(report.state.canoe.hullTier).toBe(3);
-    for (const attachmentId of ['outrigger_port', 'outrigger_starboard', 'mast_sail', 'rudder', 'radio', 'lantern_mast'] as const) {
+    for (const attachmentId of ['outrigger_port', 'outrigger_starboard', 'mast_sail', 'rudder', 'radio', 'lantern_mast', 'cargo_rack', 'fishing_rig', 'firebox', 'canopy'] as const) {
       expect(report.state.canoe.attachments, attachmentId).toContain(attachmentId);
     }
     expect(report.state.camp.map(piece => piece.station)).toEqual(expect.arrayContaining(['bench', 'smoker']));
@@ -72,10 +75,10 @@ describe('the headless bot', () => {
     }
     console.log(`other seeds, minutes of play: ${minutes.map((value) => value.toFixed(1)).join(', ')}`);
     // Weather moves a single run by a quarter of an hour either way; the average holds the target. Was a mean of 65 to
-    // 180 and each over 55 and under 180; pinned to the measured runs with the faster sail (mean 79.7).
+    // 180 and each over 55 and under 180; pinned to the measured runs (mean 64.7).
     const mean = minutes.reduce((sum, value) => sum + value, 0) / minutes.length;
-    expect(mean).toBeGreaterThanOrEqual(69.7);
-    expect(mean).toBeLessThanOrEqual(89.7);
+    expect(mean).toBeGreaterThanOrEqual(54.7);
+    expect(mean).toBeLessThanOrEqual(74.7);
     [1, 2, 7, 20, 33].forEach((seed, index) => {
       expect(minutes[index], `seed ${seed}`).toBeGreaterThanOrEqual(MEASURED_MAIN_LINE[seed]! - MAIN_LINE_MARGIN);
       expect(minutes[index], `seed ${seed}`).toBeLessThanOrEqual(MEASURED_MAIN_LINE[seed]! + MAIN_LINE_MARGIN);

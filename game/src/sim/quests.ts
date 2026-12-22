@@ -1,10 +1,10 @@
 import type { IslandId, ItemId, NodeId, NpcId, ObjectiveDefinition, QuestId } from '../data/types.ts';
 import { STOCK_FOOD_IDS } from '../data/items.ts';
 import { NODE_IDS } from '../data/nodes.ts';
-import { MAIN_QUESTS, QUESTS, QUEST_LIST, QUEST_WORDS, WATER_PLACES, fillPlaceWords } from '../data/quests.ts';
+import { MAIN_QUESTS, QUESTS, QUEST_LIST, QUEST_WORDS, STEPS_ADDED, WATER_PLACES, fillPlaceWords } from '../data/quests.ts';
 import type { WaterName } from '../data/quests.ts';
 import { islandCharted } from './charted.ts';
-import { fitBeaconProgress, markBeaconLit } from './lastact.ts';
+import { markBeaconLit } from './lastact.ts';
 import { connectedPlayers, countHeld, countInStacks, emit, grantItems, ingredientsUsed, removeFromStacks } from './inventory.ts';
 import { afterQuestAccepted, afterQuestCompleted } from './tracking.ts';
 import type { GameState, PlayerState, QuestState } from './types.ts';
@@ -104,6 +104,19 @@ export function createQuestStates(): Record<QuestId, QuestState> {
     quests[definition.id] = { status, progress: definition.objectives.map(() => 0) };
   }
   return quests;
+}
+
+/**
+ * A game saved before a step was added (`STEPS_ADDED`) is one count short for its quest. The count goes in where the
+ * step did, so nothing done is lost and nothing is read past the row's end. A quest already finished stays finished,
+ * with the new step ticked: nobody is sent back for a part. No save version is raised for it: the shape is the same.
+ */
+export function fitQuestProgress(state: GameState): void {
+  for (const [questId, at] of Object.entries(STEPS_ADDED) as [QuestId, number][]) {
+    const quest = state.quests[questId];
+    if (!quest || quest.progress.length !== QUESTS[questId].objectives.length - 1) continue;
+    quest.progress.splice(at, 0, quest.status === 'completed' ? objectiveRequired(QUESTS[questId].objectives[at]) : 0);
+  }
 }
 
 export function objectivesDone(state: GameState, questId: QuestId): boolean {
@@ -222,7 +235,7 @@ function completeQuest(state: GameState, questId: QuestId, actor: PlayerState): 
  * here pays them.
  */
 export function updateQuests(state: GameState, actor: PlayerState = defaultActor(state)): void {
-  fitBeaconProgress(state);
+  fitQuestProgress(state);
   // A completion can unlock or finish the next quest, so loop until settled.
   for (let pass = 0; pass < QUEST_LIST.length; pass += 1) {
     let changed = false;

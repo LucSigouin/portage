@@ -51,7 +51,7 @@ function show(app: App, scene: string) {
   }
   if (radio || scene === 'patch') {
     if (radio) {
-      s.quests.voices.progress = [1, 1, 1, 1, 1, 0];
+      s.quests.voices.progress = [1, 1, 1, 1, 1, 1, 0];
       s.canoe.attachments = ['outrigger_port', 'mast_sail', 'rudder'];
       s.tools.push(...ATTACHMENTS.radio.tools);
     } else {

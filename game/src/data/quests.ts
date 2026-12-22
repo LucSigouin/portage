@@ -101,6 +101,15 @@ function sideQuest(
   });
 }
 
+/**
+ * Steps that came into a quest after games were saved with it: where they went in. A saved game keeps one count a step,
+ * so its row is one short (`fitQuestProgress`, `sim/quests.ts`). Tom came in with wave 7. The four canoe parts came in on
+ * Luc's word of 2026-12-21: "building your canoe upgrades and stuff should be main quests and need to do it to carry on".
+ */
+export const STEPS_ADDED: Partial<Record<QuestId, number>> = {
+  the_beacon: 2, ribs_and_rails: 4, steady_now: 1, voices: 5, through_the_narrows: 2,
+};
+
 /** The main line, in order, south to north (BUILD.md section 4). It is also the tutorial. */
 export const MAIN_QUESTS: QuestDefinition[] = [
   mainQuest(1, 'bail_out', 'Bail out',
@@ -150,12 +159,14 @@ export const MAIN_QUESTS: QuestDefinition[] = [
       { type: 'have_tool', toolId: 'saw', text: 'Find the saw blade and build the saw' },
       { type: 'have_tool', toolId: 'hammer', text: 'Make a hammer' },
       { type: 'hull', tier: 2, text: 'Rib the hull' },
+      { type: 'attachment', attachmentId: 'cargo_rack', text: 'Build the cargo rack' },
     ],
     [amount('nails', 4)]),
   mainQuest(7, 'steady_now', 'Steady now',
     '{water:whitecap|The big lake past the bend|Whitecap Lake} will swamp a bare canoe. Tom crossed with no float. Do not.',
     [
       { type: 'attachment', attachmentId: 'outrigger_port', text: 'Build the port outrigger' },
+      { type: 'attachment', attachmentId: 'fishing_rig', text: 'Build the fishing rig' },
       { type: 'enter_region', regionId: 'reach', text: 'Cross into {water:whitecap|the big lake|Whitecap Lake}' },
     ]),
   mainQuest(8, 'the_bellkeeper', 'The bell',
@@ -179,6 +190,7 @@ export const MAIN_QUESTS: QuestDefinition[] = [
       { type: 'have_item', itemId: 'battery', count: 1, madeInto: { attachmentId: 'radio' }, text: 'Find a battery' },
       { type: 'have_item', itemId: 'radio_crystal', count: 1, madeInto: { attachmentId: 'radio' }, text: 'Find the radio crystal in {place:scrapyard_bar|the logging camp’s office|Camp Nine’s office}' },
       { type: 'hull', tier: 3, text: 'Build the long hull' },
+      { type: 'attachment', attachmentId: 'firebox', text: 'Build the firebox' },
       { type: 'attachment', attachmentId: 'radio', text: 'Build the radio' },
     ]),
   mainQuest(11, 'through_the_narrows', 'Fast water',
@@ -186,6 +198,7 @@ export const MAIN_QUESTS: QuestDefinition[] = [
     [
       { type: 'attachment', attachmentId: 'outrigger_starboard', text: 'Build the starboard outrigger' },
       { type: 'attachment', attachmentId: 'lantern_mast', text: 'Build the lantern mast' },
+      { type: 'attachment', attachmentId: 'canopy', text: 'Build the canopy' },
       { type: 'land', islandId: 'fire_tower_ridge', text: 'Land {place:fire_tower_ridge|below the fire tower|at Tower Landing}' },
       { type: 'have_item', itemId: 'beacon_bearing', count: 1, text: 'Take a bearing from the sighting table' },
     ]),

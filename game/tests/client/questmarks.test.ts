@@ -62,8 +62,9 @@ describe('the red ! on what an open quest asks for', () => {
     // The crew can make all three tools at the bench, or collect the depot's pry bar.
     expect(marked(state)).toEqual(['hammer', 'pry_bar', 'saw']);
     expect(craftRows(state).find((recipe) => recipe.recipeId === 'saw')!.questText).toBe('For Ribs and rails');
-    // The ribbed hull is the next hull: marked. The port outrigger is the next quest's: not yet.
-    expect(markedParts(state)).toEqual(['hull']);
+    // The ribbed hull is the next hull, and the rack goes in it (feedback 62): marked. The port outrigger is the next
+    // quest's: not yet.
+    expect(markedParts(state)).toEqual(['cargo_rack', 'hull']);
   });
 
   it('drops the ! once the step is done, and once the quest is handed in', () => {
@@ -77,7 +78,7 @@ describe('the red ! on what an open quest asks for', () => {
     state.quests.ribs_and_rails.status = 'completed';
     state.quests.steady_now.status = 'active';
     expect(marked(state)).toEqual([]);
-    expect(markedParts(state)).toEqual(['outrigger_port']);
+    expect(markedParts(state)).toEqual(['fishing_rig', 'outrigger_port']);
   });
 
   it('marks nothing for a quest not yet given, or ready to hand in', () => {
@@ -116,14 +117,14 @@ describe('the red ! on what an open quest asks for', () => {
       expect(collectText([mark])).toBe('!');
       expect(mark.attributes.title).toBe('For Ribs and rails');
     }
-    // The guide marks the builder tab, group and hull. The list marks the tab and the hull.
+    // The guide marks the builder tab, the hull's group and hull, and Storage for the rack. The list marks the tab and both.
     const builder = panelView({ ...buildCanoeBuilderPanel(state), title: 'Canoe builder', close: CLOSE });
     const list = panelView({
       ...buildCanoeBuilderPanel(state, 0, 'builder', undefined, undefined, undefined, { id: 'hull-2', view: 'list' }),
       title: 'Canoe builder', close: CLOSE,
     });
-    expect(marks(builder)).toHaveLength(3);
-    expect(marks(list)).toHaveLength(2);
+    expect(marks(builder)).toHaveLength(4);
+    expect(marks(list)).toHaveLength(3);
     for (const mark of [...marks(builder), ...marks(list)]) {
       expect(collectText([mark])).toBe('!');
       expect(mark.attributes.title).toBe('For Ribs and rails');

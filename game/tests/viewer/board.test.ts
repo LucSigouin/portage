@@ -94,7 +94,7 @@ describe('the main route', () => {
       }
     }
     const water = questWaters('steady_now');
-    const word = placeWordsOf(QUEST_WORDS.steady_now.objectives[1]).find((candidate) => candidate.kind === 'water');
+    const word = placeWordsOf(QUEST_WORDS.steady_now.objectives[2]).find((candidate) => candidate.kind === 'water');
     expect(water).toEqual([{ regionId: 'reach', waterId: 'whitecap', name: word?.after }]);
     expect(word?.after).toBe('Whitecap Lake');
     const index = route.stops.findIndex((stop) => stop.quest === 7);

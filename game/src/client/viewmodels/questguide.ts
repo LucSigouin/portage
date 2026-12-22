@@ -119,12 +119,15 @@ export function nextStep(state: GameState, playerId: PlayerId, quest: QuestView,
       if (!done(0)) return { tip: 'Look on the depot shed wall for a pry bar.', panel: 'map' };
       if (!done(1)) return { tip: have('saw_blade') ? 'Fit the blade at a workbench' + use + '.' : 'Pry open the depot tool chest' + use + ' for the blade.', recipe: 'saw' };
       if (!done(2)) return { tip: 'Take scrap, rope and any wood to a bench.', recipe: 'hammer' };
-      if (itemsShort(state, player, HULL_TIERS[2].cost).some(i => i.itemId === 'plank')) {
+      if (!done(3) && itemsShort(state, player, HULL_TIERS[2].cost).some(i => i.itemId === 'plank')) {
         return { tip: 'Chop spruce with the hatchet. Saw logs into planks at a bench.', build: 'hull' };
       }
-      return fit('hull', 'the ribs');
+      return !done(3) ? fit('hull', 'the ribs') : fit('cargo_rack', 'the cargo rack');
     case 'steady_now':
-      return !done(0) ? fit('outrigger_port', 'the port float') : { tip: 'Paddle past the bend into open water. Check the route on your map' + map + '.', panel: 'map' };
+      return !done(0) ? fit('outrigger_port', 'the port float')
+        : !done(1) ? have('fishing_rod') ? fit('fishing_rig', 'the set lines')
+          : { tip: 'Make a fishing rod first. The rig is two more like it on the rail.', recipe: 'fishing_rod' }
+        : { tip: 'Paddle past the bend into open water. Check the route on your map' + map + '.', panel: 'map' };
     case 'the_bellkeeper':
       if (!done(0)) return { tip: 'Look west of the bend for a dock with a bell.', panel: 'map' };
       if (!state.flags.wren_taught_sailcloth) return { tip: 'Talk to Wren' + use + ' and ask about making a sail.', panel: 'map' };
@@ -143,12 +146,15 @@ export function nextStep(state: GameState, playerId: PlayerId, quest: QuestView,
       if (!done(2)) return { tip: 'Try the generator or crawler tractor for a battery.', build: 'radio' };
       if (!done(3)) return { tip: 'Pry open the office door' + use + ' by the tote road.', build: 'radio' };
       if (!done(4)) return { tip: 'Forge hardware and sheet metal for the long hull' + boat + '.', build: 'hull' };
+      if (!done(5)) return fit('firebox', 'the firebox');
       return state.canoe.beached && atCanoe(state, player) ?
         { tip: 'Use the builder' + boat + ' to tune the radio to Tom’s clicks.', build: 'radio', panel:'canoe_builder' } : fit('radio', 'the radio');
     case 'through_the_narrows':
       if (!done(0)) return fit('outrigger_starboard', 'the second float');
       if (!done(1)) return fit('lantern_mast', 'the lantern mast');
-      if (done(2)) return { tip: 'Use the tower’s sighting table' + use + ' to line up the cairn.', panel: 'map' };
+      if (!done(2)) return have('sailcloth') < 2
+        ? { tip: 'Sew two more widths of sailcloth at a bench for the canopy.', recipe: 'sailcloth' } : fit('canopy', 'the canopy');
+      if (done(3)) return { tip: 'Use the tower’s sighting table' + use + ' to line up the cairn.', panel: 'map' };
       return { tip: player.mode === 'canoe' && !state.canoe.lanternLit
         ? 'Light the lantern' + key('lantern') + ' and follow the east shore to the tower.'
         : 'Land below the fire tower on the east shore.', panel: 'map' };

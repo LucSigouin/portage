@@ -38,8 +38,6 @@ import type { CarryCrossing, Point, Seaworthiness } from './navigation.ts';
 
 /** Bot extras on top of the quest objectives: attachments a sensible player builds early. */
 const STRATEGY: { questId: QuestId; beforeObjective: number; attachments: AttachmentId[] }[] = [
-  // Room for the radio parts and the long hull's timber.
-  { questId: 'voices', beforeObjective: 0, attachments: ['cargo_rack'] },
   // Fire aboard: boil water and cook wherever the canoe is.
   { questId: 'voices', beforeObjective: 1, attachments: ['firebox'] },
 ];

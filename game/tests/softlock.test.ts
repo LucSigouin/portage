@@ -507,6 +507,10 @@ describe('a save that is already stuck', () => {
     state.canoe.hullTier = 3;
     build(state, 'radio');
     run(state, {}, 0.4);
+    // The firebox came into this quest after such a save (feedback 62). The crew is free: that is all it asks now.
+    expect(state.quests.voices.progress).toEqual([1, 1, 1, 1, 1, 0, 1]);
+    build(state, 'firebox');
+    run(state, {}, 0.4);
     expect(state.quests.voices.status).toBe('completed');
     expect(state.quests.through_the_narrows.status).toBe('active');
   });

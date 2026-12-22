@@ -106,8 +106,8 @@ describe('the twelve main cards, both forms (BUILD.md section 4)', () => {
       ['Bail the canoe nearly dry', 'Land at First Fire'],
     ]);
     expect(lines('voices')[0]).toEqual(['Meet Tink at the logging camp on the west shore', 'Strip a copper coil', 'Find a battery',
-      'Find the radio crystal in the logging camp’s office', 'Build the long hull', 'Build the radio']);
-    expect(lines('through_the_narrows').map((form) => form[2])).toEqual(['Land below the fire tower', 'Land at Tower Landing']);
+      'Find the radio crystal in the logging camp’s office', 'Build the long hull', 'Build the firebox', 'Build the radio']);
+    expect(lines('through_the_narrows').map((form) => form[3])).toEqual(['Land below the fire tower', 'Land at Tower Landing']);
     expect(lines('the_beacon')).toEqual([
       ['Stock 6 food that keeps and 6 clean water in the cargo', 'Follow the clicks to their rock', 'Find Tom', 'Light Dad’s signal fire at the cairn'],
       ['Stock 6 food that keeps and 6 clean water in the cargo', 'Land on Whistle Rock', 'Find Tom', 'Light Dad’s signal fire at The Cairn'],
@@ -165,14 +165,14 @@ describe('a card and the map never disagree (call B)', () => {
     state.quests.steady_now.status = 'active';
     const card = () => selectQuestLog(state).find((quest) => quest.questId === 'steady_now')!;
     expect(card().description).toBe(MAIN_CARDS.steady_now![1]);
-    expect(card().objectives[1]!.text).toBe('Cross into the big lake');
+    expect(card().objectives[2]!.text).toBe('Cross into the big lake');
     expect(WATER_PLACES.whitecap).toEqual(['steeple_rock', 'pylon_line', 'scrapyard_bar']);
     for (const islandId of WATER_PLACES.whitecap) {
       state.discoveredIslands = [islandId];
-      expect(card().objectives[1]!.text, islandId).toBe('Cross into Whitecap Lake');
+      expect(card().objectives[2]!.text, islandId).toBe('Cross into Whitecap Lake');
     }
     state.discoveredIslands = ['home_knoll', 'birch_islet', 'heron_marsh'];
-    expect(card().objectives[1]!.text).toBe('Cross into the big lake');
+    expect(card().objectives[2]!.text).toBe('Cross into the big lake');
   });
 });
 
