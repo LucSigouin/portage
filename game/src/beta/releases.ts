@@ -2,6 +2,21 @@
 import type { ChangelogPanelBody } from '../client/viewmodels/changelog.ts';
 export const betaReleases: ChangelogPanelBody['releases'] = [
   {
+    "version": "1.0.932",
+    "date": "Dec 22, 2026",
+    "title": "More to do on the water",
+    "itemId": "fishing_rod",
+    "notes": [
+      "The paddle from Pointer Landing to Bell Dock has a wind to read, a new shoreline to follow and something of Tom’s to find.",
+      "A card at the right of the canoe lets you trail a line (G), bail (R) and look around (T).",
+      "The cargo rack, fishing rig, firebox and canopy are now steps of the main quests. Saved games keep the quests they have finished.",
+      "People speak as soon as a talk opens. The whole crew hears jars, talks and finished quests, and a card at the top right pauses or mutes them for you alone.",
+      "The compass shows crew pings, a yellow ! for the main quest and a red ? for a side quest nearby. Auto-paddle keeps going under the map.",
+      "Item cards carry a stamp for their kind. Every log is called Log, water animals keep clear of the canoe, and storms bend the trees in long gusts.",
+      "Everyone in a crew needs this version. Reload the page if you had the game open."
+    ]
+  },
+  {
     "version": "1.0.931",
     "date": "Dec 21, 2026",
     "title": "New ink on the lakes",

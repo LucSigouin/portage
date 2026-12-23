@@ -6,7 +6,7 @@
   ],
   "title": "Portage",
   "subtitle": "The workbench · How Portage took shape",
-  "updated": "Updated December 21, 2026",
+  "updated": "Updated December 22, 2026",
   "ask": "A flooded world and all you have is a canoe. Scavenge islands, craft, and build a crazy impressive canoe.",
   "now": [
     {
@@ -16,12 +16,12 @@
     },
     {
       "label": "Beta version",
-      "value": "1.0.931"
+      "value": "1.0.932"
     },
     {
       "label": "Latest entry",
-      "value": "New ink on the lakes",
-      "href": "#step-45"
+      "value": "More to do on the water",
+      "href": "#step-46"
     },
     {
       "label": "Artwork",
@@ -1245,6 +1245,25 @@
           "alt": "A fully fitted canoe under sail with the planter on the starboard deck."
         }
       ],
+      "report": ""
+    },
+    {
+      "when": "Dec 22",
+      "title": "1.0.932 · More to do on the water",
+      "state": "done",
+      "asked": "",
+      "built": [
+        "Read the wind and follow a new shore from Pointer Landing to Bell Dock.",
+        "Trail a line, bail or look around from a card at the right of the canoe.",
+        "Build the rack, fishing rig, firebox and canopy for the main quests.",
+        "Hear people speak as a talk opens, with the whole crew.",
+        "Find crew pings and quest marks on the compass."
+      ],
+      "proof": [],
+      "snags": [
+        "The paddler’s own replies in talks still have to be recorded."
+      ],
+      "pictures": [],
       "report": ""
     }
   ],
