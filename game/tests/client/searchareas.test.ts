@@ -14,6 +14,17 @@ it('keeps the main area across all chapters even with tracking off, then clears 
   expect(buildMapPanel(state).areas).toEqual([]);
 });
 
+it('moves the search area beyond The Gate once the canoe is carried across', () => {
+  const state = newGame(7);
+  state.quests.bail_out.status = 'completed';
+  state.quests.a_proper_edge.status = 'active';
+  const area = () => buildMapPanel(state).areas.find(a => a.id === 'a_proper_edge');
+  expect(area()).toMatchObject({ left: 0.5, top: 0.85 });
+  state.quests.a_proper_edge.progress[0] = 1;
+  expect(area()).toBeDefined();
+  expect(area()!.top).toBeLessThan(0.85);
+});
+
 it('only adds red for a personal destination and removes it on completion', () => {
   const state = newGame(7, { crew: 2 });
   state.quests.dads_spot_1.status = 'active';

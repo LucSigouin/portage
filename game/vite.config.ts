@@ -207,7 +207,7 @@ export default defineConfig(({ command, mode }) => {
   define: {
     __PORTAGE_PUBLIC_MEDIA__: JSON.stringify(publicMedia),
     __PORTAGE_BUILD__: JSON.stringify(buildStamp(command)),
-    __PORTAGE_VERSION__: JSON.stringify(mode === 'beta' ? `1.0.933 · ${git('rev-parse', '--short', 'HEAD')}` : buildVersion()),
+    __PORTAGE_VERSION__: JSON.stringify(mode === 'beta' ? `1.0.934 · ${git('rev-parse', '--short', 'HEAD')}` : buildVersion()),
     // The one setting that says where the relay is: PORTAGE_RELAY, a `wss://` address or a path on the site's
     // own host (`/relay`). A build made without it has no relay: no crew entries in the lobby and no
     // relay code in the bundle. The dev server points at the relay on this computer.

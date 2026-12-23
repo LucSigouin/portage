@@ -16,12 +16,12 @@
     },
     {
       "label": "Beta version",
-      "value": "1.0.933"
+      "value": "1.0.934"
     },
     {
       "label": "Latest entry",
-      "value": "Your side of the conversation",
-      "href": "#step-47"
+      "value": "Reading the river",
+      "href": "#step-48"
     },
     {
       "label": "Artwork",
@@ -1274,6 +1274,24 @@
       "built": [
         "Hear Josh voice all 67 of your replies.",
         "Hear both sides of a crewmate’s conversation after a jar reading."
+      ],
+      "proof": [],
+      "snags": [],
+      "pictures": [],
+      "report": ""
+    },
+    {
+      "when": "Dec 22",
+      "title": "1.0.934 · Reading the river",
+      "state": "done",
+      "asked": "",
+      "built": [
+        "Carry around the dam at The Gate and two waterfalls.",
+        "Follow the current arrows through Quickwater and the Chute.",
+        "Cast, hook and reel from shore or a fitted canoe.",
+        "Run the rapids or follow the trails around them.",
+        "Watch for wildlife, fallen trees and drifting logs.",
+        "Find Odile above the bay and cross the ridge between lakes."
       ],
       "proof": [],
       "snags": [],

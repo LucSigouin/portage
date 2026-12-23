@@ -247,7 +247,7 @@ describe('jar 20, Fogbound: the carry forty yards east', () => {
     expect(yards).toBeLessThan(55);
     // East, more than any other way (north is -z, east is +x).
     expect(east).toBeGreaterThan(Math.abs(south));
-    says('bottle_20', 'the carry to the tarn starts forty yards east along this shore.');
+    says('bottle_20', 'the portage to the tarn starts forty yards east along this shore.');
   });
 });
 

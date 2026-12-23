@@ -311,6 +311,6 @@ describe('the readout keeps to itself', () => {
     expect(/^import[^;]*perf\//m.test(stripped)).toBe(false);
     expect(/^import[^;]*debug\/index/m.test(stripped)).toBe(false);
     expect(stripped).toMatch(/if \(perf\) void import\('\.\/client\/debug\/index\.ts'\)\.then\(\(debug\) => debug\.runPerfReadout\(/);
-    expect(stripped).toMatch(/storage: parameters\.sandbox \|\| perf \? createMemoryStorage\(\) : browserStorage\(\)/);
+    expect(stripped).toMatch(/storage: parameters\.sandbox \|\| perf \|\| fieldTest \? createMemoryStorage\(\) : browserStorage\(\)/);
   });
 });

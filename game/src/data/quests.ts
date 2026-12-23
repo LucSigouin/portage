@@ -147,7 +147,7 @@ export const MAIN_QUESTS: QuestDefinition[] = [
       { type: 'sleep', text: 'Sleep at the lean-to' },
     ]),
   mainQuest(5, 'a_proper_edge', 'A proper edge',
-    'A beaver dam blocks The Gate. Carry the canoe along the shore trail and launch beyond the dam. Tom left a hatchet head in the chopping block at {place:cabin_roofs|the fallen-in hunt shack up the west shore|Chopping Block}. Give it a handle.',
+    'Tom left a hatchet head in the chopping block at {place:cabin_roofs|the fallen-in hunt shack up the west shore|Chopping Block}. Give it a handle.',
     [
       { type: 'portage_gate', text: 'Portage around the beaver dam at The Gate' },
       { type: 'have_item', itemId: 'hatchet_head', count: 1, madeInto: { toolId: 'hatchet' }, text: 'Find the hatchet head at {place:cabin_roofs|the hunt shack|Chopping Block}' },

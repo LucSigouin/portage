@@ -1,3 +1,4 @@
+import { GATE_START } from '../../data/gate.ts';
 import { NPCS, QUESTS } from '../../data/index.ts';
 import type { IslandId, QuestId } from '../../data/index.ts';
 import type { QuestView } from '../../sim/index.ts';
@@ -15,7 +16,6 @@ const route: Partial<Record<QuestId, IslandId>> = {
 function destination(quest: QuestView): IslandId | undefined {
   const definition = QUESTS[quest.questId];
   if (quest.kind === 'main') {
-    if (quest.questId === 'a_proper_edge' && !quest.objectives[0].done) return;
     if (quest.questId === 'the_beacon' && quest.objectives[2].done) return 'the_beacon';
     return route[quest.questId];
   }
@@ -40,7 +40,9 @@ export function searchAreas(quests: QuestView[]) {
   return quests.flatMap(quest => {
     const island = destination(quest);
     if (!island) return [];
-    const { x, z } = placeLanding(island).shore;
+    // Show the carry first. The hatchet is on the far side of the dam.
+    const { x, z } = quest.questId === 'a_proper_edge' && !quest.objectives[0].done
+      ? GATE_START : placeLanding(island).shore;
     // Snap to broad grid cells so the centre does not identify a landing.
     return [{ id: quest.questId, main: quest.kind === 'main', label: quest.name,
       x: Math.round(x / 150) * 150, z: Math.round(z / 150) * 150 }];

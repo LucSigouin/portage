@@ -10,7 +10,7 @@ import { changelog } from '../src/client/viewmodels/changelog.ts';
 
 describe.skipIf(import.meta.env.MODE !== 'beta')('beta artwork', () => {
   it('keeps every published release and uses all twenty new prints', () => {
-    expect(changelog.releases).toHaveLength(18);
+    expect(changelog.releases).toHaveLength(19);
     const places = PLACES.filter(p => hasPrint(p.id));
     expect(places).toHaveLength(20);
     for (const p of places) expect(placeInk(p.id)).toBe(redrawPrint(p.id));

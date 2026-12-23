@@ -2,6 +2,19 @@
 import type { ChangelogPanelBody } from '../client/viewmodels/changelog.ts';
 export const betaReleases: ChangelogPanelBody['releases'] = [
   {
+    "version": "1.0.934",
+    "date": "Dec 22, 2026",
+    "title": "Reading the river",
+    "itemId": "fishing_rod",
+    "notes": [
+      "Follow the yellow signs to carry your canoe around the beaver dam at The Gate, Draw Falls and Fishhook Falls.",
+      "Read the current arrows on your map. Ride the Chute north and steer around the point into the Long Narrows.",
+      "Cast from shore or fit the fishing rig to cast from your canoe. Set the hook when a fish bites and ease off when the line pulls tight.",
+      "Paddle the rapids at Twin Chutes and Granite Narrows or take the trails around them. Watch for drifting logs, moose and birds along the shore.",
+      "Look for Odile’s clearing above the bay and a new trail between the side lakes. Reload the page before joining a crew."
+    ]
+  },
+  {
     "version": "1.0.933",
     "date": "Dec 22, 2026",
     "title": "Your side of the conversation",
