@@ -10,11 +10,13 @@
  * The hand's unevenness (where a tree stands, which ripple is skipped) comes from the layout's seed: the same list
  * on every run.
  */
+import { MAIN_CARRIES, FALLS, fallsPoint } from '../data/falls.ts';
+import { bypasses } from '../data/river.ts';
 import { LAKE_BOX } from '../data/lakes.ts';
 import type { LakeLayout } from '../data/lakes.ts';
 import { PUT_IN } from '../data/putin.ts';
 import { ROAD, BRIDGE, roadCentre } from '../data/road.ts';
-import { GATE, GATE_CARRY, gateBow, gatePoint } from '../data/gate.ts';
+import { GATE, gateBow, gatePoint } from '../data/gate.ts';
 import { COUNTRY } from '../data/country.ts';
 import { ISLANDS, spotPosition } from '../data/world.ts';
 import { isMarsh, lakeGrid, lakeNoise, landHeight, shoreDistance, trailDistance } from '../sim/lakes.ts';
@@ -60,6 +62,7 @@ export interface PaperMap {
   /** Walked trails, dashed: the portages, and the camp trails when the lake data has them (`layout.trails`). */
   trails: PaperLine[];
   dam?: PaperLine;
+  falls?: PaperLine[];
   /** A tent at each place's camp. */
   tents: PaperSpot[];
   /** The launch: where the journey starts. */
@@ -355,7 +358,7 @@ export function paperMap(layout: LakeLayout, camps: readonly { x: number; z: num
   }
 
   const trails: PaperLine[] = [];
-  for (const link of kettle ? [...layout.links, GATE_CARRY] : layout.links) {
+  for (const link of kettle ? [...layout.links, ...MAIN_CARRIES, ...bypasses] : layout.links) {
     if (link.kind !== 'portage') continue;
     trails.push({ closed: false, points: link.path.flatMap((spot) => [spot.x, spot.z]) });
   }
@@ -371,6 +374,14 @@ export function paperMap(layout: LakeLayout, camps: readonly { x: number; z: num
     compass,
   };
   if (kettle) {
+    map.falls = FALLS.map(f => {
+      const points: number[] = [];
+      for (let i = -6; i <= 6; i++) {
+        const p = fallsPoint(f, Math.sin(i * 1.2) * 2, f.span * i / 6);
+        points.push(p.x, p.z);
+      }
+      return { closed: false, points };
+    });
     const logs: number[] = [];
     for (let across = -GATE.halfSpan; across <= GATE.halfSpan; across += 5) {
       const point = gatePoint(gateBow(across), across);

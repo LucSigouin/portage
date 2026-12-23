@@ -10,6 +10,7 @@ import {
   selectMeters, selectTimeOfDay, selectWeather,
 } from '../../sim/index.ts';
 import type { CanoeState, GameState, PlayerId, PlayerState, QuestView, TimeOfDay } from '../../sim/index.ts';
+import { canoeVelocity } from '../../sim/canoe.ts';
 import { HOST_QUIET_TEXT } from './crew.ts';
 import { atTheShore } from './shore.ts';
 import { crossingWords } from './crossing.ts';
@@ -17,7 +18,7 @@ import { buildSideActions } from './sideactions.ts';
 import { compassPings, mainGoal, sideGoal } from './compassmarks.ts';
 import { nextStep } from './questguide.ts';
 import { buildPinCards } from './pins.ts';
-import { carryHint, gateHint, portageLine, portagePrompt } from './portage.ts';
+import { carryHint, fallsHint, gateHint, riverHint, portageLine, portagePrompt } from './portage.ts';
 import { SLEEP_FROM_TEXT, bearingDegrees, cardinalName, distanceText, durationText, primaryKey, waterPercent } from './format.ts';
 import type {
   CompassMarkModel, CompassModel, CrewRowModel, HotbarSlotModel, HudModel, MeterModel,
@@ -255,9 +256,11 @@ function buildCanoeLines(state: GameState, playerId: PlayerId): { text: string; 
   const stats = selectCanoeStats(state);
   const canoe = state.canoe;
   const lines: { text: string; tone: Tone }[] = [];
-  const speed = Math.abs(canoe.speed);
+  const { flow, velocityX, velocityZ } = canoeVelocity(state);
+  const speed = flow ? Math.hypot(velocityX, velocityZ) : Math.abs(canoe.speed);
   const motion = speed < 0.05 ? 'Stopped' : `${speed.toFixed(1)} m/s`;
-  lines.push({ text: canoe.beached ? 'Beached' : motion, tone: 'info' });
+  const current = flow ? ` · Current ${cardinalName(Math.atan2(flow.x, -flow.z))}` : '';
+  lines.push({ text: canoe.beached ? 'Beached' : motion + current, tone: 'info' });
   if (canoe.name) lines.push({ text: canoe.name, tone: 'info' });
   // The seated paddler puts the roll away. Keep the manifest visible at sea,
   // including any stations that were outside the packing circle at departure.
@@ -330,8 +333,12 @@ function buildHint(state: GameState, settings: Settings, playerId: PlayerId, pro
   if (meters.low.energy) return { warning: aboard
     ? 'Worn out. Rest your paddle or head for a camp.'
     : 'Worn out. Stand still to rest, or sleep at a bed.' };
+  const falls = fallsHint(state, player, settings);
+  if (falls) return falls;
   const gate = prompt?.mode !== 'blocked' && gateHint(state, player, settings);
   if (gate) return gate;
+  const rapid = !prompt && riverHint(state, player);
+  if (rapid) return rapid;
   const first = state.quests.bail_out;
   if (aboard && !state.canoe.beached && first.status === 'active' && first.progress[0] && !first.progress[1]
     && Math.abs(state.canoe.speed) < 0.3 && !player.paddling) {

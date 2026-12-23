@@ -36,7 +36,7 @@ describe('the names the game keeps in browser storage', () => {
 
   it('keep the same keys through the portable camp save and co-op version changes', () => {
     // Before that date a one-off check outside the repo (`scratch/revamp/cut1/tools/names.test.ts`) held these together.
-    expect({ keys: STORAGE_KEYS, PROTOCOL_VERSION, SAVE_VERSION, STATE_VERSION }).toEqual({ keys: LIVE_KEYS, PROTOCOL_VERSION: 24, SAVE_VERSION: 10, STATE_VERSION: 10 });
+    expect({ keys: STORAGE_KEYS, PROTOCOL_VERSION, SAVE_VERSION, STATE_VERSION }).toEqual({ keys: LIVE_KEYS, PROTOCOL_VERSION: 25, SAVE_VERSION: 10, STATE_VERSION: 10 });
   });
 
   it('are written nowhere but storagekeys.ts', () => {
@@ -51,7 +51,7 @@ describe('the names the game keeps in browser storage', () => {
 
 describe('a tab still open on the old beta (co-op version 1014, the beta site is down since 2026-12-01)', () => {
   it('is turned away as another version, both ways, and told so in its own version', () => {
-    expect(PROTOCOL_VERSION).toBe(24);
+    expect(PROTOCOL_VERSION).toBe(25);
     const beta = 1014;
     // A live host: a beta guest's join is not read, is seen as another version, and is answered in the beta's own
     // version so the beta tab reads the answer.

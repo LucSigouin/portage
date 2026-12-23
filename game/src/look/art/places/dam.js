@@ -145,7 +145,7 @@ function ripple(b, x, z, r) {
     );
   }
 }
-function lodge(b) {
+export function lodge(b) {
   const id = nextId();
   loft(
     b,
@@ -193,7 +193,7 @@ function lodge(b) {
 }
 // Small split lily pads. A dark lower rim and a warm vein leave a little
 // space for the blue wash between the leaves.
-function lily(b, x, z, r, angle, flower) {
+export function lily(b, x, z, r, angle, flower) {
   const p = [x, .091, z];
   const rays = Array.from({ length: 10 }, (_, i) => {
     const a = angle + i * .625;

@@ -9,6 +9,7 @@ import { canWalk } from '../../src/sim/foot.ts';
 import { findWildNode } from '../../src/sim/gathering.ts';
 import { dispatch, selectInteractable, terrainHeight } from '../../src/sim/index.ts';
 import { bodyBlocked, nodeYaw } from '../../src/sim/solids.ts';
+import { reelCatch } from '../fishing-support.ts';
 import { countIn, give, newGame, standOn } from '../support.ts';
 
 const banks = NODES.filter((node) => node.typeId === 'fishing_spot');
@@ -60,6 +61,10 @@ describe('bank fishing', () => {
     expect(selectInteractable(state)).toMatchObject({ kind: 'node', nodeId: node.id, available: true });
     const before = countIn(player.backpack, 'raw_fish');
     expect(dispatch(state, { type: 'scavenge' }).ok).toBe(true);
+    expect(countIn(player.backpack, 'raw_fish')).toBe(before);
+    expect(player.fishing?.phase).toBe('ready');
+    reelCatch(state);
+    expect(player.fishing?.phase).toBe('caught');
     expect(countIn(player.backpack, 'raw_fish')).toBe(before + 3);
     expect(state.nodes[node.id].readyAt[0]).toBeGreaterThan(state.time);
   });

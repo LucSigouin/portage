@@ -48,8 +48,12 @@ export const GATE_CARRY: LakePortage = {
 };
 
 export function gateLanding(reverse: boolean) {
-  const path = GATE_CARRY.path;
-  const shore = reverse ? GATE_END : GATE_START;
+  return trailLanding(GATE_CARRY, reverse);
+}
+
+export function trailLanding(link: LakePortage, reverse: boolean) {
+  const path = link.path;
+  const shore = reverse ? path[path.length - 1] : path[0];
   const inland = reverse ? path[path.length - 2] : path[1];
   const heading = Math.atan2(inland.x - shore.x, shore.z - inland.z);
   const approach = { x: shore.x - 24 * Math.sin(heading), z: shore.z + 24 * Math.cos(heading) };

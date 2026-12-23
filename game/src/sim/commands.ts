@@ -25,7 +25,8 @@ import { returnLostGifts } from './keepsakes.ts';
 import { paintCanoe } from './finishes.ts';
 import { readPilot } from './pilot.ts';
 import { acceptQuest, notifyTalked, turnInQuest, updateQuests } from './quests.ts';
-import { lineHolds, sleep, sleepBlocked } from './survival.ts';
+import { readyRod, rodInput } from './fishing.ts';
+import { sleep, sleepBlocked } from './survival.ts';
 import { setTracked } from './tracking.ts';
 import { clearPing, placePing } from './pings.ts';
 import { dropFromStacks, takeBack } from './takeback.ts';
@@ -170,6 +171,7 @@ export function dispatch(state: GameState, command: Command, playerId: PlayerId 
     || command.type === 'move_stack' || command.type === 'consume_stack' || command.type === 'ring_bell')) {
     return failure('no_such_crewmate');
   }
+  if (command.type === 'fish' && player.id !== playerId) return failure('no_such_crewmate');
   // Nobody acts for a player who is away.
   if (!player.connected) return failure('player_away');
   // A mark on the map: it works from a bed and in a talk, and gets nobody up.
@@ -300,6 +302,10 @@ export function dispatch(state: GameState, command: Command, playerId: PlayerId 
         // Effort is refused when it would leave too little energy, so it never causes a fail.
         const energyCost = definition.actions[target.actionIndex].energyCost;
         if (energyCost > 0 && player.energy < TUNING.survival.minimumEnergyToExert + energyCost) return failure('too_tired');
+      }
+      if (definition.typeId === 'fishing_spot' && target.actionIndex !== PICK_UP_ACTION) {
+        player.fishing ??= readyRod(target.nodeId);
+        return success();
       }
       emit(state, { type: 'harvest_started', nodeId: target.nodeId, actionIndex: target.actionIndex }, player);
       return success(completeHarvest(state, player, definition, target.actionIndex));
@@ -443,20 +449,19 @@ export function dispatch(state: GameState, command: Command, playerId: PlayerId 
       emit(state, { type: 'lantern_toggled', lit: canoe.lanternLit });
       return success();
     }
-    case 'trail_line': {
+    case 'fish': {
+      if (command.action !== 'start') {
+        if (player.fishing) rodInput(state, player, player.fishing, command.action);
+        return success();
+      }
       if (!hasAttachment(state, 'fishing_rig')) {
         const missing = emptyMissing();
         missing.attachments.push('fishing_rig');
         return failure('missing_requirements', missing);
       }
       if (player.mode !== 'canoe') return failure('not_aboard');
-      // Pulled up on a shore the rig fishes by itself.
-      if (command.out && !lineHolds(state)) return failure('nothing_in_reach');
-      if ((canoe.lineOut === true) !== command.out) {
-        if (command.out) canoe.lineOut = true;
-        else delete canoe.lineOut;
-        emit(state, { type: 'line_trailed', out: command.out }, player);
-      }
+      if (canoe.beached) return failure('nothing_in_reach');
+      player.fishing ??= readyRod(null);
       return success();
     }
     case 'take_paddle':

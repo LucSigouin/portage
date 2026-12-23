@@ -9,7 +9,8 @@
 import { describe, expect, it } from 'vitest';
 import { HULL_TIERS } from '../src/data/canoe.ts';
 import { COUNTRY, SEATS, WORLD_ID, seatSlot } from '../src/data/country.ts';
-import { gateLanding, gateSurface } from '../src/data/gate.ts';
+import { MAIN_CARRIES, fallsBed } from '../src/data/falls.ts';
+import { trailLanding, gateSurface } from '../src/data/gate.ts';
 import { NPCS } from '../src/data/dialogue.ts';
 import { LAKE_BOX } from '../src/data/lakes.ts';
 import { NODES_BY_ISLAND } from '../src/data/nodes.ts';
@@ -98,14 +99,17 @@ const paddledWithin = (roughest: number, from: { x: number; z: number } = START.
   expect(floats(start), `the flood starts afloat at ${from.x.toFixed(0)}, ${from.z.toFixed(0)}`).toBe(true);
   const queue = [start];
   reached[start] = 1;
-  // Only the main trip crosses The Gate. Flood the far side once the
-  // south beach is reachable. gate.test.ts walks the intervening ground.
-  const near = gateLanding(false).approach, far = gateLanding(true).approach;
-  const takeOut = cellOf(near.x, near.z), putIn = cellOf(far.x, far.z);
+  // Flood a main carry's far side only after reaching its take-out.
+  // The gate and portage tests walk both trails under the canoe.
+  const carries = new Map(MAIN_CARRIES.map(link => {
+    const near = trailLanding(link, false).approach, far = trailLanding(link, true).approach;
+    return [cellOf(near.x, near.z), cellOf(far.x, far.z)];
+  }));
   for (let head = 0; head < queue.length; head += 1) {
     const index = queue[head];
     const column = index % columns;
-    if (index === takeOut && !reached[putIn] && floats(putIn)) {
+    const putIn = carries.get(index);
+    if (putIn !== undefined && !reached[putIn] && floats(putIn)) {
       reached[putIn] = 1;
       queue.push(putIn);
     }
@@ -164,7 +168,7 @@ const byWater = (placeId: IslandId): ((x: number, z: number) => boolean) => SIDE
 describe('the seats of the 25 places', () => {
   it('seats every place on its own slot of the layout Luc picked', () => {
     expect(COUNTRY.id).toBe('c');
-    expect(WORLD_ID).toBe('lakes-c-5');
+    expect(WORLD_ID).toBe('lakes-c-7');
     expect(Object.keys(SEATS).sort()).toEqual(ISLANDS.map((definition) => definition.id).sort());
     const slots = ISLANDS.map((definition) => SEATS[definition.id].slot);
     expect(new Set(slots).size).toBe(25);
@@ -446,14 +450,13 @@ describe('the ground of the lake country', () => {
       // A pad stands only under a landmark or a camp, with its bank round it (`countryTerraces`): the lake data knows
       // nothing of it either. What a pad may do to the ground has its own check, below.
       if (onTerrace(x, z)) { padded += 1; continue; }
-      // The natural lake data has water under the beaver dam. Compare
-      // against its crest and sloping faces where they rise above the bed.
-      const dam = gateSurface(x, z);
-      const error = Math.abs(terrainHeight(x, z) - Math.max(dam, landHeight(COUNTRY, x, z)));
+      // Include the rock shelves and the beaver dam above the lake bed.
+      const shelf = Math.max(gateSurface(x, z), fallsBed(x, z));
+      const error = Math.abs(terrainHeight(x, z) - Math.max(shelf, landHeight(COUNTRY, x, z)));
       if (error > worst) worst = error;
       expect(error, `at ${x.toFixed(1)}, ${z.toFixed(1)} (shore ${shore.toFixed(1)} m)`).toBeLessThanOrEqual(0.5);
       // Water is water and land is land, but for the last metre and a half at the waterline.
-      if (shore < -1.5 && dam < -.5) expect(terrainHeight(x, z), `afloat at ${x.toFixed(1)}, ${z.toFixed(1)}`).toBeLessThan(0);
+      if (shore < -1.5 && shelf < -.5) expect(terrainHeight(x, z), `afloat at ${x.toFixed(1)}, ${z.toFixed(1)}`).toBeLessThan(0);
       if (shore > 1.5) expect(terrainHeight(x, z), `ashore at ${x.toFixed(1)}, ${z.toFixed(1)}`).toBeGreaterThan(0);
     }
     expect(nearShore).toBeGreaterThan(200);
@@ -533,7 +536,7 @@ describe('the ground of the lake country', () => {
     console.log(`${crossings} shore crossings, the largest change over 0.25 m: ${steepest.toFixed(3)} m`);
   });
 
-  it('floats a canoe throughout the open lakes except on the beaver dam', () => {
+  it('floats a canoe throughout the open lakes except at the falls and beaver dam', () => {
     const grid = lakeGrid(COUNTRY);
     let checked = 0;
     const shoals: string[] = [];
@@ -543,14 +546,15 @@ describe('the ground of the lake country', () => {
       const x = LAKE_BOX.westX + ((index % grid.columns) + 0.5) * grid.cell;
       const z = LAKE_BOX.northZ + (Math.floor(index / grid.columns) + 0.5) * grid.cell;
       checked += 1;
-      if (gateSurface(x, z) >= -(DEEPEST_DRAFT + 0.1)) {
-        expect(terrainHeight(x, z)).toBeCloseTo(gateSurface(x, z), 0);
+      const shelf = Math.max(gateSurface(x, z), fallsBed(x, z));
+      if (shelf >= -(DEEPEST_DRAFT + 0.1)) {
+        expect(terrainHeight(x, z)).toBeCloseTo(shelf, 0);
       } else if (terrainHeight(x, z) >= -(DEEPEST_DRAFT + 0.1)) shoals.push(`${x}, ${z}: ${terrainHeight(x, z).toFixed(2)}`);
     }
     console.log(`${checked} cells of open water checked, ${shoals.length} too shallow for the deepest hull`);
     expect(shoals).toEqual([]);
     expect(checked).toBeGreaterThan(5000);
-    expect(paddled(COUNTRY.goal.landing.x, COUNTRY.goal.landing.z), 'the goal via The Gate').toBe(true);
+    expect(paddled(COUNTRY.goal.landing.x, COUNTRY.goal.landing.z), 'the goal via both main carries').toBe(true);
   });
 
   it('runs the current of a lake along its narrows: with the channel inside one, the lake\'s own bearing in open water', () => {

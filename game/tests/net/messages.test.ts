@@ -107,7 +107,7 @@ describe('a command from the wire', () => {
     { type: 'portage_lift' }, { type: 'portage_set_down' },
     { type: 'build_camp', station: 'fire' }, { type: 'build_camp', station: 'bench' },
     { type: 'build_camp', station: 'smoker' }, { type: 'build_camp', station: 'forge' },
-    { type: 'trail_line', out: true }, { type: 'trail_line', out: false }, { type: 'take_paddle' },
+    { type: 'fish', action: 'start' }, { type: 'fish', action: 'press' }, { type: 'fish', action: 'release' }, { type: 'fish', action: 'leave' }, { type: 'take_paddle' },
     { type: 'pack_camp' }, { type: 'pack_camp', station: 'fire' }, { type: 'unpack_camp' },
     { type: 'place_camp', station: 'fire', build: false, x: 1, z: 4, heading: .14 },
   ];

@@ -6,6 +6,7 @@
  * This is the one place client code writes to a `GameState` directly. It is
  * a staging tool for screenshots, the same way the test helpers stage a scene.
  */
+import { FALLS, fallsPoint } from '../../data/falls.ts';
 import { BOT_SEED, runBot } from '../../bot/bot.ts';
 import {
   ATTACHMENT_IDS, BOTTLE_IDS, ISLANDS_BY_ID, MAIN_QUESTS, NODES_BY_ISLAND, NPCS, TUNING, WEATHER, isStackable, spotPosition,
@@ -14,7 +15,7 @@ import type { IslandId, ItemId, QuestId, WeatherKind } from '../../data/index.ts
 import { gateLanding } from '../../data/gate.ts';
 import { CHARACTER_IDS } from '../../data/cast.ts';
 import {
-  FIXED_STEP, NEUTRAL_INPUT, addPlayer, bodyBlocked, clearSpot, createGame, dispatch, drainEvents, freeSpotNear, groundHeight, landingBerth, regionAt, setConnected, step, terrainHeight,
+  FIXED_STEP, NEUTRAL_INPUT, nodeYaw, addPlayer, bodyBlocked, clearSpot, createGame, dispatch, drainEvents, freeSpotNear, groundHeight, landingBerth, regionAt, setConnected, step, terrainHeight,
 } from '../../sim/index.ts';
 import type { GameState, StepInput } from '../../sim/index.ts';
 import type { OpenablePanelId } from '../intents.ts';
@@ -297,6 +298,34 @@ export function stageShot(name: ShotName, seed: number = BOT_SEED, ask: ShotAsk 
       return { state: null, panel: 'save_slots', camera: null };
     case 'settings':
       return { state: null, panel: 'settings', camera: null };
+    case 'fishing':
+    case 'bank': {
+      const state = gameAfterQuest(seed, 'stop_the_leak');
+      const lead = state.players[0];
+      if (!state.tools.includes('fishing_rod')) state.tools.push('fishing_rod');
+      lead.selectedTool = 'fishing_rod';
+      lead.backpack = [];
+      state.canoe.cargo = [];
+      state.canoe.waterLevel = 0;
+      setClock(state, 7.2);
+      setWeather(state, 'clear');
+      state.weather.secondsRemaining = 3600;
+      if (name === 'fishing') {
+        const water = offLanding(ask.placeId ?? 'home_knoll', 56, 24);
+        floatAt(state, water.x, water.z, water.heading + .45);
+        state.canoe.attachments.push('fishing_rig');
+        dispatch(state, { type: 'fish', action: 'start' });
+      } else {
+        beachAt(state, 'home_knoll');
+        const bank = NODES_BY_ISLAND.home_knoll.find(n => n.typeId === 'fishing_spot')!;
+        const yaw = nodeYaw(bank.id);
+        teleport(state, 'home_knoll', bank.position.x + 1.6 * Math.sin(yaw), bank.position.z + 1.6 * Math.cos(yaw));
+        lead.heading = -yaw;
+        dispatch(state, { type: 'scavenge' });
+      }
+      drainEvents(state);
+      return game(state);
+    }
     case 'play': {
       const state = gameAfterQuest(seed, 'stop_the_leak');
       // Open water of the Shallows, the home lake, bow down its longest run.
@@ -479,6 +508,25 @@ export function stageShot(name: ShotName, seed: number = BOT_SEED, ask: ShotAsk 
       // From uphill the camp is below the figure and straight behind it in the picture (seen at Fire Tower Ridge:
       // the fire hidden by the figure's legs): there the eye stands off to one side and a little higher.
       return game(state, null, uphill ? { yawOffset: 0.5, pitch: 0.3, distance: 7 } : { pitch: 0.22, distance: 7 });
+    }
+    case 'drawfalls': case 'fishhookfalls': {
+      const f = FALLS[name === 'drawfalls' ? 0 : 1];
+      const state = gameAfterQuest(seed, null);
+      for (const quest of MAIN_QUESTS) {
+        if (quest.id === 'through_the_narrows') break;
+        state.quests[quest.id].status = 'completed';
+      }
+      state.quests.through_the_narrows.status = 'active';
+      state.players[0].trackedQuestIds = ['through_the_narrows'];
+      const start = fallsPoint(f, -42);
+      floatAt(state, start.x, start.z, Math.PI / 2 - f.angle);
+      state.canoe.hullTier = 3;
+      state.canoe.attachments = ['outrigger_port', 'outrigger_starboard', 'lantern_mast', 'canopy'];
+      state.canoe.waterLevel = 0;
+      setClock(state, 10);
+      setWeather(state, 'clear');
+      settle(state, .2);
+      return game(state, null, { yawOffset: 0, pitch: .19, distance: 10 });
     }
     case 'gate': {
       const state = gameAfterQuest(seed, 'something_to_eat');

@@ -288,7 +288,7 @@ describe('the three facts from the game\'s code match the game', () => {
     state.canoe.beached = true;
     state.weather.kind = 'rain';
     const before = state.time;
-    const longest = Math.max(TUNING.canoe.rainCatcherSecondsPerWater, TUNING.canoe.fishingRigSecondsPerFish);
+    const longest = TUNING.canoe.rainCatcherSecondsPerWater;
     state.time = before + TUNING.time.daySeconds;
     updatePassiveAttachments(state, longest + 1, before);
     const gained = Object.fromEntries(state.canoe.cargo.map((stack) => [stack.itemId, stack.count]));

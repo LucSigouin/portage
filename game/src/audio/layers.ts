@@ -8,6 +8,7 @@
  * it down to the dozen numbers the sound follows, so the lab page can drive
  * the same layers from sliders.
  */
+import { roar } from '../data/river.ts';
 import type { RegionId, WeatherKind } from '../data/index.ts';
 import {
   FIXED_STEP, LODGE_DOOR, airborne, crossingBeat, lodgeRun, loonsNow, playerOf, selectInventory, selectMeters, selectTimeOfDay, selectWeather, waterRoughnessAt,
@@ -246,7 +247,7 @@ export function deriveLayerInputs(state: GameState, memory: DeriveMemory, frameS
   return {
     lodge,
     loons: aboard ? loonsNow(state) : 'usual',
-    roughness: waterRoughnessAt(player.position.x, player.position.z, weather.stormLevel),
+    roughness: waterRoughnessAt(player.position.x, player.position.z, weather.stormLevel) + 2.1 * roar(player.position.x, player.position.z),
     windSpeed: weather.windSpeed,
     rain: weather.raining ? (weather.kind === 'storm' ? 0.6 + 0.4 * weather.stormLevel : 0.65) : 0,
     // The wind of the crossing roughens the water with no storm behind it: no thunder, and no storm music.

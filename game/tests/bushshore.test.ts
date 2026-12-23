@@ -43,7 +43,7 @@ function beachEverywhereOn(waterId: string, kit: Kit): Tally {
     for (let second = 0; second < 20 && !state.canoe.beached; second += 1) run(state, { paddle: 1 }, 1);
     if (!state.canoe.beached) continue;
     const where = `${kit} canoe, ${waterId} at ${Math.round((heading * 180) / Math.PI)} degrees, ${state.canoe.position.x.toFixed(0)}, ${state.canoe.position.z.toFixed(0)}`;
-    const prompt = buildHudModel(state, settings, 0, 0).prompt;
+    const { hint, prompt } = buildHudModel(state, settings, 0, 0);
     if (dispatch(state, { type: 'disembark' }).ok) {
       const player = state.players[0];
       if (player.mode === 'foot' && walkable(player.position.x, player.position.z)) tally.out += 1;
@@ -56,7 +56,9 @@ function beachEverywhereOn(waterId: string, kit: Kit): Tally {
       run(state, { paddle: -1 }, 1);
       afloat = !state.canoe.beached;
     }
-    if (prompt && /bush/i.test(prompt.text) && prompt.mode === 'blocked' && prompt.keyLabel === '' && afloat) tally.told += 1;
+    const bush = prompt && /bush/i.test(prompt.text) && prompt.mode === 'blocked' && prompt.keyLabel === '';
+    const barrier = typeof hint === 'string' && /Back off with S.*(Beaver dam|Falls).*Portage beach/.test(hint);
+    if ((bush || barrier) && afloat) tally.told += 1;
     else tally.neither.push(`${where}: refused, prompt ${JSON.stringify(prompt)}, afloat again by paddling astern: ${afloat}`);
   }
   return tally;
@@ -67,7 +69,7 @@ describe('beached on any shore of a main lake', () => {
     expect(MAIN_LAKES).toEqual(['c-foot', 'c-braid-south', 'c-waist', 'c-braid-north', 'c-head']);
   });
 
-  it('steps out onto walkable ground, or is told the bush is why and can paddle off', () => {
+  it('steps out onto walkable ground, or is warned about the bush or a blocked crossing and can paddle off', () => {
     let told = 0;
     // The bare first canoe on the four lakes below the fog; the full canoe on all five.
     const runs: [string, Kit][] = [...MAIN_LAKES.filter((waterId) => waterId !== 'c-head').map((waterId): [string, Kit] => [waterId, 'bare']),

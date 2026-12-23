@@ -4,12 +4,14 @@
  * joins the belt, on camp changes, and on a timer). No DOM in here: pass `window.localStorage`
  * in from the client, or a fake in tests.
  */
+import { trailLanding } from '../data/gate.ts';
+import { FALLS, fallsAt, fallsCoordinates } from '../data/falls.ts';
 import { ATTACHMENTS, HULL_TIERS } from '../data/canoe.ts';
 import { isCharacterId } from '../data/cast.ts';
 import { canoeName } from '../data/canoe-name.ts';
 import { isFinish } from '../data/finishes.ts';
 import { hasFinish, restoreQuickSlots } from '../sim/index.ts';
-import { landingBerth, islandLanding, terrainHeight } from '../sim/world.ts';
+import { hullGrounding, landingBerth, islandLanding, terrainHeight } from '../sim/world.ts';
 import { walkable } from '../sim/country.ts';
 import { WORLD_ID } from '../data/country.ts';
 import { MAIN_QUESTS } from '../data/quests.ts';
@@ -280,6 +282,75 @@ function moveClearing(state: GameState): void {
   if (state.nodes) for (const id of Object.keys(state.nodes)) {
     if (id.startsWith('orchard_hill.scatter.') || id.startsWith('orchard_hill.dressing.')) delete state.nodes[id];
   }
+  state.worldId = 'lakes-c-5';
+}
+
+// An older canoe can be sitting inside a shelf, and a walker on the
+// old Fishhook bank can now be in the creek. Keep them on their side.
+function moveFalls(state: GameState): void {
+  const { canoe } = state;
+  function landing(p: { x: number; z: number }, ashore: boolean) {
+    const { x, z } = p;
+    const flooded = ashore && x > 455 && x < 765 && z > -155 && z < -15 && terrainHeight(x, z) < -TUNING.foot.wadeDepth;
+    const f = fallsAt(x, z, 5) ?? (flooded ? FALLS[1] : undefined);
+    return f ? trailLanding(f.carry, fallsCoordinates(f, p).along > 0) : undefined;
+  }
+  const ashore = canoe.beached || !!canoe.portagedBy?.length;
+  const berth = canoe.position && landing(canoe.position, ashore);
+  if (berth) {
+    canoe.position = { ...(ashore ? berth.shore : berth.approach), y: 0 };
+    canoe.heading = berth.heading;
+    canoe.speed = 0;
+    canoe.beached = ashore;
+    canoe.portagedBy = [];
+  }
+  for (const point of [canoe.lastLanding, canoe.lastBeached]) {
+    const beach = point && landing(point, true);
+    if (beach) Object.assign(point, beach.shore, { heading: beach.heading, islandId: null });
+  }
+  for (const player of state.players) {
+    if (!player?.position) continue;
+    if (player.mode === 'canoe') {
+      if (berth) player.position = { ...canoe.position };
+      continue;
+    }
+    const beach = player.mode === 'portage' && berth ? berth : landing(player.position, true);
+    if (!beach) continue;
+    const { x, z } = beach.shore;
+    player.position = { x, z, y: terrainHeight(x, z) };
+    player.mode = 'foot';
+    player.islandId = null;
+    delete player.leap;
+    delete player.gait;
+  }
+  state.worldId = 'lakes-c-6';
+}
+
+// Only the new point at the Long Narrows can strand a hull from this map.
+// Put a grounded boat on the channel side of the point, with its crew in reach.
+function clearQuickwaterPoint(state: GameState): void {
+  const { canoe } = state;
+  const stranded = (at: { x: number; z: number; heading?: number }) =>
+    at.x > 15 && at.x < 130 && at.z > -680 && at.z < -570
+    && hullGrounding(at.x, at.z, at.heading ?? canoe.heading, canoe.hullTier) > 0;
+  const berth = { x: 80, z: -600, heading: 0, islandId: null };
+  for (const beach of [canoe.lastBeached, canoe.lastLanding]) {
+    if (beach && stranded(beach)) Object.assign(beach, berth);
+  }
+  if (canoe.position && !canoe.portagedBy?.length && stranded(canoe.position)) {
+    const old = canoe.position;
+    canoe.position = { x: berth.x, y: 0, z: canoe.beached ? berth.z : -570 };
+    canoe.heading = berth.heading;
+    canoe.speed = 0;
+    for (const player of state.players) {
+      if (player?.mode === 'canoe') {
+        player.position = { ...canoe.position };
+        player.heading = canoe.heading;
+      } else if (canoe.beached && player?.position && Math.hypot(player.position.x - old.x, player.position.z - old.z) < 12) {
+        player.position = { x: berth.x, y: terrainHeight(berth.x, -605), z: -605 };
+      }
+    }
+  }
   state.worldId = WORLD_ID;
 }
 
@@ -314,9 +385,11 @@ export function deserialize(
   }
   if (!looksLikeState(envelope.state)) return { ok: false, reason: 'corrupt' };
   if (envelope.state.worldId === 'lakes-c-3') moveChoppingBlock(envelope.state);
-  if (envelope.state.worldId === 'lakes-c-4') {
+  if (['lakes-c-4', 'lakes-c-5', 'lakes-c-6'].includes(envelope.state.worldId)) {
     if (!Number.isInteger(envelope.state.canoe.hullTier) || !HULL_TIERS[envelope.state.canoe.hullTier]) return { ok: false, reason: 'corrupt' };
-    moveClearing(envelope.state);
+    if (envelope.state.worldId === 'lakes-c-4') moveClearing(envelope.state);
+    if (envelope.state.worldId === 'lakes-c-5') moveFalls(envelope.state);
+    clearQuickwaterPoint(envelope.state);
   }
   if (envelope.state.worldId !== WORLD_ID) return { ok: false, reason: 'other_world' };
   if (!Array.isArray(envelope.state.canoe.attachments)
@@ -337,12 +410,15 @@ export function deserialize(
     alarms.some((t, i) => !Number.isFinite(t) || t < 0 || t > time || (i > 0 && alarms[i - 1] >= t)))) {
     delete envelope.state.lodgeAlarms;
   }
-  // The crossing's one mark (`sim/crossing.ts`) and the trailed line: junk in a hand-edited save is dropped, and the save loads.
+  // The crossing's one mark (`sim/crossing.ts`) and fishing: junk in a hand-edited save is dropped, and the save loads.
   const quiet: unknown = envelope.state.loonsQuietAt;
   if (quiet !== undefined && !(typeof quiet === 'number' && Number.isFinite(quiet) && quiet >= 0 && quiet <= time)) delete envelope.state.loonsQuietAt;
-  if (canoe.lineOut !== undefined && canoe.lineOut !== true) delete canoe.lineOut;
+  // Discard old automatic catches and any cast interrupted by loading.
+  if ('lineOut' in canoe) delete canoe.lineOut;
+  if ('fishProgress' in canoe) delete canoe.fishProgress;
   // Who a player is (the pick screen, `data/cast.ts`): a value this build does not know is dropped, and the save loads.
   for (const player of envelope.state.players as unknown[]) {
+    if (typeof player === 'object' && player && 'fishing' in player) delete player.fishing;
     if (typeof player === 'object' && player !== null && 'character' in player && !isCharacterId(player.character)) delete player.character;
     if (typeof player === 'object' && player !== null && 'quickSlots' in player) {
       const slots = restoreQuickSlots(player.quickSlots, (player as GameState['players'][number]).backpack);

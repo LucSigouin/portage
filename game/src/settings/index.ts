@@ -62,7 +62,7 @@ export const ACTION_CONTEXT: Record<InputAction, InputContext> = {
 export const ACTION_LABELS: Record<InputAction, string> = {
   paddle: 'Paddle', backPaddle: 'Back-paddle', autoPaddle: 'Auto-paddle (on and off)', steerPort: 'Steer to port', steerStarboard: 'Steer to starboard',
   powerStroke: 'Power stroke', bail: 'Bail (hold)', lantern: 'Lantern', sail: 'Raise or lower sail',
-  trailLine: 'Trail a line, bring it in', lookAround: 'Look around',
+  trailLine: 'Fish from the canoe', lookAround: 'Look around',
   moveForward: 'Walk forward', moveBack: 'Walk back', moveLeft: 'Walk left', moveRight: 'Walk right', run: 'Run', jump: 'Jump',
   portage: 'Carry the canoe, set it down',
   interact: 'Land / interact / scavenge / board',

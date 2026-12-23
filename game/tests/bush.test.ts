@@ -8,6 +8,8 @@
  * (Every camp, person and foot node reachable from its own landing is `seats.test.ts`, whose flood walks by
  * `canWalk` and so by this rule.)
  */
+import { fallsBlock } from '../src/data/falls.ts';
+import { bypasses } from '../src/data/river.ts';
 import { describe, expect, it } from 'vitest';
 import { ISLANDS, TUNING, floraMixFor, spotPosition } from '../src/data/index.ts';
 import { MARSH_TILE, marshScatter, scatterIsland } from '../src/sim/scatter.ts';
@@ -34,8 +36,8 @@ const pointOf = (index: number): { x: number; z: number } => ({
 const cellOf = (x: number, z: number): number =>
   Math.round((z - COUNTRY_BOX.northZ) / CELL) * COLUMNS + Math.round((x - COUNTRY_BOX.westX) / CELL);
 
-/** Ground a walker can be on: dry or no deeper than a wade, and not bush. Slopes are left out: the flood reaches at least what a walker does. */
-const open = (x: number, z: number): boolean => countryHeight(x, z) >= -TUNING.foot.wadeDepth && walkable(x, z) && !damBlocks(x, z);
+/** Ground a walker can be on: dry or no deeper than a wade, and not bush. Exclude the solid faces of the dam and the two falls, as canWalk does. Slopes are left out: the flood reaches at least what a walker does. */
+const open = (x: number, z: number): boolean => countryHeight(x, z) >= -TUNING.foot.wadeDepth && walkable(x, z) && !damBlocks(x, z) && !fallsBlock(x, z);
 /** The same with every trail shut, a cell beyond its edge. */
 const openOffTrail = (x: number, z: number): boolean => open(x, z) && trailDistance(COUNTRY, x, z) > TRAIL_HALF_WIDTH + CELL;
 
@@ -158,7 +160,9 @@ describe('the gate', () => {
   });
 
   it('no walkable ground joins two lakes with the trails shut, and with them open only the two ends of a portage', () => {
-    const portages = [...COUNTRY.links, GATE_CARRY].filter((link) => link.kind === 'portage').map((link) => [link.from, link.to].sort().join(' '));
+    // Granite Narrows ends on the same stretch of walkable bank as the fifth side trail.
+    const portages = [...COUNTRY.links, GATE_CARRY, bypasses[0]].filter((link) => link.kind === 'portage')
+      .map((link) => [...new Set([link.from, link.to, ...(link.id === 'c-p5' ? [bypasses[1].from, bypasses[1].to] : [])])].sort().join(' '));
     for (const [passable, trails] of [[openOffTrail, false], [open, true]] as const) {
       const seen = new Uint8Array(COLUMNS * ROWS);
       const joined = new Set<string>();

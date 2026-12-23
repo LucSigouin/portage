@@ -21,7 +21,7 @@ const CARRY_PATHS = {
 };
 
 /** sha256 of the whole layout output as JSON. */
-const LAYOUT_HASH = '02a91fd8237a877e77a9f107618552e1b68f37066b4e843fc6320fc09dc701ef';
+const LAYOUT_HASH = '915319a603bb39b2b167d0c4731e64a9e9817fb68060d6a9c2d848aa48105100';
 
 const carriesOf = (links: readonly { id: string; kind: string; path?: readonly { x: number; z: number }[] }[]) =>
   Object.fromEntries(links.filter((link) => link.kind === 'portage').map((link) => [link.id, link.path!.map((point) => [point.x, point.z])]));
@@ -32,7 +32,7 @@ describe('the lake layout the game holds', () => {
     expect(carriesOf(COUNTRY.links)).toEqual(CARRY_PATHS);
   });
   it('keeps the shores, the country, the spots and the paddle as they were', async () => {
-    expect(fingerprint(COUNTRY)).toBe('1457.929748 3519.306');
+    expect(fingerprint(COUNTRY)).toBe('1452.668563 3566.088');
     const output = JSON.stringify({ c: LAKE_LAYOUTS_BY_ID.c, country: COUNTRY, spotsC: LAKE_SPOTS.c, fingerprint: fingerprint(COUNTRY) });
     const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(output));
     expect([...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('')).toBe(LAYOUT_HASH);

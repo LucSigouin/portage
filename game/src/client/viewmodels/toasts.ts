@@ -193,14 +193,14 @@ export function toastForEvent(event: GameEvent, state: GameState, readerId: Play
       return toast(event.lit ? 'Lantern lit' : 'Lantern out');
     case 'sail_changed':
       return toast(event.raised ? 'Sail raised' : 'Sail lowered');
-    case 'line_trailed':
-      return toast(event.out ? 'Line out. Keep an easy pace for a bite.' : 'Line in');
+    case 'float_splash':
+      return null;
     case 'paddle_found':
       return toast('Tom’s old paddle. Power strokes cost the crew 25% less energy.');
     case 'rain_collected':
       return toast('The rain catcher filled a jar');
     case 'fish_caught':
-      return toast('The fishing rig landed a fish');
+      return toast('Fish stowed in the canoe');
     case 'planter_harvested':
       return toast('The planter is ready: berries and roots');
     case 'rewards_pending':

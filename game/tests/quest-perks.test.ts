@@ -84,7 +84,7 @@ describe('lasting rewards on a shared trip', () => {
     expect(countIn(s.players[0].backpack, 'berries')).toBe(5);
   });
 
-  it('harvests twice as much and halves the waits for fish and rain', () => {
+  it('harvests twice as much and halves the wait for rain', () => {
     const s = newGame();
     standOn(s, 'home_knoll');
     build(s, 'rain_catcher', 'planter', 'fishing_rig');
@@ -95,7 +95,7 @@ describe('lasting rewards on a shared trip', () => {
     expect(countIn(s.canoe.cargo, 'clean_water')).toBe(1);
     expect(countIn(s.canoe.cargo, 'berries')).toBe(6);
     expect(countIn(s.canoe.cargo, 'cattail_root')).toBe(4);
-    expect(s.canoe.fishProgress).toBeCloseTo(.25);
+    expect(countIn(s.canoe.cargo, 'raw_fish')).toBe(0);
   });
 
   it('increases actual sailing and paddling speed along with their displayed limits', () => {

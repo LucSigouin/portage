@@ -7,6 +7,7 @@
  * `createGameInterface()` in `interface/index.ts`. Both implement the
  * contracts in `client/contracts.ts`. This file never changes for a new look.
  */
+import { mountFishing } from './interface/fishing.ts';
 import { createAudioEngine } from './audio/index.ts';
 import { createApp } from './client/app.ts';
 import { createSilentAudio } from './client/contracts.ts';
@@ -143,6 +144,8 @@ function boot(): void {
     reducedMotion: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true,
   });
   const session = app.session;
+  const fishingPreview = parameters.shot === 'fishing' || parameters.shot === 'bank';
+  const drawFishing = mountFishing(session, interfaceElement, fishingPreview);
   // The look draws its camera, prompts and marks for the player this screen plays. A guest learns who that is from the host.
   setLocalPlayerId(session.localPlayerId);
   session.subscribe((signal) => {
@@ -314,7 +317,7 @@ function boot(): void {
       app.postcard = true;
       return;
     }
-    if (session.input.handlesKey(event.code)) event.preventDefault();
+    if (session.fishing || session.input.handlesKey(event.code)) event.preventDefault();
     session.keyDown(event.code, event.repeat);
   });
   window.addEventListener('keyup', (event) => session.keyUp(event.code));
@@ -433,7 +436,11 @@ function boot(): void {
         }
         return;
       }
-      app.frame(frameSeconds, dueSeconds);
+      // Keep an unattended preview at its fishing spot. Pressing cast resumes the world clock.
+      const rod = fishingPreview && session.fishing;
+      const atRest = rod && rod.phase === 'ready' && rod.elapsed > 30;
+      app.frame(atRest ? 0 : frameSeconds, dueSeconds);
+      drawFishing();
       if (app.postcard) {
         app.postcard = false;
         if (session.game) {

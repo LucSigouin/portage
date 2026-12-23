@@ -4,6 +4,7 @@
  * afloat); a carrier who drops out sets it down at once; everything stays in the canoe; the five side lakes open, solo
  * and as a crew. All on the rules, no wire: the wire's side is in `tests/net/portage.test.ts`.
  */
+import { DRAW_CARRY } from '../src/data/falls.ts';
 import { describe, expect, it } from 'vitest';
 import { FISH_BLAZE } from '../src/data/hourglass.ts';
 import { cargoSlots, countHeld } from '../src/sim/inventory.ts';
@@ -397,7 +398,7 @@ function crossPortage(link: LakePortage, crew: number): { afloat: boolean; water
   // Button's first reach is on the islet opposite the relocated beach.
   const piece = COUNTRY.waters.find((water) => water.id === link.to)!.pieces[0]!;
   const heading = bearing(before, last);
-  const middle = link.to === 'c-s2' || link.to === 'c-braid-south'
+  const middle = link.id === DRAW_CARRY.id || link.to === 'c-s2' || link.to === 'c-braid-south'
     ? { x: last.x + 45 * Math.sin(heading), z: last.z - 45 * Math.cos(heading) }
     : { x: piece[3], z: piece[4] };
   for (let index = 0; index < 60 * 40; index += 1) {
@@ -409,6 +410,18 @@ function crossPortage(link: LakePortage, crew: number): { afloat: boolean; water
   expect(game.statistics.fails).toBe(0);
   return { afloat, water: waterAt(game.canoe.position.x, game.canoe.position.z), deep: -terrainHeight(game.canoe.position.x, game.canoe.position.z) };
 }
+
+describe('the portage around Draw Falls', () => {
+  for (const crew of [1, 4]) {
+    it(`carries both ways and launches with ${crew} aboard`, () => {
+      for (const path of [DRAW_CARRY.path, [...DRAW_CARRY.path].reverse()]) {
+        const crossed = crossPortage({ ...DRAW_CARRY, path }, crew);
+        expect(crossed.water).toBe('c-waist');
+        expect(crossed.deep).toBeGreaterThan(1);
+      }
+    });
+  }
+});
 
 describe('the portage: the five side lakes open', () => {
   for (const link of PORTAGES) {
@@ -428,7 +441,7 @@ describe('the portage: the five side lakes open', () => {
     }
   });
 
-  for (const id of ['c-p2', 'c-p6']) {
+  for (const id of ['c-p2', 'c-p3', 'c-p6']) {
     it(`returns with the canoe over ${id}`, () => {
       const link = PORTAGES.find(portage => portage.id === id)!;
       const reverse = { ...link, from: link.to, to: link.from, path: [...link.path].reverse() };

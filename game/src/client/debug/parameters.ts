@@ -4,6 +4,7 @@
  * - `?bot=1&speed=8`: the headless bot plays the live session.
  * - `?at=quest7`: fast-forward a game to the start of a main quest, then hand over.
  * - `?shot=<name>`: stage a fixed state for a screenshot. Add `&live=1` to let it run.
+ *   `?shot=fishing&live=1&fieldtest=1` starts a silent cast off First Fire. Use `shot=bank` for its fishing spot.
  *   `?shot=cast` is the pick screen, as a new game in slot 1 meets it.
  *   A staged shot is held still: it takes no key and no click (`e2e/shoot.mjs --keys`, `--click`) unless the
  *   address has `&live=1`. A shot that opens a sheet (`inventory`, `crafting`, `builder`, `quests`, `map`, `pause`,
@@ -21,6 +22,7 @@
  * - `?shot=at&x=<metres>&z=<metres>[&h=<bearing>]`: a new game at that point of the world, 11 in the morning,
  *   clear. On water: afloat in the canoe. On land: on foot, the canoe left on Home Knoll. `&h=` is the bearing
  *   faced, radians, 0 north, 1.57 east (left out: north). Without `&x=&z=`, open water of the Shallows.
+ * - `?shot=drawfalls` or `?shot=fishhookfalls`: fitted canoe below the falls.
  * - `?shot=gate&live=1`: approach the beaver dam on the trip to Chopping Block.
  * - `?shot=portage[&x=&z=&h=]`: the canoe carried upside down over the first portage trail, or at that point and bearing
  *   (`portagestage.ts`). With `?crew=N` the whole crew carries it.
@@ -57,9 +59,10 @@ import { penFrom } from '../../look/b2/pens.js';
 import type { PenName } from '../../look/b2/pens.js';
 
 export const SHOT_NAMES = [
+  'fishing', 'bank',
   'lobby', 'cast', 'settings', 'play', 'island', 'inventory', 'crafting', 'builder', 'quests', 'map', 'dialogue', 'pause',
   'storm', 'night', 'upgraded', 'beacon', 'place', 'at', 'jar', 'notebook', 'lore',
-  'portage', 'animals', 'gate',
+  'portage', 'animals', 'gate', 'drawfalls', 'fishhookfalls',
   // The last act (wave 7, `lastactstage.ts`).
   'tom', 'fire', 'plane', 'ending',
 ] as const;

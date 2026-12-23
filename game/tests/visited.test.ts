@@ -37,14 +37,14 @@ describe('the fog of war is gone', () => {
     }
   });
 
-  it('is save version 10 and co-op version 24', () => {
+  it('is save version 10 and co-op version 25', () => {
     // Co-op 12 since the lore's places (`net/messages.ts`); the save's shape did not move with them, its world did.
     // Save 7 and co-op 13 since the portage (the pins were 6 and 12: `sim/portage.ts`, `CanoeState.portagedBy`).
     // Save 8 and co-op 14 since the side lakes (wave 7: five places, six quests, five keepsakes, world lakes-c-3).
     // Save 9 and co-op 15 since portable camps. Painting takes co-op to 16.
     expect(STATE_VERSION).toBe(10);
     expect(SAVE_VERSION).toBe(10);
-    expect(PROTOCOL_VERSION).toBe(24);
+    expect(PROTOCOL_VERSION).toBe(25);
   });
 });
 

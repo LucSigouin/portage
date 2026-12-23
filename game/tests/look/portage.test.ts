@@ -1,6 +1,6 @@
 /**
  * The portage as drawn (`look/portage.ts`, `look/portage-trails.ts`): the canoe carried over land, upside down on its
- * carriers' shoulders, and the seven trails worn into the ground.
+ * carriers' shoulders, and the ten trails worn into the ground.
  *
  * - The look reads who carries from `canoe.portagedBy`, leader first, and stands them bow to stern in that order (as
  *   the rules' `portageSlots` do), the leader at the bow, one alone at the yoke.
@@ -10,10 +10,11 @@
  *   drawn only while the canoe is afloat or set down, and all of it is back once it is.
  * - Each trail is one mesh, inside the walkable band, lying on the drawn ground, dry, and drawn only near the eye.
  */
+import { MAIN_CARRIES } from '../../src/data/falls.ts';
+import { bypasses } from '../../src/data/river.ts';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { ATTACHMENTS, ATTACHMENT_IDS, HULL_TIERS } from '../../src/data/index.ts';
-import { GATE_CARRY } from '../../src/data/gate.ts';
 import { COUNTRY } from '../../src/data/country.ts';
 import { createGame, groundHeight } from '../../src/sim/index.ts';
 import type { GameState } from '../../src/sim/index.ts';
@@ -34,7 +35,7 @@ import { trianglesOf } from './canoe-geometry.ts';
 import type { Triangles } from './canoe-geometry.ts';
 
 const FRAME = 1 / 60;
-const PORTAGES = [...COUNTRY.links.filter((link) => link.kind === 'portage'), GATE_CARRY];
+const PORTAGES = [...COUNTRY.links.filter((link) => link.kind === 'portage'), ...MAIN_CARRIES, ...bypasses];
 
 function run(view: CanoeView, state: GameState, seconds: number, start = 0): void {
   for (let time = start; time < start + seconds; time += FRAME) view.sync(state, crewOf(state), FRAME, time, true, false);
@@ -338,8 +339,8 @@ describe('the portage trails', () => {
   const ground = buildGround();
   const trails = ground.trails();
 
-  it('draws each of the seven trails as one mesh, and none of them far from the eye', () => {
-    expect(PORTAGES).toHaveLength(7);
+  it('draws each of the ten trails as one mesh, and none of them far from the eye', () => {
+    expect(PORTAGES).toHaveLength(10);
     expect(trails).toHaveLength(PORTAGES.length);
     for (const mesh of trails) {
       expect(mesh.isMesh).toBe(true);

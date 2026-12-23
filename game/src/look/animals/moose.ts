@@ -323,7 +323,7 @@ function ear(builder: Builder, side: number, id: number): void {
 
 // --- The moose -------------------------------------------------------------------------------------------------------
 
-export function mooseModel(): Model {
+export function mooseModel(antlers = true): Model {
   const parts = new Parts();
   // One ink id for the whole coat, so the pen draws its outline and its real creases, not every join of the parts.
   const coat = nextId();
@@ -390,7 +390,7 @@ export function mooseModel(): Model {
       // the nostril, a long dark slot on the side of the nose
       oval(builder, [side * 0.062, 1.475, -1.712], [0.025, 0.05, 0.024], '#16110e', { id: THIN, kind: KIND.PLAIN, rot: [0.35, side * 0.55, side * -0.25], flat: true }, 6);
     }
-    for (const side of [1, -1]) antler(builder, side, nextId());
+    if (antlers) for (const side of [1, -1]) antler(builder, side, nextId());
   });
   parts.add('drips', 'head', [0, 1.36, -1.68], (builder) => {
     const id = nextId();

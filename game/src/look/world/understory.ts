@@ -1,6 +1,7 @@
 /** Near vegetation, in 20 m plots fixed to the lake grid. Reuse the plots
  * across turns and crossings. One instanced drawing includes the low,
  * passable plants and the much taller brush beyond the walking limit. */
+import { fallsBlock } from '../../data/falls.ts';
 import * as THREE from 'three';
 import { COUNTRY } from '../../data/country.ts';
 import { onRoad } from '../../data/road.ts';
@@ -92,7 +93,7 @@ function clear(places: Clearing[], x: number, z: number, room = 0): boolean {
   if (inTroutPond(x, z)) return false;
   // The first steps, stones and plants on c-i3 are hand placed.
   if ((x - PUT_IN.edge.x) ** 2 + (z - PUT_IN.edge.z) ** 2 < 13 ** 2) return false;
-  if (onRoad(x, z, .3 + room) || onBoardwalk(x, z, 1.12 + room)) return false;
+  if (fallsBlock(x, z, room) || onRoad(x, z, .3 + room) || onBoardwalk(x, z, 1.12 + room)) return false;
   for (const place of places) {
     for (const gap of place.gaps) {
       const radius = gap.radius + .31 + room;

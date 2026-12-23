@@ -25,7 +25,7 @@ export interface InputSnapshot {
   quick: ReturnType<typeof quickSlotsOf>;
   /** What the portage key sends now (`portageCommand`): lift, take hold, set down or let go. Null or left out: nothing. */
   portage?: Command | null;
-  /** What the fishing line's key sends now (`lineCommand`): out, in, or nothing. */
+  /** What the fishing line's key sends now (`lineCommand`): start fishing or nothing. */
   line?: Command | null;
 }
 

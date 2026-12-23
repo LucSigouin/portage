@@ -14,7 +14,7 @@ const PERKS = {
   ten_bottles:            { value: .5, text: 'Half the energy loss from storms' },
   full_rack:              { value: 1, text: 'Double the food from each smoker batch' },
   every_last_one:         { value: .25, text: 'Lose only a quarter of cargo when capsized' },
-  dads_spot_1:            { value: 1, text: 'The fishing rig catches fish twice as fast' },
+  dads_spot_1:            { value: 1, text: 'Fish bite twice as fast' },
   dads_spot_2:            { value: 1, text: 'The rain catcher fills twice as fast' },
   dads_spot_3:            { value: 2, text: '2 extra cargo slots' },
   dads_spot_4:            { value: .15, text: '15% faster regular forward strokes' },

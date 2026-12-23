@@ -13,6 +13,8 @@
  * in something?" costs a handful of comparisons: four players, every step. The answer depends on the place alone,
  * never on the state, so a guest's own screen (`net/walk.ts`) gets the same answer as the host.
  */
+import { fallsBlock } from '../data/falls.ts';
+import { riverBlocked } from './river.ts';
 import type { IslandDefinition, IslandId, LandmarkKind, NodeDefinition } from '../data/types.ts';
 import { CAMP_RADIUS } from '../data/camp.ts';
 import { roadBlocked } from '../data/road.ts';
@@ -394,7 +396,7 @@ const RIM = Array.from({ length: 8 }, (_, step) => [Math.sin((step / 8) * Math.P
  * in a tree, a rock, a landmark, a hard scavenge spot or a survivor. A radius past `bodyRadius + FILE_MARGIN` is not supported.
  */
 export function bodyBlocked(x: number, z: number, radius: number = TUNING.foot.bodyRadius): boolean {
-  if (damBlocks(x, z, radius) || roadBlocked(x, z, radius)) return true;
+  if (riverBlocked(x, z, radius) || fallsBlock(x, z, radius) || damBlocks(x, z, radius) || roadBlocked(x, z, radius)) return true;
   // The put-in is on an unnamed islet, outside the named islands' landmark index.
   if (Math.abs(x - PUT_IN.edge.x) < 17 && Math.abs(z - PUT_IN.edge.z) < 15) {
     for (const rock of SHORE_SOLIDS) {

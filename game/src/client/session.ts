@@ -619,7 +619,7 @@ export class Session {
     if (hidden) {
       // Nobody is looking: the built view is over.
       this.endBuiltView();
-      this.input.releaseAll();
+      this.blur();
       if (this.game && this.slot !== null) this.saveNow();
       // A hidden tab may be killed without a word: a guest writes its carry now.
       this.guest?.keepCarry();
@@ -894,6 +894,7 @@ export class Session {
       return { ok: true, gained: [], spent: [] };
     }
     const result = dispatch(this.game, command, this.localPlayerId);
+    if (this.fishing) this.input.releaseAll();
     if (result.ok && !quiet && this.fromBuilder(command)) {
       // In a crew a build asks first (`sim/vote.ts`): an ok that opened a vote has built nothing yet, and the
       // build's event begins the view. Alone it is built already, and the view begins now.
@@ -1045,7 +1046,7 @@ export class Session {
   /** What the input layer needs from the game, or null when keys do not drive it. */
   inputSnapshot(): InputSnapshot | null {
     const game = this.game;
-    if (!game || this.driver || this.work || this.paused || !allowsGameplayInput(this.panels)) return null;
+    if (!game || this.driver || this.fishing || this.work || this.paused || !allowsGameplayInput(this.panels)) return null;
     const player = playerOf(game, this.localPlayerId);
     return {
       // Under the canoe the walk keys walk, the interact key rests, and the portage key sets it down (`sim/portage.ts`).
@@ -1058,7 +1059,19 @@ export class Session {
     };
   }
 
+  get fishing() {
+    return this.game && this.screen === 'game' && !this.panels.stack.length
+      ? playerOf(this.game, this.localPlayerId).fishing : undefined;
+  }
+
   keyDown(keyCode: string, repeat = false): void {
+    if (this.fishing) {
+      if (!repeat && !this.paused) {
+        if (keyCode === 'Escape') this.dispatch({ type: 'fish', action: 'leave' });
+        if (keyCode === 'Space') this.dispatch({ type: 'fish', action: 'press' });
+      }
+      return;
+    }
     if (this.work) {
       const action = workKey(this.work.kind, keyCode, repeat);
       if (action) this.workAction(action);
@@ -1104,11 +1117,13 @@ export class Session {
   }
 
   keyUp(keyCode: string): void {
+    if (keyCode === 'Space' && this.fishing) this.dispatch({ type: 'fish', action: 'release' });
     this.input.keyUp(keyCode);
   }
 
   /** The window lost focus: let go of every key. */
   blur(): void {
+    if (this.fishing?.held || this.fishing?.phase === 'power') this.keyUp('Space');
     this.input.releaseAll();
   }
 

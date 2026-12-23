@@ -12,6 +12,7 @@
 import './pings.css';
 import { LAKE_BOX } from '../data/lakes.ts';
 import './papermap.css';
+import { FALLS, DRAW_CARRY } from '../data/falls.ts';
 import type { ChartModel, ChartPingModel, InterfaceIntent } from '../client/contracts.ts';
 import { layWriting } from './chart-writing.ts';
 import type { PaperBox } from './chart-writing.ts';
@@ -246,6 +247,69 @@ function sheetIfReady(then: () => void): HTMLCanvasElement | null {
   if (sheet) return sheet;
   if (!waiting.includes(then)) waiting.push(then);
   return null;
+}
+
+// The held watercolour predates the Fishhook outlet. Keep the new ink
+// in world metres so it turns and zooms exactly with the painted banks.
+function paintFalls(context: CanvasRenderingContext2D): void {
+  context.lineJoin = 'round';
+  context.lineCap = 'round';
+  const stroke = (colour: string, width: number, dash: number[] = []) => {
+    context.lineWidth = width;
+    context.strokeStyle = colour;
+    context.setLineDash(dash);
+    context.stroke();
+  };
+  // Both banks follow the bends of the new inlet. Leave the ends
+  // uninked where they open into the two painted lakes.
+  const north = 'M481 -111 C504 -90 521 -110 545 -85 C590 -61 570 -85 599 -74 C660 -68 669 -144 724 -156';
+  const south = '731 -106 C703 -86 681 -77 675 -53 C642 -26 627 -47 603 -20 C562 -24 558 -64 511 -79 L481 -76';
+  const banks = new Path2D(north + ' M' + south);
+  const inlet = new Path2D(north + ' L' + south + ' Z');
+  context.strokeStyle = '#805f3d';
+  context.lineWidth = 8;
+  context.stroke(banks);
+  context.strokeStyle = '#e4c99b';
+  context.lineWidth = 6;
+  context.stroke(banks);
+  const wash = context.createLinearGradient(480, 0, 731, 0);
+  wash.addColorStop(0, '#478799');
+  wash.addColorStop(.42, '#68a5b1');
+  wash.addColorStop(.87, '#44899f');
+  wash.addColorStop(1, '#408495');
+  context.fillStyle = wash;
+  context.fill(inlet, 'evenodd');
+  context.save();
+  context.clip(inlet, 'evenodd');
+  context.strokeStyle = '#b3ccc3';
+  context.lineWidth = 3;
+  context.stroke(banks);
+  context.beginPath();
+  for (let i = 0; i < 440; i++) {
+    const x = 481 + grain(i, 7) * 250, z = -158 + grain(i, 11) * 140;
+    context.moveTo(x, z);
+    context.quadraticCurveTo(x + 1, z + 3, x, z + 5 + i % 6);
+  }
+  stroke('#cbe3d976', 1.3);
+  context.restore();
+  for (const f of FALLS) {
+    context.save();
+    context.translate(f.x, f.z);
+    context.rotate(-f.angle);
+    context.beginPath();
+    context.moveTo(0, -f.span);
+    for (let z = -f.span; z < f.span; z += 8) {
+      context.lineTo(-6, z + 4);
+      context.lineTo(1, Math.min(z + 8, f.span));
+    }
+    stroke('#244f59', 10);
+    stroke('#fff7da', 4);
+    context.restore();
+  }
+  context.beginPath();
+  for (const p of DRAW_CARRY.path) context.lineTo(p.x, p.z);
+  stroke('#fff3cf', 6);
+  stroke('#a1402c', 3.5, [9, 8]);
 }
 
 // The watercolour includes 200 m of forest at either end and 650 m on each bank.
@@ -1106,6 +1170,11 @@ export class MapChart {
       context.fillRect(0, 0, this.width, this.height);
       context.imageSmoothingQuality = 'high';
       context.drawImage(country, x, y, 3400 * scale, 3500 * scale);
+      const [ox, oy] = toCanvas(view, this.width, 0, 0, this.height);
+      context.save();
+      context.setTransform(0, scale, -scale, 0, ox, oy);
+      paintFalls(context);
+      context.restore();
       this.painted = true;
     } else if (this.landscape && country && !country.complete) {
       // The image load event will paint the terrain beneath the live pins.

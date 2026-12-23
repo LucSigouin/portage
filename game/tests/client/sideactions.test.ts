@@ -26,31 +26,17 @@ const texts = (state: GameState): string[] => buildSideActions(state, settings, 
 describe('the paddler’s card', () => {
   it('lists only what can be done now, three at most, with the player’s own keys', () => {
     const state = afloat();
-    expect(texts(state)).toEqual(['G Trail a line', 'T Look around']);
+    expect(texts(state)).toEqual(['G Fish', 'T Look around']);
     state.canoe.waterLevel = 46;
-    expect(texts(state)).toEqual(['G Trail a line', 'R Hold to bail', 'T Look around']);
+    expect(texts(state)).toEqual(['G Fish', 'R Hold to bail', 'T Look around']);
     expect(buildSideActions(state, settings, 0)[1]).toMatchObject({ urgent: true, note: 'Water 45%', intent: null });
-    state.canoe.lineOut = true;
-    expect(texts(state)[0]).toBe('G Bring the line in');
+    expect(buildSideActions(state, settings, 0)[0].intent).toEqual({ type: 'command', command: { type: 'fish', action: 'start' } });
     state.canoe.attachments = [];
-    delete state.canoe.lineOut;
     state.canoe.waterLevel = 3;
     expect(texts(state)).toEqual(['T Look around']);
     const rebound = createDefaultSettings();
     rebound.controls.keyBindings.lookAround = ['KeyY'];
     expect(buildSideActions(state, rebound, 0)[0].keyLabel).toBe('Y');
-  });
-
-  it('says how the line does', () => {
-    const state = afloat();
-    state.canoe.lineOut = true;
-    const note = (): string => buildSideActions(state, settings, 0)[0].note;
-    state.canoe.fishProgress = 0.62;
-    expect(note()).toBe('Next fish 60%');
-    state.canoe.speed = 6;
-    expect(note()).toBe('Too fast for a bite');
-    state.canoe.speed = 0;
-    expect(note()).toBe('Paddle to trail it');
   });
 
   it('is gone ashore, on a beach, in a talk, asleep, and on the very first crossing', () => {

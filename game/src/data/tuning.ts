@@ -120,7 +120,6 @@ export const TUNING = {
     startWaterLevel: 30,
     firstBailLevel: 10,
     rainCatcherSecondsPerWater: 45,
-    fishingRigSecondsPerFish: 180,
     planterBerries: 3,
     planterRoots: 2,
   },

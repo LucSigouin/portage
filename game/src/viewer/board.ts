@@ -12,7 +12,8 @@
  * - Keepsakes: Dad's five, each at the node whose cache holds the item `dads_envelope` asks for.
  * - Animals: where each kind lives (`populate` in `look/animals/habits.ts`: the same list the game draws from).
  */
-import { GATE_CARRY, gateLanding } from '../data/gate.ts';
+import { GATE_CARRY, trailLanding } from '../data/gate.ts';
+import { DRAW_CARRY } from '../data/falls.ts';
 import { COUNTRY } from '../data/country.ts';
 import { NODES, LOOT_TABLES } from '../data/nodes.ts';
 import { DADS_SPOT_QUESTS, MAIN_QUESTS, QUEST_WORDS, placeWordsOf } from '../data/quests.ts';
@@ -403,10 +404,12 @@ export function mainRoute(): MainRoute {
   points.push({ x: stops[0].x, y: 0, z: stops[0].z });
   stopAt.push(0);
   for (let index = 1; index < stops.length; index += 1) {
-    if (stops[index - 1].placeId === 'home_knoll') {
-      const near = gateLanding(false).approach, far = gateLanding(true).approach;
+    const previous = stops[index - 1].placeId;
+    const carry = previous === 'home_knoll' ? GATE_CARRY : previous === 'scrapyard_bar' ? DRAW_CARRY : null;
+    if (carry) {
+      const near = trailLanding(carry, false).approach, far = trailLanding(carry, true).approach;
       paddleTo(near);
-      points.push(...drape([near, ...GATE_CARRY.path, far]).slice(1));
+      points.push(...drape([near, ...carry.path, far]).slice(1));
     }
     paddleTo(stops[index]);
     stopAt.push(points.length - 1);

@@ -2,6 +2,8 @@
  * Pure world functions shared by the simulation and rendering, so the canoe
  * sits on the water you see and feet stand on the ground you see.
  */
+import { fallsBlock } from '../data/falls.ts';
+import { riverBlocked } from './river.ts';
 import { damBlocks } from '../data/gate.ts';
 import type { IslandId, RegionDefinition } from '../data/types.ts';
 import { HULL_TIERS } from '../data/canoe.ts';
@@ -269,7 +271,8 @@ export function landingBerth(islandId: IslandId, hullTier: number): { x: number;
 export function findStandingSpot(x: number, z: number, reach: number, bush = true): { x: number; z: number } | null {
   const maximumDepth = -TUNING.foot.disembarkDepth;
   const allowed = (pointX: number, pointZ: number): boolean =>
-    !damBlocks(pointX, pointZ, TUNING.foot.bodyRadius) && (!bush || walkable(pointX, pointZ));
+    !riverBlocked(pointX, pointZ, TUNING.foot.bodyRadius) &&
+    !fallsBlock(pointX, pointZ, TUNING.foot.bodyRadius) && !damBlocks(pointX, pointZ, TUNING.foot.bodyRadius) && (!bush || walkable(pointX, pointZ));
   if (terrainHeight(x, z) >= maximumDepth && allowed(x, z)) return { x, z };
   for (let radius = 0.5; radius <= reach + 1e-9; radius += 0.5) {
     let best: { x: number; z: number } | null = null;

@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { FINISHES } from '../../data/finishes.ts';
 import { awning, freight } from '../art/outfit.js';
 import {
-  BAMBOO, BOLT, BRASS, CLAY, EMBER, GLASS, IRON, KIND, PAL, PAPER, RIG, ROPE, SOOT, STEEL, THIN,
+  BAMBOO, BOLT, BRASS, CLAY, EMBER, GLASS, IRON, KIND, PAL, PAPER, ROPE, SOOT, STEEL, THIN,
   hullOf, line, only, partBuilder, rig,
 } from './kit.ts';
 import type { AttachmentBuilder, Triple } from './kit.ts';
@@ -164,7 +164,7 @@ export const mapTablePart: AttachmentBuilder = (context) => {
   return only(b.mesh());
 };
 
-/** The fishing rig: two set lines on the starboard rail, each a cane rod with a bell at its tip and a float on the water. */
+/** The fishing rig: two rods racked on the starboard rail. */
 export const fishingRigPart: AttachmentBuilder = (context) => {
   const b = partBuilder(context, 110);
   const hull = hullOf(context);
@@ -180,13 +180,13 @@ export const fishingRigPart: AttachmentBuilder = (context) => {
     b.beam([rail, railY + 0.05, at], [rail + 0.09, railY + 0.21, at + (tipZ - at) * 0.05], 0.026, IRON, { kind: KIND.METAL }, 7);
     const tip: Triple = [rail + reach, railY + 1.22, tipZ];
     b.tube([[rail + 0.04, railY + 0.12, at], [rail + reach * 0.42, railY + 0.74, at + (tipZ - at) * 0.4], [rail + reach * 0.8, railY + 1.12, at + (tipZ - at) * 0.8], tip], 0.014, BAMBOO, { steps: 20, id: THIN }, 5);
-    // a tin reel by the socket, a bell at the tip, the line down to its float
+    // The float clips to the cane for travel. No spare lines trail in the water.
+    const clip: Triple = [rail + reach * .42, railY + .70, at + (tipZ - at) * .4];
+    b.sphere(.05, PAL.cream, { pos: clip, kind: KIND.PAINT }, 9);
+    b.sphere(.052, PAL.rust, { pos: [clip[0], clip[1] + .024, clip[2]], scale: [1, .6, 1], kind: KIND.PAINT }, 9);
+    // a tin reel by the socket, a bell at the tip
     b.cyl(0.045, 0.045, 0.035, PAL.tin, { pos: [rail + 0.15, railY + 0.3, at + 0.03], rot: [Math.PI / 2, 0, 0], kind: KIND.METAL }, 8);
     b.cone(0.026, 0.04, BRASS, { pos: [tip[0] - 0.02, tip[1] - 0.045, tip[2]], kind: KIND.METAL }, 7);
-    const float: Triple = [tip[0] + 0.06, 0.03, tipZ];
-    b.beam(tip, [float[0], float[1] + 0.06, float[2]], 0.005, RIG, { id: THIN, flat: true, kind: KIND.PLAIN }, 4);
-    const cork = b.sphere(0.05, PAL.cream, { pos: float, flat: true, kind: KIND.PLAIN }, 8);
-    b.sphere(0.052, PAL.rust, { pos: [float[0], float[1] + 0.024, float[2]], scale: [1, 0.6, 1], id: cork, flat: true, kind: KIND.PLAIN }, 8);
   };
   set(fore, z - 0.44, 2.02);
   set(aft, z - 0.06, 2.1);

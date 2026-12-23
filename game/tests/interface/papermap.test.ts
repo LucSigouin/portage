@@ -2,6 +2,7 @@
  * The paper map as a list (`interface/papermap.ts`): what the ink and wash map is painted from.
  * The rule that matters most: the list holds no text at all, so nothing painted from it can name a place.
  */
+import { bypasses } from '../../src/data/river.ts';
 import { describe, expect, it } from 'vitest';
 import { BRIDGE } from '../../src/data/road.ts';
 import { PUT_IN } from '../../src/data/putin.ts';
@@ -51,7 +52,8 @@ describe('the paper map, as a list', () => {
     // The portages' trails, and the camp trails up the hills when the lake data has them (the bush rule's, stage 4).
     const campTrails = (COUNTRY as { trails?: readonly unknown[] }).trails?.length ?? 0;
     expect(map.dam?.points.length).toBeGreaterThan(2);
-    expect(map.trails).toHaveLength(COUNTRY.links.filter((link) => link.kind === 'portage').length + 1 + campTrails);
+    expect(map.falls).toHaveLength(2);
+    expect(map.trails).toHaveLength(COUNTRY.links.filter((link) => link.kind === 'portage').length + 2 + bypasses.length + campTrails);
     expect(map.waterlines.map((line) => line.room)).toEqual([...WATERLINE_ROOMS]);
     expect(map.banks.map((line) => line.room)).toEqual([...BANK_ROOMS]);
     for (const line of [...map.waterlines, ...map.banks]) expect(line.lines.length, `${line.room} m`).toBeGreaterThan(5);

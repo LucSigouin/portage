@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MAIN_QUESTS, TUNING } from '../src/data/index.ts';
 import { DADS_SPOT_QUESTS } from '../src/data/quests.ts';
-import { GATE_END } from '../src/data/gate.ts';
+import { DRAW_CARRY } from '../src/data/falls.ts';
 import { waterPartAt } from '../src/bot/navigation.ts';
 import { BOT_SEED, CAREFUL, CARELESS, HUMAN_TIME_FACTOR, createBotDriver, formatReport, runBot } from '../src/bot/bot.ts';
 import type { BotReport } from '../src/bot/bot.ts';
@@ -22,10 +22,9 @@ const SEED = BOT_SEED;
  * before them (79.7 on average when pinned, 67.4 that day); with them it is 64.7: the cargo rack comes four quests sooner.
  * And again the same day with the wind on the way to Bell Dock (feedback 63): 69.6 on average. Seed 3 now meets a storm on the
  * way to Fast water and sits it out, which is most of what moved.
- * Remeasured on 2026-12-22 with the 147 m shore trail at The Gate and ingredients held for stock food.
+ * Remeasured on 2026-12-22 with the mandatory carries at The Gate and Draw Falls.
  */
-// With Odile on the cove and the Button Carry at her former landing.
-const MEASURED_MAIN_LINE: Record<number, number> = { 3: 64.6, 1: 63.6, 2: 89.6, 7: 77.0, 20: 76.9, 33: 69.8 };
+const MEASURED_MAIN_LINE: Record<number, number> = { 3: 63.4, 1: 61.6, 2: 86.6, 7: 77.2, 20: 77.6, 33: 69.9 };
 const MEASURED_WITH_SIDE_QUESTS: Record<number, number> = { 3: 124.7, 1: 101.8, 2: 111.8, 7: 106.6, 20: 101.1, 33: 112.9 };
 const MAIN_LINE_MARGIN = 15;
 const SIDE_QUESTS_MARGIN = 30;
@@ -215,7 +214,7 @@ describe('the bot on the side lakes (wave 8: it learns the carries)', () => {
       expect(report.state.keyItems[keepsake], keepsake).toBe(1);
     }
     // No canoe left on a side lake: it ends on the chain's water, set down, its crew aboard or beside it.
-    expect(waterPartAt(report.state.canoe.position)).toBe(waterPartAt(GATE_END));
+    expect(waterPartAt(report.state.canoe.position)).toBe(waterPartAt(DRAW_CARRY.path[DRAW_CARRY.path.length - 1]));
     expect(report.state.canoe.portagedBy).toEqual([]);
     const minutes = report.totalSeconds / 60;
     console.log(`seed ${seed} with the side quests: ${minutes.toFixed(1)} min (main line alone ${MEASURED_MAIN_LINE[seed]})`);

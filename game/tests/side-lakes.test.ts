@@ -11,6 +11,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import { COUNTRY, seatSlot } from '../src/data/country.ts';
+import { FALLS, fallsPoint } from '../src/data/falls.ts';
+import { lakeAt } from '../src/sim/lakes.ts';
 import type { LakePortage } from '../src/data/lakes.ts';
 import { BOTTLES, DADS_LINE } from '../src/data/bottles.ts';
 import { ISLANDS_BY_ID, ITEMS, MAIN_QUESTS, NODES_BY_ISLAND, QUESTS, SIDE_QUESTS, TUNING } from '../src/data/index.ts';
@@ -210,6 +212,15 @@ describe('the side lakes: the places', () => {
     for (const water of COUNTRY.waters.filter((each) => each.kind === 'side')) {
       for (const piece of water.pieces) {
         for (const at of [{ x: piece[0], z: piece[1] }, { x: piece[3], z: piece[4] }]) {
+          // The shore warp puts the raw tip of Fishhook's outlet in the main
+          // channel. Sample the actual pool above the lip at that end.
+          const lake = lakeAt(COUNTRY, at.x, at.z);
+          if (lake && lake !== water.id) {
+            expect(water.id).toBe('c-s3');
+            expect(lake).toBe('c-braid-north');
+            Object.assign(at, fallsPoint(FALLS.find(f => f.carry.to === water.id)!, 24));
+            expect(lakeAt(COUNTRY, at.x, at.z)).toBe(water.id);
+          }
           const current = currentAt(at.x, at.z);
           expect(Math.hypot(current.x, current.z), `${water.id} at ${at.x}, ${at.z}`).toBe(0);
         }

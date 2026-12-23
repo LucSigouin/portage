@@ -4,6 +4,8 @@
  *
  * No clock, no chance: the shore wobble is a fixed noise seeded by the layout.
  */
+import { DRAW_CARRY } from '../data/falls.ts';
+import { sandHeight, bypasses } from '../data/river.ts';
 import type { LakeLayout, LakePiece, LakePoint } from '../data/lakes.ts';
 import { GATE_CARRY } from '../data/gate.ts';
 import { LAKE_BOX } from '../data/lakes.ts';
@@ -161,7 +163,7 @@ export function shoreDistance(layout: LakeLayout, x: number, z: number): number 
     const distance = flatDistance(flat.island, at, warpedX, warpedZ) + -wobble * flat.island[at + 7] + -ragged;
     if (distance < island) island = distance;
   }
-  return Math.max(water, -island);
+  return Math.max(water, -island, layout.id === 'c' ? 8 * sandHeight(x, z) : -Infinity);
 }
 
 /** The id of the water this point is in, or null on land. Water in a narrows belongs to the nearer of its two lakes. */
@@ -220,15 +222,28 @@ function segmentDistance(a: LakePoint, b: LakePoint, x: number, z: number): numb
 
 export function gateTrailDistance(x: number, z: number): number {
   if (x < -90 || x > 170 || z < 1050 || z > 1200) return Infinity;
+  return pathDistance(GATE_CARRY.path, x, z);
+}
+
+export function drawTrailDistance(x: number, z: number): number {
+  if (x < -480 || x > -250 || z < -80 || z > 85) return Infinity;
+  return pathDistance(DRAW_CARRY.path, x, z);
+}
+
+function pathDistance(path: readonly LakePoint[], x: number, z: number): number {
   let nearest = Infinity;
-  const path = GATE_CARRY.path;
   for (let i = 1; i < path.length; i++) nearest = Math.min(nearest, segmentDistance(path[i - 1], path[i], x, z));
   return nearest;
 }
 
 /** Metres from a point to the nearest portage trail, Infinity when the layout has none. */
 export function trailDistance(layout: LakeLayout, x: number, z: number): number {
-  let nearest = layout.id === 'c' ? gateTrailDistance(x, z) : Infinity;
+  let nearest = layout.id === 'c' ? Math.min(gateTrailDistance(x, z), drawTrailDistance(x, z)) : Infinity;
+  if (layout.id === 'c' && ((z > -100 && z < -20 && x > -270 && x < -130) || (z < -740 && z > -835 && x > -90 && x < 35))) {
+    for (const { path } of bypasses) {
+      for (let i = 1; i < path.length; i++) nearest = Math.min(nearest, segmentDistance(path[i - 1], path[i], x, z));
+    }
+  }
   for (const link of layout.links) {
     if (link.kind !== 'portage') continue;
     for (let index = 1; index < link.path.length; index += 1) {

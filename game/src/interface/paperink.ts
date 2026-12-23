@@ -308,6 +308,11 @@ export function paperInk(map: PaperMap): InkLayer[] {
   layers.push({ part: 'loon rings', d: rings.join(''), stroke: WATER_INK, width: px(0.6), opacity: 0.8 });
   layers.push({ part: 'animals', d: bodies2.join(''), fill: '#2f2a24', stroke: '#2f2a24', width: px(0.3), opacity: 0.92 });
 
+  if (map.falls) {
+    const d = linesData(map.falls);
+    layers.push({ part: 'falls', d, stroke: '#19546b', width: 17 });
+    layers.push({ part: 'whitewater', d, stroke: '#fff9e4', width: 12, dash: [5, 3] });
+  }
   if (map.dam) {
     const d = lineData(map.dam);
     layers.push({ part: 'beaver dam', d, stroke: BROWN_INK, width: 11 });

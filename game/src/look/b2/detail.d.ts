@@ -3,7 +3,7 @@ export const KIND: {
   readonly PLAIN: 0; readonly WOOD: 1; readonly BARK: 2; readonly NEEDLE: 3; readonly LEAF: 4; readonly CLOTH: 5;
   readonly METAL: 6; readonly ROPE: 7; readonly SHINGLE: 8; readonly STONE: 9; readonly DRIFT: 10; readonly BIRCH: 11;
   readonly PAINT: 12; readonly SIDING: 13; readonly PATCH: 14; readonly CANE: 15; readonly SOIL: 16;
-  readonly POND: 17;
+  readonly POND: 17; readonly CASCADE: 18;
 };
 export type MaterialKind = typeof KIND[keyof typeof KIND];
 export const DIRECTIONAL: Set<number>;

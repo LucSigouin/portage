@@ -1,6 +1,7 @@
 // Ink & Wash — water. Flat washes stepped toward the horizon, drawn ripple strokes,
 // brush-broken reflections, white ink foam at the shore and in the wake.
 import * as THREE from 'three';
+import { reaches, eddy, creek, point } from '../../data/river.ts';
 import { GU, NOISE, SHADOW_WASH, LAKE_MIST, SQUALL, glsl } from './palette.js';
 import { WAVE_CHOP, WAVE_COUNT } from './waves.js';
 
@@ -49,6 +50,20 @@ float waveSurface(vec2 p){
   return (shoreRoughness(p) + uStorm) * h * (1. - smoothstep(uWaveArea.z, uWaveArea.w, d));
 }
 `;
+
+// Use the simulation's bearings for brush marks that run with the current.
+// Bake the fixed coordinates once when creating the lake shader.
+const vec = (p) => `vec2(${fl(p.x)},${fl(p.z)})`;
+const runs = reaches.map(r => `
+    {
+      vec2 delta = vWorld.xz - ${vec(r)};
+      vec2 dir = vec2(${Math.cos(r.angle)},${-Math.sin(r.angle)});
+      vec2 local = vec2(dot(delta,dir), dot(delta,vec2(-dir.y,dir.x)));
+      if (abs(local.x)<33. && abs(local.y)<26.) {
+        river = local;
+        strength = ${r.rough?'1.':'.78'};
+      }
+    }`).join('\n');
 
 const fragmentSource = (L) => /* glsl */ `
 precision highp float;
@@ -324,6 +339,42 @@ void main(){
 
   float shade = shadowWash(vWorld + vec3((rw.r-.5)*.1,0.,(rw.b-.5)*.1));
   c = mix(c,c*vec3(.52,.716,.787),shade*(1.-uDark));
+  if (dist < 125.) {
+    vec2 river = vec2(0.);
+    float strength = 0.;
+    ${runs}
+    if (strength > 0.) {
+      vec2 uv = river - vec2(t*strength*(2.9+uRain*.88),0.);
+      float swell = vnoise(river*vec2(.45,.24)+.13*t);
+      float rim = smoothstep(0.,9.,33.-abs(river.x)) * smoothstep(0.,10.,26.-abs(river.y));
+      uv.y += .66*swell+.27*sin(.63*river.x+.4*river.y);
+      float stream = vnoise(uv*vec2(.51,2.2));
+      float curl = vnoise(uv*vec2(1.22,4.4)+stream);
+      float dry = vnoise(uv*vec2(2.,10.)+curl);
+      float broken = smoothstep(.57,.73,stream*.42+curl*.21+swell*.28+dry*.09);
+      float froth = smoothstep(.49,.71,swell) * smoothstep(.52,.73, .5*dry+.5*curl);
+      float wash = rim*strength*(1.-smoothstep(68.,125.,dist));
+      c = mix(c,vec3(.065,.27,.287),wash*(.27+.47*stream));
+      foam = max(foam, wash*min(1.,.16*stream+broken+froth*.89));
+    }
+    vec2 whorl = vWorld.xz - ${vec(eddy)};
+    float radius = length(whorl);
+    if(radius<19.){
+      float weight = 1.-smoothstep(11.,19.,radius);
+      float turn = radius*.37 - t*.115 + .24*w1 + .11*w2;
+      vec2 flow = mat2(cos(turn),sin(turn),-sin(turn),cos(turn))*whorl;
+      float vein = vnoise(flow*.47+vec2(t*.097,0.));
+      float slip = vnoise(flow*1.24+vec2(t*.18,0.));
+      c = mix(c,vec3(.015,.094,.116),weight*(.38+.54*(1.-smoothstep(0.,9.,radius))));
+      foam = max(foam,weight*(.26+.62*w2)*smoothstep(.54,.78,vein*.55+slip*.25+.2*w2));
+    }
+    float toe = distance(vWorld.xz,${vec(point(creek,0,8.6))});
+    if(toe<11.){
+      float swash = 1.-smoothstep(3.,10.,toe+1.8*w2);
+      float bubble = vnoise(vWorld.xz*2.1-t*.72);
+      foam = max(foam,swash*(.59+.41*smoothstep(.22,.62,bubble)));
+    }
+  }
   c = mix(c, uFoam, foam);
   if (uDark > 0.) {
     // lamp light on the water: a warm pool in two flat tones, its edge moved about by the water's own slow noise

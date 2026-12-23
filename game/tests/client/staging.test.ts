@@ -28,7 +28,7 @@ function turn(from: number, to: number): number {
 }
 
 /** The afloat shots, and the lake each one's name and quest put it on. */
-const AFLOAT: [ShotName, RegionId][] = [['play', 'shallows'], ['gate', 'shallows'], ['storm', 'reach'], ['night', 'narrows'], ['upgraded', 'reach'], ['beacon', 'fog']];
+const AFLOAT: [ShotName, RegionId][] = [['play', 'shallows'], ['gate', 'shallows'], ['drawfalls', 'reach'], ['fishhookfalls', 'narrows'], ['storm', 'reach'], ['night', 'narrows'], ['upgraded', 'reach'], ['beacon', 'fog']];
 /** The shots ashore, and the place each stands at. */
 const ASHORE: [ShotName, IslandId][] = [
   ['island', 'home_knoll'], ['inventory', 'home_knoll'], ['crafting', 'home_knoll'], ['builder', 'home_knoll'], ['pause', 'home_knoll'],
@@ -37,7 +37,7 @@ const ASHORE: [ShotName, IslandId][] = [
 
 describe('the staged shots stand on the lake country', () => {
   it('names every shot here: a new one is given its place', () => {
-    const known = [...AFLOAT.map(([name]) => name), ...ASHORE.map(([name]) => name), 'lobby', 'cast', 'settings', 'place', 'at', 'portage', 'animals', 'tom', 'fire', 'plane', 'ending'];
+    const known = [...AFLOAT.map(([name]) => name), ...ASHORE.map(([name]) => name), 'lobby', 'cast', 'settings', 'place', 'at', 'portage', 'animals', 'fishing', 'bank', 'tom', 'fire', 'plane', 'ending'];
     expect([...SHOT_NAMES].sort()).toEqual(known.sort());
   });
 

@@ -30,7 +30,7 @@ const steps = (n, f) => Array.from({ length: n + 1 }, (_, i) => f(i / n, i));
 
 // A 16-foot cedar canoe. The hole carries through the lining as well as
 // the skin. The broken planks on its two edges still follow the hull.
-function redBoat(b) {
+export function redBoat(b) {
   const id = nextId();
   const w = (t) => 0.009 + 0.458 * Math.max(0, 1 - t * t) ** 0.647;
   const sheer = (t) => 0.434 + 0.297 * t ** 4;

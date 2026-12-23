@@ -142,11 +142,13 @@ const SHAPE_C: LakeShape = {
     { id: 'c-waist', kind: 'main', regionId: 'reach', pieces: [
       [-270, 330, 80, -470, 170, 95], [-470, 170, 95, -520, 310, 45], [-470, 170, 95, -420, 40, 60],
     ] },
-    // The other way round: the west channel is the wide one, the east channel the tight crooked one.
+    // The current runs up the tight east channel and back down the wide west channel.
     { id: 'c-braid-north', kind: 'main', regionId: 'narrows', pieces: [
       [60, -110, 90, 300, -90, 110], [300, -90, 110, 430, 10, 45],
       [60, -110, 90, 20, -330, 110], [20, -330, 110, 120, -560, 100], [20, -330, 110, -120, -400, 45],
       [300, -90, 110, 480, -200, 55], [480, -200, 55, 430, -380, 50], [430, -380, 50, 520, -520, 55], [520, -520, 55, 380, -640, 70],
+      // The plunge pool below Fishhook Falls.
+      [421, -66, 14, 436, -71, 13],
       [120, -560, 100, 380, -640, 70],
     ] },
     { id: 'c-head', kind: 'main', regionId: 'fog', pieces: [
@@ -163,6 +165,8 @@ const SHAPE_C: LakeShape = {
     // A point between a bay and a tail.
     { id: 'c-s3', kind: 'side', regionId: 'narrows', pieces: [
       [760, -150, 60, 800, -330, 80], [800, -330, 80, 720, -470, 48], [800, -330, 80, 900, -250, 40],
+      // Fishhook’s winding outlet ends at the granite lip above the plunge pool.
+      [477, -73, 15, 538, -59, 22], [538, -59, 22, 587, -84, 21], [587, -84, 21, 685, -142, 19], [685, -142, 19, 732, -153, 19],
     ] },
     // Long, thin and crooked, with a notch on the west.
     { id: 'c-s4', kind: 'side', regionId: 'reach', pieces: [
@@ -187,6 +191,8 @@ const SHAPE_C: LakeShape = {
     { id: 'c-i5', waterId: 'c-head', pieces: [[-380, -1090, 28, -380, -1090, 28]] },
     { id: 'c-i6', waterId: 'c-s2', pieces: [[835, 560, 26, 835, 560, 26]] },
     { id: 'c-i7', waterId: 'c-braid-north', pieces: [[20, -340, 28, 20, -340, 28]] },
+    // A tongue of the mainland reaches into the mouth of the Long Narrows.
+    { id: 'c-point', waterId: 'c-braid-north', pieces: [[8, -606, 16, 98, -612, 17]] },
     { id: 'c-i8', waterId: 'c-braid-south', pieces: [[470, 720, 30, 500, 650, 26]] },
   ],
 };

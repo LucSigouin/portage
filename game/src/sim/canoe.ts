@@ -1,3 +1,4 @@
+import { riverVelocity } from './river.ts';
 import { bonus } from './perks.ts';
 import { ATTACHMENTS, HULL_TIERS } from '../data/canoe.ts';
 import type { IslandId } from '../data/types.ts';
@@ -6,7 +7,7 @@ import { TUNING } from '../data/tuning.ts';
 import { WEATHER } from '../data/weather.ts';
 import { floodUnderSquall, squallPush } from './crossing.ts';
 import { emit, hasAttachment } from './inventory.ts';
-import { countryWayOut, placeShoreGap } from './country.ts';
+import { countryWayOut, oneWayCurrent, placeShoreGap } from './country.ts';
 import type { GameState, PlayerState, StepInput } from './types.ts';
 import {
   bearingDifference, currentAt, hullGrounding, islandAt, islandLanding, nearestIsland, regionAt, terrainHeight, waterRoughnessAt,
@@ -120,6 +121,31 @@ export function settleCanoe(state: GameState, deltaSeconds: number): void {
   canoe.roll += (Math.atan(acrossSlope) - canoe.roll) * blend;
 }
 
+/** Velocity over the ground before collision. The HUD uses this same speed in one-way water. */
+export function canoeVelocity(state: GameState) {
+  const { canoe } = state;
+  const flow = canoe.beached ? null : oneWayCurrent(canoe.position.x, canoe.position.z);
+  let velocityX = Math.sin(canoe.heading) * canoe.speed;
+  let velocityZ = -Math.cos(canoe.heading) * canoe.speed;
+  if (!canoe.beached) {
+    const current = flow ?? currentAt(canoe.position.x, canoe.position.z);
+    const drift = state.weather.windSpeed * TUNING.canoe.windDriftShare + squallPush(state);
+    velocityX += current.x + Math.sin(state.weather.windDirection) * drift;
+    velocityZ += current.z - Math.cos(state.weather.windDirection) * drift;
+    // Remove only the upstream part of the combined stroke, sail, momentum and wind.
+    // A crew can hold position, turn, or ferry across the stream.
+    if (flow) {
+      const along = velocityX * flow.x + velocityZ * flow.z;
+      if (along < 0) {
+        const share = along / (flow.x * flow.x + flow.z * flow.z);
+        velocityX -= share * flow.x;
+        velocityZ -= share * flow.z;
+      }
+    }
+  }
+  return { velocityX, velocityZ, flow };
+}
+
 /** Someone aboard and what they are doing with their hands this step. */
 export interface CrewMember {
   player: PlayerState;
@@ -208,13 +234,11 @@ export function stepCanoe(state: GameState, crew: readonly CrewMember[], deltaSe
     if (groundingTurned <= 0 || groundingTurned <= groundingBefore) canoe.heading = heading;
   }
 
-  let velocityX = Math.sin(canoe.heading) * canoe.speed;
-  let velocityZ = -Math.cos(canoe.heading) * canoe.speed;
+  let { velocityX, velocityZ } = canoeVelocity(state);
   if (!canoe.beached) {
-    const current = currentAt(canoe.position.x, canoe.position.z);
-    const drift = state.weather.windSpeed * tuning.windDriftShare + squallPush(state);
-    velocityX += current.x + Math.sin(state.weather.windDirection) * drift;
-    velocityZ += current.z - Math.cos(state.weather.windDirection) * drift;
+    const motion = riverVelocity(state, velocityX, velocityZ, deltaSeconds, hull.dimensions.length, hull.dimensions.beam);
+    velocityX = motion.x;
+    velocityZ = motion.z;
   }
   const nextX = canoe.position.x + velocityX * deltaSeconds;
   const nextZ = canoe.position.z + velocityZ * deltaSeconds;

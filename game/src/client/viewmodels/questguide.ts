@@ -144,7 +144,7 @@ export function nextStep(state: GameState, playerId: PlayerId, quest: QuestView,
       return !done(3) ? fit('hull', 'the ribs') : fit('cargo_rack', 'the cargo rack');
     case 'steady_now':
       return !done(0) ? fit('outrigger_port', 'the port float')
-        : !done(1) ? have('fishing_rod') ? fit('fishing_rig', 'the set lines')
+        : !done(1) ? have('fishing_rod') ? fit('fishing_rig', 'the fishing rig')
           : { tip: 'Make a fishing rod first. The rig is two more like it on the rail.', recipe: 'fishing_rod' }
         : { tip: 'Paddle past the bend into open water. Check the route on your map' + map + '.', panel: 'map' };
     case 'the_bellkeeper':

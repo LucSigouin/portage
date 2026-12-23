@@ -93,7 +93,7 @@ export const SAMPLE_EVENTS: { [Type in GameEventType]: Extract<GameEvent, { type
   spoken: { type: 'spoken', npcId: 'wren', nodeId: 'meet' },
   lantern_toggled: { type: 'lantern_toggled', lit: true },
   sail_changed: { type: 'sail_changed', raised: true },
-  line_trailed: { type: 'line_trailed', out: true },
+  float_splash: { type: 'float_splash' },
   paddle_found: { type: 'paddle_found' },
   rain_collected: { type: 'rain_collected' },
   fish_caught: { type: 'fish_caught' },

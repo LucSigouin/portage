@@ -181,13 +181,13 @@ describe('weather and attachments', () => {
     expect(countIn(state.canoe.cargo, 'clean_water')).toBe(3);
   });
 
-  it('fishes with the rig while beached and plants berries and roots each morning', () => {
+  it('leaves the rig idle while beached and plants berries and roots each morning', () => {
     const state = newGame(4);
     state.canoe.hullTier = 2;
     standOn(state, 'home_knoll');
     build(state, 'fishing_rig', 'planter');
-    run(state, {}, TUNING.canoe.fishingRigSecondsPerFish * 2 + 1);
-    expect(countIn(state.canoe.cargo, 'raw_fish')).toBe(2);
+    run(state, {}, 361);
+    expect(countIn(state.canoe.cargo, 'raw_fish')).toBe(0);
     state.time = 2 * TUNING.time.daySeconds + 6 * 60 - 5; // five seconds before dawn
     const events = run(state, {}, 10);
     expect(events.some((event) => event.type === 'planter_harvested')).toBe(true);

@@ -21,6 +21,7 @@ it('refreshes the first shadow and world draws after a turn on the stands and a 
   trees.group.visible = false;
 
   // Drive the real frame order, stubbing the graphics passes and the rung timer.
+  const spray = vi.fn();
   const passes: string[] = [];
   const versions: number[] = [];
   const record = (pass: string) => {
@@ -33,6 +34,7 @@ it('refreshes the first shadow and world draws after a turn on the stands and a 
   };
   const noop = () => {};
   const view: InkWashWorldView = Object.assign(Object.create(InkWashWorldView.prototype), {
+    falls: [{ group: { visible: true }, update: spray }],
     stage: 'game', camera, trees, state: { players: [{ id: 0, mode: 'canoe', position: { x: 0, y: 0, z: 0 } }] },
     inkHidden: [], shadowExclusions: [], quality: { fine: 1, forest: 1 }, ladder: { asking: 1 },
     ground: {}, effects: {}, beams: {}, glows: {}, canoe: { bootPositions: noop }, heroes: new THREE.Group(),
@@ -46,6 +48,7 @@ it('refreshes the first shadow and world draws after a turn on the stands and a 
   });
   try {
     view.render({ position: { x: 0, y: 4, z: 0 }, target: { x: 0, y: 4, z: 940 }, fieldOfView: 60 });
+    expect(spray).toHaveBeenCalledTimes(1);
     expect(passes).toEqual(['shadow', 'world', 'shadow', 'world']);
     expect(new Set(versions).size).toBe(1);
   } finally {
@@ -64,7 +67,7 @@ it.each([true, false])('draws matching understory through a timed forest promoti
   const position = { x: -278, y: 2, z: 1334 };
   const pose = { position: { ...position, z: 1343 }, target: position, fieldOfView: 60 };
   const view: InkWashWorldView = Object.assign(Object.create(InkWashWorldView.prototype), {
-    stage: 'game', camera: new THREE.PerspectiveCamera(), understory, ladder, forestShown: 'stands',
+    falls: [], stage: 'game', camera: new THREE.PerspectiveCamera(), understory, ladder, forestShown: 'stands',
     state: { players: [{ id: 0, mode: 'foot', position }], camp: [] },
     inkHidden: [], shadowExclusions: [], quality: { fine: 0, forest: 1 },
     ground: {}, effects: {}, beams: {}, glows: {}, canoe: { bootPositions: noop }, heroes: new THREE.Group(),

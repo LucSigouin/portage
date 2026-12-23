@@ -27,6 +27,7 @@ export const KIND = {
   CANE: 15,
   SOIL: 16,
   POND: 17,
+  CASCADE: 18,
 };
 
 // Kinds whose marks run along the piece's long axis (the builder turns the local frame so x is "along").

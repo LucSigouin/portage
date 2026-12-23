@@ -190,6 +190,7 @@ export interface PlayerState {
   asleep: boolean;
   /** The conversation this player is in. It holds them still, nobody else. */
   dialogue: DialogueState | null;
+  fishing?: import('./fishing.ts').Fishing;
   /**
    * The quests on this player's own card, in the order they were picked, up to three (`src/sim/tracking.ts`).
    * The first is the one the world's quest mark points to. Each player's own: the quests themselves are the crew's.
@@ -248,8 +249,6 @@ export interface CanoeState {
   lastBeached: { x: number; z: number; heading: number; islandId: IslandId | null };
   sailRaised: boolean;
   lanternLit: boolean;
-  /** A line trails astern from the fishing rig (`trail_line`). Absent when it is in. */
-  lineOut?: true;
   /** True while anyone aboard is bailing. */
   bailing: boolean;
   /** True while the fog is turning the canoe around. */
@@ -257,9 +256,8 @@ export interface CanoeState {
   /** True while rough water is coming over the side. */
   takingWater: boolean;
   swampWarned: boolean;
-  /** Fractions toward the next clean water, fish. */
+  /** Fraction toward the next jar of clean water. */
   rainProgress: number;
-  fishProgress: number;
 }
 
 export interface WeatherState {
@@ -420,8 +418,7 @@ export type Command =
   /** Follow a quest on this player's card (`tracked` true, the default) or stop. `questId` null stops following all. */
   | { type: 'track_quest'; questId: QuestId | null; tracked?: boolean }
   | { type: 'toggle_lantern' }
-  /** Let a line out astern from the fishing rig, or bring it in. */
-  | { type: 'trail_line'; out: boolean }
+  | { type: 'fish'; action: import('./fishing.ts').RodAction }
   /** Take Tom's old paddle out of the leaning pine (`sim/crossing.ts`). */
   | { type: 'take_paddle' }
   | { type: 'select_tool'; toolId: ToolId | null }
@@ -609,7 +606,7 @@ type GameEventBody =
   | { type: 'spoken'; npcId: NpcId; nodeId: string; optionIndex?: number }
   | { type: 'lantern_toggled'; lit: boolean }
   | { type: 'sail_changed'; raised: boolean }
-  | { type: 'line_trailed'; out: boolean }
+  | { type: 'float_splash' }
   | { type: 'paddle_found' }
   | { type: 'rain_collected' }
   | { type: 'fish_caught' }

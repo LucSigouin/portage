@@ -15,6 +15,8 @@
  * The bush is asked of a function: today `shoreGap - BUSH_BAND`, the stand-in until builder 4a's `bushEdge`
  * (`sim/country.ts` on branch map-s4rules) is merged; then pass `bushEdge` and its trails stay clear by themselves.
  */
+import { fallsBlock } from '../data/falls.ts';
+import { shoal } from '../data/river.ts';
 import * as THREE from 'three';
 import { KIND } from './b2/detail.js';
 import { Builder } from './b2/geo.js';
@@ -89,12 +91,13 @@ export function forestTrees(bush: BushAt = bushEdge): ForestTree[][] {
           const z = gridZ + random() * spacing;
           const yaw = random() * 6.28;
           const scale = 1 + random() * 0.9;
+          if (Math.hypot(x - shoal.x, z - shoal.z) < 16) continue;
           const gap = shoreGap(x, z);
           // The band stands on walkable ground only: past the bush's wall the canopy takes over, so the wall is where the trees close.
           // And never on a portage trail: a tree in the worn path would stand in the carriers' way.
           if (gap < SHORE_FOREST_BAND.from || gap > SHORE_FOREST_BAND.to || bush(x, z) > 0 || placeAt(x, z) !== null || trailDistance(COUNTRY, x, z) < TRAIL_CLEAR) continue;
           const height = terrainHeight(x, z);
-          if (height > 1 && !onRoad(x, z, 1.25)) plant({ x, y: height - 0.3, z, yaw, scale, canopy: false });
+          if (height > 1 && !fallsBlock(x, z, 3) && !onRoad(x, z, 1.25)) plant({ x, y: height - 0.3, z, yaw, scale, canopy: false });
         }
       }
     }
@@ -118,7 +121,7 @@ export function forestTrees(bush: BushAt = bushEdge): ForestTree[][] {
           // A tile's own ground only: 200 m is not a whole number of cells, so the last cell runs 7 m into the next
           // tile (and off the ground at the east and south edge). Its draws are taken all the same, so no other tree moves.
           if (x >= westX + TILE_SIZE || z >= northZ + TILE_SIZE) continue;
-          if (onRoad(x, z, 1.6) || bush(x, z) <= 0 || placeAt(x, z) !== null) continue;
+          if (fallsBlock(x, z, 3) || onRoad(x, z, 1.6) || bush(x, z) <= 0 || placeAt(x, z) !== null) continue;
           const height = terrainHeight(x, z);
           // Low ground too, to the waterline (the bush comes to the water at a divide): no tree in the water.
           if (height > CANOPY_LOWEST) tiles[row * TILE_COLUMNS + column].push({ x, y: height - 0.3, z, yaw, scale, canopy: true });
@@ -135,7 +138,7 @@ export function forestTrees(bush: BushAt = bushEdge): ForestTree[][] {
           const yaw = fringe() * 6.28;
           const scale = BUSH_FRINGE.scale.least + fringe() * (BUSH_FRINGE.scale.most - BUSH_FRINGE.scale.least);
           if (x >= westX + TILE_SIZE || z >= northZ + TILE_SIZE || shoreGap(x, z) > BUSH_FRINGE.reach) continue;
-          if (onRoad(x, z, 1.6) || bush(x, z) <= 0 || placeAt(x, z) !== null) continue;
+          if (fallsBlock(x, z, 3) || onRoad(x, z, 1.6) || bush(x, z) <= 0 || placeAt(x, z) !== null) continue;
           const height = terrainHeight(x, z);
           if (height > CANOPY_LOWEST) tiles[row * TILE_COLUMNS + column].push({ x, y: height - 0.3, z, yaw, scale, canopy: true });
         }

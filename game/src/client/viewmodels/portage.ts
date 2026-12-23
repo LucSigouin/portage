@@ -1,4 +1,6 @@
 /** The portage's words on the HUD (`sim/portage.ts`): what the portage key does now, and the line while carrying. */
+import { FALLS, fallsCoordinates } from '../../data/falls.ts';
+import { reaches, relative, bypasses } from '../../data/river.ts';
 import type { Settings } from '../../settings/index.ts';
 import { gateTrailDistance } from '../../sim/lakes.ts';
 import { GATE, gateLanding, gateBow, gateCoordinates } from '../../data/gate.ts';
@@ -13,6 +15,26 @@ export const PORTAGE_LIFT_TEXT = 'Carry the canoe';
 export const PORTAGE_HOLD_TEXT = 'Take hold of the canoe';
 export const PORTAGE_SET_DOWN_TEXT = 'Set the canoe down';
 export const PORTAGE_LET_GO_TEXT = 'Let go of the canoe';
+
+/** Leave the route for the paddler to discover. Give a bearing only
+ * after they have tried to run the falls and grounded the canoe. */
+export function fallsHint(state: GameState, player: PlayerState, settings: Settings): string | null {
+  const { canoe } = state;
+  if (player.mode !== 'canoe') return null;
+  for (const f of FALLS) {
+    const { along, across } = fallsCoordinates(f, canoe.position);
+    if (Math.abs(along) > 45 || Math.abs(across) > f.span + 4) continue;
+    if (canoe.beached && Math.abs(along) < 21) {
+      const path = f.carry.path;
+      const shore = along < 0 ? path[0] : path[path.length - 1];
+      const keys = settings.controls.keyBindings;
+      const back = keys.backPaddle.length ? `Back off with ${primaryKey(keys, 'backPaddle')}. ` : '';
+      return `${back}${f.name}. Portage beach ${campBearing(canoe.position, shore)}.`;
+    }
+    if (along * Math.sin(canoe.heading + f.angle) < 0) return `${f.name} ahead. Look for a yellow canoe sign on shore.`;
+  }
+  return null;
+}
 
 /** Direct a grounded crew away from the logs and onto the trail at either beach. */
 export function gateHint(state: GameState, player: PlayerState, settings: Settings): string | null {
@@ -104,4 +126,24 @@ export function portageLine(state: GameState, playerId: PlayerId): string | null
   const count = state.canoe.portagedBy.length;
   const lead = isPortageLeader(state, playerId) ? 'Carrying the canoe' : 'Holding the canoe';
   return count > 1 ? `${lead}, ${count} under it` : lead;
+}
+
+/** Both ways through the narrows have a signed landing before the first ledge. */
+export function riverHint(state: GameState, player: PlayerState): string | null {
+  if (player.mode !== 'canoe' || state.canoe.beached) return null;
+  const { position, heading } = state.canoe;
+  for (const [i, r] of reaches.entries()) {
+    const { along, across } = relative(r, position.x, position.z);
+    if (Math.abs(along) > 112 || Math.abs(across) > 80) continue;
+    if (Math.abs(along) < 32) {
+      return state.weather.kind === 'rain' || state.weather.kind === 'storm'
+        ? 'Rain has quickened the current. Aim for the gaps.' : null;
+    }
+    if (along * Math.sin(heading + r.angle) >= 0) continue;
+    if (!r.rough) return Math.abs(along) < 64 ? 'Fast water ahead. Steer between the rocks.' : null;
+    const trail = bypasses[i - 2].path;
+    const beach = along < 0 ? trail[0] : trail[trail.length - 1];
+    return `${r.name}. Run the rapids or carry from the yellow sign ${campBearing(position, beach)}.`;
+  }
+  return null;
 }

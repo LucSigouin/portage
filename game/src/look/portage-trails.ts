@@ -1,7 +1,7 @@
 /**
  * The side lake portages and the carry at The Gate, worn into the ground so a player sees where the carry goes.
  *
- * Each trail is one mesh, built once at load: no draw call per stretch of trail, seven at most, and only a trail within
+ * Each trail is one mesh, built once at load: no draw call per stretch of trail, eight at most, and only a trail within
  * the near ground's range is drawn (`ground.ts` shows and hides them with the tiles). What a trail is:
  *
  * - **The path**: a ribbon of bare packed earth, about a metre and a quarter wide, darker down its middle where the
@@ -15,6 +15,8 @@
  * The ribbon lies on the near ground as drawn (`nearGroundAt`), a few centimetres over it, so the ground never
  * shows through it. Plain wilderness: nothing here is built but what people carrying canoes leave.
  */
+import { MAIN_CARRIES } from '../data/falls.ts';
+import { bypasses } from '../data/river.ts';
 import * as THREE from 'three';
 import { GATE_CARRY } from '../data/gate.ts';
 import { COUNTRY } from '../data/country.ts';
@@ -126,7 +128,7 @@ export function trailRows(link: LakePortage, seed: number): TrailRow[] {
     const acrossZ = -(after.x - before.x) / length;
     const along = index * TRAIL_STEP;
     const ends = smooth(0, 12, along) * smooth(0, 12, total - along);
-    const wander = ends * TRAIL_WANDER * (0.62 * Math.sin((along / 41) * Math.PI * 2 + phases[0]) + 0.38 * Math.sin((along / 14.5) * Math.PI * 2 + phases[1]));
+    const wander = ends * (bypasses.includes(link) ? .36 : TRAIL_WANDER) * (0.62 * Math.sin((along / 41) * Math.PI * 2 + phases[0]) + 0.38 * Math.sin((along / 14.5) * Math.PI * 2 + phases[1]));
     const half = TRAIL_HALF * (1 + 0.16 * Math.sin((along / 19) * Math.PI * 2 + phases[2]) + 0.08 * Math.sin((along / 6.3) * Math.PI * 2 + phases[3]));
     return { x: point.x + acrossX * wander, z: point.z + acrossZ * wander, acrossX, acrossZ, half, along };
   });
@@ -151,7 +153,7 @@ export interface Trail {
 /** Every portage trail's mesh. `height` is the ground as the near tiles draw it. */
 export function buildPortageTrails(height: Height): Trail[] {
   const trails: Trail[] = [];
-  [...COUNTRY.links, GATE_CARRY].forEach((link, linkIndex) => {
+  [...COUNTRY.links, ...MAIN_CARRIES, ...bypasses].forEach((link, linkIndex) => {
     if (link.kind !== 'portage') return;
     // Keep The Gate's trail on its original ground when another carry is added.
     const seed = 7300 + (link === GATE_CARRY ? 9 : linkIndex) * 97;
@@ -222,7 +224,7 @@ export function buildPortageTrails(height: Height): Trail[] {
     const ground = (u: number, v: number) => height(x + u * acrossZ + v * acrossX, z - u * acrossX + v * acrossZ);
     const foot = ground(0, -2.025);
     builder.root = new THREE.Matrix4().makeRotationY(Math.atan2(acrossX, acrossZ)).setPosition(x, foot, z);
-    wayside(builder, (u, v) => ground(u, v) - foot);
+    if (!bypasses.includes(link)) wayside(builder, (u, v) => ground(u, v) - foot);
     // A red cedar blaze with two white fish, facing the approaching carrier.
     // Part of the trail mesh, so it uses the existing materials and draw call.
     if (link === HOURGLASS) {

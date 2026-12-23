@@ -27,6 +27,8 @@
  *
  * The old names (`islandAt`, `nearestIsland`, `islandLanding` in `sim/world.ts`) are thin wrappers over this file.
  */
+import { fallsBed } from '../data/falls.ts';
+import { sandHeight } from '../data/river.ts';
 import { gateSurface } from '../data/gate.ts';
 import { ROAD, onRoad } from '../data/road.ts';
 import { BUSH_PLUGS, COUNTRY, RISES, SEATS } from '../data/country.ts';
@@ -35,7 +37,7 @@ import { NODES } from '../data/nodes.ts';
 import { placeShoreDistance, walkingLine } from '../data/places.ts';
 import { TUNING } from '../data/tuning.ts';
 import type { IslandDefinition, IslandId, LandmarkKind, RegionId } from '../data/types.ts';
-import { ISLANDS, ISLANDS_BY_ID, QUARRY_BENCHES, REGIONS, spotPosition } from '../data/world.ts';
+import { ISLANDS, ISLANDS_BY_ID, QUARRY_BENCHES, REGIONS, REGIONS_BY_ID, spotPosition } from '../data/world.ts';
 import { groundFromShore, shoreDistance, trailDistance, waterDistances } from './lakes.ts';
 import type { Landing } from './world.ts';
 
@@ -588,7 +590,7 @@ function bakeBlock(blockX: number, blockZ: number): void {
       bush[index] = bushAt(x, z, shore);
       const ground = trailCut(x, z, padded(x, z, groundFromShore(COUNTRY, x, z, shore) + riseAt(x, z, shore), shore), shore);
       // Keep the dam on the same lattice as the hull, feet and water shader.
-      heights[index] = Math.max(ground, gateSurface(x, z));
+      heights[index] = Math.max(ground, gateSurface(x, z), fallsBed(x, z), sandHeight(x, z));
     }
   }
   const slot = blockZ * BLOCKS_X + blockX;
@@ -932,11 +934,36 @@ export function countryRoughness(x: number, z: number): number {
   return blendedWater(ROUGHNESS, x, z);
 }
 
-/**
- * The current at a point, metres a second: its lake's own, fading out along a narrows toward another region's lake,
- * and turned to run along a narrows' channel where the point is in one.
- */
+// Quickwater runs around Drying Rocks. The Long Narrows and the sheltered
+// water behind Otter Rock and at Tower Landing stay open in both directions.
+const run = REGIONS_BY_ID.narrows.current.z;
+const CHUTE = { x: 0, z: -run };
+const QUICKWATER = { x: -run, z: 0 };
+const WIDE_SIDE = { x: 0, z: run };
+
+// Bank-to-bank extents in world metres. The Wide Side bends around Otter Rock,
+// sheltering the landing behind it and the beach at The Diggings.
+const REACHES = [
+  { west: 390, east: 520, north: -560, south: -145, flow: CHUTE },
+  { west: 190, east: 520, north: -710, south: -505, flow: QUICKWATER },
+  { west: 55, east: 225, north: -505, south: -220, flow: WIDE_SIDE },
+  { west: -90, east: 140, north: -265, south: -145, flow: WIDE_SIDE },
+];
+
+/** A canoe can ferry across these reaches but cannot make headway upstream.
+ * The route finder leaves room for the turn where it skirts a reach. */
+export function oneWayCurrent(x: number, z: number, room = 0): Readonly<{ x: number; z: number }> | null {
+  if (z > -145 + room || z < -710 - room) return null;
+  for (const reach of REACHES) {
+    if (x >= reach.west - room && x <= reach.east + room && z >= reach.north - room && z <= reach.south + room) return reach.flow;
+  }
+  return null;
+}
+
+/** Metres per second. Outside the circuit, use the lake and its connecting channels. */
 export function countryCurrent(x: number, z: number): { x: number; z: number } {
+  const flow = oneWayCurrent(x, z);
+  if (flow) return { ...flow };
   return { x: blendedWater(CURRENTS_X, x, z), z: blendedWater(CURRENTS_Z, x, z) };
 }
 

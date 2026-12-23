@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { GATE, gateLanding, gateBow, gatePoint } from '../data/gate.ts';
+import type { LakePortage } from '../data/lakes.ts';
+import { GATE, GATE_CARRY, trailLanding, gateBow, gatePoint } from '../data/gate.ts';
 import { terrainHeight } from '../sim/world.ts';
 import { Brush } from './art/brush.ts';
 import { KIND } from './b2/detail.js';
@@ -8,8 +9,8 @@ import type { Triple } from './b2/geo.js';
 
 /** A yellow portage blaze, the black silhouette of a paddler carrying a canoe.
  * Paint both faces so the sign reads on the return trip too. */
-function blaze(brush: Brush, reverse: boolean): void {
-  const { shore, heading } = gateLanding(reverse);
+export function blaze(brush: Brush, link: LakePortage, reverse: boolean): void {
+  const { shore, heading } = trailLanding(link, reverse);
   const x = shore.x + Math.sin(heading) * 4 + Math.cos(heading) * 2.1;
   const z = shore.z - Math.cos(heading) * 4 + Math.sin(heading) * 2.1;
   brush.root = new THREE.Matrix4().makeRotationY(-heading).setPosition(x, terrainHeight(x, z), z);
@@ -70,8 +71,8 @@ export function buildGate(): THREE.Mesh {
       brush.beam(to, [to[0] + .22 * dx, to[1] + .13, to[2] + .22 * dz], r * .72, '#edc789', { kind: KIND.WOOD, r2: .012 }, 5);
     }
   }
-  blaze(brush, false);
-  blaze(brush, true);
+  blaze(brush, GATE_CARRY, false);
+  blaze(brush, GATE_CARRY, true);
   const mesh = brush.mesh();
   mesh.name = 'The Gate';
   mesh.matrixAutoUpdate = false;

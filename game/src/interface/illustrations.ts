@@ -417,6 +417,28 @@ const fish = (cook = false) =>
   dot(-30, -3, 2.5) +
   l('M-15 13L-6 12', 1.9, white);
 const mark_raw_fish = at(50, 50, fish(), -22, 1.02);
+// The catch is seen broadside, as in the notebook. The perch keeps the pack's raw fish drawing.
+export function catchDrawing(species: string): string {
+  if (species === 'Yellow perch') return illustrations.raw_fish;
+  const pike = species === 'Northern pike';
+  const markings = pike
+    ? repeat(15, i => e(-18 + (i % 8) * 5.6, i < 8 ? -4 + Math.sin(i) : .6 + Math.cos(i), 1.6, .85, '#f4db80', 0))
+    : repeat(12, i => dot(-17 + i * 3.6, -5 + Math.sin(i*3.9)*3, 1, '#f8d689'))
+      + repeat(6, i => e(-10 + i*5.4, .7 + Math.sin(i*4), 1, 1, '#b83822', .7, '#f5c584'));
+  const profile = pike
+    ? 'M-48 0L-38 -3L-30 -8Q-17 -14 13 -9L31 -4L31 4Q3 11 -20 9L-36 6L-48 4Z'
+    : 'M-44 1Q-33 -15 -12 -14Q3 -16 29 -4L29 4Q9 15 -14 15Q-34 13 -44 4Z';
+  const body = fin(pike ? '#c18736' : '#b05433')
+    + p(pike ? 'M11 -7L22 -17L26 -13L28 -4M12 7L25 15L24 4' : 'M-10 -13L-4 -23L7 -21L12 -10M9 10L19 18L20 5', pike ? leaf : '#b06037', 2)
+    + p(profile, pike ? '#718547' : '#597769', 2.3)
+    + fill(pike ? 'M-43 3Q-9 5 27 2Q-5 13 -30 6Z' : 'M-40 3Q-10 8 26 2Q-18 25 -40 3Z', pike ? '#edd99e' : '#f69852')
+    + fill(pike ? 'M-35 -4Q-17 -15 23 -6L-10 -7Z' : 'M-36 -4Q-16 -21 22 -6Q-17 -13 -36 -4Z', pine)
+    + markings + p('M-21 4L-10 5L-6 12L-14 10Z', pike ? gold : '#cb5634', 1.6)
+    + l('M-25 -6Q-20 2 -25 7M-43 2L-34 1', 1.5)
+    + e(-31,-3,3,3,sun,1.4) + dot(-31,-3,1.7) + dot(-31.5,-3.7,.55,white);
+  return frame(at(50, 50, body, -16), 1, 50, 50);
+}
+
 const steam = (x: number, y: number, k = 1) => at(x, y, l('M0 0C-8 -8 8 -10 0 -20', 2.9, '#675d4f'), 0, k);
 const mark_cooked_fish =
   steam(32, 32, 0.8) + steam(46, 25, 0.9) + at(49, 52, cord('M-55 0L54 0', 4, wood, sand) + fish(true), -32, 0.92);

@@ -101,9 +101,12 @@ void main(){
   c = mix(c, uCloudLight, (edge - smoothstep(.59,.67,cloudShape)) * bankLight * .54);
   // a storm's cloud hangs low and heavy: a second, darker wash under the first, down to the ridges
   if (uStorm > 0.) {
-    float sc = fbm(cp * .62 + vec2(uTime * .009, 21.));
-    float low = smoothstep(.4, .43, sc) * smoothstep(.02, .12, el);
-    c = mix(c, uCloud * .8, low * uStorm * .7);
+    float sc = .55*fbm(cp * .76 + vec2(uTime * .009, 21.))
+      +.32*cloudShape + .13*skyWash(sheet*3.+vec2(uTime*.013,3.),strokes*3.);
+    float low = (.42*smoothstep(.38,.46,sc)+.36*smoothstep(.47,.5,sc)+.22*smoothstep(.54,.555,sc)) * smoothstep(.02, .12, el);
+    c = mix(c, uCloud * vec3(.56,.68,.79), low * uStorm * .84);
+    float sheetLight = max(0., 1. - abs(mod(uTime, 19.) - 5.) * 2.8);
+    c += vec3(.57,.63,.84) * low * uStorm * uBreeze * sheetLight * sheetLight;
     c *= 1. - .06 * uStorm * (low - smoothstep(.43, .5, sc) * smoothstep(.02, .12, el));
   }
 

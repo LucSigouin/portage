@@ -2,8 +2,9 @@
  * The map board's layers (`src/viewer/board.ts`) and its Walk mode (`src/viewer/walk.ts`): every layer read from the
  * game's own data and lying where the game has the thing it marks.
  */
+import { DRAW_CARRY, fallsBlock } from '../../src/data/falls.ts';
 import { describe, expect, it } from 'vitest';
-import { gateTrailDistance } from '../../src/sim/lakes.ts';
+import { gateTrailDistance, drawTrailDistance } from '../../src/sim/lakes.ts';
 import { GATE_CARRY, damBlocks } from '../../src/data/gate.ts';
 import { COUNTRY } from '../../src/data/country.ts';
 import { NODES } from '../../src/data/nodes.ts';
@@ -73,6 +74,8 @@ describe('the carries', () => {
   });
 });
 
+const mainTrail = (x: number, z: number) => Math.min(gateTrailDistance(x, z), drawTrailDistance(x, z));
+
 describe('the main route', () => {
   const route = mainRoute();
 
@@ -128,7 +131,8 @@ describe('the main route', () => {
     expect(Math.max(...along(route.points))).toBeLessThan(20);
   });
 
-  it('crosses land only on the marked portage at The Gate', () => {
+  it('crosses land only at The Gate and Draw Falls', () => {
+    expect(route.points.some(p => p.y > 0 && Math.hypot(p.x - DRAW_CARRY.path[3].x, p.z - DRAW_CARRY.path[3].z) < 1)).toBe(true);
     expect(route.points.some(p => p.y > 0 && Math.hypot(p.x - GATE_CARRY.path[3].x, p.z - GATE_CARRY.path[3].z) < 1)).toBe(true);
     for (const point of route.points) expect(point.y).toBeCloseTo(surfaceAt(point.x, point.z), 5);
     let checked = 0;
@@ -141,14 +145,15 @@ describe('the main route', () => {
         const z = a.z + ((b.z - a.z) * step) / Math.max(1, steps);
         if (terrainHeight(x, z) >= 0) {
           expect(damBlocks(x, z)).toBe(false);
-          expect(gateTrailDistance(x, z)).toBeLessThan(1);
+          expect(fallsBlock(x, z)).toBe(false);
+          expect(mainTrail(x, z)).toBeLessThan(1);
         }
         checked += 1;
       }
     }
     expect(checked).toBeGreaterThan(2000);
     // away from the landings (which are shallow by nature) it keeps to paddling water
-    const deep = route.points.filter((point, index) => gateTrailDistance(point.x, point.z) > 10 && route.stopAt.every((stop) => Math.abs(stop - index) > 8));
+    const deep = route.points.filter((point, index) => mainTrail(point.x, point.z) > 10 && route.stopAt.every((stop) => Math.abs(stop - index) > 8));
     const shallow = deep.filter((point) => terrainHeight(point.x, point.z) > -ROUTE_DEPTH);
     expect(shallow.length / deep.length).toBeLessThan(0.02);
   });
@@ -156,7 +161,7 @@ describe('the main route', () => {
   it('keeps to the middle of the water, as a paddler does, not hugging a shore', () => {
     // shoreGap is negative afloat: metres to the nearest shore. Measured 2026-12-08: the least 10.7 m, one in ten under
     // 27.6 m; a route that takes the shortest way hugs the shores (least 1.8 m, one in ten under 8.1 m).
-    const away = route.points.filter((point, index) => gateTrailDistance(point.x, point.z) > 16 && route.stopAt.every((stop) => Math.abs(stop - index) > 8));
+    const away = route.points.filter((point, index) => mainTrail(point.x, point.z) > 16 && route.stopAt.every((stop) => Math.abs(stop - index) > 8));
     const gaps = away.map((point) => -shoreGap(point.x, point.z)).sort((a, b) => a - b);
     expect(gaps[0]).toBeGreaterThan(6);
     expect(gaps[Math.floor(gaps.length * 0.1)]).toBeGreaterThan(18);

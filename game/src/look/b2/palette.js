@@ -618,7 +618,10 @@ void main(){
   float opacity = smoothstep(.33, .94, reach);
   vec3 wash = mix(uFogColor, vColor * uLight, .34);
   wash *= .866 + soft * .17 + .065 * smoothstep(.51, .62, wisp);
-  o0 = vec4(wash, opacity * .84 * .8);
+  if (vInfo.y > .9) {
+    float beam = max(0., 1. - abs(P.y - 6.) / 8.);
+    o0 = vec4(vec3(1.,.87,.57), opacity * .21 * beam * (1.-uDark));
+  } else o0 = vec4(wash, opacity * .84 * .8);
   return;
 #endif
   vec3 O = vObj;                       // every texture below rides on the object, not the world or the screen
@@ -956,7 +959,17 @@ void main(){
     // The pond is on a peat terrace above the lake. Break the sky colour
     // into the same short moving flecks as the water below. The front of
     // the dam runs in local +z, with longer strokes down the spill.
-    if (vInfo.z == ${KIND.POND}.) {
+    #ifndef ANIMAL
+    if (vInfo.z == ${KIND.CASCADE}.) {
+        float d = vL.y;
+        float cut = vnoise(vec2(vL.x * 2.4, d*.54 - uTime*2.8));
+        float streak = vnoise(vec2(vL.x * 14. + .5*cut, d*1.6 - uTime*7.));
+        float back = vnoise(vec2(vL.x * 3.6, d*.18));
+        float wash = .45*cut + .39*back + .16*streak;
+        vec3 flow = mix(vec3(.045,.204,.227),vec3(.38,.684,.656),smoothstep(.12,.56,wash));
+        float cream = smoothstep(.53,.67,wash+.12*(streak-.5)+.13*smoothstep(0.,5.,d));
+        c = mix(flow,vec3(.91,.962,.842),cream)*uLight;
+    } else if (vInfo.z == ${KIND.POND}.) {
       float falls = smoothstep(.13, .34, O.y);
       vec2 wash = O.xz * mix(vec2(.96, 7.4), vec2(13., 2.6), falls);
       float run = vnoise(wash + vec2(uTime * .27, -uTime * (.67 + 3.6 * falls)));
@@ -972,6 +985,12 @@ void main(){
       c = mix(c * (.85 + .23 * turn), vec3(.84,.99,.94) * uLight,
         max(ripple, (.65 + .27 * falls) * stroke) * (1. - smoothstep(19., 46., dist)));
     }
+    #endif
+  #endif
+  // Broad cloud shadows travel across the hills while sunlit gaps move down the slope.
+  #if defined(TERRAIN) || defined(CANOPY) || defined(UNDERGROWTH)
+    float lightGap = vnoise(P.xz * .013 + vec2(uTime * .026, -uTime * .014));
+    c *= mix(vec3(.76,.84,.93),vec3(1.07,1.045,1.),smoothstep(.31,.62,lightGap)) * day + (1. - day);
   #endif
   // pen hatching in the shadow tone, cut through the object so it stays put when the camera turns
   float hatch = (1. - bLo) * (1. - glow) * uHatch * fine * (1. - smoothstep(25., 150., dist));

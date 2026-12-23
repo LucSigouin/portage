@@ -103,7 +103,7 @@ const ATTACHMENT_LIST: AttachmentDefinition[] = [
     'Cook, boil water and stay warm without landing.', { station: 'fire' }),
   attachment('fishing_rig', 'Fishing rig', 'starboard_gunwale', 'centre', [0.5, 0.42, 0.2], [0, Math.PI / 2, 0],
     [amount('plank', 1), amount('rope', 2), amount('wire', 1)], ['hammer', 'fishing_rod'],
-    'Two set lines on the gunwale. Fishes while you are beached or asleep.'),
+    'Cast and reel from the canoe while afloat.'),
   attachment('outrigger_port', 'Port outrigger', 'port_float', 'centre', [-1.9, 0, 0], NO_ROTATION,
     OUTRIGGER_COST, ['hammer', 'saw'],
     'Gain one point of stability. The port deck also supports the plank chest.', { stabilityBonus: 1 }),

@@ -161,18 +161,18 @@ describe('rough water gates the regions', () => {
     expect(reach.canoe.waterLevel).toBe(0);
     expect(reach.statistics.fails).toBe(0);
 
-    // Through the Narrows: it was 100 s due north from 50 m inside, ending more than 250 m past the edge. Here from
-    // 40 m short of the door toward the Narrows' open water, and the same 250 m past the door asked.
+    // Aim for the Chute. The deepest open water is now in the Wide Side's return current.
+    const chute = { x: 420, z: -160 };
     const narrowsStart = INTO_NARROWS.start(40);
     const narrows = canoeAt(narrowsStart.x, narrowsStart.z, INTO_NARROWS.heading, 'outrigger_port', 'outrigger_starboard');
-    paddleToward(narrows, NARROWS, 100, { paddle: 1 });
+    paddleToward(narrows, chute, 100, { paddle: 1 });
     expect(INTO_NARROWS.past(narrows.canoe.position)).toBeGreaterThan(250);
     expect(regionAt(narrows.canoe.position.x, narrows.canoe.position.z).id).toBe('narrows');
     expect(narrows.canoe.waterLevel).toBe(0);
     expect(narrows.statistics.fails).toBe(0);
 
     const tooSoon = canoeAt(narrowsStart.x, narrowsStart.z, INTO_NARROWS.heading, 'outrigger_port');
-    const { events } = paddleToward(tooSoon, NARROWS, 240, { paddle: 1 });
+    const { events } = paddleToward(tooSoon, chute, 240, { paddle: 1 });
     expect(events.some((event) => event.type === 'capsized')).toBe(true);
   });
 

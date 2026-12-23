@@ -164,37 +164,3 @@ export class CrossingShore {
     this.paddle.geometry.dispose();
   }
 }
-
-/** The line a paddler trails: from the rig's aft rod down to a red float in the wake. Drawn in the canoe's own space. */
-export class TrailedLine {
-  readonly group = new THREE.Group();
-  private readonly float: THREE.Mesh;
-
-  constructor() {
-    this.group.name = 'trailed line';
-    this.group.visible = false;
-    const line = new Builder(6401);
-    line.tube([[2.55, 1.58, 0.1], [2.5, 0.95, 1.2], [2.42, 0.32, 2.5], [2.35, 0.03, 3.5]], 0.007, '#efe6cd', { steps: 14, ...PEN }, 4);
-    this.group.add(line.mesh());
-    const float = new Builder(6402);
-    float.sphere(0.12, '#c8402a', { pos: [0, 0.02, 0], kind: KIND.PAINT }, 9);
-    float.sphere(0.115, '#f7efda', { pos: [0, -0.03, 0], scale: [1, 0.8, 1], kind: KIND.PAINT }, 9);
-    float.beam([0, 0.1, 0], [0, 0.26, 0], 0.015, PAL.woodDark, PEN, 4);
-    this.float = float.mesh();
-    this.float.position.set(2.35, 0.02, 3.5);
-    this.group.add(this.float);
-  }
-
-  /** `hull` is the group the canoe is drawn in: its bow lies toward -z. The float bobs, and dips as a fish comes near. */
-  sync(state: GameState, hull: THREE.Object3D, time: number): void {
-    this.group.visible = state.canoe.lineOut === true;
-    if (!this.group.visible) return;
-    if (this.group.parent !== hull) hull.add(this.group);
-    const bite = Math.max(0, state.canoe.fishProgress - 0.85) / 0.15;
-    this.float.position.y = 0.02 + 0.03 * Math.sin(time * 2.3) - 0.12 * bite * Math.max(0, Math.sin(time * 7));
-  }
-
-  dispose(): void {
-    for (const child of this.group.children) if (child instanceof THREE.Mesh) child.geometry.dispose();
-  }
-}

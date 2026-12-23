@@ -5,6 +5,8 @@
  * number the island code gave. The old formulas are written out here, not imported, wherever the rules used to
  * work them out in place (discovery, the surf's open water, an island's area and shoreline).
  */
+import { fallsBed } from '../src/data/falls.ts';
+import { gateSurface } from '../src/data/gate.ts';
 import { describe, expect, it } from 'vitest';
 import { ISLANDS, ISLANDS_BY_ID, ISLAND_ARRIVAL_METRES, PLACES_BY_ID, TUNING, islandPlaceId, shoreDistance } from '../src/data/index.ts';
 import { placeShoreDistance } from '../src/data/places.ts';
@@ -116,8 +118,12 @@ describe('the country gives the island world\'s own answers', () => {
       expect(Math.abs(gap - exact), `at ${x.toFixed(1)}, ${z.toFixed(1)}`).toBeLessThan(3);
       if (Math.abs(exact) > 3) expect(gap > 0).toBe(exact > 0);
       if (exact < -3) {
-        afloat += 1;
-        expect(terrainHeight(x, z)).toBeLessThan(0);
+        const barrier = Math.max(gateSurface(x, z), fallsBed(x, z));
+        if (barrier > -.5) expect(terrainHeight(x, z)).toBeCloseTo(barrier, 0);
+        else {
+          afloat += 1;
+          expect(terrainHeight(x, z)).toBeLessThan(0);
+        }
       }
       if (exact > 3) expect(terrainHeight(x, z)).toBeGreaterThan(0);
     }

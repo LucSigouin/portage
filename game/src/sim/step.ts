@@ -27,6 +27,7 @@ import { updateChart } from './charted.ts';
 import { islandAt, landingBerth, regionAt, waterRoughnessAt, waveHeight } from './world.ts';
 import { drainPortageEnergy, releasePortage, standBesideCarry, stepPortage } from './portage.ts';
 import { stepCrossing } from './crossing.ts';
+import { stepRod } from './fishing.ts';
 import { stepLastAct } from './lastact.ts';
 
 /** The fixed simulation step, seconds. */
@@ -114,6 +115,7 @@ export function setConnected(state: GameState, playerId: PlayerId, connected: bo
   const player = state.players.find((candidate) => candidate.id === playerId);
   if (!player || player.connected === connected) return false;
   player.connected = connected;
+  delete player.fishing;
   player.paddling = false;
   player.bailing = false;
   player.exerting = false;
@@ -199,7 +201,6 @@ export function createGame(seed: number, options: GameOptions = {}): GameState {
       takingWater: false,
       swampWarned: false,
       rainProgress: 0,
-      fishProgress: 0,
     },
     weather: createWeather(),
     nodes: {},
@@ -256,7 +257,7 @@ function fixedStep(state: GameState, inputs: readonly (StepInput | undefined)[],
   // A conversation or a bed holds a player still. So does being away.
   const crew: CrewMember[] = state.players.map((player) => ({
     player,
-    input: player.dialogue || player.asleep || !player.connected ? NEUTRAL_INPUT : inputs[player.id] ?? NEUTRAL_INPUT,
+    input: player.fishing || player.dialogue || player.asleep || !player.connected ? NEUTRAL_INPUT : inputs[player.id] ?? NEUTRAL_INPUT,
   }));
   // The canoe is shared: it moves once, for everyone aboard.
   const aboard = crew.filter((member) => member.player.mode === 'canoe');
@@ -281,6 +282,7 @@ function fixedStep(state: GameState, inputs: readonly (StepInput | undefined)[],
   for (const { player, input } of crew) {
     // An away player's meters stand still.
     if (!player.connected) continue;
+    if (player.fishing) stepRod(state, player, player.fishing, deltaSeconds);
     let moving: boolean;
     if (player.mode === 'portage') {
       moving = carried;

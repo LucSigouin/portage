@@ -15,7 +15,7 @@ export const COUNTRY: LakeLayout = LAKE_LAYOUTS_BY_ID.c;
 /**
  * The name of this world in a save. Older maps need an explicit migration before loading. Raise the number whenever a place moves or the ground changes.
  */
-export const WORLD_ID = 'lakes-c-5';
+export const WORLD_ID = 'lakes-c-7';
 
 /** A hill a tall place stands on: a smooth dome added to the lake country's ground, never moving a shore. */
 export interface SeatRise {

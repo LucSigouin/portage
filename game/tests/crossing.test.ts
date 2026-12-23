@@ -1,4 +1,4 @@
-/** The authored crossing to Bell Dock (`sim/crossing.ts`), and the line trailed on the way (feedback 63 and 64). */
+/** The authored crossing to Bell Dock (`sim/crossing.ts`), and fishing on the way (feedback 63 and 64). */
 import { describe, expect, it } from 'vitest';
 import { CROSSING, SHORE_SIGHTS, TOMS_PADDLE } from '../src/data/crossing.ts';
 import { deserialize, serialize } from '../src/save/index.ts';
@@ -9,6 +9,7 @@ import {
 import type { GameState, StepInput } from '../src/sim/index.ts';
 import { createDeriveMemory, deriveLayerInputs } from '../src/audio/layers.ts';
 import { shoreGap } from '../src/sim/country.ts';
+import { castToBite, reelCatch } from './fishing-support.ts';
 import { newGame } from './support.ts';
 
 /** A canoe fit for Whitecap Lake, afloat at a point. */
@@ -134,13 +135,19 @@ describe('the loons and the wind', () => {
   it('comes back from a save, and a broken mark is dropped', () => {
     const state = fit(-130, 400, -1.6);
     state.loonsQuietAt = state.time;
-    state.canoe.lineOut = true;
+    Object.assign(state.canoe, { lineOut: true, fishProgress: .9 });
+    dispatch(state, { type: 'fish', action: 'start' });
     const back = deserialize(serialize(state, 1));
-    expect(back.ok && [back.state.loonsQuietAt, back.state.canoe.lineOut]).toEqual([state.loonsQuietAt, true]);
+    expect(back.ok && back.state.loonsQuietAt).toBe(state.loonsQuietAt);
+    if (back.ok) {
+      expect(back.state.canoe).not.toHaveProperty('lineOut');
+      expect(back.state.canoe).not.toHaveProperty('fishProgress');
+      expect(back.state.players[0].fishing).toBeUndefined();
+    }
     Object.assign(state, { loonsQuietAt: 'soon' });
     Object.assign(state.canoe, { lineOut: 'yes' });
     const mended = deserialize(serialize(state, 1));
-    expect(mended.ok && [mended.state.loonsQuietAt, mended.state.canoe.lineOut]).toEqual([undefined, undefined]);
+    expect(mended.ok && mended.state.loonsQuietAt).toBeUndefined();
   });
 });
 
@@ -188,50 +195,73 @@ describe('the headland’s shore', () => {
   });
 });
 
-describe('the trailed line', () => {
-  it('fishes under way at an easy pace, and not at a drift or a sprint', () => {
-    const at = (speed: number): number => {
-      const state = fit(-130, 400, -1.6);
-      expect(dispatch(state, { type: 'trail_line', out: true }).ok).toBe(true);
-      for (let tick = 0; tick < 300; tick += 1) {
-        state.canoe.speed = speed;
-        Object.assign(state.canoe.position, { x: -130, z: 400 });
-        step(state, { ...NEUTRAL_INPUT }, 1 / 60);
-      }
-      return state.canoe.fishProgress;
-    };
-    expect(at(3)).toBeGreaterThan(0.02);
-    expect(at(0)).toBe(0);
-    expect(at(6)).toBe(0);
+describe('the fishing rig', () => {
+  function start() {
+    const state = fit(-130, 400, -1.6);
+    dispatch(state, { type: 'fish', action: 'start' });
+    return state;
+  }
+
+  it('never catches fish by drifting or paddling', () => {
+    const state = fit(-130, 400, -1.6);
+    for (let i = 0; i < 210; i++) {
+      Object.assign(state.canoe.position, { x: -130, z: 400 });
+      run(state, 1, { paddle: 1 });
+    }
+    expect(state.canoe.cargo).toEqual([]);
+    expect(drainEvents(state).some(e => e.type === 'fish_caught')).toBe(false);
   });
 
-  it('lands a fish in the cargo', () => {
-    const state = fit(-130, 400, -1.6);
-    dispatch(state, { type: 'trail_line', out: true });
-    state.canoe.fishProgress = 0.999;
-    drainEvents(state);
-    run(state, 1, { paddle: 1 });
-    expect(state.canoe.cargo.find((stack) => stack.itemId === 'raw_fish')?.count).toBe(1);
-    expect(drainEvents(state).map((event) => event.type)).toContain('fish_caught');
+  it('lands exactly one fish after hooking and playing it', () => {
+    const state = start();
+    reelCatch(state);
+    expect(state.players[0].fishing?.phase).toBe('caught');
+    run(state, 2);
+    expect(state.canoe.cargo).toEqual([{ itemId: 'raw_fish', count: 1 }]);
+    expect(drainEvents(state).filter(e => e.type === 'fish_caught')).toHaveLength(1);
+  });
+
+  it('misses an unattended bite, snaps under constant strain and allows a retry', () => {
+    const state = start();
+    castToBite(state);
+    run(state, 2);
+    expect(state.players[0].fishing?.phase).toBe('missed');
+    dispatch(state, { type: 'fish', action: 'press' });
+    castToBite(state);
+    dispatch(state, { type: 'fish', action: 'press' });
+    run(state, 4);
+    expect(state.players[0].fishing?.phase).toBe('snapped');
+    expect(state.canoe.cargo).toEqual([]);
+    dispatch(state, { type: 'fish', action: 'press' });
+    reelCatch(state);
+    expect(state.players[0].fishing?.phase).toBe('caught');
+  });
+
+  it('halves the wait for a bite with Dad’s spoon', () => {
+    const a = start(), b = start();
+    b.quests.dads_spot_1.status = 'completed';
+    castToBite(a);
+    castToBite(b);
+    expect(b.players[0].fishing!.wait * 2).toBeCloseTo(a.players[0].fishing!.wait);
   });
 
   it('needs the rig, someone aboard and water under the hull, and comes in on a beach', () => {
     const bare = fit(-130, 400, -1.6, ['outrigger_port']);
-    expect(dispatch(bare, { type: 'trail_line', out: true })).toMatchObject({ reason: 'missing_requirements', missing: { attachments: ['fishing_rig'] } });
+    expect(dispatch(bare, { type: 'fish', action: 'start' })).toMatchObject({ reason: 'missing_requirements', missing: { attachments: ['fishing_rig'] } });
     const beached = fit(-130, 400, -1.6);
     beached.canoe.beached = true;
-    expect(dispatch(beached, { type: 'trail_line', out: true }).ok).toBe(false);
+    expect(dispatch(beached, { type: 'fish', action: 'start' }).ok).toBe(false);
     const walker = fit(-130, 400, -1.6);
     walker.players[0].mode = 'foot';
-    expect(dispatch(walker, { type: 'trail_line', out: true })).toMatchObject({ reason: 'not_aboard' });
+    expect(dispatch(walker, { type: 'fish', action: 'start' })).toMatchObject({ reason: 'not_aboard' });
     const state = fit(-130, 400, -1.6);
-    dispatch(state, { type: 'trail_line', out: true });
+    dispatch(state, { type: 'fish', action: 'start' });
     Object.assign(state.canoe.position, { x: -64, z: 450.5 });
     Object.assign(state.canoe, { beached: true, speed: 0 });
     step(state, { ...NEUTRAL_INPUT }, 1 / 60);
     expect(state.canoe.beached).toBe(true);
-    expect(state.canoe.lineOut).toBeUndefined();
-    dispatch(state, { type: 'trail_line', out: false });
-    expect(state.canoe.lineOut).toBeUndefined();
+    expect(state.players[0].fishing).toBeUndefined();
+    dispatch(state, { type: 'fish', action: 'leave' });
+    expect(state.players[0].fishing).toBeUndefined();
   });
 });

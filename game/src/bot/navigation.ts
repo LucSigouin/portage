@@ -3,14 +3,15 @@
  * grid over the water for the canoe, and a fine grid over one island for
  * walking. Both read the same terrain and region functions the game uses.
  */
+import { riverBlocked } from '../sim/river.ts';
 import type { IslandId } from '../data/types.ts';
 import { NODES_BY_ISLAND } from '../data/nodes.ts';
 import { TUNING } from '../data/tuning.ts';
 import { ISLANDS, REGIONS, START } from '../data/world.ts';
 import { approachTo, bodyBlocked, freeSpotNear, groundHeight, regionAt, terrainHeight } from '../sim/index.ts';
-import { COUNTRY_BOX, bushEdge, placeGround, placeLanding } from '../sim/country.ts';
+import { COUNTRY_BOX, bushEdge, oneWayCurrent, placeGround, placeLanding } from '../sim/country.ts';
 import { bushStops } from '../sim/foot.ts';
-import { GATE_CARRY } from '../data/gate.ts';
+import { MAIN_CARRIES } from '../data/falls.ts';
 import { COUNTRY } from '../data/country.ts';
 import type { LakePortage } from '../data/lakes.ts';
 
@@ -158,7 +159,7 @@ function buildWaterGrid(): WaterGrid {
     const region = regionAt(centre.x, centre.z);
     grid.roughness[index] = region.roughness;
     grid.fog[index] = region.fogWall ? 1 : 0;
-    let open = terrainHeight(centre.x, centre.z) < -1.5;
+    let open = !riverBlocked(centre.x, centre.z, 3.2) && terrainHeight(centre.x, centre.z) < -1.5;
     for (let step = 0; open && step < 8; step += 1) {
       const angle = (step / 8) * 2 * Math.PI;
       open = terrainHeight(centre.x + Math.sin(angle) * WATER_CLEARANCE, centre.z - Math.cos(angle) * WATER_CLEARANCE) < -0.8;
@@ -183,6 +184,18 @@ function cellAllowed(grid: WaterGrid, index: number, limits: Seaworthiness): boo
   return grid.open[index] === 1 && grid.roughness[index] <= limits.stability && (grid.fog[index] === 0 || limits.fogGear);
 }
 
+function withCurrent(x: number, z: number, dx: number, dz: number): boolean {
+  const flow = oneWayCurrent(x, z, ROUTE_ROOM);
+  return !flow || dx * flow.x + dz * flow.z >= 0;
+}
+
+function waterStep(grid: WaterGrid, from: number, to: number, limits: Seaworthiness): boolean {
+  if (!cellAllowed(grid, to, limits)) return false;
+  const a = waterCellCentre(from);
+  const b = waterCellCentre(to);
+  return withCurrent(a.x, a.z, b.x - a.x, b.z - a.z) && withCurrent(b.x, b.z, b.x - a.x, b.z - a.z);
+}
+
 /** Marks in `reached` every cell joined to `from` by the four ways through cells `limits` allows. -1 or a marked cell: nothing. */
 function floodWater(grid: WaterGrid, limits: Seaworthiness, reached: Uint8Array, from: number): void {
   if (from === -1 || reached[from] === 1) return;
@@ -197,7 +210,7 @@ function floodWater(grid: WaterGrid, limits: Seaworthiness, reached: Uint8Array,
       const nextRow = row + stepRow;
       if (nextColumn < 0 || nextRow < 0 || nextColumn >= WATER_COLUMNS || nextRow >= WATER_ROWS) continue;
       const next = nextRow * WATER_COLUMNS + nextColumn;
-      if (reached[next] === 1 || !cellAllowed(grid, next, limits)) continue;
+      if (reached[next] === 1 || !waterStep(grid, current, next, limits)) continue;
       reached[next] = 1;
       stack.push(next);
     }
@@ -205,9 +218,18 @@ function floodWater(grid: WaterGrid, limits: Seaworthiness, reached: Uint8Array,
 }
 
 /** Nearest open, allowed water cell to a point, or -1. */
-function nearestWaterCell(grid: WaterGrid, point: Point, limits: Seaworthiness): number {
+function nearestWaterCell(grid: WaterGrid, point: Point, limits: Seaworthiness, end?: 'start' | 'goal'): number {
+  // A cell centre just upstream can be unreachable even from inside its own cell.
+  const flow = end && oneWayCurrent(point.x, point.z);
+  const usable = (index: number): boolean => {
+    if (!cellAllowed(grid, index, limits)) return false;
+    if (!flow) return true;
+    const centre = waterCellCentre(index);
+    const along = (centre.x - point.x) * flow.x + (centre.z - point.z) * flow.z;
+    return end === 'start' ? along >= 0 : along <= 0;
+  };
   const origin = waterCellAt(point);
-  if (cellAllowed(grid, origin, limits)) return origin;
+  if (usable(origin)) return origin;
   const column = origin % WATER_COLUMNS;
   const row = Math.floor(origin / WATER_COLUMNS);
   let best = -1;
@@ -220,7 +242,7 @@ function nearestWaterCell(grid: WaterGrid, point: Point, limits: Seaworthiness):
         const nextRow = row + stepRow;
         if (nextColumn < 0 || nextRow < 0 || nextColumn >= WATER_COLUMNS || nextRow >= WATER_ROWS) continue;
         const index = nextRow * WATER_COLUMNS + nextColumn;
-        if (!cellAllowed(grid, index, limits)) continue;
+        if (!usable(index)) continue;
         const centre = waterCellCentre(index);
         const distance = Math.hypot(centre.x - point.x, centre.z - point.z);
         if (distance < bestDistance) {
@@ -252,7 +274,7 @@ export function clearWater(from: Point, to: Point, limits: Seaworthiness, room =
   for (let step = 0; step <= steps; step += 1) {
     const x = from.x + ((to.x - from.x) * step) / steps;
     const z = from.z + ((to.z - from.z) * step) / steps;
-    if (terrainHeight(x, z) > -1.2) return false;
+    if (!withCurrent(x, z, to.x - from.x, to.z - from.z) || riverBlocked(x, z, Math.max(3.2, room)) || terrainHeight(x, z) > -1.2) return false;
     if (room > 0 && (terrainHeight(x + sideX, z + sideZ) > -0.8 || terrainHeight(x - sideX, z - sideZ) > -0.8)) return false;
     const region = regionAt(x, z);
     if (region.roughness > limits.stability || (region.fogWall && !limits.fogGear)) return false;
@@ -266,10 +288,10 @@ export function clearWater(from: Point, to: Point, limits: Seaworthiness, room =
  */
 export function findWaterPath(from: Point, to: Point, limits: Seaworthiness): Point[] | null {
   const grid = getWaterGrid();
-  const start = nearestWaterCell(grid, from, limits);
-  const goal = nearestWaterCell(grid, to, limits);
+  const start = nearestWaterCell(grid, from, limits, 'start');
+  const goal = nearestWaterCell(grid, to, limits, 'goal');
   if (start === -1 || goal === -1) return null;
-  const cells = searchGrid(WATER_COLUMNS, WATER_ROWS, start, goal, (_, next) => cellAllowed(grid, next, limits));
+  const cells = searchGrid(WATER_COLUMNS, WATER_ROWS, start, goal, (from, next) => waterStep(grid, from, next, limits));
   if (!cells) return null;
   const points = [...cells.map(waterCellCentre), to];
   // Pull the route tight: skip every waypoint that can be bypassed in a straight run.
@@ -315,7 +337,7 @@ let islandAccess: Record<IslandId, IslandAccess> | null = null;
 /**
  * For every island: the least seaworthy canoe that can still reach its
  * landing from where the game starts afloat. Worked out from the real terrain and each lake's region
- * by flooding the water grid at each stability level, including the mandatory carry at The Gate.
+ * by flooding the water grid at each stability level, including the main carries at The Gate and Draw Falls.
  */
 export function getIslandAccess(): Record<IslandId, IslandAccess> {
   if (islandAccess) return islandAccess;
@@ -333,8 +355,10 @@ export function getIslandAccess(): Record<IslandId, IslandAccess> {
     if (start === -1) continue;
     const reached = new Uint8Array(WATER_COLUMNS * WATER_ROWS);
     floodWater(grid, limits, reached, start);
-    const near = GATE_CARRY.path[0], far = GATE_CARRY.path[GATE_CARRY.path.length - 1];
-    if (reached[nearestWaterCell(grid, near, limits)]) floodWater(grid, limits, reached, nearestWaterCell(grid, far, limits));
+    for (const { path } of MAIN_CARRIES) {
+      const near = nearestWaterCell(grid, path[0], limits);
+      if (reached[near]) floodWater(grid, limits, reached, nearestWaterCell(grid, path[path.length - 1], limits));
+    }
     for (const definition of ISLANDS) {
       if (result[definition.id]) continue;
       const approach = placeLanding(definition.id).approach;
@@ -688,7 +712,7 @@ export interface CarryCrossing {
 
 /**
  * The carry to cross next on the way from one point on the water to another, or null when the two are on the same
- * water (or no carry joins them). Off a side lake first; then onto the side lake the destination is on.
+ * water or no chain of carries joins them).
  */
 export function carryBetween(from: Point, to: Point): CarryCrossing | null {
   const here = waterPartAt(from);
@@ -697,19 +721,23 @@ export function carryBetween(from: Point, to: Point): CarryCrossing | null {
   const crossing = (link: LakePortage, forward: boolean): CarryCrossing => ({
     link, forward, trail: forward ? [...link.path] : [...link.path].reverse(),
   });
-  // Prefer the direct Button–Fishhook crossing in either direction. To
-  // leave either lake for the main chain, use its original short carry.
-  for (const link of CARRIES) {
-    const start = waterPartAt(link.path[0]!);
-    const end = waterPartAt(link.path[link.path.length - 1]!);
-    if (start === here && end === there) return crossing(link, true);
-    if (end === here && start === there) return crossing(link, false);
+  // Search by number of carries. Prefer the main line on a tie, while
+  // keeping the direct Button–Fishhook shortcut between the side lakes.
+  const queue = [{ part: here, first: null as CarryCrossing | null }];
+  const seen = new Set([here]);
+  for (const { part, first } of queue) {
+    for (const link of [...MAIN_CARRIES, ...CARRIES]) {
+      const start = waterPartAt(link.path[0]);
+      const end = waterPartAt(link.path[link.path.length - 1]);
+      if (part !== start && part !== end) continue;
+      const next = part === start ? end : start;
+      if (next < 0 || seen.has(next)) continue;
+      const step = first ?? crossing(link, part === start);
+      if (next === there) return step;
+      seen.add(next);
+      queue.push({ part: next, first: step });
+    }
   }
-  for (const link of CARRIES) {
-    if (COUNTRY.mainLine.includes(link.from) && waterPartAt(link.path[link.path.length - 1]!) === here) return crossing(link, false);
-  }
-  if (here === waterPartAt(START.canoe)) return crossing(GATE_CARRY, true);
-  if (there === waterPartAt(START.canoe)) return crossing(GATE_CARRY, false);
   return null;
 }
 
@@ -767,7 +795,7 @@ export function getCarryAccess(): Partial<Record<IslandId, IslandAccess>> {
     // Over every carry whose one end the canoe reaches, onto the water at its other end, until no carry opens more.
     for (let opened = true; opened;) {
       opened = false;
-      for (const link of [GATE_CARRY, ...CARRIES]) {
+      for (const link of [...MAIN_CARRIES, ...CARRIES]) {
         const ends = [nearestWaterCell(grid, link.path[0]!, limits), nearestWaterCell(grid, link.path[link.path.length - 1]!, limits)];
         if (ends[0] === -1 || ends[1] === -1 || reached[ends[0]] === reached[ends[1]]) continue;
         flood(reached[ends[0]] === 1 ? ends[1] : ends[0]);

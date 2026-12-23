@@ -1133,7 +1133,7 @@ export const EVENT_CUES: EventCueTable = {
   spoken: null,
   lantern_toggled: (event) => ({ cue: event.lit ? 'lantern_lit' : 'lantern_out' }),
   sail_changed: (event) => ({ cue: event.raised ? 'sail_raised' : 'sail_lowered' }),
-  line_trailed: 'scavenge_splash',
+  float_splash: 'scavenge_splash',
   paddle_found: 'quest_ready',
   rain_collected: 'rain_collected',
   fish_caught: 'fish_caught',

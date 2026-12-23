@@ -111,7 +111,8 @@ export function paintedShader(source: string): string {
   out = out.replace(PAINT_LINES.edge, `${PAINT_LINES.edge.slice(0, -1)} + (painted ? .09 : 0.);`);
   out = out.replace(PAINT_LINES.tones, `${PAINT_LINES.tones}${PAINTED_TONES}`);
   out = out.replace(PAINT_LINES.hatch, '  float hatch = (painted ? .55 : 1.) * (1. - bLo)');
-  return out;
+  // The animal shader uses material 17 for fur. The world uses it for pond foam.
+  return '#define ANIMAL\n' + out;
 }
 
 /** A pair of materials, plain and mirrored, of these shaders and uniforms (as `palette.js` makes them). */

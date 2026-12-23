@@ -10,6 +10,7 @@ import type { NodeDefinition } from '../src/data/index.ts';
 import { dispatch, selectInteractable } from '../src/sim/index.ts';
 import type { GameState } from '../src/sim/index.ts';
 import { completeHarvest } from '../src/sim/interact.ts';
+import { reelCatch } from './fishing-support.ts';
 import { build, floatCanoeAt, give, newGame, teleportToNode } from './support.ts';
 
 const NEVERS = ['beacon_lamp', 'cache', 'message_bottle', 'wreck_buoy'];
@@ -63,7 +64,7 @@ describe('refills every ten minutes, except the nevers', () => {
     },
   );
 
-  it('offers a spot again on the minute: a driftwood pile, and a fishing spot from the canoe', () => {
+  it('offers a spot again on the minute: a driftwood pile, and a fishing spot', () => {
     const state = anythingGoes();
     teleportToNode(state, 'home_knoll.driftwood_pile.1');
     expect(dispatch(state, { type: 'scavenge' }).ok).toBe(true);
@@ -79,6 +80,7 @@ describe('refills every ten minutes, except the nevers', () => {
     state.players[0].selectedTool = 'fishing_rod';
     expect(selectInteractable(state)).toMatchObject({ nodeId: fishing.id, available: true });
     expect(dispatch(state, { type: 'scavenge' }).ok).toBe(true);
+    reelCatch(state);
     const fished = state.time;
     state.time = fished + 599;
     const waiting = selectInteractable(state);

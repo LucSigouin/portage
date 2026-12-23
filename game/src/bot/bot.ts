@@ -19,14 +19,15 @@ import {
 } from '../data/index.ts';
 import {
   FIXED_STEP, NEUTRAL_INPUT, bearingBetween, bearingDifference, createGame, crossingBeat, dispatch, drainEvents, freeSpotNear,
-  islandLanding, nearestIsland, regionAt, selectActiveQuests, selectCanoeStats, selectDialogue, selectInteractable,
+  hullGrounding, islandLanding, nearestIsland, regionAt, selectActiveQuests, selectCanoeStats, selectDialogue, selectInteractable,
   selectInventory, selectTimeOfDay, step, terrainHeight,
 } from '../sim/index.ts';
 import type { Command, CommandResult, GameState, StepInput } from '../sim/index.ts';
 import { isWildNodeId, wildIndex, wildNodesOn } from '../sim/gathering.ts';
+import { pulling } from '../sim/fishing.ts';
 import { distanceToHull } from '../sim/interact.ts';
 import { portageSpeed } from '../sim/portage.ts';
-import { GATE_CARRY } from '../data/gate.ts';
+import { MAIN_CARRIES } from '../data/falls.ts';
 import { DADS_SPOT_QUESTS } from '../data/quests.ts';
 import { campTargetClear } from '../sim/camp.ts';
 import { CAMP_COSTS } from '../data/camp.ts';
@@ -661,8 +662,20 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
           throw new BotStuck(`cannot use ${node.id}: ${JSON.stringify(target)}`);
         }
       }
-      // One press and it is done.
       must({ type: 'scavenge' });
+      if (player.fishing) {
+        const rod = player.fishing;
+        must({ type: 'fish', action: 'press' });
+        while (rod.phase === 'power' && rod.power < .7) yield NEUTRAL_INPUT;
+        must({ type: 'fish', action: 'release' });
+        while (rod.phase === 'cast' || rod.phase === 'wait') yield NEUTRAL_INPUT;
+        must({ type: 'fish', action: 'press' });
+        while (player.fishing && rod.phase === 'fight') {
+          if (rod.held === pulling(rod)) must({ type: 'fish', action: rod.held ? 'release' : 'press' });
+          yield NEUTRAL_INPUT;
+        }
+        must({ type: 'fish', action: 'leave' });
+      }
     }
     yield NEUTRAL_INPUT;
     // Loot that did not fit stays on the node: stow, make room, pick it up.
@@ -756,8 +769,13 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
   function* backOff(seconds: number, metres = 9): Generator<StepInput> {
     if (canoe.sailRaised) send({ type: 'set_sail', raised: false });
     const start = { x: canoe.position.x, z: canoe.position.z };
+    // After washing back to a portage launch it can be the stern on
+    // shore. Push the hull towards whichever end has deeper water.
+    const depth = (d: number) => hullGrounding(start.x + d * Math.sin(canoe.heading),
+      start.z - d * Math.cos(canoe.heading), canoe.heading, canoe.hullTier);
+    const paddle = depth(.5) < depth(-.5) ? 1 : -1;
     for (let tick = 0; tick < seconds * 60 && distance(canoe.position, start) < metres; tick += 1) {
-      yield { ...NEUTRAL_INPUT, paddle: -1 };
+      yield { ...NEUTRAL_INPUT, paddle };
     }
   }
 
@@ -1077,9 +1095,9 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
     must({ type: 'portage_set_down' });
     log(`set the canoe down ${canoe.beached ? 'on the shore' : 'afloat'} at the end of ${link.id}`);
     yield NEUTRAL_INPUT;
-    // No pickup at The Gate. Keep materials earmarked for the
+    // No pickup along the main carries. Keep materials earmarked for the
     // next camp instead of discarding them to empty the backpack.
-    if (link !== GATE_CARRY) stow();
+    if (!MAIN_CARRIES.includes(link)) stow();
     scoopWater();
     // The weather may have turned while it carried: a storm is waited out on the shore, beside the canoe.
     yield* waitForWeather(onward, true);

@@ -321,7 +321,9 @@ describe('saves of the lake country', () => {
     expect(loaded.ok, loaded.ok ? '' : loaded.reason).toBe(true);
     if (!loaded.ok) return;
     expect(loaded.migratedFrom).toBeNull();
-    expect(loaded.state).toEqual({ ...JSON.parse(LAKE_SAVES[name]!).state, worldId: WORLD_ID });
+    const saved = JSON.parse(LAKE_SAVES[name]!).state;
+    delete saved.canoe.fishProgress;
+    expect(loaded.state).toEqual({ ...saved, worldId: WORLD_ID });
     const storage = new FakeStorage();
     storage.setItem(`${SAVE_KEY_PREFIX}1`, LAKE_SAVES[name]!);
     const store = createSaveStore(storage, () => 1000);
@@ -451,6 +453,7 @@ describe('portable camp saves', () => {
     const old = JSON.parse(beforeCamp);
     expect(old.version).toBe(8);
     expect(old.state).not.toHaveProperty('camp');
+    delete old.state.canoe.fishProgress;
     const loaded = deserialize(beforeCamp);
     expect(loaded).toEqual({
       ok: true, savedAt: old.savedAt, migratedFrom: 8, state: { ...old.state, version: SAVE_VERSION, worldId: WORLD_ID, camp: [] },
@@ -887,7 +890,7 @@ describe('a save of the beta before the side lakes (versions 6 and 7)', () => {
   it('the version 7 journey stamped with today\'s version is refused for its world: the side lakes moved Trout Dam', () => {
     const old = JSON.parse(OLD['./fixtures/beta-v7-seed7-min012.json']!);
     expect(old.state.worldId).toBe('lakes-c-2');
-    expect(WORLD_ID).toBe('lakes-c-5');
+    expect(WORLD_ID).toBe('lakes-c-7');
     const stamped = JSON.stringify({ ...old, version: SAVE_VERSION, state: { ...old.state, version: SAVE_VERSION } });
     expect(deserialize(stamped)).toEqual({ ok: false, reason: 'other_world' });
   });

@@ -8,7 +8,7 @@
  * in the same tables, and where each kind stands from the game's own placing of them (`src/sim/gathering.ts`).
  *
  * Three facts live in the game's code rather than its tables: the gear a new game starts with, the water the
- * bailing can scoops from the lake, and what the rain catcher, fishing rig and planter add by themselves. They are
+ * bailing can scoops from the lake, and what the rain catcher and planter add by themselves. They are
  * named once below, and `tests/viewer/guide.test.ts` holds each one against the running simulation.
  */
 import {
@@ -31,7 +31,6 @@ export const LAKE_WATER: { tool: ToolId; itemId: ItemId } = { tool: 'bailing_can
 /** Attachments that add to the cargo by themselves (`updatePassiveAttachments` in `src/sim/survival.ts`). */
 export const ABOARD: readonly { attachmentId: AttachmentId; itemId: ItemId; count: number; when: string }[] = [
   { attachmentId: 'rain_catcher', itemId: 'clean_water', count: 1, when: `every ${TUNING.canoe.rainCatcherSecondsPerWater} s of rain` },
-  { attachmentId: 'fishing_rig', itemId: 'raw_fish', count: 1, when: `every ${TUNING.canoe.fishingRigSecondsPerFish} s while the canoe is beached` },
   { attachmentId: 'planter', itemId: 'berries', count: TUNING.canoe.planterBerries, when: 'each dawn' },
   { attachmentId: 'planter', itemId: 'cattail_root', count: TUNING.canoe.planterRoots, when: 'each dawn' },
 ];

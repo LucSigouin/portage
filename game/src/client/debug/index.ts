@@ -46,6 +46,7 @@ export function applyDebugParameters(app: App, parameters: DebugParameters): voi
       if (parameters.cam) app.camera.setOrbit({ distance: parameters.cam.distance, pitch: parameters.cam.pitch, ...(parameters.cam.yaw === null ? {} : { yaw: subject.heading + parameters.cam.yaw }) });
       session.frozen = !parameters.live;
     }
+    if (parameters.shot === 'fishing' || parameters.shot === 'bank') return;
     const lead = shot.state?.players[0];
     const where = !lead || (parameters.shot !== 'place' && parameters.shot !== 'at') ? '' : ` ${lead.mode === 'canoe' ? 'afloat' : 'on foot'} at ${lead.position.x.toFixed(0)}, ${lead.position.z.toFixed(0)}`;
     lines.push(`shot: ${parameters.shot}${where}${!shot.state ? '' : parameters.live ? ' (live)' : ' (held still)'}`);

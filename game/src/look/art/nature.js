@@ -120,7 +120,7 @@ function roots(b, id, origin, width, col, lod, spruce = false) {
     );
   }
 }
-function pine(b, lod) {
+export function pine(b, lod) {
   const rand = b.rand,
     wood = nextId();
   const spine = [
@@ -295,7 +295,7 @@ function fir(b, lod, variant = 0) {
   }
 }
 const pale = '#f1e7d6';
-function birch(b, lod) {
+export function birch(b, lod) {
   const r = b.rand,
     bark = nextId();
   const trunks = [

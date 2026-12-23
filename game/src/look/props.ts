@@ -8,6 +8,7 @@
  * To add a prop: add its kind to scatter.ts, a builder to `PROP_BUILDERS`, and
  * a rule that places it.
  */
+import { fallsBlock } from '../data/falls.ts';
 import * as THREE from 'three';
 import { KIND } from './b2/detail.js';
 import { distantTree } from './art/nature.js';
@@ -298,7 +299,7 @@ export function buildShoreForest(): { mesh: THREE.InstancedMesh; x: number; z: n
           const gap = shoreGap(x, z);
           if (gap < SHORE_FOREST_BAND.from || gap > SHORE_FOREST_BAND.to || placeAt(x, z) !== null) continue;
           const height = terrainHeight(x, z);
-          if (height > 1) transforms.push({ x, y: height - 0.3, z, yaw, scale });
+          if (height > 1 && !fallsBlock(x, z, 3)) transforms.push({ x, y: height - 0.3, z, yaw, scale });
         }
       }
       if (transforms.length === 0) continue;
