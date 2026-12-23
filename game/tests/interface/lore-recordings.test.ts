@@ -4,6 +4,7 @@ import { questCardText } from '../../src/client/viewmodels/questwords.ts';
 import { BOTTLE_IDS, JAR_REACTIONS, NOTE_ORDER, noteOf } from '../../src/data/bottles.ts';
 import { CAST } from '../../src/data/cast.ts';
 import { NPCS } from '../../src/data/dialogue.ts';
+import { REPLY_LINES } from '../../src/data/replyvoices.ts';
 import { PILOT_PAGES } from '../../src/data/pilot.ts';
 import { fillPlaceWords, placeWordsOf, QUEST_LIST, QUEST_WORDS } from '../../src/data/quests.ts';
 import { lineReading } from '../../src/interface/readingButton.ts';
@@ -61,6 +62,11 @@ it('pairs every story with the recording of its displayed words', async () => {
     printed.set(id, text);
   }
   for (const npc of Object.values(NPCS)) for (const line of Object.values(npc.nodes)) checkLine(line.text);
+  for (const { id, text } of REPLY_LINES) {
+    const recording = recordings.find(track => track.id === id);
+    expect(recording?.voice_id, id).toBe(player.voice_id);
+    printed.set(id, text);
+  }
   for (const { id } of QUEST_LIST) {
     const script = QUEST_WORDS[id].description;
     const places = placeWordsOf(script);

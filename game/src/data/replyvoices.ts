@@ -1,9 +1,8 @@
 /**
  * The player's own answers in a talk, read out loud (feedback 65).
  *
- * The same words have one recording wherever they are said. Its name is the first place they are found: survivor,
- * page, and which answer on the page. `RECORDED_REPLIES` lists the ones whose file is in `public/lore/`: an answer
- * that is not there is passed over in silence, and the survivor's next line starts at once.
+ * The same words share a recording wherever they are said. Its name comes from the first occurrence in the
+ * dialogue tree, using the survivor, page and option number. The lore tests check the script and MP3 together.
  */
 import { NPCS } from './dialogue.ts';
 
@@ -27,8 +26,8 @@ export const REPLY_LINES: readonly ReplyLine[] = (() => {
 
 const ids = new Map(REPLY_LINES.map((line) => [line.text, line.id]));
 
-/** The answers with a recording. None yet: the words to record are in `docs/lore/replies-to-record.md`. */
-export const RECORDED_REPLIES: ReadonlySet<string> = new Set<string>([]);
+/** Josh voices every scripted reply, just as he does the player's notes in Tom's jars. */
+export const RECORDED_REPLIES: ReadonlySet<string> = new Set(ids.values());
 
 export function replyRecording(text: string, recorded: ReadonlySet<string> = RECORDED_REPLIES): string | null {
   const id = ids.get(text);

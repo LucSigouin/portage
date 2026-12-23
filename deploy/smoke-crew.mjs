@@ -15,7 +15,7 @@ if (!base || !/^https?:\/\/.+\/$/.test(base)) {
 const SMALL = { width: 800, height: 450 };
 const CODE_SHOWN = /^[FHJKLMQRTWXY34679]{3}-[FHJKLMQRTWXY34679]{3}$/;
 const problems = [];
-const browser = await chromium.launch({ headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const browser = await chromium.launch({ headless: true, args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
 
 async function arrive(address, who) {
   const context = await browser.newContext({ viewport: SMALL, deviceScaleFactor: 1, permissions: ['clipboard-read', 'clipboard-write'] });

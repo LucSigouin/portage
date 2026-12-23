@@ -2,6 +2,16 @@
 import type { ChangelogPanelBody } from '../client/viewmodels/changelog.ts';
 export const betaReleases: ChangelogPanelBody['releases'] = [
   {
+    "version": "1.0.933",
+    "date": "Dec 22, 2026",
+    "title": "Your side of the conversation",
+    "itemId": "pilot_compass",
+    "notes": [
+      "Hear all 67 of your replies in the same voice that answers Tom’s letters.",
+      "In co-op, a crewmate’s reply and the answer that follows now play in order when a jar is being read."
+    ]
+  },
+  {
     "version": "1.0.932",
     "date": "Dec 22, 2026",
     "title": "More to do on the water",

@@ -79,8 +79,8 @@ const all = window.portageLore.recordings
 const player = el('player'), group = el('group'), search = el('search'), list = el('list')
 const clock = seconds => Math.floor(Math.round(seconds)/60)+':'+String(Math.round(seconds)%60).padStart(2,'0')
 let current = all[0], tracks = all
-for (const name of new Set(all.map(track=>track.group))) group.add(new Option(name,name))
-el('count').textContent=all.length+' recordings · '+clock(all.reduce((n,t)=>n+t.seconds,0))
+const initialGroup = new URLSearchParams(location.search).get('group')
+for (const name of new Set(all.map(track=>track.group))) group.add(new Option(name,name,false,name===initialGroup))
 function update(){
   for (const b of list.querySelectorAll('button')) b.setAttribute('aria-current', String(b.dataset.id===current.id))
   const position=tracks.indexOf(current)
@@ -91,8 +91,9 @@ function choose(track, play){
   if (!track) return
   current=track
   player.src='../../game/public/lore/'+track.file
-  el('title').textContent=track.title
-  el('detail').textContent=track.group+'  /  '+track.detail
+  const reply=track.id.startsWith('reply_')
+  el('title').textContent=reply ? track.detail : track.title
+  el('detail').textContent=reply ? track.group : track.group+'  /  '+track.detail
   const performers = [track.thought, track, track.reply, track.quote].filter(Boolean)
   el('cast').textContent=performers.map(t=>t.voice || window.portageLore.voice).join(' & ')+' · '+
     [...new Set(performers.map(t=>t.provider || window.portageLore.provider))].join(' & ')
@@ -108,6 +109,7 @@ function move(step,play){
 function show(){
   const query=search.value.toLowerCase().trim().replaceAll('’',"'")
   tracks=all.filter(t=>(!group.value||t.group===group.value)&&[t.title,t.text,t.detail].join(' ').toLowerCase().replaceAll('’',"'").includes(query))
+  el('count').textContent=tracks.length+(tracks.length===1?' recording':' recordings')+' · '+clock(tracks.reduce((n,t)=>n+t.seconds,0))
   list.replaceChildren()
   for (const [i,t] of tracks.entries()){
     const b=document.createElement('button')
@@ -134,7 +136,7 @@ el('prev').onclick=()=>move(-1,!player.paused)
 el('next').onclick=()=>move(1,!player.paused)
 player.onended=()=>{if(!player.muted && el('continuous').checked && !el('next').disabled)move(1,true)}
 show()
-choose(current,false)
+choose(tracks[0],false)
 </script>
 </body>
 </html>

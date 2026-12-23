@@ -9,7 +9,7 @@ import type { Session } from '../../game/src/client/session.ts';
 
 const BASE = process.env.PORTAGE_URL ?? 'http://localhost:5220';
 const SHOTS = process.env.PORTAGE_SHOTS ?? '';
-type Lake = Window & { portage: { session: Session }; tom?: HTMLMediaElement; asked: string[] };
+type Lake = Window & { portage: { session: Session }; tom?: HTMLMediaElement; asked: string[]; finished: string[] };
 
 test.use({ viewport: { width: 1280, height: 720 }, launchOptions: { args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] } });
 test.setTimeout(90_000);
@@ -20,10 +20,15 @@ async function open(page: Page, query: string): Promise<string[]> {
   await page.addInitScript(() => {
     const play = HTMLMediaElement.prototype.play;
     (window as unknown as Lake).asked = [];
+    (window as unknown as Lake).finished = [];
     HTMLMediaElement.prototype.play = function () {
       if (this.src.includes('/lore/')) {
-        (window as unknown as Lake).tom = this;
-        (window as unknown as Lake).asked.push(this.src.split('/').at(-1)!.replace('.mp3', ''));
+        const lake = window as unknown as Lake;
+        if (lake.tom !== this) {
+          this.addEventListener('ended', () => lake.finished.push(this.src.split('/').at(-1)!), true);
+          lake.tom = this;
+        }
+        lake.asked.push(this.src.split('/').at(-1)!.replace('.mp3', ''));
       }
       return play.call(this);
     };
@@ -54,7 +59,7 @@ test('a talk speaks by itself, moves on with the answers, and stops when the pla
   await expect(card.locator('b')).toHaveText(speaker!);
   await expect(page.locator('.iw-panel-dialogue [data-trip-reading]')).toHaveAccessibleName(/^Pause/);
   await shot(page, 'voice-talk');
-  // An answer that goes on to another page: that page is read next.
+  // The player's recording plays in full before Odile's next page.
   const moved = await page.evaluate(() => {
     const { session } = (window as unknown as Lake).portage;
     const before = session.game!.players[0]!.dialogue!.nodeId;
@@ -62,7 +67,11 @@ test('a talk speaks by itself, moves on with the answers, and stops when the pla
     return session.game!.players[0]!.dialogue?.nodeId !== before;
   });
   expect(moved).toBe(true);
-  await expect.poll(async () => (await asked(page)).at(-1)).not.toBe(first);
+  expect(first).toBe('odile_meet');
+  await expect.poll(async () => (await asked(page)).slice(-2), { timeout: 15_000 })
+    .toEqual(['reply_odile_meet_1', 'odile_welcome']);
+  expect(await page.evaluate(() => (window as unknown as Lake).finished)).toContain('reply_odile_meet_1.mp3');
+  await expect(card.locator('b')).toHaveText(speaker!);
   await page.keyboard.press('Escape');
   await expect(card).toBeHidden();
   expect((await voice(page))!.paused).toBe(true);

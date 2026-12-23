@@ -75,8 +75,13 @@ export const VOICES_WAITING = 3;
 export function admitVoice<Line extends VoiceLine>(current: Line | null, waiting: readonly Line[], line: Line): { now: boolean; waiting: Line[] } {
   const same = (other: Line): boolean => other.kind === line.kind && other.id === line.id && other.words === line.words;
   if (current && same(current)) return { now: false, waiting: [...waiting] };
-  // One talk is one voice: what waited in it is behind the talk now.
-  let queue = waiting.filter((other) => !same(other) && !(line.talk !== undefined && other.talk === line.talk));
+  // A reply and the following page can both be waiting behind someone else's reading.
+  // A new choice supersedes both, but a new page only replaces the previous page.
+  let queue = waiting.filter((other) => {
+    if (same(other)) return false;
+    if (line.talk === undefined || other.talk !== line.talk) return true;
+    return other.kind === 'reply' && line.kind === 'npc';
+  });
   // One new quest is worth hearing at a time, the last.
   if (line.kind === 'quest') queue = queue.filter((other) => other.kind !== 'quest');
   if (!current) return { now: true, waiting: queue };

@@ -40,6 +40,10 @@ describe('a talk is spoken', () => {
       { type: 'spoken', npcId: 'odile', nodeId: from, optionIndex: index, playerId: 0 },
       { type: 'spoken', npcId: 'odile', nodeId: state.players[0]!.dialogue!.nodeId, playerId: 0 },
     ]);
+    expect(voiceLines(state, answered, 0)).toMatchObject([
+      { kind: 'reply', id: 'reply_odile_meet_1', title: 'You', note: 'To Odile' },
+      { kind: 'npc', id: 'odile_welcome', title: 'Odile' },
+    ]);
   });
 
   it('has a recording for every page of every talk', () => {
@@ -48,7 +52,7 @@ describe('a talk is spoken', () => {
     }
   });
 
-  it('knows each answer once, and passes over the ones not recorded yet', () => {
+  it('has one recording per distinct answer and skips unknown lines', () => {
     expect(new Set(REPLY_LINES.map((entry) => entry.id)).size).toBe(REPLY_LINES.length);
     expect(new Set(REPLY_LINES.map((entry) => entry.text)).size).toBe(REPLY_LINES.length);
     const first = REPLY_LINES[0]!;
@@ -57,7 +61,8 @@ describe('a talk is spoken', () => {
     // The list and the folder say the same: a recording added without the other is caught here.
     const files = LORE.filter((name) => name.startsWith('reply_')).map((name) => name.replace('.mp3', ''));
     expect([...RECORDED_REPLIES].sort()).toEqual(files.sort());
-    for (const id of RECORDED_REPLIES) expect(REPLY_LINES.some((entry) => entry.id === id), id).toBe(true);
+    for (const { id, text } of REPLY_LINES) expect(replyRecording(text), text).toBe(id);
+    expect(replyRecording('An unscripted answer')).toBeNull();
   });
 });
 
@@ -90,6 +95,13 @@ describe('the whole crew hears it', () => {
     rig.run(0.5);
     const heard = voiceLines(guest.link.truth!, guest.events, 1);
     expect(heard.map((entry) => [entry.kind, entry.own, entry.title])).toEqual([['npc', false, 'Odile']]);
+    guest.events.length = 0;
+    dispatch(rig.game, { type: 'choose_dialogue_option', optionIndex: 0 }, 0);
+    rig.run(0.5);
+    expect(voiceLines(guest.link.truth!, guest.events, 1)).toMatchObject([
+      { kind: 'reply', id: 'reply_odile_meet_1', own: false, talk: 0 },
+      { kind: 'npc', id: 'odile_welcome', own: false, talk: 0 },
+    ]);
   });
 
   it('reads the closing line when a quest with one is done', () => {
@@ -117,6 +129,14 @@ describe('who goes first', () => {
     expect(ids(next.waiting)).toEqual(['odile_hub', 'bottle_02']);
     // Moving on before it came up: the page passed by is never read.
     expect(ids(admitVoice(answer, next.waiting, line({ id: 'odile_stay', talk: 1, own: false })).waiting)).toEqual(['odile_stay', 'bottle_02']);
+  });
+
+  it('keeps a crewmate’s answer before the next page while a jar plays', () => {
+    const jar = line({ kind: 'jar', id: 'bottle_01' });
+    const answer = line({ kind: 'reply', id: 'reply_odile_meet_1', talk: 1, own: false });
+    const page = line({ id: 'odile_welcome', talk: 1, own: false });
+    const queued = admitVoice(jar, [], answer);
+    expect(admitVoice(jar, queued.waiting, page)).toEqual({ now: false, waiting: [answer, page] });
   });
 
   it('keeps one quest and three lines waiting, and never the same line twice', () => {

@@ -1,8 +1,8 @@
-# The player's answers, to record (feedback 65)
+# The player's recorded answers (feedback 65)
 
-67 lines, 1575 characters. None is recorded yet, so the game passes over them in silence.
+Josh voices all 67 replies, matching the player’s reactions to Tom’s jars. The [recordings player](index.html?group=Player%20replies) lists the takes used in the game.
 
-To add one: save it as `game/public/lore/<file>.mp3` and put its name in `RECORDED_REPLIES` in `game/src/data/replyvoices.ts`. A test fails if the folder and the list disagree.
+Each distinct line in `game/src/data/replyvoices.ts` has one MP3 in `game/public/lore/`. When changing dialogue, update the corresponding audio and its entry in `docs/lore/recordings.js` together. The tests check the text, voice ID and file checksum.
 
 ## To Odile
 

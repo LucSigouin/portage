@@ -16,12 +16,12 @@
     },
     {
       "label": "Beta version",
-      "value": "1.0.932"
+      "value": "1.0.933"
     },
     {
       "label": "Latest entry",
-      "value": "More to do on the water",
-      "href": "#step-46"
+      "value": "Your side of the conversation",
+      "href": "#step-47"
     },
     {
       "label": "Artwork",
@@ -1261,8 +1261,22 @@
       ],
       "proof": [],
       "snags": [
-        "The paddler’s own replies in talks still have to be recorded."
+        "Only the other speaker had a voice until 1.0.933."
       ],
+      "pictures": [],
+      "report": ""
+    },
+    {
+      "when": "Dec 22",
+      "title": "1.0.933 · Your side of the conversation",
+      "state": "done",
+      "asked": "",
+      "built": [
+        "Hear Josh voice all 67 of your replies.",
+        "Hear both sides of a crewmate’s conversation after a jar reading."
+      ],
+      "proof": [],
+      "snags": [],
       "pictures": [],
       "report": ""
     }
