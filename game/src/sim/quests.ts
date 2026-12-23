@@ -1,4 +1,5 @@
 import type { IslandId, ItemId, NodeId, NpcId, ObjectiveDefinition, QuestId } from '../data/types.ts';
+import { gateOffset } from '../data/gate.ts';
 import { STOCK_FOOD_IDS } from '../data/items.ts';
 import { NODE_IDS } from '../data/nodes.ts';
 import { MAIN_QUESTS, QUESTS, QUEST_LIST, QUEST_WORDS, STEPS_ADDED, WATER_PLACES, fillPlaceWords } from '../data/quests.ts';
@@ -69,6 +70,12 @@ function measuredProgress(state: GameState, id: QuestId, objective: ObjectiveDef
       return state.canoe.hullTier >= objective.tier ? 1 : 0;
     case 'attachment':
       return state.canoe.attachments.includes(objective.attachmentId) ? 1 : 0;
+    case 'portage_gate':
+      // The dam closes the whole channel. Only a crew afloat on the far side counts,
+      // even if they crossed before this quest opened. The one-use chest also proves
+      // a visit to Chopping Block in saves from before the dam.
+      return nodeUsed(state, NODE_IDS.atticChest) || (!state.canoe.beached
+        && state.players.some(player => player.mode === 'canoe') && gateOffset(state.canoe.position) > 0) ? 1 : 0;
     case 'enter_region':
       // A region is a water, and it is entered by canoe: aboard and afloat. A walker's region follows the nearest
       // water (`step.ts`, `updateSurroundings`), and standing in the woods beside a lake is not crossing into it.
@@ -115,7 +122,9 @@ export function fitQuestProgress(state: GameState): void {
   for (const [questId, at] of Object.entries(STEPS_ADDED) as [QuestId, number][]) {
     const quest = state.quests[questId];
     if (!quest || quest.progress.length !== QUESTS[questId].objectives.length - 1) continue;
-    quest.progress.splice(at, 0, quest.status === 'completed' ? objectiveRequired(QUESTS[questId].objectives[at]) : 0);
+    const objective = QUESTS[questId].objectives[at];
+    const alreadyAcross = objective.type === 'portage_gate' && gateOffset(state.canoe.position) > 0;
+    quest.progress.splice(at, 0, quest.status === 'completed' || alreadyAcross ? objectiveRequired(objective) : 0);
   }
 }
 

@@ -19,6 +19,8 @@ import type { FinishId } from '../../data/finishes.ts';
 import { hasFinish } from '../../sim/index.ts';
 import { perkText, questPerk, recipeYield } from '../../sim/perks.ts';
 import { nextStep, stepActions } from './questguide.ts';
+import { COUNTRY } from '../../data/country.ts';
+import { GATE_START, GATE_END, beforeGate } from '../../data/gate.ts';
 import { carryLead } from './portage.ts';
 import { questCardText } from './questwords.ts';
 import { boatStationOf, boatStationsHint, buildBoatTabs, stationAbout } from './stations.ts';
@@ -613,11 +615,26 @@ export function buildMapPanel(state: GameState, playerId: PlayerId = 0, cameraYa
     bearingText: marker.kind === 'player' ? course
       : marker.kind === 'canoe' || marker.kind === 'respawn' ? campBearing(player.position, marker.position) : undefined,
   }));
+  const carryingOut = player.mode === 'portage' && state.quests.a_proper_edge.status === 'active'
+    && !state.quests.a_proper_edge.progress[0];
+  const gate = !carryingOut && beforeGate(player.position) ? GATE_START : GATE_END;
+  if (Math.hypot(player.position.x - gate.x, player.position.z - gate.z) < 160 || state.quests.first_haul.status === 'completed') {
+    markers.push({ kind: 'carry', label: 'The Gate · Portage', left: mapLeft(gate.x), top: mapTop(gate.z),
+      bearingText: campBearing(player.position, gate) });
+  }
   const carry = carryLead(state, player);
   if (carry) markers.push({
     kind: 'carry', label: carry.label, left: mapLeft(carry.point.x), top: mapTop(carry.point.z),
     bearingText: carry.bearing,
   });
+  // Near the divide, label the trailhead on the crew's side of the ridge.
+  const ridge = COUNTRY.links.find(link => link.id === 'c-p6');
+  if (ridge?.kind === 'portage') {
+    for (const [end, label] of [[ridge.path[0], 'Uphill portage to Fishhook'], [ridge.path[ridge.path.length - 1], 'Portage to Button']] as const) {
+      if (Math.hypot(player.position.x - end.x, player.position.z - end.z) > 180) continue;
+      markers.push({ kind: 'carry', label, left: mapLeft(end.x), top: mapTop(end.z), bearingText: campBearing(player.position, end) });
+    }
+  }
   // Crewmates who are somewhere else, each at their own place and in their own colour.
   for (const { player } of crewElsewhere(state, playerId)) {
     markers.push({

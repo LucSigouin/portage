@@ -112,8 +112,10 @@ function speedOver(game: GameState, leader: PlayerState, target: { x: number; z:
 const P1 = PORTAGES[0]!;
 
 describe('the portage: lifting the canoe', () => {
-  it('the country has five portages, each to a side lake', () => {
-    expect(PORTAGES).toHaveLength(5);
+  it('the country has five carries off the main chain and a sixth across the divide', () => {
+    expect(PORTAGES).toHaveLength(6);
+    expect(PORTAGES.filter(link => COUNTRY.mainLine.includes(link.from))).toHaveLength(5);
+    expect(PORTAGES.find(link => link.id === 'c-p6')).toMatchObject({ from: 'c-s2', to: 'c-s3' });
     for (const link of PORTAGES) expect(COUNTRY.waters.find((water) => water.id === link.to)!.kind).toBe('side');
   });
 
@@ -391,9 +393,13 @@ function crossPortage(link: LakePortage, crew: number): { afloat: boolean; water
   expect(dispatch(game, { type: 'portage_set_down' }, lead.id)).toMatchObject({ ok: true });
   const afloat = !game.canoe.beached;
   for (const player of game.players) expect(dispatch(game, { type: 'board' }, player.id)).toMatchObject({ ok: true });
-  // Paddle out, steering for the middle of the side lake's first reach.
+  // Push out into deep water along the launch bearing. The centre of
+  // Button's first reach is on the islet opposite the relocated beach.
   const piece = COUNTRY.waters.find((water) => water.id === link.to)!.pieces[0]!;
-  const middle = { x: piece[3], z: piece[4] };
+  const heading = bearing(before, last);
+  const middle = link.to === 'c-s2' || link.to === 'c-braid-south'
+    ? { x: last.x + 45 * Math.sin(heading), z: last.z - 45 * Math.cos(heading) }
+    : { x: piece[3], z: piece[4] };
   for (let index = 0; index < 60 * 40; index += 1) {
     if (Math.hypot(middle.x - game.canoe.position.x, middle.z - game.canoe.position.z) < 10) break;
     const steer = Math.max(-1, Math.min(1, 3 * bearingDifference(bearing(game.canoe.position, middle), game.canoe.heading)));
@@ -409,6 +415,25 @@ describe('the portage: the five side lakes open', () => {
     it(`solo: over ${link.id} from ${link.from} to ${link.to}, then afloat on ${link.to}`, () => {
       const crossed = crossPortage(link, 1);
       expect(crossed.water).toBe(link.to);
+      expect(crossed.deep).toBeGreaterThan(1);
+    });
+  }
+
+  it('labels the ridge from either beach on the held map', () => {
+    const { path } = PORTAGES.find(link => link.id === 'c-p6')!;
+    const game = newGame();
+    for (const [end, label] of [[path[0], 'Uphill portage to Fishhook'], [path[path.length - 1], 'Portage to Button']] as const) {
+      Object.assign(game.players[0].position, end);
+      expect(buildMapPanel(game).markers).toContainEqual(expect.objectContaining({ kind: 'carry', label }));
+    }
+  });
+
+  for (const id of ['c-p2', 'c-p6']) {
+    it(`returns with the canoe over ${id}`, () => {
+      const link = PORTAGES.find(portage => portage.id === id)!;
+      const reverse = { ...link, from: link.to, to: link.from, path: [...link.path].reverse() };
+      const crossed = crossPortage(reverse, 1);
+      expect(crossed.water).toBe(link.from);
       expect(crossed.deep).toBeGreaterThan(1);
     });
   }

@@ -2,8 +2,8 @@
  * The map board's layers (`boardview.ts` draws them over the country room): every one read from the game's own data,
  * never a written-down point. Pure: no DOM, no graphics card.
  *
- * - Carries: the five portages (`COUNTRY.links`, kind `portage`), their walked trails laid on the ground.
- * - Main route: the main quest's way up the chain, lake to lake, as one line on the water. Its stops are the places
+ * - Carries: the six portages (`COUNTRY.links`, kind `portage`), their walked trails laid on the ground.
+ * - Main route: the main quest's way up the chain, lake to lake, by water and across The Gate. Its stops are the places
  *   the main quests name, in quest order (`QUEST_WORDS`, `land` objectives), from the spawn's water to the cairn's;
  *   between two stops the line is the way a canoe goes, found over the rules' own ground (water deep enough to paddle),
  *   kept to the middle of the water. A quest whose goal is a water (`enter_region`, quest 7's "Cross into Whitecap
@@ -12,6 +12,7 @@
  * - Keepsakes: Dad's five, each at the node whose cache holds the item `dads_envelope` asks for.
  * - Animals: where each kind lives (`populate` in `look/animals/habits.ts`: the same list the game draws from).
  */
+import { GATE_CARRY, gateLanding } from '../data/gate.ts';
 import { COUNTRY } from '../data/country.ts';
 import { NODES, LOOT_TABLES } from '../data/nodes.ts';
 import { DADS_SPOT_QUESTS, MAIN_QUESTS, QUEST_WORDS, placeWordsOf } from '../data/quests.ts';
@@ -378,20 +379,15 @@ export function mainRoute(): MainRoute {
   };
   const points: BoardPoint[] = [];
   const stopAt: number[] = [];
-  for (let index = 0; index < stops.length; index += 1) {
-    const here = nearestWet(grid, stops[index].x, stops[index].z);
-    if (index === 0) {
-      points.push({ x: stops[0].x, y: 0, z: stops[0].z });
-      stopAt.push(0);
-      continue;
-    }
-    const there = here;
-    const before = nearestWet(grid, stops[index - 1].x, stops[index - 1].z);
+  const paddleTo = (end: LakePoint): void => {
+    const start = points[points.length - 1];
+    const before = nearestWet(grid, start.x, start.z);
+    const there = nearestWet(grid, end.x, end.z);
     const cells = before >= 0 && there >= 0 ? paddle(grid, before, there) : null;
-    if (!cells) throw new Error(`No water joins ${stops[index - 1].name} and ${stops[index].name}`);
+    if (!cells) throw new Error(`No water route from ${start.x},${start.z} to ${end.x},${end.z}`);
     // Every other cell, then two rounds of corner cutting, which keep each point between two of the path's own.
     let leg = cells.filter((_, cellIndex) => cellIndex % 2 === 0 || cellIndex === cells.length - 1).map(cellPoint);
-    leg = [{ x: points[points.length - 1].x, z: points[points.length - 1].z }, ...leg, { x: stops[index].x, z: stops[index].z }];
+    leg = [start, ...leg, end];
     for (let round = 0; round < 2; round += 1) {
       const cut: { x: number; z: number }[] = [leg[0]];
       for (let point = 0; point < leg.length - 1; point += 1) {
@@ -403,6 +399,16 @@ export function mainRoute(): MainRoute {
       leg = cut;
     }
     for (const point of leg.slice(1)) points.push({ x: point.x, y: 0, z: point.z });
+  };
+  points.push({ x: stops[0].x, y: 0, z: stops[0].z });
+  stopAt.push(0);
+  for (let index = 1; index < stops.length; index += 1) {
+    if (stops[index - 1].placeId === 'home_knoll') {
+      const near = gateLanding(false).approach, far = gateLanding(true).approach;
+      paddleTo(near);
+      points.push(...drape([near, ...GATE_CARRY.path, far]).slice(1));
+    }
+    paddleTo(stops[index]);
     stopAt.push(points.length - 1);
   }
   // The waters a quest asks to enter: a stop where the line first enters the region, after the stops of the quests

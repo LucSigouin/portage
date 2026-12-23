@@ -84,6 +84,9 @@ import type { RendererNameSource } from './graphics-card.ts';
 import { hashText, scatterIsland } from './scatter.ts';
 import { waveUniforms } from './surface.ts';
 import { bakeShoreMap, shoreMapTexture } from './shoremap.ts';
+import { GATE } from '../data/gate.ts';
+import { buildGate } from './gate.ts';
+import { FINE_GROUND } from './world/distance.ts';
 import { buildGround, cameraGround } from './ground.ts';
 import type { Ground } from './ground.ts';
 import { Understory } from './world/understory.ts';
@@ -256,6 +259,7 @@ export class InkWashWorldView implements WorldView {
   protected readonly canoe = new CanoeView();
   private readonly camp = new CampView();
   private readonly sites = new CampSites();
+  private dam?: THREE.Mesh;
   private readonly fieldGuide: FieldGuide = { note: null, gleam: 0, bench: null };
   private planningCamp = false;
   private inspectingBuild = false;
@@ -423,7 +427,8 @@ export class InkWashWorldView implements WorldView {
       this.understory = new Understory(switches.get('animals') !== '0');
       this.ground.group.add(this.understory.mesh);
     }
-    this.ground.group.add(this.sites.mesh);
+    this.dam = buildGate();
+    this.ground.group.add(this.sites.mesh, this.dam);
     this.scene.add(sky.mesh, water.mesh, this.ground.group, this.heroes, this.effects.group, this.beacon, this.glows.mesh);
     this.scene.add(this.beams.mesh, this.plane.group, this.camp.group);
     this.scene.add(createAnimals({
@@ -1006,6 +1011,7 @@ export class InkWashWorldView implements WorldView {
     const eye = this.camera.position;
     const within = (shown: boolean, distance: number, range: readonly [number, number]): boolean => distance < (shown ? range[1] : range[0]);
     this.ground?.update(eye);
+    if (this.dam) this.dam.visible = within(this.dam.visible, Math.hypot(eye.x - GATE.x, eye.z - GATE.z), FINE_GROUND);
     for (const island of this.islands) {
       const { center, radiusX, radiusZ } = island.definition;
       const distance = Math.max(0, Math.hypot(center.x - eye.x, center.z - eye.z) - Math.max(radiusX, radiusZ));

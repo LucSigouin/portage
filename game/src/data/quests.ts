@@ -107,7 +107,7 @@ function sideQuest(
  * Luc's word of 2026-12-21: "building your canoe upgrades and stuff should be main quests and need to do it to carry on".
  */
 export const STEPS_ADDED: Partial<Record<QuestId, number>> = {
-  the_beacon: 2, ribs_and_rails: 4, steady_now: 1, voices: 5, through_the_narrows: 2,
+  a_proper_edge: 0, the_beacon: 2, ribs_and_rails: 4, steady_now: 1, voices: 5, through_the_narrows: 2,
 };
 
 /** The main line, in order, south to north (BUILD.md section 4). It is also the tutorial. */
@@ -147,8 +147,9 @@ export const MAIN_QUESTS: QuestDefinition[] = [
       { type: 'sleep', text: 'Sleep at the lean-to' },
     ]),
   mainQuest(5, 'a_proper_edge', 'A proper edge',
-    'Tom left a hatchet head in the chopping block at {place:cabin_roofs|the fallen-in hunt shack up the west shore|Chopping Block}. Give it a handle.',
+    'A beaver dam blocks The Gate. Carry the canoe along the shore trail and launch beyond the dam. Tom left a hatchet head in the chopping block at {place:cabin_roofs|the fallen-in hunt shack up the west shore|Chopping Block}. Give it a handle.',
     [
+      { type: 'portage_gate', text: 'Portage around the beaver dam at The Gate' },
       { type: 'have_item', itemId: 'hatchet_head', count: 1, madeInto: { toolId: 'hatchet' }, text: 'Find the hatchet head at {place:cabin_roofs|the hunt shack|Chopping Block}' },
       { type: 'have_tool', toolId: 'hatchet', text: 'Make the hatchet' },
     ]),

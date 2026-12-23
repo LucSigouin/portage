@@ -17,7 +17,7 @@ import { buildSideActions } from './sideactions.ts';
 import { compassPings, mainGoal, sideGoal } from './compassmarks.ts';
 import { nextStep } from './questguide.ts';
 import { buildPinCards } from './pins.ts';
-import { carryHint, portageLine, portagePrompt } from './portage.ts';
+import { carryHint, gateHint, portageLine, portagePrompt } from './portage.ts';
 import { SLEEP_FROM_TEXT, bearingDegrees, cardinalName, distanceText, durationText, primaryKey, waterPercent } from './format.ts';
 import type {
   CompassMarkModel, CompassModel, CrewRowModel, HotbarSlotModel, HudModel, MeterModel,
@@ -330,6 +330,8 @@ function buildHint(state: GameState, settings: Settings, playerId: PlayerId, pro
   if (meters.low.energy) return { warning: aboard
     ? 'Worn out. Rest your paddle or head for a camp.'
     : 'Worn out. Stand still to rest, or sleep at a bed.' };
+  const gate = prompt?.mode !== 'blocked' && gateHint(state, player, settings);
+  if (gate) return gate;
   const first = state.quests.bail_out;
   if (aboard && !state.canoe.beached && first.status === 'active' && first.progress[0] && !first.progress[1]
     && Math.abs(state.canoe.speed) < 0.3 && !player.paddling) {

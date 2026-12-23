@@ -46,8 +46,8 @@ const MAIN_CARDS: Record<string, [string, string, string]> = {
     'A hot supper and a dry bed would do me good. Forage for roots, boil water, cook a meal and get some sleep.',
     'A hot supper and a dry bed would do me good. Forage for roots, boil water, cook a meal and get some sleep.'],
   a_proper_edge: ['A proper edge',
-    'Tom left a hatchet head in the chopping block at the fallen-in hunt shack up the west shore. Give it a handle.',
-    'Tom left a hatchet head in the chopping block at Chopping Block. Give it a handle.'],
+    'A beaver dam blocks The Gate. Carry the canoe along the shore trail and launch beyond the dam. Tom left a hatchet head in the chopping block at the fallen-in hunt shack up the west shore. Give it a handle.',
+    'A beaver dam blocks The Gate. Carry the canoe along the shore trail and launch beyond the dam. Tom left a hatchet head in the chopping block at Chopping Block. Give it a handle.'],
   ribs_and_rails: ['Ribs and rails',
     'The old depot up the west fork has a pry bar and a saw blade. With planks, the canoe takes new ribs.',
     'Pointer Landing has a pry bar and a saw blade. With planks, the canoe takes new ribs.'],
@@ -141,11 +141,11 @@ describe('the twelve main cards, both forms (BUILD.md section 4)', () => {
 describe('a card and the map never disagree (call B)', () => {
   it('turns a place word when the crew lands there, and not before', () => {
     const state = newGame();
-    expect(questWords(state, 'a_proper_edge').objectives[0]).toBe('Find the hatchet head at the hunt shack');
+    expect(questWords(state, 'a_proper_edge').objectives[1]).toBe('Find the hatchet head at the hunt shack');
     standOn(state, 'cabin_roofs');
     run(state, {}, 0.5);
     expect(state.discoveredIslands).toContain('cabin_roofs');
-    expect(questWords(state, 'a_proper_edge').objectives[0]).toBe('Find the hatchet head at Chopping Block');
+    expect(questWords(state, 'a_proper_edge').objectives[1]).toBe('Find the hatchet head at Chopping Block');
   });
 
   it('turns it on sight with the map table aboard, as the map names it (jar 11 is true)', () => {

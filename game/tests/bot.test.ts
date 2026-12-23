@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MAIN_QUESTS, TUNING } from '../src/data/index.ts';
 import { DADS_SPOT_QUESTS } from '../src/data/quests.ts';
-import { START } from '../src/data/world.ts';
+import { GATE_END } from '../src/data/gate.ts';
 import { waterPartAt } from '../src/bot/navigation.ts';
 import { BOT_SEED, CAREFUL, CARELESS, HUMAN_TIME_FACTOR, createBotDriver, formatReport, runBot } from '../src/bot/bot.ts';
 import type { BotReport } from '../src/bot/bot.ts';
@@ -22,9 +22,11 @@ const SEED = BOT_SEED;
  * before them (79.7 on average when pinned, 67.4 that day); with them it is 64.7: the cargo rack comes four quests sooner.
  * And again the same day with the wind on the way to Bell Dock (feedback 63): 69.6 on average. Seed 3 now meets a storm on the
  * way to Fast water and sits it out, which is most of what moved.
+ * Remeasured on 2026-12-22 with the 147 m shore trail at The Gate and ingredients held for stock food.
  */
-const MEASURED_MAIN_LINE: Record<number, number> = { 3: 80.6, 1: 65.6, 2: 61.6, 7: 70.5, 20: 73.8, 33: 65.7 };
-const MEASURED_WITH_SIDE_QUESTS: Record<number, number> = { 3: 120.4, 1: 116.0, 2: 114.1, 7: 107.5, 20: 122.4, 33: 106.1 };
+// With Odile on the cove and the Button Carry at her former landing.
+const MEASURED_MAIN_LINE: Record<number, number> = { 3: 64.6, 1: 63.6, 2: 89.6, 7: 77.0, 20: 76.9, 33: 69.8 };
+const MEASURED_WITH_SIDE_QUESTS: Record<number, number> = { 3: 124.7, 1: 101.8, 2: 111.8, 7: 106.6, 20: 101.1, 33: 112.9 };
 const MAIN_LINE_MARGIN = 15;
 const SIDE_QUESTS_MARGIN = 30;
 
@@ -47,7 +49,7 @@ function expectCleanRun(report: BotReport): void {
 
 describe('the headless bot', () => {
   // Was 65 to 180, printed and not pinned since the lake country (stage 3c); pinned again in stage 10 (wave 8):
-  // measured 80.6 minutes on seed 3, 15 minutes either side (see MEASURED_MAIN_LINE).
+  // measured 64.6 minutes on seed 3, 15 minutes either side (see MEASURED_MAIN_LINE).
   it('plays the main line to the Beacon on Standard without a single fail, within its measured range', () => {
     const report = runBot({ seed: SEED, difficulty: 'standard' });
     console.log(`\n${formatReport(report)}\n`);
@@ -55,7 +57,7 @@ describe('the headless bot', () => {
     const minutes = report.totalSeconds / 60;
     expect(minutes).toBeGreaterThanOrEqual(MEASURED_MAIN_LINE[SEED]! - MAIN_LINE_MARGIN);
     expect(minutes).toBeLessThanOrEqual(MEASURED_MAIN_LINE[SEED]! + MAIN_LINE_MARGIN);
-    // The switch is off by default: no side quest, no carry.
+    // The switch is off by default: no side quest, only the carry at The Gate.
     expect(report.sideQuests).toEqual([]);
     for (const quest of DADS_SPOT_QUESTS) expect(report.state.quests[quest.id].status, quest.id).not.toBe('completed');
     // It really built the canoe up: both outriggers, sail, rudder, radio, lantern, long hull.
@@ -213,7 +215,7 @@ describe('the bot on the side lakes (wave 8: it learns the carries)', () => {
       expect(report.state.keyItems[keepsake], keepsake).toBe(1);
     }
     // No canoe left on a side lake: it ends on the chain's water, set down, its crew aboard or beside it.
-    expect(waterPartAt(report.state.canoe.position)).toBe(waterPartAt(START.canoe));
+    expect(waterPartAt(report.state.canoe.position)).toBe(waterPartAt(GATE_END));
     expect(report.state.canoe.portagedBy).toEqual([]);
     const minutes = report.totalSeconds / 60;
     console.log(`seed ${seed} with the side quests: ${minutes.toFixed(1)} min (main line alone ${MEASURED_MAIN_LINE[seed]})`);
@@ -246,10 +248,10 @@ describe('the bot on the side lakes (wave 8: it learns the carries)', () => {
     expect(state.quests.dads_spot_1.status).toBe('completed');
     expect(state.quests.dads_spot_2.status).toBe('completed');
     expect(state.quests.a_proper_edge.status).toBe('completed');
-    // In and out of Hourglass Pond, in and out of Button Lake: four lifts, four set-downs, no fail.
-    expect(sent).toEqual(Array.from({ length: 4 }, () => ['portage_lifted', 'portage_set_down']).flat());
-    // The trails are 245 and 179 m, each walked twice under the canoe at no more than the solo carry speed.
-    expect(carriedSteps * FIXED_STEP).toBeGreaterThan((2 * (245 + 179)) / portageSpeed(1, 0));
+    // Across The Gate, then in and out of Hourglass Pond and Button Lake.
+    expect(sent).toEqual(Array.from({ length: 5 }, () => ['portage_lifted', 'portage_set_down']).flat());
+    // The trails are 245 and 233 m, each walked twice under the canoe at no more than the solo carry speed.
+    expect(carriedSteps * FIXED_STEP).toBeGreaterThan((2 * (245 + 233)) / portageSpeed(1, 0));
     // Nothing is put anywhere by hand: no step moves the canoe or the player further than the rules ever do in one
     // step (a lift brings the hull's middle onto the lifter, at most the 3.2 m of the board's reach; boarding and
     // stepping out are within it too).

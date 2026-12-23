@@ -11,6 +11,7 @@ import {
   ATTACHMENT_IDS, BOTTLE_IDS, ISLANDS_BY_ID, MAIN_QUESTS, NODES_BY_ISLAND, NPCS, TUNING, WEATHER, isStackable, spotPosition,
 } from '../../data/index.ts';
 import type { IslandId, ItemId, QuestId, WeatherKind } from '../../data/index.ts';
+import { gateLanding } from '../../data/gate.ts';
 import { CHARACTER_IDS } from '../../data/cast.ts';
 import {
   FIXED_STEP, NEUTRAL_INPUT, addPlayer, bodyBlocked, clearSpot, createGame, dispatch, drainEvents, freeSpotNear, groundHeight, landingBerth, regionAt, setConnected, step, terrainHeight,
@@ -478,6 +479,15 @@ export function stageShot(name: ShotName, seed: number = BOT_SEED, ask: ShotAsk 
       // From uphill the camp is below the figure and straight behind it in the picture (seen at Fire Tower Ridge:
       // the fire hidden by the figure's legs): there the eye stands off to one side and a little higher.
       return game(state, null, uphill ? { yawOffset: 0.5, pitch: 0.3, distance: 7 } : { pitch: 0.22, distance: 7 });
+    }
+    case 'gate': {
+      const state = gameAfterQuest(seed, 'something_to_eat');
+      const { approach, heading } = gateLanding(false);
+      floatAt(state, approach.x, approach.z, heading);
+      setClock(state, 9);
+      setWeather(state, 'clear');
+      settle(state, .2);
+      return game(state, null, { yawOffset: -.21, pitch: .26, distance: 9 });
     }
     case 'portage':
       return stagePortage(seed, ask);

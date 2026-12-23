@@ -10,6 +10,7 @@ import { ISLANDS, REGIONS, START } from '../data/world.ts';
 import { approachTo, bodyBlocked, freeSpotNear, groundHeight, regionAt, terrainHeight } from '../sim/index.ts';
 import { COUNTRY_BOX, bushEdge, placeGround, placeLanding } from '../sim/country.ts';
 import { bushStops } from '../sim/foot.ts';
+import { GATE_CARRY } from '../data/gate.ts';
 import { COUNTRY } from '../data/country.ts';
 import type { LakePortage } from '../data/lakes.ts';
 
@@ -314,7 +315,7 @@ let islandAccess: Record<IslandId, IslandAccess> | null = null;
 /**
  * For every island: the least seaworthy canoe that can still reach its
  * landing from where the game starts afloat. Worked out from the real terrain and each lake's region
- * by flood-filling the water grid at each stability level.
+ * by flooding the water grid at each stability level, including the mandatory carry at The Gate.
  */
 export function getIslandAccess(): Record<IslandId, IslandAccess> {
   if (islandAccess) return islandAccess;
@@ -332,6 +333,8 @@ export function getIslandAccess(): Record<IslandId, IslandAccess> {
     if (start === -1) continue;
     const reached = new Uint8Array(WATER_COLUMNS * WATER_ROWS);
     floodWater(grid, limits, reached, start);
+    const near = GATE_CARRY.path[0], far = GATE_CARRY.path[GATE_CARRY.path.length - 1];
+    if (reached[nearestWaterCell(grid, near, limits)]) floodWater(grid, limits, reached, nearestWaterCell(grid, far, limits));
     for (const definition of ISLANDS) {
       if (result[definition.id]) continue;
       const approach = placeLanding(definition.id).approach;
@@ -694,12 +697,19 @@ export function carryBetween(from: Point, to: Point): CarryCrossing | null {
   const crossing = (link: LakePortage, forward: boolean): CarryCrossing => ({
     link, forward, trail: forward ? [...link.path] : [...link.path].reverse(),
   });
+  // Prefer the direct Button–Fishhook crossing in either direction. To
+  // leave either lake for the main chain, use its original short carry.
   for (const link of CARRIES) {
-    if (waterPartAt(link.path[link.path.length - 1]!) === here) return crossing(link, false);
+    const start = waterPartAt(link.path[0]!);
+    const end = waterPartAt(link.path[link.path.length - 1]!);
+    if (start === here && end === there) return crossing(link, true);
+    if (end === here && start === there) return crossing(link, false);
   }
   for (const link of CARRIES) {
-    if (waterPartAt(link.path[0]!) === here && waterPartAt(link.path[link.path.length - 1]!) === there) return crossing(link, true);
+    if (COUNTRY.mainLine.includes(link.from) && waterPartAt(link.path[link.path.length - 1]!) === here) return crossing(link, false);
   }
+  if (here === waterPartAt(START.canoe)) return crossing(GATE_CARRY, true);
+  if (there === waterPartAt(START.canoe)) return crossing(GATE_CARRY, false);
   return null;
 }
 
@@ -757,7 +767,7 @@ export function getCarryAccess(): Partial<Record<IslandId, IslandAccess>> {
     // Over every carry whose one end the canoe reaches, onto the water at its other end, until no carry opens more.
     for (let opened = true; opened;) {
       opened = false;
-      for (const link of CARRIES) {
+      for (const link of [GATE_CARRY, ...CARRIES]) {
         const ends = [nearestWaterCell(grid, link.path[0]!, limits), nearestWaterCell(grid, link.path[link.path.length - 1]!, limits)];
         if (ends[0] === -1 || ends[1] === -1 || reached[ends[0]] === reached[ends[1]]) continue;
         flood(reached[ends[0]] === 1 ? ends[1] : ends[0]);

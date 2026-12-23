@@ -27,6 +27,7 @@
  *
  * The old names (`islandAt`, `nearestIsland`, `islandLanding` in `sim/world.ts`) are thin wrappers over this file.
  */
+import { gateSurface } from '../data/gate.ts';
 import { ROAD, onRoad } from '../data/road.ts';
 import { BUSH_PLUGS, COUNTRY, RISES, SEATS } from '../data/country.ts';
 import { LAKE_BOX } from '../data/lakes.ts';
@@ -585,7 +586,9 @@ function bakeBlock(blockX: number, blockZ: number): void {
         }
       }
       bush[index] = bushAt(x, z, shore);
-      heights[index] = trailCut(x, z, padded(x, z, groundFromShore(COUNTRY, x, z, shore) + riseAt(x, z, shore), shore), shore);
+      const ground = trailCut(x, z, padded(x, z, groundFromShore(COUNTRY, x, z, shore) + riseAt(x, z, shore), shore), shore);
+      // Keep the dam on the same lattice as the hull, feet and water shader.
+      heights[index] = Math.max(ground, gateSurface(x, z));
     }
   }
   const slot = blockZ * BLOCKS_X + blockX;

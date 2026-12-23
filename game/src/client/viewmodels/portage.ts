@@ -1,9 +1,11 @@
 /** The portage's words on the HUD (`sim/portage.ts`): what the portage key does now, and the line while carrying. */
 import type { Settings } from '../../settings/index.ts';
+import { gateTrailDistance } from '../../sim/lakes.ts';
+import { GATE, gateLanding, gateBow, gateCoordinates } from '../../data/gate.ts';
 import { CARRY_START, FISH_BLAZE, TRAIL_FISH } from '../../data/hourglass.ts';
 import type { PlayerState } from '../../sim/index.ts';
 import { campBearing } from './shorecamp.ts';
-import { isCarried, isPortageLeader, playerOf, portageCommand } from '../../sim/index.ts';
+import { hullGrounding, isCarried, isPortageLeader, playerOf, portageCommand, terrainHeight } from '../../sim/index.ts';
 import type { GameState, PlayerId } from '../../sim/index.ts';
 import { primaryKey } from './format.ts';
 
@@ -11,6 +13,52 @@ export const PORTAGE_LIFT_TEXT = 'Carry the canoe';
 export const PORTAGE_HOLD_TEXT = 'Take hold of the canoe';
 export const PORTAGE_SET_DOWN_TEXT = 'Set the canoe down';
 export const PORTAGE_LET_GO_TEXT = 'Let go of the canoe';
+
+/** Direct a grounded crew away from the logs and onto the trail at either beach. */
+export function gateHint(state: GameState, player: PlayerState, settings: Settings): string | null {
+  const { canoe } = state;
+  const { along, across } = gateCoordinates(canoe.position);
+  if (Math.abs(along) > 195 || Math.abs(across) > 185) return null;
+  const offset = along - gateBow(across);
+  const { shore, heading } = gateLanding(offset > 0);
+  const distance = Math.hypot(canoe.position.x - shore.x, canoe.position.z - shore.z);
+  const nearLogs = Math.abs(offset) < 24 && Math.abs(across) < GATE.halfSpan + 3;
+  const onPath = gateTrailDistance(canoe.position.x, canoe.position.z) < 10;
+  const outbound = distance < 16 && Math.cos(canoe.heading - heading) < 0;
+  const keys = settings.controls.keyBindings;
+  if (player.mode === 'canoe') {
+    if (nearLogs) {
+      const back = canoe.beached && keys.backPaddle.length ? `Back off with ${primaryKey(keys, 'backPaddle')}. ` : '';
+      return `${back}Beaver dam. Portage beach ${campBearing(canoe.position, shore)}.`;
+    }
+    if (outbound) return canoe.beached ? 'Paddle forward to push off.' : null;
+    if (!canoe.beached) {
+      return distance < 95 && Math.cos(canoe.heading - heading) > 0
+        ? 'Beaver dam at The Gate. Beach by the yellow canoe sign.' : null;
+    }
+    if (distance > 16) return null;
+    return state.players.length > 1 ? 'Everyone ashore before lifting the canoe.' : 'Step out to start the portage.';
+  }
+  if (!onPath && distance > 16 && !nearLogs) return null;
+  if (player.mode === 'portage') {
+    if (!isPortageLeader(state, player.id)) return 'Follow the lead carrier along the trail.';
+    if (outbound && (hullGrounding(canoe.position.x, canoe.position.z, canoe.heading, canoe.hullTier) <= 0
+      || terrainHeight(player.position.x, player.position.z) < -.5)) {
+      return 'Set the canoe down here, then board.';
+    }
+    if (nearLogs) return 'The logs block the way. Take the shore trail by the yellow sign.';
+    return outbound ? 'Wade into the shallows to launch.' : 'Follow the shore trail around the dam to the next yellow sign.';
+  }
+  if (Math.hypot(player.position.x - canoe.position.x, player.position.z - canoe.position.z) > 6) return null;
+  if (isCarried(state)) return null;
+  if (nearLogs) return 'Board again and paddle to the yellow sign on shore.';
+  if (!canoe.beached || (outbound && terrainHeight(canoe.position.x, canoe.position.z) < 0)) return 'Board the canoe and paddle away from the dam.';
+  if (state.players.some(other => other.mode === 'canoe')) return 'Everyone needs to step out before you lift.';
+  if (!keys.portage.length) return 'Bind Portage in Controls to lift the canoe.';
+  return portageCommand(state, player.id)
+    ? `Press ${primaryKey(keys, 'portage')} to lift the canoe onto your shoulders.`
+    : 'Step closer to the canoe to lift it.';
+}
 
 /** The depot jar describes this trail. A crew can also find it by landing beside the cairn. */
 export function carryLead(state: GameState, player: PlayerState) {

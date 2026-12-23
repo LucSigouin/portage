@@ -14,6 +14,7 @@ import { LAKE_BOX } from '../data/lakes.ts';
 import type { LakeLayout } from '../data/lakes.ts';
 import { PUT_IN } from '../data/putin.ts';
 import { ROAD, BRIDGE, roadCentre } from '../data/road.ts';
+import { GATE, GATE_CARRY, gateBow, gatePoint } from '../data/gate.ts';
 import { COUNTRY } from '../data/country.ts';
 import { ISLANDS, spotPosition } from '../data/world.ts';
 import { isMarsh, lakeGrid, lakeNoise, landHeight, shoreDistance, trailDistance } from '../sim/lakes.ts';
@@ -58,6 +59,7 @@ export interface PaperMap {
   ripples: PaperSpot[];
   /** Walked trails, dashed: the portages, and the camp trails when the lake data has them (`layout.trails`). */
   trails: PaperLine[];
+  dam?: PaperLine;
   /** A tent at each place's camp. */
   tents: PaperSpot[];
   /** The launch: where the journey starts. */
@@ -353,7 +355,7 @@ export function paperMap(layout: LakeLayout, camps: readonly { x: number; z: num
   }
 
   const trails: PaperLine[] = [];
-  for (const link of layout.links) {
+  for (const link of kettle ? [...layout.links, GATE_CARRY] : layout.links) {
     if (link.kind !== 'portage') continue;
     trails.push({ closed: false, points: link.path.flatMap((spot) => [spot.x, spot.z]) });
   }
@@ -369,6 +371,12 @@ export function paperMap(layout: LakeLayout, camps: readonly { x: number; z: num
     compass,
   };
   if (kettle) {
+    const logs: number[] = [];
+    for (let across = -GATE.halfSpan; across <= GATE.halfSpan; across += 5) {
+      const point = gatePoint(gateBow(across), across);
+      logs.push(point.x, point.z);
+    }
+    map.dam = { closed: false, points: logs };
     const points: number[] = [];
     for (let z = ROAD.start; z < ROAD.stop; z += 4) points.push(roadCentre(z), z);
     points.push(roadCentre(ROAD.stop), ROAD.stop);

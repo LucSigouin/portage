@@ -26,10 +26,10 @@ import type { Command, CommandResult, GameState, StepInput } from '../sim/index.
 import { isWildNodeId, wildIndex, wildNodesOn } from '../sim/gathering.ts';
 import { distanceToHull } from '../sim/interact.ts';
 import { portageSpeed } from '../sim/portage.ts';
+import { GATE_CARRY } from '../data/gate.ts';
 import { DADS_SPOT_QUESTS } from '../data/quests.ts';
 import { campTargetClear } from '../sim/camp.ts';
 import { CAMP_COSTS } from '../data/camp.ts';
-import { START } from '../data/world.ts';
 import {
   SOLID_CLEARANCE, canCarryTo, canReachIsland, carryBetween, carryLanding, clearGround, clearWater, findFootPath, findWaterPath,
   footReachable, routeLength, trailLength, walkGoal, waterPartAt,
@@ -109,9 +109,8 @@ export interface BotHabits {
   /** Takes no notice of a storm in the forecast: shelters only once it has broken. */
   ignoresForecast: boolean;
   /**
-   * Keeps its hands off what it gathered for stock food. The careful bot never needed to and is
-   * left as it was, so its runs stay comparable. The careless one eats late and a lot at once:
-   * without this it eats its own apples and then waits three days for the trees.
+   * Save ingredients for the planned recipe. A longer journey can otherwise consume
+   * the stock food before the bot reaches its smoker.
    */
   guardsIngredients: boolean;
 }
@@ -119,7 +118,7 @@ export interface BotHabits {
 export const CAREFUL: BotHabits = {
   eatBelow: 55, eatUntil: 55, drinkBelow: 50, drinkUntil: 50, larder: 80, waterCarried: 6,
   bailAt: 50, bailUntil: 6, powerUntil: 55, runUntil: 50,
-  hesitation: 0, detourEvery: 0, wanderEvery: 0, wasteEvery: 0, ignoresForecast: false, guardsIngredients: false,
+  hesitation: 0, detourEvery: 0, wanderEvery: 0, wasteEvery: 0, ignoresForecast: false, guardsIngredients: true,
 };
 
 export const CARELESS: BotHabits = {
@@ -297,11 +296,8 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
     return readyAt !== null && readyAt <= state.time;
   };
   const questDone = (questId: QuestId): boolean => state.quests[questId].status === 'completed';
-  /** The chain's water, where the game starts: every main place is on it, and the side lakes are not. */
-  let mainWaterPart: number | null = null;
-  const mainWater = (): number => (mainWaterPart ??= waterPartAt(START.canoe));
   const sideQuests = options.sideQuests ?? false;
-  /** Where the bot may go: by water, and with the side quests on, over a carry too. */
+  /** The main route includes The Gate. Side trips open the other carries. */
   const reachable = (islandId: IslandId): boolean => canReachIsland(islandId, limits()) || (sideQuests && canCarryTo(islandId, limits()));
   /** Wild trees and stones the bot walked to and could not use: never tried again. */
   const passedOver = new Set<string>();
@@ -840,15 +836,12 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
     let bestScore = Infinity;
     let nearest: IslandId | null = destination;
     let nearestSeconds = Infinity;
-    // On a side lake only its own shore is in reach by water: the chain's places are over the carry.
+    // A storm refuge must be a straight paddle, with no carry at The Gate or a side lake.
     const water = waterPartAt(canoe.position);
-    const offTheChain = water !== mainWater();
     for (const definition of ISLANDS) {
-      if (offTheChain) {
-        if (!(canReachIsland(definition.id, limits()) || canCarryTo(definition.id, limits()))) continue;
-        if (waterPartAt(islandLanding(definition.id).approach) !== water) continue;
-      } else if (!canReachIsland(definition.id, limits())) continue;
+      if (!(canReachIsland(definition.id, limits()) || canCarryTo(definition.id, limits()))) continue;
       const approach = islandLanding(definition.id).approach;
+      if (waterPartAt(approach) !== water) continue;
       const seconds = (distance(canoe.position, approach) * 1.15) / 2 + 25;
       if (seconds < nearestSeconds) {
         nearestSeconds = seconds;
@@ -1061,6 +1054,12 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
     must({ type: 'portage_lift' });
     log(`carrying the canoe ${way} ${link.id}`);
     // The trail, from the point nearest on: the first may be behind a canoe that beached up the shore from it.
+    // A landing shared with a camp can have solid trees between the hull and the first mark.
+    const island = player.islandId;
+    if (island && !clearGround(player.position, head.shore)) {
+      const approach = findFootPath(island, player.position, head.shore);
+      for (const turn of approach?.slice(0, -1) ?? []) yield* carryToward(turn, .25);
+    }
     for (const point of trail) yield* carryToward(point, 1.2);
     // On into the shallows, the way the trail runs into the lake, until the water is at the knees or the bush stops it.
     const last = trail[trail.length - 1]!;
@@ -1078,7 +1077,9 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
     must({ type: 'portage_set_down' });
     log(`set the canoe down ${canoe.beached ? 'on the shore' : 'afloat'} at the end of ${link.id}`);
     yield NEUTRAL_INPUT;
-    stow();
+    // No pickup at The Gate. Keep materials earmarked for the
+    // next camp instead of discarding them to empty the backpack.
+    if (link !== GATE_CARRY) stow();
     scoopWater();
     // The weather may have turned while it carried: a storm is waited out on the shore, beside the canoe.
     yield* waitForWeather(onward, true);
@@ -1587,6 +1588,10 @@ export function createBotDriver(state: GameState, options: BotDriverOptions = {}
         log(`slept on ${bed.id}`);
         return;
       }
+      case 'portage_gate':
+        // Take the trail on the way to the hunt shack. The carry is credited on launch.
+        yield* travelTo('cabin_roofs');
+        return;
       case 'enter_region': {
         const target = ISLANDS.filter((definition) => definition.regionId === objective.regionId && canReachIsland(definition.id, limits()))
           // The nearest by its landing's water: a place's centre is a point of a mainland now, with no canoe on it.

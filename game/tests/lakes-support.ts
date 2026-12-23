@@ -112,7 +112,9 @@ export function checkPortages(layout: LakeLayout): string[] {
   for (const link of layout.links) {
     if (link.kind !== 'portage') continue;
     const length = portageLength(link.path);
-    if (length < 60 || length > 250) problems.push(`${link.id} is ${length.toFixed(0)} m long`);
+    // The direct Button–Fishhook gap alone exceeds 400 m.
+    const ridge = link.id === 'c-p6';
+    if (ridge ? length < 400 || length > 475 : length < 60 || length > 250) problems.push(`${link.id} is ${length.toFixed(0)} m long`);
     for (let index = 1; index < link.path.length; index += 1) {
       const from = link.path[index - 1];
       const to = link.path[index];

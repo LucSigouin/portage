@@ -3,6 +3,8 @@
  * game's own data and lying where the game has the thing it marks.
  */
 import { describe, expect, it } from 'vitest';
+import { gateTrailDistance } from '../../src/sim/lakes.ts';
+import { GATE_CARRY, damBlocks } from '../../src/data/gate.ts';
 import { COUNTRY } from '../../src/data/country.ts';
 import { NODES } from '../../src/data/nodes.ts';
 import { MAIN_QUESTS } from '../../src/data/quests.ts';
@@ -44,10 +46,10 @@ describe('the switches', () => {
 describe('the carries', () => {
   const lines = carryLines();
 
-  it('are the five portages of the lake data, each laid on the ground along its own trail', () => {
+  it('are the six portages of the lake data, each laid on the ground along its own trail', () => {
     const portages = COUNTRY.links.filter((link) => link.kind === 'portage');
     expect(lines.map((line) => line.id)).toEqual(portages.map((link) => link.id));
-    expect(lines.length).toBe(5);
+    expect(lines.length).toBe(6);
     for (const line of lines) {
       const link = portages.find((candidate) => candidate.id === line.id);
       if (!link || link.kind !== 'portage') throw new Error(line.id);
@@ -112,7 +114,7 @@ describe('the main route', () => {
     expect(route.stops[index + 1].quest).toBe(8);
   });
 
-  it('is one line on the water from the spawn to the cairn, passing each stop at its landing water, in order', () => {
+  it('is one continuous line from the spawn to the cairn, passing each stop at its landing water, in order', () => {
     expect(route.points[0]).toMatchObject({ x: COUNTRY.spawn.landing.x, z: COUNTRY.spawn.landing.z });
     const last = route.points[route.points.length - 1];
     expect(last.x).toBeCloseTo(ISLANDS_BY_ID.the_beacon.approach.x, 6);
@@ -126,8 +128,9 @@ describe('the main route', () => {
     expect(Math.max(...along(route.points))).toBeLessThan(20);
   });
 
-  it('never crosses land: every point, and every metre between two points, is water', () => {
-    expect(route.points.every((point) => point.y === 0)).toBe(true);
+  it('crosses land only on the marked portage at The Gate', () => {
+    expect(route.points.some(p => p.y > 0 && Math.hypot(p.x - GATE_CARRY.path[3].x, p.z - GATE_CARRY.path[3].z) < 1)).toBe(true);
+    for (const point of route.points) expect(point.y).toBeCloseTo(surfaceAt(point.x, point.z), 5);
     let checked = 0;
     for (let index = 1; index < route.points.length; index += 1) {
       const a = route.points[index - 1];
@@ -136,13 +139,16 @@ describe('the main route', () => {
       for (let step = 0; step <= steps; step += 1) {
         const x = a.x + ((b.x - a.x) * step) / Math.max(1, steps);
         const z = a.z + ((b.z - a.z) * step) / Math.max(1, steps);
-        expect(terrainHeight(x, z)).toBeLessThan(0);
+        if (terrainHeight(x, z) >= 0) {
+          expect(damBlocks(x, z)).toBe(false);
+          expect(gateTrailDistance(x, z)).toBeLessThan(1);
+        }
         checked += 1;
       }
     }
     expect(checked).toBeGreaterThan(2000);
     // away from the landings (which are shallow by nature) it keeps to paddling water
-    const deep = route.points.filter((_point, index) => route.stopAt.every((stop) => Math.abs(stop - index) > 8));
+    const deep = route.points.filter((point, index) => gateTrailDistance(point.x, point.z) > 10 && route.stopAt.every((stop) => Math.abs(stop - index) > 8));
     const shallow = deep.filter((point) => terrainHeight(point.x, point.z) > -ROUTE_DEPTH);
     expect(shallow.length / deep.length).toBeLessThan(0.02);
   });
@@ -150,7 +156,7 @@ describe('the main route', () => {
   it('keeps to the middle of the water, as a paddler does, not hugging a shore', () => {
     // shoreGap is negative afloat: metres to the nearest shore. Measured 2026-12-08: the least 10.7 m, one in ten under
     // 27.6 m; a route that takes the shortest way hugs the shores (least 1.8 m, one in ten under 8.1 m).
-    const away = route.points.filter((_point, index) => route.stopAt.every((stop) => Math.abs(stop - index) > 8));
+    const away = route.points.filter((point, index) => gateTrailDistance(point.x, point.z) > 16 && route.stopAt.every((stop) => Math.abs(stop - index) > 8));
     const gaps = away.map((point) => -shoreGap(point.x, point.z)).sort((a, b) => a - b);
     expect(gaps[0]).toBeGreaterThan(6);
     expect(gaps[Math.floor(gaps.length * 0.1)]).toBeGreaterThan(18);

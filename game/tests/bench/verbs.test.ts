@@ -279,7 +279,7 @@ describe('every id list() gives goes through its verb', () => {
   it('goto a carry: the canoe on the shoulders, on that trail, the share of the way asked', async () => {
     const { bench } = fakeBench();
     const carries = list().carries;
-    expect(carries.map((carry) => carry.id)).toEqual(['c-p1', 'c-p2', 'c-p3', 'c-p4', 'c-p5']);
+    expect(carries.map((carry) => carry.id)).toEqual(['c-p1', 'c-p2', 'c-p3', 'c-p4', 'c-p5', 'c-p6']);
     for (const carry of carries) {
       const result = await bench.goto(carry.id, { along: 0.3 }) as { how: string };
       expect(result.how, carry.id).toContain(`over ${carry.id}`);

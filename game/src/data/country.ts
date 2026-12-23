@@ -15,7 +15,7 @@ export const COUNTRY: LakeLayout = LAKE_LAYOUTS_BY_ID.c;
 /**
  * The name of this world in a save. Older maps need an explicit migration before loading. Raise the number whenever a place moves or the ground changes.
  */
-export const WORLD_ID = 'lakes-c-4';
+export const WORLD_ID = 'lakes-c-5';
 
 /** A hill a tall place stands on: a smooth dome added to the lake country's ground, never moving a shore. */
 export interface SeatRise {
@@ -65,7 +65,8 @@ export const SEATS: Readonly<Record<IslandId, Seat>> = {
   // c-braid-south
   cabin_roofs: { slot: 's-03', inland: 40, room: 46 },
   birch_islet: { slot: 'c-06', inland: 32, room: 42 },
-  orchard_hill: { slot: 'c-04', inland: 64, inlandTurn: degrees(-20), room: 72 },
+  // Odile's full clearing above the head of Wishbone's eastern bay.
+  orchard_hill: { slot: 'c-04', inland: 64, room: 72 },
   the_boathouse: { slot: 'c-05', inland: 44, room: 52 },
   // Gull Rock. The islet c-i8 has 0.5 ha of dry ground, 56 m across at its widest: a bare islet, its machines gone to
   // Camp Nine.

@@ -11,6 +11,7 @@ import { objectiveRequired } from '../src/sim/quests.ts';
 import { standByWorkshop,
   build, countIn, floatCanoeAt, give, newGame, run, scavenge, standOn, teleport, teleportToBed, teleportToNode,
 } from './support.ts';
+import { gateLanding } from '../src/data/gate.ts';
 import { openWater } from './country-support.ts';
 
 /**
@@ -57,7 +58,7 @@ describe("Luc's case: the hatchet built before the quest", () => {
     expect(state.quests.ribs_and_rails.status).toBe('active');
     expect(events.filter((event) => event.type === 'quest_completed' && event.questId === 'a_proper_edge')).toHaveLength(1);
     const entry = selectQuestLog(state).find((quest) => quest.questId === 'a_proper_edge')!;
-    expect(entry.objectives.map((objective) => objective.done)).toEqual([true, true]);
+    expect(entry.objectives.map((objective) => objective.done)).toEqual([true, true, true]);
   });
 });
 
@@ -143,15 +144,15 @@ describe('the tables', () => {
 
   it('are checked with teeth: take the hatchet head step back to the old wording and it is caught', () => {
     const broken = structuredClone(QUEST_LIST);
-    const step = broken.find((quest) => quest.id === 'a_proper_edge')!.objectives[0];
+    const step = broken.find((quest) => quest.id === 'a_proper_edge')!.objectives[1];
     if (step.type === 'have_item') delete step.madeInto;
     expect(findStrandableSteps(broken)).toEqual([
-      'a_proper_edge step 1 (Find the hatchet head at Chopping Block): hatchet_head is found once and used up, so the step must say what it is made into',
+      'a_proper_edge step 2 (Find the hatchet head at Chopping Block): hatchet_head is found once and used up, so the step must say what it is made into',
     ]);
     const wrong = structuredClone(QUEST_LIST);
-    const wrongStep = wrong.find((quest) => quest.id === 'a_proper_edge')!.objectives[0];
+    const wrongStep = wrong.find((quest) => quest.id === 'a_proper_edge')!.objectives[1];
     if (wrongStep.type === 'have_item') wrongStep.madeInto = { toolId: 'saw' };
-    expect(findStrandableSteps(wrong)).toEqual(['a_proper_edge step 1 (Find the hatchet head at Chopping Block): {"toolId":"saw"} does not use up hatchet_head']);
+    expect(findStrandableSteps(wrong)).toEqual(['a_proper_edge step 2 (Find the hatchet head at Chopping Block): {"toolId":"saw"} does not use up hatchet_head']);
   });
 });
 
@@ -214,6 +215,11 @@ function doStep(state: GameState, objective: Step, events: GameEvent[]): void {
     case 'attachment':
       build(state, objective.attachmentId);
       break;
+    case 'portage_gate': {
+      const { approach } = gateLanding(true);
+      floatCanoeAt(state, approach.x, approach.z);
+      break;
+    }
     case 'enter_region': {
       // By canoe, afloat on the region's open water: a region is not entered on foot (`tests/region-quest.test.ts`).
       const water = openWater(objective.regionId);
@@ -290,6 +296,7 @@ function useUp(state: GameState, objective: Step, events: GameEvent[]): void {
     case 'land':
       standOn(state, objective.islandId === 'cabin_roofs' ? 'home_knoll' : 'cabin_roofs');
       break;
+    case 'portage_gate':
     case 'enter_region':
       standOn(state, 'home_knoll');
       break;
@@ -521,7 +528,7 @@ describe('a save that is already stuck', () => {
     state.quests.a_proper_edge.status = 'active';
     give(state, 'hatchet_head');
     run(state, {}, 0.4);
-    expect(state.quests.a_proper_edge.progress).toEqual([1, 0]);
+    expect(state.quests.a_proper_edge.progress).toEqual([0, 1, 0]);
     expect(state.quests.a_proper_edge.status).toBe('active');
   });
 });

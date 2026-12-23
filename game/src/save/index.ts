@@ -4,11 +4,13 @@
  * joins the belt, on camp changes, and on a timer). No DOM in here: pass `window.localStorage`
  * in from the client, or a fake in tests.
  */
-import { ATTACHMENTS } from '../data/canoe.ts';
+import { ATTACHMENTS, HULL_TIERS } from '../data/canoe.ts';
 import { isCharacterId } from '../data/cast.ts';
 import { canoeName } from '../data/canoe-name.ts';
 import { isFinish } from '../data/finishes.ts';
 import { hasFinish, restoreQuickSlots } from '../sim/index.ts';
+import { landingBerth, islandLanding, terrainHeight } from '../sim/world.ts';
+import { walkable } from '../sim/country.ts';
 import { WORLD_ID } from '../data/country.ts';
 import { MAIN_QUESTS } from '../data/quests.ts';
 import { TUNING } from '../data/tuning.ts';
@@ -229,6 +231,58 @@ function moveChoppingBlock(state: GameState): void {
   state.worldId = 'lakes-c-4';
 }
 
+// Odile moved to the new cove. Keep progress and inventory, pack stations
+// at the old site, and reunite a crew saved ashore with their beached hull.
+function moveClearing(state: GameState): void {
+  const { canoe } = state;
+  const berth = landingBerth('orchard_hill', canoe.hullTier);
+  const ashore = islandLanding('orchard_hill').shore;
+  const oldSite = ({ x, z }: { x: number; z: number }) =>
+    Math.hypot(x - 495, z - 524) < 45 || Math.hypot(x - 566.88, z - 488.34) < 84;
+  // The original Button path has grown over. A hull left in the middle
+  // of it cannot be collected from either shore.
+  const onOldCarry = (point: { x: number; z: number }) => point.x > 590 && point.x < 770
+    && point.z > 710 && point.z < 780 && !walkable(point.x, point.z);
+  const movedBoat = canoe.position && (canoe.beached || canoe.portagedBy?.length)
+    && (oldSite(canoe.position) || onOldCarry(canoe.position));
+  if (movedBoat) {
+    Object.assign(canoe.position, { x: berth.x, z: berth.z, y: 0 });
+    canoe.beached = true;
+    canoe.heading = berth.heading;
+    canoe.speed = 0;
+    canoe.portagedBy = [];
+    canoe.lastBeached = { ...berth, islandId: 'orchard_hill' };
+  }
+  for (const beach of [canoe.lastBeached, canoe.lastLanding]) {
+    if (beach?.islandId === 'orchard_hill') Object.assign(beach, berth);
+  }
+  if (Array.isArray(state.camp)) for (const piece of state.camp) {
+    if (piece?.islandId === 'orchard_hill') piece.position = piece.islandId = null;
+  }
+  for (const player of state.players) {
+    if (!player?.position) continue;
+    if (player.mode === 'canoe') {
+      if (movedBoat) player.position = { ...canoe.position };
+      continue;
+    }
+    const { position } = player;
+    if (player.islandId === 'orchard_hill' || onOldCarry(position)
+      || (movedBoat && (player.mode === 'portage' || oldSite(position)))) {
+      const x = ashore.x, z = ashore.z - 2 - player.id;
+      player.position = { x, z, y: terrainHeight(x, z) };
+      player.islandId = 'orchard_hill';
+      player.mode = 'foot';
+      player.dialogue = null;
+    }
+  }
+  // The new stand of trees has its own scatter indices. Never apply a
+  // previous tree's refill timer to an unrelated rock or tree.
+  if (state.nodes) for (const id of Object.keys(state.nodes)) {
+    if (id.startsWith('orchard_hill.scatter.') || id.startsWith('orchard_hill.dressing.')) delete state.nodes[id];
+  }
+  state.worldId = WORLD_ID;
+}
+
 /** Parse a save string, migrating old versions forward. Never throws. */
 export function deserialize(
   text: string | null,
@@ -260,6 +314,10 @@ export function deserialize(
   }
   if (!looksLikeState(envelope.state)) return { ok: false, reason: 'corrupt' };
   if (envelope.state.worldId === 'lakes-c-3') moveChoppingBlock(envelope.state);
+  if (envelope.state.worldId === 'lakes-c-4') {
+    if (!Number.isInteger(envelope.state.canoe.hullTier) || !HULL_TIERS[envelope.state.canoe.hullTier]) return { ok: false, reason: 'corrupt' };
+    moveClearing(envelope.state);
+  }
   if (envelope.state.worldId !== WORLD_ID) return { ok: false, reason: 'other_world' };
   if (!Array.isArray(envelope.state.canoe.attachments)
     || envelope.state.canoe.attachments.some(id => typeof id !== 'string' || !Object.hasOwn(ATTACHMENTS, id))

@@ -21,6 +21,7 @@
  * - `?shot=at&x=<metres>&z=<metres>[&h=<bearing>]`: a new game at that point of the world, 11 in the morning,
  *   clear. On water: afloat in the canoe. On land: on foot, the canoe left on Home Knoll. `&h=` is the bearing
  *   faced, radians, 0 north, 1.57 east (left out: north). Without `&x=&z=`, open water of the Shallows.
+ * - `?shot=gate&live=1`: approach the beaver dam on the trip to Chopping Block.
  * - `?shot=portage[&x=&z=&h=]`: the canoe carried upside down over the first portage trail, or at that point and bearing
  *   (`portagestage.ts`). With `?crew=N` the whole crew carries it.
  * - `?shot=animals[&x=&z=&h=]`: the `at` shot at 6:30, first light, when nearly every animal is out (`look/animals/`):
@@ -58,7 +59,7 @@ import type { PenName } from '../../look/b2/pens.js';
 export const SHOT_NAMES = [
   'lobby', 'cast', 'settings', 'play', 'island', 'inventory', 'crafting', 'builder', 'quests', 'map', 'dialogue', 'pause',
   'storm', 'night', 'upgraded', 'beacon', 'place', 'at', 'jar', 'notebook', 'lore',
-  'portage', 'animals',
+  'portage', 'animals', 'gate',
   // The last act (wave 7, `lastactstage.ts`).
   'tom', 'fire', 'plane', 'ending',
 ] as const;

@@ -16,16 +16,21 @@ export const LAKE_SPOTS: Record<'c', LakeSpots> = {
   c: {
     portages: [
       { id: 'c-p1', kind: 'portage', from: 'c-braid-south', to: 'c-s1', path: [{ x: -58, z: 781.2 }, { x: -134.7, z: 759.2 }, { x: -211.2, z: 808.2 }, { x: -284.9, z: 796.9 }] },
-      { id: 'c-p2', kind: 'portage', from: 'c-braid-south', to: 'c-s2', path: [{ x: 597.9, z: 748.6 }, { x: 654.2, z: 763.1 }, { x: 708.8, z: 725.9 }, { x: 762.7, z: 732.6 }] },
+      { id: 'c-p2', kind: 'portage', from: 'c-braid-south', to: 'c-s2', path: [{ x: 495, z: 480 }, { x: 554, z: 490 }, { x: 627, z: 444 }, { x: 705, z: 482 }] },
       { id: 'c-p3', kind: 'portage', from: 'c-braid-north', to: 'c-s3', path: [{ x: 548.6, z: -192.6 }, { x: 600.2, z: -167.4 }, { x: 660.4, z: -192.5 }, { x: 711.2, z: -175.2 }] },
       { id: 'c-p4', kind: 'portage', from: 'c-waist', to: 'c-s4', path: [{ x: -541.6, z: 177.4 }, { x: -597.3, z: 163.4 }, { x: -651, z: 200.6 }, { x: -704.2, z: 194.2 }] },
       { id: 'c-p5', kind: 'portage', from: 'c-head', to: 'c-s5', path: [{ x: -79.5, z: -1007.2 }, { x: -20.6, z: -994.8 }, { x: 34.2, z: -1035.9 }, { x: 90.3, z: -1031.5 }] },
+      // The longer ridge crossing between side lakes, separate from both short carries to the main chain.
+      { id: 'c-p6', kind: 'portage', from: 'c-s2', to: 'c-s3', path: [
+        { x: 712, z: 326 }, { x: 728, z: 263 }, { x: 781, z: 205 }, { x: 792, z: 130 },
+        { x: 825, z: 65 }, { x: 792, z: -6 }, { x: 783, z: -83 },
+      ] },
     ],
     places: [
       { id: 'c-01', waterId: 'c-foot', x: -272.3, z: 1318.3, room: 16, landing: { x: -277.8, z: 1290.8 } },
       { id: 'c-02', waterId: 'c-foot', x: -571.5, z: 1262.6, room: 14, landing: { x: -546.6, z: 1270 } },
       { id: 'c-03', waterId: 'c-braid-south', islandId: 'c-i1', x: 66, z: 715, room: 16, landing: { x: 38, z: 715 } },
-      { id: 'c-04', waterId: 'c-braid-south', x: 512.2, z: 521.6, room: 16, landing: { x: 484.7, z: 527.1 } },
+      { id: 'c-04', waterId: 'c-braid-south', x: 211.95, z: 256.91, room: 16, landing: { x: 211.95, z: 340 } },
       { id: 'c-05', waterId: 'c-braid-south', x: 6.6, z: 609.3, room: 16, landing: { x: 34, z: 614.8 } },
       { id: 'c-06', waterId: 'c-braid-south', x: 206.5, z: 1188.2, room: 16, landing: { x: 198.4, z: 1161.4 } },
       { id: 'c-07', waterId: 'c-waist', x: -558.6, z: 142.6, room: 16, landing: { x: -532.6, z: 153 } },

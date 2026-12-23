@@ -330,6 +330,25 @@ describe('saves of the lake country', () => {
     expect(store.latestSlot()).toBe(1);
   });
 
+  it('moves an old clearing save to the new beach with the canoe and packs its camp only once', () => {
+    const state = newGame();
+    state.worldId = 'lakes-c-4';
+    const old = { x: 567, z: 488 };
+    state.camp = [{ station: 'bench', owner: 0, position: old, islandId: 'orchard_hill', heading: 0 }];
+    Object.assign(state.players[0], { mode: 'foot', seat: null, islandId: 'orchard_hill', position: { ...old, y: 8 } });
+    Object.assign(state.canoe, { beached: true, position: { x: 493, y: 0, z: 523 } });
+    state.bottlesFound = ['bottle_09'];
+    const loaded = deserialize(serialize(state, 0));
+    if (!loaded.ok) throw new Error(loaded.reason);
+    const game = loaded.state;
+    expect(game.worldId).toBe(WORLD_ID);
+    expect(game.bottlesFound).toEqual(['bottle_09']);
+    expect(game.camp[0]).toMatchObject({ station: 'bench', position: null, islandId: null });
+    expect(game.canoe.lastBeached).toMatchObject(landingBerth('orchard_hill', game.canoe.hullTier));
+    expect(deserialize(serialize(game, 0))).toEqual(loaded);
+    expect(dispatch(game, { type: 'board' }).ok).toBe(true);
+  });
+
   it('keeps the original letters and packs the old shore camp once when Chopping Block moves', () => {
     const state = newGame();
     state.worldId = 'lakes-c-3';
@@ -868,7 +887,7 @@ describe('a save of the beta before the side lakes (versions 6 and 7)', () => {
   it('the version 7 journey stamped with today\'s version is refused for its world: the side lakes moved Trout Dam', () => {
     const old = JSON.parse(OLD['./fixtures/beta-v7-seed7-min012.json']!);
     expect(old.state.worldId).toBe('lakes-c-2');
-    expect(WORLD_ID).toBe('lakes-c-4');
+    expect(WORLD_ID).toBe('lakes-c-5');
     const stamped = JSON.stringify({ ...old, version: SAVE_VERSION, state: { ...old.state, version: SAVE_VERSION } });
     expect(deserialize(stamped)).toEqual({ ok: false, reason: 'other_world' });
   });

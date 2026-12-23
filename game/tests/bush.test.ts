@@ -18,6 +18,7 @@ import { FIXED_STEP, NEUTRAL_INPUT, bodyBlocked, step } from '../src/sim/index.t
 import {
   BUSH_BAND, COUNTRY_BOX, TRAIL_HALF_WIDTH, bushDepth, bushEdge, countryHeight, placeLanding, placeShoreGap, shoreGap, walkable,
 } from '../src/sim/country.ts';
+import { damBlocks, GATE_CARRY } from '../src/data/gate.ts';
 import { WALK_EDGE_MARGIN, bushStops, canWalk } from '../src/sim/foot.ts';
 import { isMarsh, lakeAt, trailDistance } from '../src/sim/lakes.ts';
 import { newGame, teleport } from './support.ts';
@@ -34,7 +35,7 @@ const cellOf = (x: number, z: number): number =>
   Math.round((z - COUNTRY_BOX.northZ) / CELL) * COLUMNS + Math.round((x - COUNTRY_BOX.westX) / CELL);
 
 /** Ground a walker can be on: dry or no deeper than a wade, and not bush. Slopes are left out: the flood reaches at least what a walker does. */
-const open = (x: number, z: number): boolean => countryHeight(x, z) >= -TUNING.foot.wadeDepth && walkable(x, z);
+const open = (x: number, z: number): boolean => countryHeight(x, z) >= -TUNING.foot.wadeDepth && walkable(x, z) && !damBlocks(x, z);
 /** The same with every trail shut, a cell beyond its edge. */
 const openOffTrail = (x: number, z: number): boolean => open(x, z) && trailDistance(COUNTRY, x, z) > TRAIL_HALF_WIDTH + CELL;
 
@@ -117,7 +118,7 @@ describe('the seam the look reads', () => {
         }
       }
     }
-    expect(trails).toBe(5);
+    expect(trails).toBe(6);
   });
 
   it('most of the land is bush, and it runs deep', () => {
@@ -146,15 +147,18 @@ describe('the gate', () => {
     expect(lakesOn(reached)).toEqual(['c-foot']);
   });
 
-  it('from any place\'s landing a walker reaches that place and no other', () => {
+  it('only the two places connected by the ridge share walkable ground', () => {
     for (const definition of ISLANDS) {
       const landing = placeLanding(definition.id).shore;
-      expect(placesOn(flood(landing.x, landing.z, open)), definition.id).toEqual([definition.id]);
+      const ridge = ['blue_burn', 'plane_bay'];
+      const expected = ridge.includes(definition.id) ? ridge : [definition.id];
+      expect(placesOn(flood(landing.x, landing.z, open)), definition.id).toEqual(expected);
+      if (expected === ridge) expect(placesOn(flood(landing.x, landing.z, openOffTrail))).toEqual([definition.id]);
     }
   });
 
   it('no walkable ground joins two lakes with the trails shut, and with them open only the two ends of a portage', () => {
-    const portages = COUNTRY.links.filter((link) => link.kind === 'portage').map((link) => [link.from, link.to].sort().join(' '));
+    const portages = [...COUNTRY.links, GATE_CARRY].filter((link) => link.kind === 'portage').map((link) => [link.from, link.to].sort().join(' '));
     for (const [passable, trails] of [[openOffTrail, false], [open, true]] as const) {
       const seen = new Uint8Array(COLUMNS * ROWS);
       const joined = new Set<string>();

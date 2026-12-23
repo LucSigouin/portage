@@ -9,8 +9,10 @@
  *   within `SIDE_QUEST_NEAR_METRES`, a survivor with something to ask included.
  */
 import { NPCS, QUEST_LIST } from '../../data/index.ts';
+import { gateTrailDistance } from '../../sim/lakes.ts';
+import { GATE_START, GATE_END, beforeGate, gateCoordinates } from '../../data/gate.ts';
 import { TOMS_PADDLE } from '../../data/crossing.ts';
-import { islandCharted, pingColour, playerOf, selectActiveQuests, selectQuestTarget, selectSurvivorTarget, standingPings } from '../../sim/index.ts';
+import { isCarried, islandCharted, pingColour, playerOf, selectActiveQuests, selectQuestTarget, selectSurvivorTarget, standingPings } from '../../sim/index.ts';
 import type { GameState, PlayerId, QuestView } from '../../sim/index.ts';
 import { searchAreas } from './searchareas.ts';
 
@@ -44,7 +46,27 @@ function goalOf(state: GameState, quest: QuestView, playerId: PlayerId): Compass
 /** Where the main line goes next, or null when its step is done where the player stands, or anywhere. */
 export function mainGoal(state: GameState, playerId: PlayerId): CompassGoal | null {
   const main = selectActiveQuests(state, playerId).find((quest) => quest.kind === 'main');
-  return main ? goalOf(state, main, playerId) : null;
+  if (!main) return null;
+  if (main.questId === 'a_proper_edge' && !main.objectives[0].done) {
+    const carrying = isCarried(state);
+    const launch = carrying || !beforeGate(state.canoe.position);
+    return { questId: main.questId, label: launch ? 'The Gate · Launch' : 'The Gate · Portage',
+      ...(launch ? GATE_END : GATE_START), about: false };
+  }
+  const goal = goalOf(state, main, playerId);
+  const player = playerOf(state, playerId);
+  // Steer through the narrows before pointing across land at the next landing.
+  if (goal && ['stop_the_leak', 'something_to_eat', 'a_proper_edge'].includes(main.questId)) {
+    if (gateCoordinates(goal).along > 0) {
+      if (player.mode === 'portage' && gateTrailDistance(player.position.x, player.position.z) < 12) {
+        return { questId: main.questId, label: 'The Gate · Launch', ...(Math.sin(state.canoe.heading) >= 0 ? GATE_END : GATE_START), about: false };
+      }
+      if (player.mode === 'canoe' && beforeGate(state.canoe.position)) {
+        return { questId: main.questId, label: 'The Gate · Portage', ...GATE_START, about: false };
+      }
+    }
+  }
+  return goal;
 }
 
 export function sideGoal(state: GameState, playerId: PlayerId): CompassGoal | null {

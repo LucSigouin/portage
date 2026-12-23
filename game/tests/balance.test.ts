@@ -165,8 +165,13 @@ describe('a carry is a few minutes\' walk, not a wall (wave 8: the bot portages)
       }
       if (start) lowest = Math.min(lowest, player.energy);
     }
-    expect(carries).toHaveLength(4);
-    for (const carry of carries) {
+    expect(carries).toHaveLength(5);
+    const [gate, ...sideTrips] = carries;
+    expect(gate.minutes * 60).toBeGreaterThan(45);
+    expect(gate.minutes * 60).toBeLessThan(60);
+    expect(gate.spent).toBeLessThan(20);
+    expect(gate.lowest).toBeGreaterThan(TUNING.survival.lowMeterWarning);
+    for (const carry of sideTrips) {
       // Allow for the approach and the wade on either trail at the new solo speed.
       expect(carry.minutes * 60).toBeGreaterThan(53);
       expect(carry.minutes * 60).toBeLessThan(107);

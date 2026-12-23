@@ -308,6 +308,11 @@ export function paperInk(map: PaperMap): InkLayer[] {
   layers.push({ part: 'loon rings', d: rings.join(''), stroke: WATER_INK, width: px(0.6), opacity: 0.8 });
   layers.push({ part: 'animals', d: bodies2.join(''), fill: '#2f2a24', stroke: '#2f2a24', width: px(0.3), opacity: 0.92 });
 
+  if (map.dam) {
+    const d = lineData(map.dam);
+    layers.push({ part: 'beaver dam', d, stroke: BROWN_INK, width: 11 });
+    layers.push({ part: 'sticks', d, stroke: '#c8955e', width: 6, dash: [5, 4] });
+  }
   // The marks, in rust.
   const trails = linesData(map.trails);
   layers.push({ part: 'trail ground', d: trails, stroke: CREAM, width: px(5), opacity: 0.6 });

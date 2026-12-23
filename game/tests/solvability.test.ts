@@ -4,6 +4,7 @@ import type { IslandId } from '../src/data/index.ts';
 import { regionAt } from '../src/sim/index.ts';
 import { placeLanding } from '../src/sim/country.ts';
 import { CARRIES, findWaterPath, routeLength, canCarryTo, carryBetween, getCarryAccess, getIslandAccess, waterPartAt } from '../src/bot/navigation.ts';
+import { GATE_CARRY } from '../src/data/gate.ts';
 import { DADS_SPOT_QUESTS } from '../src/data/quests.ts';
 import { ISLANDS_BY_ID, START } from '../src/data/world.ts';
 import { analyseReach, findSolvabilityProblems, loadGameData } from '../src/analysis/solvability.ts';
@@ -186,16 +187,18 @@ describe('the side lakes, over their carries (wave 8: the bot and the solver rea
     expect(canCarryTo('boom_bay', { stability: 1, fogGear: false })).toBe(false);
     // Each carry joins the chain's water to one side lake, and the way between two side lakes goes back over the first.
     const landing = (placeId: IslandId) => placeLanding(placeId).approach;
-    expect(carryBetween(START.canoe, landing('heron_marsh'))).toMatchObject({ link: { id: 'c-p1' }, forward: true });
+    expect(carryBetween(START.canoe, landing('heron_marsh'))).toMatchObject({ link: GATE_CARRY, forward: true });
+    expect(carryBetween(landing('birch_islet'), landing('heron_marsh'))).toMatchObject({ link: { id: 'c-p1' }, forward: true });
     expect(carryBetween(landing('heron_marsh'), landing('home_knoll'))).toMatchObject({ link: { id: 'c-p1' }, forward: false });
     expect(carryBetween(landing('heron_marsh'), landing('blue_burn'))).toMatchObject({ link: { id: 'c-p1' }, forward: false });
-    expect(carryBetween(landing('home_knoll'), landing('the_beacon'))).toBeNull();
+    expect(carryBetween(landing('home_knoll'), landing('the_beacon'))).toMatchObject({ link: GATE_CARRY, forward: true });
+    expect(carryBetween(landing('birch_islet'), landing('home_knoll'))).toMatchObject({ link: GATE_CARRY, forward: false });
     const parts = new Set(CARRIES.map((link) => waterPartAt(link.path[link.path.length - 1]!)));
     expect(parts.size).toBe(5);
     expect(parts.has(waterPartAt(START.canoe))).toBe(false);
   });
 
-  it('finishes every side quest over the carries, and the whole main line with every carry left out', () => {
+  it('finishes every side quest over the carries, and the whole main line without the optional carries', () => {
     const sideIds = DADS_SPOT_QUESTS.map((quest) => quest.id);
     const carried = analyseReach(loadGameData());
     for (const questId of sideIds) expect(carried.completedQuests.has(questId), questId).toBe(true);
@@ -204,7 +207,7 @@ describe('the side lakes, over their carries (wave 8: the bot and the solver rea
     const without = analyseReach(skipped);
     for (const quest of MAIN_QUESTS) expect(without.completedQuests.has(quest.id), quest.id).toBe(true);
     for (const questId of sideIds) expect(without.completedQuests.has(questId), questId).toBe(false);
-    // Without the carries the solver says so, quest by quest: Dad's spots and his envelope, and nothing of the main line.
+    // Without the side carries the solver says so, quest by quest: Dad's spots and his envelope, and nothing of the main line.
     const problems = findSolvabilityProblems(skipped);
     for (const questId of sideIds) expect(problems, questId).toContain(`quest ${questId} cannot be completed`);
     expect(problems.filter((problem) => problem.startsWith('main quest'))).toEqual([]);

@@ -66,7 +66,7 @@ describe.each(LAKE_LAYOUTS.map((layout) => [layout.id, layout] as const))('lake 
     expect(checkSideLakes(cut).join('\n')).toContain('has no portage');
   });
 
-  it('has portages that are all land, end at a shore, and are 60 to 250 m long', () => {
+  it('has portages that are all land, end at a shore, with short approaches and one long ridge crossing', () => {
     expect(checkPortages(layout)).toEqual([]);
     const trail = portages(layout)[0];
     const change = (path: (points: { x: number; z: number }[]) => { x: number; z: number }[]): LakeLayout => broken(layout, (copy) => {
@@ -189,7 +189,7 @@ describe.each(LAKE_LAYOUTS.map((layout) => [layout.id, layout] as const))('lake 
     expect(arcBends.some((bend) => bend > 0.05) && arcBends.some((bend) => bend < -0.05)).toBe(false);
   });
 
-  it('has ground that fits the picture: lake bed, low shores, hills to about 30 m, valleys on the trails', () => {
+  it('has ground that fits the picture: lake bed, low shores, hills to about 30 m, low carries except the Button–Fishhook ridge', () => {
     let highest = -Infinity;
     let deepest = Infinity;
     let marsh = 0;
@@ -209,6 +209,14 @@ describe.each(LAKE_LAYOUTS.map((layout) => [layout.id, layout] as const))('lake 
     expect(deepest).toBeGreaterThanOrEqual(-4.5);
     expect(deepest).toBeLessThan(-3);
     expect(marsh).toBeGreaterThan(20);
-    for (const trail of portages(layout)) for (const spot of trail.path) expect(landHeight(layout, spot.x, spot.z)).toBeLessThanOrEqual(2.4);
+    for (const trail of portages(layout)) {
+      const elevations = trail.path.map(spot => landHeight(layout, spot.x, spot.z));
+      if (trail.id === 'c-p6') {
+        expect(elevations[0]).toBeLessThan(1.5);
+        expect(elevations[4]).toBeGreaterThan(24);
+        expect(elevations[6]).toBeLessThan(1.5);
+        for (let i = 1; i < elevations.length; i++) expect(elevations[i] > elevations[i - 1]).toBe(i <= 4);
+      } else expect(Math.max(...elevations)).toBeLessThanOrEqual(2.4);
+    }
   });
 });

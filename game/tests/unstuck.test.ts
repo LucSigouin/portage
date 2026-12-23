@@ -224,7 +224,7 @@ describe('a save made before these things were solid', () => {
 
   it('refuses saves from retired maps and steps every walker on the current lake map clear of solids', () => {
     // Migration fixtures can name a feature (such as workshops) instead of the map.
-    const currentMap = ([, text]: [string, string]) => [WORLD_ID, 'lakes-c-3'].includes(JSON.parse(text).state.worldId);
+    const currentMap = ([, text]: [string, string]) => [WORLD_ID, 'lakes-c-4', 'lakes-c-3'].includes(JSON.parse(text).state.worldId);
     const retired = saves.filter(save => !currentMap(save));
     const lake = saves.filter(currentMap);
     expect(retired.length).toBeGreaterThanOrEqual(9);

@@ -108,8 +108,8 @@ describe('every tree and stone counts', () => {
     // 418 (spruce 200, pine 79, birch 139). The 22 jars moved none: measured with and without them.
     // The side lakes (wave 7) seated five plans more and moved Trout Dam's marsh to Hourglass Pond: 541 trees (spruce
     // 270, pine 90, birch 181), and boulders 354, the 326 plus the five new counts in `ISLAND_BOULDERS` (28).
-    // Today's clearings keep 541 trees, with two more birches and two fewer spruces.
-    expect(counts).toEqual({ spruce: 268, pine: 90, birch: 183, boulder: 354, crag: 26 });
+    // Moving Odile to the cove replaces one pine with one birch. Still 541 trees.
+    expect(counts).toEqual({ spruce: 268, pine: 89, birch: 184, boulder: 354, crag: 26 });
     // 41 placed until the lore's places (`BUILD.md`, section 2) gave theirs; 49, and the side lakes' five (wave 7: a
     // spruce and four stone outcrops) make 54.
     expect(NODES.filter((node) => ['spruce', 'birch', 'stone_outcrop'].includes(node.typeId))).toHaveLength(54);

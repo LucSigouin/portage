@@ -1,8 +1,10 @@
 import { ATTACHMENTS, HULL_TIERS, NPCS, QUESTS, STOCK_FOOD_IDS, TUNING } from '../../data/index.ts';
 import type { AttachmentId, ItemId, RecipeId } from '../../data/index.ts';
 import type { InputAction, KeyBindings } from '../../settings/index.ts';
-import { atCanoe, bearingBetween, bearingDifference, canoeAtPutIn, islandLanding, playerOf, PUT_IN } from '../../sim/index.ts';
+import { atCanoe, bearingBetween, bearingDifference, canoeAtPutIn, islandLanding, playerOf, PUT_IN, terrainHeight } from '../../sim/index.ts';
 import type { GameState, PlayerId, QuestView } from '../../sim/index.ts';
+import { gateTrailDistance } from '../../sim/lakes.ts';
+import { GATE_END, beforeGate } from '../../data/gate.ts';
 import { HANDLE_WOOD } from '../../data/recipes.ts';
 import { countAccessible, countInStacks, itemsShort } from '../../sim/inventory.ts';
 import { SLEEP_FROM_TEXT, primaryKey } from './format.ts';
@@ -61,6 +63,12 @@ export function nextStep(state: GameState, playerId: PlayerId, quest: QuestView,
     return objective?.type === 'attachment'
       ? fit(objective.attachmentId, 'the ' + ATTACHMENTS[objective.attachmentId].name.toLowerCase()) : null;
   }
+  const onTrip = player.mode !== 'foot' || !player.islandId;
+  const carryingAtGate = player.mode === 'portage' && gateTrailDistance(player.position.x, player.position.z) < 12;
+  if (onTrip && (carryingAtGate || beforeGate(state.canoe.position))
+    && (quest.questId === 'stop_the_leak' || quest.questId === 'something_to_eat')) {
+    return { tip: 'Portage at The Gate. Carry around the beaver dam on the trail between the yellow signs.', panel: 'map' };
+  }
   switch (quest.questId) {
     case 'bail_out':
       if (player.mode === 'foot' && canoeAtPutIn(state)) {
@@ -113,7 +121,18 @@ export function nextStep(state: GameState, playerId: PlayerId, quest: QuestView,
       if (!done(2)) return { tip: 'Roast two roots at a fire' + use + ' or cook a fish.', recipe: 'roast_roots' };
       return { tip: 'Sleep' + use + ' at a bed after ' + SLEEP_FROM_TEXT + ' or at ' + TUNING.time.sleepWhenEnergyAtMost + ' energy or less.', panel: 'map' };
     case 'a_proper_edge':
-      return done(0) ? { tip: 'Lash the head to any wood in Crafting' + craft + '.', recipe: 'hatchet' }
+      if (!done(0)) {
+        const { x, z } = state.canoe.position;
+        if (player.mode === 'portage') return { tip: 'Follow the trail to the far beach. Lower the canoe' + key('portage') + ' in the shallows.', panel: 'map' };
+        if (Math.hypot(x - GATE_END.x, z - GATE_END.z) < 16 && terrainHeight(x, z) < 0) {
+          return { tip: player.mode === 'canoe' ? 'Paddle away from the beach.' : 'Board the canoe' + use + ' and paddle away from the beach.', panel: 'map' };
+        }
+        if (player.mode === 'foot' && gateTrailDistance(x, z) < 15) {
+          return { tip: 'Lift the canoe' + key('portage') + ' and follow the trail between the yellow signs.', panel: 'map' };
+        }
+        return { tip: 'Land at the yellow canoe sign. Step out' + use + ' and lift' + key('portage') + '.', panel: 'map' };
+      }
+      return done(1) ? { tip: 'Lash the head to any wood in Crafting' + craft + '.', recipe: 'hatchet' }
         : { tip: 'Follow the west shore to the old hunt shack. Check the chopping block' + use + '.', panel: 'map' };
     case 'ribs_and_rails':
       if (!done(0)) return { tip: 'Look on the depot shed wall for a pry bar.', panel: 'map' };

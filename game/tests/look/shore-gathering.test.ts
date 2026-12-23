@@ -114,7 +114,7 @@ describe('gathering on the shore', () => {
     for (const [id, x, z] of [
       ['home_knoll.scatter.1', -300.724752, 1354.048418],
       ['cabin_roofs.scatter.45', -149.255439, 809.195297],
-      ['orchard_hill.scatter.96', 493.347555, 533.249724],
+      ['orchard_hill.scatter.95', 246.981706, 291.677642],
       ['the_boathouse.scatter.44', 15.783521, 627.233432],
       ['heron_marsh.scatter.65', -487.288143, 615.483275],
       ['steeple_rock.scatter.64', -360.386182, 415.335147],

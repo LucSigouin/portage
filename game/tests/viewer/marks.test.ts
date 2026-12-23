@@ -26,7 +26,7 @@ describe('the go-to list', () => {
     expect(byId.get('spawn')).toMatchObject({ x: COUNTRY.spawn.x, z: COUNTRY.spawn.z });
     expect(byId.get('goal')).toMatchObject({ x: COUNTRY.goal.x, z: COUNTRY.goal.z });
     const portages = COUNTRY.links.filter((link) => link.kind === 'portage');
-    expect(portages.length).toBe(5);
+    expect(portages.length).toBe(6);
     for (const link of portages) {
       if (link.kind !== 'portage') continue;
       expect(byId.get(`trail/${link.id}/start`)).toMatchObject({ x: link.path[0].x, z: link.path[0].z });

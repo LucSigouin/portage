@@ -30,6 +30,7 @@ import { ISLANDS, REGIONS_BY_ID, START, spotPosition } from '../data/world.ts';
 import { hashText, keepOutCircles, scatterIsland, seededRandom, shoreLength } from './scatter.ts';
 import type { Placement } from './scatter.ts';
 import { walkable } from './country.ts';
+import { damBlocks } from '../data/gate.ts';
 import { trailSigns } from './footways.ts';
 import { terrainHeight } from './world.ts';
 
@@ -393,7 +394,7 @@ const RIM = Array.from({ length: 8 }, (_, step) => [Math.sin((step / 8) * Math.P
  * in a tree, a rock, a landmark, a hard scavenge spot or a survivor. A radius past `bodyRadius + FILE_MARGIN` is not supported.
  */
 export function bodyBlocked(x: number, z: number, radius: number = TUNING.foot.bodyRadius): boolean {
-  if (roadBlocked(x, z, radius)) return true;
+  if (damBlocks(x, z, radius) || roadBlocked(x, z, radius)) return true;
   // The put-in is on an unnamed islet, outside the named islands' landmark index.
   if (Math.abs(x - PUT_IN.edge.x) < 17 && Math.abs(z - PUT_IN.edge.z) < 15) {
     for (const rock of SHORE_SOLIDS) {

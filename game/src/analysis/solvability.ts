@@ -43,7 +43,7 @@ export interface GameData {
 
 /**
  * A deep copy of the live tables, safe to mutate in a test. With `carries: false` the side lakes' places are left
- * out: the game as a player who never portages sees it (the main line must still finish).
+ * out. The mandatory crossing at The Gate is part of the main line in either case.
  */
 export function loadGameData(options: { carries?: boolean } = {}): GameData {
   const carried = options.carries ?? true;
@@ -131,6 +131,8 @@ export function objectiveSatisfiable(data: GameData, reach: Reach, objective: Ob
       return reach.attachments.has(objective.attachmentId);
     case 'sleep':
       return data.islands.some((island) => island.camp?.sleep && reach.islands.has(island.id));
+    case 'portage_gate':
+      return reach.islands.has('cabin_roofs');
     case 'enter_region':
       return regionEnterable(reach, data.regions.find((region) => region.id === objective.regionId)!);
     case 'talk':

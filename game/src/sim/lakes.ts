@@ -5,6 +5,7 @@
  * No clock, no chance: the shore wobble is a fixed noise seeded by the layout.
  */
 import type { LakeLayout, LakePiece, LakePoint } from '../data/lakes.ts';
+import { GATE_CARRY } from '../data/gate.ts';
 import { LAKE_BOX } from '../data/lakes.ts';
 
 const smoothstep = (value: number): number => {
@@ -217,9 +218,17 @@ function segmentDistance(a: LakePoint, b: LakePoint, x: number, z: number): numb
   return Math.sqrt(offX * offX + offZ * offZ);
 }
 
+export function gateTrailDistance(x: number, z: number): number {
+  if (x < -90 || x > 170 || z < 1050 || z > 1200) return Infinity;
+  let nearest = Infinity;
+  const path = GATE_CARRY.path;
+  for (let i = 1; i < path.length; i++) nearest = Math.min(nearest, segmentDistance(path[i - 1], path[i], x, z));
+  return nearest;
+}
+
 /** Metres from a point to the nearest portage trail, Infinity when the layout has none. */
 export function trailDistance(layout: LakeLayout, x: number, z: number): number {
-  let nearest = Infinity;
+  let nearest = layout.id === 'c' ? gateTrailDistance(x, z) : Infinity;
   for (const link of layout.links) {
     if (link.kind !== 'portage') continue;
     for (let index = 1; index < link.path.length; index += 1) {
@@ -266,6 +275,22 @@ export function groundFromShore(layout: LakeLayout, x: number, z: number, shore:
   let height = beach + LAKE_HILL_HEIGHT * smoothstep((shore - 8) / 250) * swell * rough;
   const wet = smoothstep((lakeNoise(x, z, 170, layout.seed + 31) - 0.3) / 0.1) * (1 - smoothstep((shore - 30) / 30));
   height = height + (Math.min(height, 0.25) - height) * wet;
+  // The two side lakes share a water level. The Button trail climbs the divide
+  // for about 280 m, then drops more steeply to Fishhook. Blend the tread
+  // into the surrounding hills, leaving both beaches and marshes alone.
+  if (x > 650 && x < 885 && z < 326 && z > -83 && shore > 12) {
+    const ridge = layout.links.find(link => link.id === 'c-p6');
+    if (ridge?.kind === 'portage') {
+      let gap = Infinity;
+      for (let i = 1; i < ridge.path.length; i++) gap = Math.min(gap, segmentDistance(ridge.path[i - 1], ridge.path[i], x, z));
+      if (gap < TRAIL_VALLEY) {
+        const climb = z > 65 ? (326 - z) / 261 : (z + 83) / 148;
+        const profile = 1.2 + 24 * smoothstep(climb);
+        const blend = smoothstep((shore - 12) / 38) * (1 - smoothstep((gap - 6) / (TRAIL_VALLEY - 6)));
+        return height + (profile - height) * blend;
+      }
+    }
+  }
   // A trail's valley only ever lowers ground that stands above its floor.
   if (height <= 2.4) return height;
   const trail = trailDistance(layout, x, z);

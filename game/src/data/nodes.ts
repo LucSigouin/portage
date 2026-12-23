@@ -334,9 +334,9 @@ place('orchard_hill', 'spruce', -0.6, -0.3);
 place('orchard_hill', 'spruce', -0.7, 0.05);
 place('orchard_hill', 'spruce', -0.55, 0.45);
 place('orchard_hill', 'clay_bank', 0.2, 0.7);
-place('orchard_hill', 'cattail_stand', 1.016, 0.745);
+place('orchard_hill', 'cattail_stand', 1.03, 1.07);
 place('orchard_hill', 'shed', 0.02, 0.12);
-place('orchard_hill', 'driftwood_pile', 1.027, 0.603);
+place('orchard_hill', 'driftwood_pile', 0.96, 1.01);
 
 
 // Pointer Landing: the log drive's old depot.

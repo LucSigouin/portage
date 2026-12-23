@@ -413,6 +413,7 @@ export type ObjectiveDefinition = { text: string } & (
   | { type: 'hull'; tier: 1 | 2 | 3 }
   | { type: 'attachment'; attachmentId: AttachmentId }
   | { type: 'sleep' }
+  | { type: 'portage_gate' }
   | { type: 'enter_region'; regionId: RegionId }
   | { type: 'talk'; npcId: NpcId }
   /** Use a specific unique node (take the bearing, light the Beacon). */

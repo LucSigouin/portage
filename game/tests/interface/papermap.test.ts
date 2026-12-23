@@ -50,7 +50,8 @@ describe('the paper map, as a list', () => {
     expect(paperMap(COUNTRY).tents).toHaveLength(COUNTRY.places.length);
     // The portages' trails, and the camp trails up the hills when the lake data has them (the bush rule's, stage 4).
     const campTrails = (COUNTRY as { trails?: readonly unknown[] }).trails?.length ?? 0;
-    expect(map.trails).toHaveLength(COUNTRY.links.filter((link) => link.kind === 'portage').length + campTrails);
+    expect(map.dam?.points.length).toBeGreaterThan(2);
+    expect(map.trails).toHaveLength(COUNTRY.links.filter((link) => link.kind === 'portage').length + 1 + campTrails);
     expect(map.waterlines.map((line) => line.room)).toEqual([...WATERLINE_ROOMS]);
     expect(map.banks.map((line) => line.room)).toEqual([...BANK_ROOMS]);
     for (const line of [...map.waterlines, ...map.banks]) expect(line.lines.length, `${line.room} m`).toBeGreaterThan(5);

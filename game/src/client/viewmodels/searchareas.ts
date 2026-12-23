@@ -15,6 +15,7 @@ const route: Partial<Record<QuestId, IslandId>> = {
 function destination(quest: QuestView): IslandId | undefined {
   const definition = QUESTS[quest.questId];
   if (quest.kind === 'main') {
+    if (quest.questId === 'a_proper_edge' && !quest.objectives[0].done) return;
     if (quest.questId === 'the_beacon' && quest.objectives[2].done) return 'the_beacon';
     return route[quest.questId];
   }

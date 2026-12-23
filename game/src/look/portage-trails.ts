@@ -1,7 +1,7 @@
 /**
- * The five portage trails (`COUNTRY.links`, kind `portage`), worn into the ground so a player sees where the carry goes.
+ * The side lake portages and the carry at The Gate, worn into the ground so a player sees where the carry goes.
  *
- * Each trail is one mesh, built once at load: no draw call per stretch of trail, five at most, and only a trail within
+ * Each trail is one mesh, built once at load: no draw call per stretch of trail, seven at most, and only a trail within
  * the near ground's range is drawn (`ground.ts` shows and hides them with the tiles). What a trail is:
  *
  * - **The path**: a ribbon of bare packed earth, about a metre and a quarter wide, darker down its middle where the
@@ -16,6 +16,7 @@
  * shows through it. Plain wilderness: nothing here is built but what people carrying canoes leave.
  */
 import * as THREE from 'three';
+import { GATE_CARRY } from '../data/gate.ts';
 import { COUNTRY } from '../data/country.ts';
 import { HOURGLASS, FISH_BLAZE } from '../data/hourglass.ts';
 import type { LakePortage } from '../data/lakes.ts';
@@ -150,9 +151,10 @@ export interface Trail {
 /** Every portage trail's mesh. `height` is the ground as the near tiles draw it. */
 export function buildPortageTrails(height: Height): Trail[] {
   const trails: Trail[] = [];
-  COUNTRY.links.forEach((link, linkIndex) => {
+  [...COUNTRY.links, GATE_CARRY].forEach((link, linkIndex) => {
     if (link.kind !== 'portage') return;
-    const seed = 7300 + linkIndex * 97;
+    // Keep The Gate's trail on its original ground when another carry is added.
+    const seed = 7300 + (link === GATE_CARRY ? 9 : linkIndex) * 97;
     const rows = dryRows(trailRows(link, seed), height);
     if (rows.length < 3) return;
     const random = rng(seed + 1);
