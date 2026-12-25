@@ -1,4 +1,5 @@
 import {
+  T,
   P,
   K,
   model,
@@ -264,71 +265,204 @@ function stake(b, x, z, height, r, slant, side = 1) {
   return head;
 }
 
-// A brook trout hangs mouth up. The fins and belly wrap around both sides of the model.
-function trout(b, origin, twist, length, tone) {
-  moved(b, origin, [0, twist, 0.073 * Math.sin(twist * 8)], () => {
+// One continuous skin. The flanks roll from pale silver through a
+// warmer lateral stripe to a cool back. Measurements run from the
+// mouth (t = 0) to the tip of the tail (t = 1).
+function trout(b, origin, twist, length, tone, depth, curve) {
+  moved(b, origin, [0, twist, 0.09 * Math.sin(twist * 8)], () => {
     const l = length,
-      s = l * 0.192;
-    const id = loft(
-      b,
-      '#a7c2ac',
-      [
-        [-0.83 * l, 0.34 * s, 0.23 * s, 0, -0.15 * s],
-        [-0.68 * l, 0.68 * s, 0.35 * s, 0, -0.075 * s],
-        [-0.456 * l, s, 0.514 * s],
-        [-0.251 * l, s * 0.896, s * 0.48],
-        [-0.12 * l, s * 0.66, s * 0.335],
-        [0, s * 0.15, s * 0.156],
-      ],
-      { kind: K.PLAIN, sides: 12 },
-    );
-    for (const d of sides) {
-      oval(b, tone, [0.46 * s, -l * 0.415, d * s * 0.286], [s * 0.46, l * 0.31, s * 0.199], id, [0, 0, -0.072], 9);
-      oval(b, '#f6dfb5', [-0.52 * s, -l * 0.432, d * s * 0.246], [s * 0.4, l * 0.304, s * 0.22], id, [0, 0, 0.06], 8);
-      line(
-        b,
-        '#d96a40',
-        [
-          [0, -l * 0.18, d * s * 0.433],
-          [-0.085 * s, -l * 0.4, d * s * 0.526],
-          [-0.124 * s, -l * 0.66, d * s * 0.376],
-        ],
-        s * 0.071,
-        id,
-      );
-      for (let k = 0; k < 5; k++) {
-        const a = k % 2 ? 0.28 : 0.566;
-        oval(
-          b,
-          k % 2 ? red : dark,
-          [s * a, -(0.252 + k * 0.071) * l, s * d * (k % 2 ? 0.51 : 0.471)],
-          [0.073 * s, 0.091 * s, 0.03 * s],
-          id,
-          undefined,
-          5,
-        );
-      }
-      /** @type {[number,number,number]} */
-      const eye = [-0.08 * s, -l * 0.12, d * s * 0.338];
-      oval(b, '#ffcf60', eye, [0.182 * s, 0.18 * s, 0.058 * s], id);
-      oval(b, ink, shift(eye, 0, 0, d * 0.053 * s), [0.12 * s, 0.126 * s, 0.041 * s], id);
-      line(
-        b,
-        '#43645b',
-        [
-          [-0.64 * s, -0.217 * l, d * 0.28 * s],
-          [0, -0.253 * l, d * 0.49 * s],
-          [0.63 * s, -0.204 * l, d * 0.3 * s],
-        ],
-        0.037 * s,
-        id,
-      );
-      const a = [-0.14 * s, -0.746 * l, 0];
-      leaf(b, a, [(-0.19 + 0.7 * d) * s, -1.014 * l, 0], s * 0.29, tone, id, s * 0.121);
-      leaf(b, [-0.01 * s, -0.301 * l, d * s * 0.387], [-0.37 * s, -0.481 * l, d * s * 0.738], s * 0.22, '#ce7442', id);
+      s = l * depth;
+    const young = l < 0.46,
+      mature = l > 0.58;
+    const spine = (t) =>
+      curve * s * (t * t * 2 - t * 0.65) +
+      s * (young ? -0.14 * Math.sin(t * 4) : mature ? 0.11 * Math.sin(t * 6) : -0.09 * Math.cos(t * 8));
+    const sections = [
+      [0, 0.12, 0.13],
+      [0.047, young ? 0.52 : mature ? 0.36 : 0.43, 0.26],
+      [0.111, 0.62, 0.39],
+      [0.18, young ? 0.91 : mature ? 0.75 : 0.78, 0.475],
+      [0.275, young ? 1.11 : 0.94, 0.52],
+      [0.389, young ? 1.13 : mature ? 1.02 : 1, 0.54],
+      [0.49, 0.94, 0.49],
+      [0.6, young ? 0.76 : mature ? 0.86 : 0.805, 0.404],
+      [0.735, young ? 0.34 : mature ? 0.42 : 0.53, 0.261],
+      [0.816, 0.24, 0.164],
+      [0.856, 0.233, 0.058],
+    ];
+    const start = b.c.length;
+    const id = loft(b, tone, sections.map(([t, width, thick]) => [-t * l, width * s, thick * s, 0, spine(t)]).reverse(), {
+      kind: K.PLAIN,
+      sides: 16,
+    });
+    const dorsal = new T.Color(tone);
+    const silver = new T.Color('#abcec0'),
+      flank = new T.Color('#c19882');
+    const belly = new T.Color('#f6e4bf'),
+      shade = new T.Color();
+    for (let i = start; i < b.c.length; i += 3) {
+      const t = -b.t[(4 * i) / 3 + 1] / l;
+      const x = (b.t[(4 * i) / 3] - spine(t)) / s;
+      shade
+        .copy(silver)
+        .lerp(dorsal, T.MathUtils.smoothstep(x, 0.02, 0.77))
+        .lerp(belly, T.MathUtils.smoothstep(-x, 0.1, 0.63))
+        .lerp(flank, Math.max(0, 1 - Math.abs(x + 0.034) * 5) * T.MathUtils.smoothstep(t, 0.18, 0.31));
+      shade.multiplyScalar(1 - 0.46 * T.MathUtils.smoothstep(t, 0.665, 0.876)).toArray(b.c, i);
     }
-    leaf(b, [s * 0.815, -0.376 * l, 0], [1.32 * s, -0.619 * l, 0], 0.29 * s, tone, id);
-    leaf(b, [-0.65 * s, -0.55 * l, 0], [-s, -0.72 * l, 0], 0.183 * s, '#c85b2d', id);
+    for (const d of sides) {
+      const eye = [spine(0.111) + 0.078 * s, -0.111 * l, 0.388 * s * d];
+      oval(b, '#ffcf60', eye, [0.135 * s, 0.135 * s, 0.04 * s], id, undefined, 6);
+      oval(b, ink, shift(eye, 0, 0, d * 0.038 * s), [0.094 * s, 0.094 * s, 0.024 * s], id, undefined, 6);
+      oval(b, '#f8efd5', shift(eye, 0.034 * s, 0.034 * s, d * 0.058 * s), [0.028 * s, 0.028 * s, 0.012 * s], id, undefined, 5);
+      // Each bit of ink follows the curved skin on either side of
+      // the spine. Lay the gill plate across the base of the fin.
+      const skin = (t, angle) => {
+        const k = sections.findIndex(([u]) => u > t);
+        const [a, w, r] = sections[k - 1],
+          [end, v, q] = sections[k];
+        const f = (t - a) / (end - a);
+        return [
+          spine(t) + (w + f * (v - w)) * s * Math.sin(angle),
+          -l * t,
+          d * s * (0.011 + (r + f * (q - r)) * Math.cos(angle)),
+        ];
+      };
+      // The operculum narrows sharply under the jaw. Keep the crease
+      // behind the eye, tapering it into the base of the pectoral fin.
+      const gill = Array.from({ length: 9 }, (_, k) => {
+        const u = (d > 0 ? k : 8 - k) / 8;
+        const a = 0.68 - u * (young ? 1.03 : 1.35);
+        const t = (young ? 0.171 : mature ? 0.157 : 0.142) + 0.085 * Math.sin(1.69 * u);
+        const arc = 0.14 + 0.86 * Math.sin(Math.PI * u);
+        return [skin(t - 0.032 * arc, a), skin(t - 0.008 * arc, a), skin(t + 0.001 * arc, a)];
+      });
+      sheet(b, gill, (_, j) => (j ? '#5d6d69' : mature ? '#aa987b' : '#859d97'), id, K.PLAIN);
+      sheet(
+        b,
+        Array.from({ length: 7 }, (_, k) => {
+          const t = 0.008 + 0.016 * k;
+          const a = -0.22 - k * 0.102;
+          return [skin(t, a - d * 0.055), skin(t, a + d * 0.055)];
+        }),
+        '#504c47',
+        id,
+        K.PLAIN,
+      );
+      // The stripe follows the taper into the tail.
+      sheet(
+        b,
+        Array.from({ length: 24 }, (_, k) => {
+          const t = 0.237 + (0.557 * k) / 23;
+          const a = -0.074 + 0.077 * Math.cos(t * 9);
+          return [skin(t, a - d * 0.043), skin(t, a + d * 0.043)];
+        }),
+        curve > 0 ? '#cb734f' : '#f7ddb2',
+        id,
+        K.PLAIN,
+      );
+      // Juveniles still carry their vertical parr marks. On the
+      // adults those bars give way to broken patches along the back.
+      if (young) {
+        for (let i = 0; i < 6; i++) {
+          const center = 0.294 + 0.073 * i;
+          sheet(
+            b,
+            [0, 0.21, 0.53, 0.84, 1].map((u) => {
+              const a = -0.065 + u * (0.99 + 0.173 * Math.sin(i * 3.51));
+              const t = center + 0.012 * Math.sin(u * 3.51 + 1.2 * i);
+              const w = d * (0.002 + 0.021 * Math.sin(u * Math.PI));
+              return [skin(t + w, a), skin(t - w, a)];
+            }),
+            i % 3 ? '#335965' : '#447075',
+            id,
+            K.PLAIN,
+          );
+        }
+      } else {
+        const spots = mature ? 17 : 11;
+        for (let i = 0; i < spots; i++) {
+          const seed = i * 2.291 + curve * d * 2.73;
+          const t = 0.274 + (0.431 * (i + 0.49 * Math.sin(i * 1.35))) / spots;
+          const a = 0.61 + 0.453 * Math.sin(seed);
+          const r = 0.012 + 0.006 * Math.sin(1.32 * seed);
+          const slope = 0.17 * Math.cos(seed * 2.51);
+          const spot = mature && i % 3 === 1 ? '#bb663e' : i % 4 ? '#254c48' : '#d7b469';
+          sheet(
+            b,
+            [-1, -0.38, 0.31, 1].map((h) => {
+              const w = d * r * (h === -0.38 ? 8 : h === 0.31 ? 4.85 : 1.1);
+              const axis = a + h * slope + 0.026 * Math.cos(h * 4);
+              return [skin(t + r * h, axis - w), skin(t + r * h, axis + w)];
+            }),
+            spot,
+            id,
+            K.PLAIN,
+          );
+        }
+      }
+      // A paired pectoral fin, folded out from below the gill plate.
+      sheet(
+        b,
+        [0, 0.45, 1].map((t) =>
+          [-1, 0, 1].map((side) => [
+            spine(0.24) - s * (0.18 + 0.31 * t + (0.09 + 0.13 * Math.sin(t * Math.PI)) * side),
+            -l * (0.225 + 0.173 * t + 0.018 * side),
+            d * s * (0.45 + 0.31 * t - 0.057 * side * side),
+          ]),
+        ),
+        (i, j) => (j ? '#c47139' : i ? '#ebba74' : '#d99863'),
+        id,
+        K.PLAIN,
+      );
+    }
+    // A forked fan with raised rays. Narrow tails have a deeper cleft.
+    const fan = young ? 1.04 : mature ? 0.76 : 0.92;
+    const cleft = young ? 0.097 : mature ? 0.037 : 0.064;
+    sheet(
+      b,
+      Array.from({ length: 11 }, (_, k) => {
+        const v = k / 5 - 1;
+        return [0, 0.53, 0.95, 1].map((t) => {
+          const length = 0.795 + t * (0.213 - cleft + cleft * Math.pow(Math.abs(v), 1.48) - 0.015 * v);
+          return [spine(length) + v * s * (0.125 + fan * t), -l * length, s * (0.087 * Math.sin(v * 3) + (k % 2) * 0.034) * t];
+        });
+      }),
+      (i, j) => (j === 2 ? '#9eab96' : i % 2 ? tone : '#517881'),
+      id,
+      K.PLAIN,
+    );
+    // A high leading ray falls away to a low, trailing point.
+    sheet(
+      b,
+      [
+        [0.321, 0.927, 0.33, 0.95],
+        [0.357, 0.954, 0.442, 1.42],
+        [0.4, 0.94, 0.47, 1.39],
+        [0.47, 0.817, 0.54, 1.17],
+        [0.52, 0.744, 0.55, 1.11],
+      ].map(([a, h, c, tip]) => [
+        [spine(a) + h * s, -l * a, 0],
+        [spine(c) + tip * s, -l * c, -0.045 * s],
+      ]),
+      (i) => (i % 2 ? tone : '#4b6b6a'),
+      id,
+      K.PLAIN,
+    );
+    sheet(
+      b,
+      [
+        [0.573, -0.68, 0.587, -0.75],
+        [0.611, -0.61, 0.713, -0.954],
+        [0.66, -0.5, 0.733, -0.85],
+      ].map(([a, h, c, tip]) => [
+        [spine(a) + h * s, -l * a, 0],
+        [spine(c) + tip * s, -l * c, 0.03 * s],
+      ]),
+      '#bc7541',
+      id,
+      K.PLAIN,
+    );
   });
 }
 function creel(b) {
@@ -416,23 +550,27 @@ function fishing(b, spent) {
     lineId,
     K.ROPE,
   );
-  /** @type {[number,number,number,string][]} */
+  /** @type {[number,number,number,string,number,number][]} */
   const catchList = [
-    [-0.383, 0.512, -0.412, blue],
-    [-0.001, 0.615, -0.126, '#3f7c70'],
-    [0.349, 0.46, 0.202, '#527485'],
+    [-0.383, 0.537, -0.374, blue, 0.132, -0.39],
+    [-0.012, 0.635, -0.046, '#305951', 0.168, 0.28],
+    [0.352, 0.435, 0.465, '#536579', 0.147, -0.12],
   ];
-  for (const [x, len, twist, tone] of catchList) {
+  for (const [x, len, twist, tone, depth, curve] of catchList) {
     const s = strung(x);
     ring(b, shift(s, 0, -0.031, 0), 0.035, 0.01, cord, lineId, [0.12, half, 0]);
-    if (!spent) trout(b, shift(s, 0.003, -0.056, 0.012), twist, len, tone);
+    if (!spent) trout(b, shift(s, 0.003, -0.056, 0.012), twist, len, tone, depth, curve);
   }
   creel(b);
   moved(b, [0.352, 0, 0.122], [0, 0, 0], () => {
-    stake(b, -0.542, -0.647, 0.682, 0.039, 0.058, -1);
     const foot = [-0.582, 0.344, -0.425],
       top = [0.334, 1.696, -2.594];
     const pole = [foot, [-0.464, 0.574, -0.678], [-0.159, 1.041, -1.285], [0.124, 1.478, -1.952], top];
+    // Rest the shaft in a fork beyond the brass reel. Keep the handle
+    // free for a hand to slide between the reel and the fork.
+    const support = pointBetween(pole[1], pole[2], 0.22);
+    const head = stake(b, support[0] + 0.025, support[2], support[1] - 0.041, 0.039, -0.025, -1);
+    twig(b, shift(head, 0, -0.084), shift(head, 0.09, 0.087, 0.007), 0.026, 0.016, '#80573c', { id: reel, kind: K.BARK }, 6);
     for (let i = 0; i < pole.length - 1; i++) {
       const r = 0.027 - i * 0.004;
       twig(b, pole[i], pole[i + 1], r, r - 0.004, '#cd8b35', { kind: K.WOOD, id: reel });
@@ -441,10 +579,16 @@ function fishing(b, spent) {
       twig(b, a, c, r * 1.21, r * 1.12, stripe, { id: reel });
     }
     twig(b, foot, pole[1], 0.044, 0.039, leather, { kind: K.WOOD, id: reel });
-    const ringAt = [-0.55, 0.428, -0.626];
+    // The foot reaches the grip. The spool and handle clear the stake.
+    const ringAt = [-0.554, 0.425, -0.627];
+    twig(b, pointBetween(foot, pole[1], 0.49), ringAt, 0.023, 0.017, dark, { id: reel, kind: K.METAL }, 5);
     disc(b, ringAt, 0.097, 0.083, '#3f554c', reel, [0, 0, half], K.METAL);
     disc(b, shift(ringAt, -0.045), 0.077, 0.016, gold, reel, [0, 0, half]);
     disc(b, shift(ringAt, -0.062), 0.035, 0.036, ink, reel, [0, 0, half]);
+    const hub = shift(ringAt, -0.078);
+    const crank = shift(hub, -0.01, 0.038, -0.038);
+    twig(b, hub, crank, 0.011, 0.008, gold, { id: reel, kind: K.METAL }, 4);
+    twig(b, crank, shift(crank, -0.034), 0.012, 0.011, leather, { id: reel, kind: K.WOOD }, 5);
     rod(b, [top, [0.292, 1.404, -2.695], [0.243, 0.711, -2.745], [0.224, 0.283, -2.752]], 0.0069, '#645542', lineId, K.ROPE);
     const float = nextId();
     moved(b, [0.218, 0.22, -2.75], [0.13, 0.32, -0.088], () => {

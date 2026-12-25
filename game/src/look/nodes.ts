@@ -16,6 +16,9 @@
 import * as THREE from 'three';
 import type { NodeTypeId } from '../data/index.ts';
 import { KIND } from './b2/detail.js';
+import { engine } from './art/engine.ts';
+import { distantHeap } from './art/heap.js';
+import { clayBank } from './art/clay-bank.ts';
 import { distantTree } from './art/nature.js';
 import { QUEST_PROPS } from './art/quest-props.ts';
 import type { QuestProp } from './art/quest-props.ts';
@@ -182,18 +185,7 @@ const BUILDERS: Record<NodeTypeId, NodeBuilder> = {
   },
 
   /** A cut bank with a grey seam of clay in it. Used up: the seam dug out to a dark hollow. */
-  clay_bank: (builder, stage) => {
-    builder.sphere(1, '#a89a7f', { pos: [0, 0.05, -0.35], scale: [1.35, 0.62, 0.8], kind: KIND.SOIL }, 9);
-    builder.box(1.7, 0.1, 0.9, PAL.moss, { pos: [0, 0.62, -0.42], rot: [0.08, 0, 0], kind: KIND.PLAIN });
-    stage.fresh(() => {
-      builder.box(1.9, 0.56, 0.3, '#9aa5ab', loot({ pos: [0, 0.27, 0.2], rot: [-0.25, 0, 0], kind: KIND.SOIL }));
-      for (const [x, z, size] of [[-0.5, 0.62, 0.34], [0.15, 0.7, 0.28], [0.7, 0.58, 0.3]]) builder.sphere(size, '#a7b1b6', loot({ pos: [x, 0.1, z], scale: [1.2, 0.6, 1], kind: KIND.SOIL }), 7);
-    });
-    stage.spent(() => {
-      builder.box(1.5, 0.5, 0.2, '#5f5a55', { pos: [0, 0.23, 0.13], rot: [-0.25, 0, 0], flat: true, kind: KIND.SOIL });
-      builder.sphere(0.2, '#9aa5ab', { pos: [0.6, 0.06, 0.6], scale: [1.2, 0.5, 1], kind: KIND.SOIL }, 6);
-    });
-  },
+  clay_bank: (builder, stage) => clayBank(builder, stage),
 
   /** A washed-up crate, strapped and nailed shut (B2's own). Used up: lid off, empty. */
   crate: (builder, stage) => {
@@ -394,22 +386,8 @@ const BUILDERS: Record<NodeTypeId, NodeBuilder> = {
     });
   },
 
-  /** A tangle of what the current dropped: a washer drum, a bedstead, a door, bright bits on top. Used up: the bones of it. */
-  junk_heap: (builder, stage) => {
-    builder.cyl(0.42, 0.42, 0.7, '#b9b3a2', { pos: [-0.35, 0.36, 0.1], rot: [0.5, 0.3, 1.3], kind: KIND.METAL }, 10);
-    builder.cyl(0.3, 0.3, 0.02, '#3d4048', { pos: [-0.66, 0.5, 0.2], rot: [0.5, 0.3, 1.3], flat: true, kind: KIND.PLAIN }, 10);
-    for (const z of [-0.5, 0.45]) builder.beam([0.2, 0, z], [0.35, 1.1, z], 0.025, IRON, PEN, 4);
-    builder.beam([0.35, 1.1, -0.5], [0.35, 1.1, 0.45], 0.025, IRON, PEN, 4);
-    for (const z of [-0.25, 0, 0.22]) builder.beam([0.27, 0.5, z], [0.35, 1.1, z], 0.014, IRON, PEN, 4);
-    builder.box(1.3, 0.1, 0.9, PAL.rustDark, { pos: [0.15, 0.08, 0], rot: [0.05, 0.4, 0.04], kind: KIND.METAL });
-    stage.fresh(() => {
-      builder.box(1, 0.45, 0.7, PAL.rust, loot({ pos: [0.55, 0.33, -0.1], rot: [0.12, 0.2, 0.1], kind: KIND.METAL }));
-      builder.box(0.7, 0.05, 1.3, PAL.ochre, loot({ pos: [0.1, 0.75, 0.15], rot: [0.35, 0.7, 0.3], kind: KIND.METAL, glow: 0.25 }));
-      builder.torus(0.28, 0.1, TONE.tyre, { pos: [0.75, 0.68, 0.3], rot: [1.1, 0.2, 0.3], kind: KIND.PLAIN }, 10);
-      builder.beam([-0.2, 0.6, -0.4], [0.5, 1.5, -0.7], 0.035, IRON, { kind: KIND.METAL }, 5);
-      for (const [x, z] of [[-0.9, -0.5], [1.15, 0.6], [-0.2, 0.85]]) builder.cyl(0.06, 0.06, 0.12, PAL.tin, loot({ pos: [x, 0.06, z], rot: [1.2, x, 0], kind: KIND.METAL, glow: 0.3 }), 7);
-    });
-  },
+  /** The bedstead and washer stay behind once the cans and stove pipe are picked over. */
+  junk_heap: distantHeap,
 
   /** A skiff stove in on the bank, ribs showing through, its gear still in it. Used up: stripped to the ribs. */
   boat_wreck: (builder, stage) => {
@@ -438,30 +416,8 @@ const BUILDERS: Record<NodeTypeId, NodeBuilder> = {
     });
   },
 
-  /** A seized engine on its skid: housing, flywheel, stack, and copper showing through the open side. Used up: gutted. */
-  machinery: (builder, stage) => {
-    for (const x of [-0.58, 0.58]) builder.box(0.23, 1, 1.34, '#625d58', { pos: [x, -0.35, 0], kind: KIND.STONE });
-    builder.box(1.7, 0.12, 1.1, IRON, { pos: [0, 0.2, 0], kind: KIND.METAL });
-    builder.box(1.3, 0.85, 0.12, PAL.ochre, { pos: [0, 0.6, -0.4], kind: KIND.METAL });
-    for (const side of [-1, 1]) builder.box(0.12, 0.85, 0.9, PAL.ochre, { pos: [side * 0.6, 0.6, 0], kind: KIND.METAL });
-    builder.box(1.3, 0.1, 0.9, '#c4962f', { pos: [0, 1.06, 0], kind: KIND.METAL });
-    builder.cyl(0.4, 0.4, 0.14, IRON, { pos: [-0.74, 0.62, 0], rot: [0, 0, Math.PI / 2], kind: KIND.METAL }, 12);
-    builder.cyl(0.1, 0.1, 0.9, '#5c5f6a', { pos: [0.35, 1.5, -0.2], kind: KIND.METAL }, 8);
-    builder.cone(0.16, 0.12, '#5c5f6a', { pos: [0.35, 2, -0.2], kind: KIND.METAL }, 8);
-    for (const x of [-0.45, 0.45]) builder.bolt(x, 1.12, 0.3, '#2f3038', 0.03);
-    builder.box(0.02, 0.5, 0.3, PAL.rustLight, { pos: [0.665, 0.5, 0.1], flat: true, kind: KIND.PLAIN });
-    stage.fresh(() => {
-      builder.cyl(0.3, 0.3, 0.7, '#c9793f', loot({ pos: [0, 0.6, 0.05], rot: [0, 0, Math.PI / 2], kind: KIND.ROPE, glow: 0.3 }), 10);
-      for (const x of [-0.25, 0, 0.25]) builder.torus(0.305, 0.02, '#a85f2e', { pos: [x, 0.6, 0.05], rot: [0, Math.PI / 2, 0], flat: true, kind: KIND.PLAIN }, 9);
-      builder.box(0.5, 0.75, 0.06, PAL.ochre, loot({ pos: [-0.38, 0.6, 0.46], kind: KIND.METAL }));
-      builder.beam([0.1, 0.3, 0.5], [0.62, 0.16, 0.6], 0.02, '#c9793f', PEN, 4);
-    });
-    stage.spent(() => {
-      builder.box(1, 0.7, 0.05, '#34343a', { pos: [0, 0.6, -0.3], flat: true, kind: KIND.PLAIN });
-      builder.box(0.5, 0.75, 0.06, PAL.ochre, { pos: [-0.49, 0.58, 0.54], rot: [-0.17, 0, 0.4], kind: KIND.METAL });
-      for (const x of [0.2, 0.5]) builder.bolt(x, 0.27, 0.49, '#2f3038', 0.03);
-    });
-  },
+  /** The two states and both detail levels share the same bed and drive. */
+  machinery: engine,
 
   /** A rain barrel under a board spout, brimming. Used up: dry to the bottom. */
   rain_barrel: (builder, stage) => {
@@ -536,16 +492,55 @@ const BUILDERS: Record<NodeTypeId, NodeBuilder> = {
     stage.spent(() => builder.beam([0.08, 1.5, 0], [0.2, 1.3, 0.05], 0.01, PAL.rust, PEN, 4));
   },
 
-  /** Green glass, corked, paper inside. Used up: uncorked and empty. */
+  /** At lake distance keep the fire stone, red lid and letter in the same places as the close jar. */
   message_bottle: (builder, stage) => {
-    const glass = '#8fc3a0';
-    builder.cyl(0.09, 0.1, 0.3, glass, loot({ pos: [0, 0.12, 0], rot: [0, 0, 1.1], glow: 0.35, kind: KIND.PLAIN }), 8);
-    builder.cyl(0.035, 0.05, 0.14, glass, loot({ pos: [0.19, 0.22, 0], rot: [0, 0, 1.1], glow: 0.35, kind: KIND.PLAIN }), 6);
+    builder.add(new THREE.OctahedronGeometry(1), '#6d6a63', { pos: [-.182, .047, -.095], scale: [.207, .09, .169], rot: [.1, -.29, -.17], kind: KIND.STONE });
+    builder.add(new THREE.OctahedronGeometry(1), '#999687', { pos: [-.19, .133, -.132], scale: [.156, .037, .115], rot: [.02, .25, .156], kind: KIND.STONE });
+    // Cross the wintergreen leaves so the berries still show edge-on.
+    const fan = new THREE.ShapeGeometry(new THREE.Shape([
+      new THREE.Vector2(0, 0), new THREE.Vector2(.06, .088), new THREE.Vector2(-.022, .114),
+    ]));
+    const berry = new THREE.PlaneGeometry(.034, .034);
+    for (const [x, z, y] of [[-.23, .045, .045], [.162, -.049, .009]]) {
+      for (const a of [-.38, 1.48]) {
+        const pose = new THREE.Matrix4().makeRotationY(a).setPosition(x, y, z);
+        moved(builder, pose, () => {
+          builder.add(fan, '#738432', { kind: KIND.LEAF });
+          builder.add(berry, '#cf3523', { pos: [-.014, .119, 0], rot: [0, 0, .72], kind: KIND.PLAIN });
+        });
+      }
+    }
+    const wall = (y: number, h: number, bottom: number, top: number, tone: string) =>
+      builder.add(new THREE.CylinderGeometry(top, bottom, h, 6, 1, true), tone, loot({ pos: [.032, y + h / 2, .065], kind: KIND.PLAIN }));
+    // Keep the complete profile under the 30 cm step-over height.
+    const glass = wall(0, .203, .109, .109, '#36ada5');
+    wall(.203, .026, .109, .082, '#8adab9');
+    wall(.229, .031, .082, .09, '#47978e');
+    // Four triangles per hexagon, with the same +Z starting corner as the wall.
+    const top = (r: number) => new THREE.ShapeGeometry(new THREE.Shape(Array.from({ length: 6 }, (_, i) =>
+      new THREE.Vector2(r * Math.sin(i * Math.PI / 3), -r * Math.cos(i * Math.PI / 3)))));
+    const horizontal: Triple = [-Math.PI / 2, 0, 0];
+    builder.add(top(.086), '#011724', { pos: [.032, .243, .065], rot: horizontal, kind: KIND.PLAIN });
+    const cap = (pos: Triple, tilt = 0) => {
+      const pose = new THREE.Matrix4().makeRotationX(tilt).setPosition(...pos);
+      moved(builder, pose, () => {
+        builder.add(new THREE.CylinderGeometry(.096, .098, .036, 6, 1, true), '#bd1a16', loot({ kind: KIND.PAINT }));
+        builder.add(top(.096), tilt ? '#f7d27b' : '#ed4d21', { pos: [0, .018, 0], rot: horizontal, kind: KIND.PAINT });
+      });
+    };
     stage.fresh(() => {
-      builder.cyl(0.03, 0.03, 0.05, '#b28b5e', { pos: [0.27, 0.26, 0], rot: [0, 0, 1.1], flat: true, kind: KIND.PLAIN }, 6);
-      builder.cyl(0.045, 0.045, 0.2, PAL.cream, { pos: [-0.01, 0.115, 0], rot: [0, 0, 1.1], flat: true, kind: KIND.PLAIN, glow: 0.6, id: PEN.id }, 6);
+      cap([.032, .278, .065]);
+      // Leave two windows of bare glass between the pages, crossed by the tie.
+      const paper = [.043, .117, .135, .199].map(y => Array.from({ length: 7 }, (_, i) => {
+        const a = (i - 1) * Math.PI / 3;
+        return new THREE.Vector3(.032 + .112 * Math.sin(a), y + .009 * Math.sin(a), .065 + .112 * Math.cos(a));
+      }));
+      builder.grid(paper, (i, j) => i === 1 ? '#c63923' : j % 3 === 2 ? null : j < 2 ? '#ffe4a1' : '#efe0aa',
+        () => glass, { kind: KIND.PLAIN });
     });
-    stage.spent(() => builder.cyl(0.03, 0.03, 0.05, '#b28b5e', { pos: [0.38, 0.03, 0.12], rot: [1.2, 0, 0.4], flat: true, kind: KIND.PLAIN }, 6));
+    stage.spent(() => {
+      cap([.244, .056, .113], .42);
+    });
   },
 
   /** A footlocker put away carefully: strapped, locked, wrapped in oilcloth. Used up: lid thrown back, empty. */

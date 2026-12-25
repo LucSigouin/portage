@@ -40,9 +40,9 @@ export class Pen extends Brush {
     else this.tube(ps,w,c,{id,flat:true,steps:ps.length*2},5);
   }
   sheet(n:number,m:number,point:(i:number,j:number)=>P, colour:string|((i:number,j:number)=>string),
-      kind:MaterialKind=KIND.PLAIN,id=nextId()) {
+      kind:MaterialKind|((i:number,j:number)=>MaterialKind)=KIND.PLAIN,id=nextId(),axis:0|1|2=2) {
     this.grid(seq(n+1,i=>seq(m+1,j=>new Vector3(...point(i,j)))),
-      typeof colour==='string'?()=>colour:colour, ()=>id, {kind});
+      typeof colour==='string'?()=>colour:colour, ()=>id, {kind,axis});
   }
   // Radii, height and centre offset of successive rings. A broken contour reads better than a perfect lathe.
   form(pos:P, rows:[number,number,number,number?,number?][], c:string|((i:number,j:number)=>string),
@@ -67,12 +67,16 @@ export class Pen extends Brush {
 
 export function mug(b:Pen,p:P,s=1,c=red) {
   b.at(p,[0,.12,0],s,()=>{
-    b.form([0,0,0],[[0,0,0],[0,.054,.054],[.012,.063,.063],[.126,.068,.068],[.126,.059,.059],[.101,.058,.058],[.1,0,0]],
-      i=>[iron,iron,c,cream,cream,'#593224'][i],KIND.METAL);
+    // Rolled steel rim, chipped cream lining and a shallow dark tea meniscus.
+    b.form([0,0,0],[[0,0,0],[0,.054,.054],[.007,.061,.061],[.016,.063,.063],
+      [.115,.067,.067],[.126,.068,.068],[.126,.059,.059],[.101,.058,.058],[.099,0,0]],
+      (i,j)=>[iron,iron,'#8f3529',c,j===6||j===13?cream:c,cream,cream,'#593224'][i],KIND.PLAIN,nextId(),22);
     b.band([0,.125,0],.068,.0055,iron);
-    b.band([0,.024,0],.063,.0035,cream);
-    b.stroke([[.062,.105,0],[.105,.099,0],[.104,.058,0],[.06,.036,0]],.009,c,nextId());
-    b.stroke([[-.037,.107,.056],[-.033,.062,.059]],.003,cream);
+    b.band([0,.024,0],.063,.0027,cream);
+    const handle=nextId();
+    b.stroke(seq(11,i=>[.061+.049*sin(tau*i/20),.071+.036*cos(tau*i/20),0]),.008,c,handle);
+    b.stroke(seq(5,i=>[.061+.05*sin(tau*i/20),.078+.036*cos(tau*i/20),.003]),.0018,'#f2a273');
+    b.stroke(seq(6,i=>[.031+.003*sin(i*.8),.046+i*.012,.056+.0005*i]),.002,'#f1a67c');
   });
 }
 

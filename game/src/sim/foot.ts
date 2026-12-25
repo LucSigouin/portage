@@ -8,6 +8,7 @@ import { bodyBlocked, campBlocks } from './solids.ts';
 import { bearingDifference, groundHeight, terrainHeight } from './world.ts';
 import { nearDock } from './dock.ts';
 import { trailDistance } from './footways.ts';
+import { carryBlocked } from './carry-fit.ts';
 
 /**
  * A walker is stopped this many metres short of the country's box. The rules' ground goes on for ever past the box
@@ -213,6 +214,9 @@ export function stepOnFoot(state: GameState, player: PlayerState, input: StepInp
 
   // Turn toward the keys, at most the turn rate, then ease the speed toward what the keys ask at this heading.
   let heading = player.heading;
+  let travel = heading;
+  // A lift, changed crew or old save can start the hull inside a prop. Always allow a way out.
+  const checkHull = carrying !== undefined && !carryBlocked(state.canoe, x, z, heading);
   let target = 0;
   if (pressing) {
     // Camera-relative to world: forward is the camera bearing, right is 90 degrees clockwise of it.
@@ -222,7 +226,13 @@ export function stepOnFoot(state: GameState, player: PlayerState, input: StepInp
     const offBy = bearingDifference(wanted, heading);
     const turn = turnRate * (flying ? foot.jumpAirControl : 1) * deltaSeconds;
     heading = Math.abs(offBy) <= turn ? wanted : bearingDifference(heading + Math.sign(offBy) * turn, 0);
-    target = (player.running ? foot.runSpeed : walkSpeed) * Math.min(1, length) * turningShare(bearingDifference(wanted, heading));
+    // A pivot alone can swing the stern through a post. If it would, keep the
+    // hull aligned and step in the requested direction until there's room to turn.
+    if (checkHull && heading !== player.heading && carryBlocked(state.canoe, x, z, heading)) {
+      heading = player.heading;
+      travel = wanted;
+    } else travel = heading;
+    target = (player.running ? foot.runSpeed : walkSpeed) * Math.min(1, length) * turningShare(bearingDifference(wanted, travel));
   }
   // In the air the speed at take-off is kept: it can gain a little toward what the keys ask, it cannot brake.
   if (flying) speed = Math.max(speed, Math.min(target, speed + foot.acceleration * foot.jumpAirControl * deltaSeconds));
@@ -231,8 +241,8 @@ export function stepOnFoot(state: GameState, player: PlayerState, input: StepInp
   player.gait = { speed, x, z };
   if (speed === 0) return;
 
-  const stepX = Math.sin(heading) * speed * deltaSeconds;
-  const stepZ = -Math.cos(heading) * speed * deltaSeconds;
+  const stepX = Math.sin(travel) * speed * deltaSeconds;
+  const stepZ = -Math.cos(travel) * speed * deltaSeconds;
 
   // Trees, rocks and landmarks hold a walker (Luc's list, line 1). One already in one (put there by a landing, a
   // fail or an old save) is not held by it: they walk out, and from then on it holds them.
@@ -242,7 +252,9 @@ export function stepOnFoot(state: GameState, player: PlayerState, input: StepInp
   const blocked = (px: number, pz: number): boolean => bodyBlocked(px, pz) || campBlocks(state, px, pz)
     || (berth && distanceToHull(state, px, pz) < 0.61);
   const held = !blocked(x, z);
-  const free = (toX: number, toZ: number): boolean => canWalk(x, z, toX, toZ) && (!held || !blocked(toX, toZ));
+  const stopped = (px: number, pz: number): boolean => (held && blocked(px, pz))
+    || (checkHull && carryBlocked(state.canoe, px, pz, heading));
+  const free = (toX: number, toZ: number): boolean => canWalk(x, z, toX, toZ) && !stopped(toX, toZ);
 
   // Try the full step. Into a solid or the bush: slide along it, the smallest turn first. Then along either axis.
   let nextX = x;
@@ -253,7 +265,7 @@ export function stepOnFoot(state: GameState, player: PlayerState, input: StepInp
   } else {
     // Follow the contour of a bank when the straight step up the painted
     // path is too steep. Every sideways step still obeys the grade limit.
-    const deflect = (held && blocked(x + stepX, z + stepZ)) || bushStops(x, z, x + stepX, z + stepZ)
+    const deflect = stopped(x + stepX, z + stepZ) || bushStops(x, z, x + stepX, z + stepZ)
       || (player.islandId && trailDistance(player.islandId, x, z) < 1.6);
     const slide = deflect ? slideAlong(stepX, stepZ, free, x, z) : null;
     if (slide) {

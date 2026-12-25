@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { ATTACHMENTS, ATTACHMENT_IDS, CREW_MARKS, HULL_TIERS, ISLANDS, ITEMS, ITEM_IDS, NODE_TYPES, NPC_IDS } from '../../src/data/index.ts';
 import { LANDMARK_KINDS, landmarkGeometry } from '../../src/look/landmarks.ts';
 import { nodeGeometry } from '../../src/look/nodes.ts';
+import { closeFlora } from '../../src/look/close-art.ts';
 import { finePropLibrary } from '../../src/look/props.ts';
 import { canonicalBuild } from '../../src/viewer/canonical.ts';
 import { MODELS } from '../../src/look/animals/index.ts';
@@ -154,6 +155,20 @@ describe('every entry builds', () => {
 });
 
 describe('what the numbers say', () => {
+  it.each([0, 1])('opens sedge %i at walking distance and keeps its shoreline outline available', (variant) => {
+    const entry = entryById(`prop/sedge-${variant + 1}`) as Entry;
+    const near = entry.build(defaultsOf(entry));
+    const bank = entry.build(cleanOptions(entry, { detail: 'half' }));
+    expect(near.drawCalls).toBe(1);
+    expect(bank.drawCalls).toBe(1);
+    expect(near.triangles).toBe(closeFlora('sedge', variant).attributes.position.count / 3);
+    expect(bank.triangles).toBe(finePropLibrary().sedge[variant].attributes.position.count / 3);
+    expect(near.triangles).toBeGreaterThan(bank.triangles);
+    expect(Math.abs(near.box.max.y - bank.box.max.y)).toBeLessThan(0.1);
+    near.dispose();
+    bank.dispose();
+  });
+
   it('the long hull is longer than the ribbed one, to the data', () => {
     const size = (id: string): number => {
       const subject = (entryById(id) as Entry).build({ crew: '0', fitted: 'bare' });

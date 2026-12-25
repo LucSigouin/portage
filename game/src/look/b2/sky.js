@@ -71,7 +71,9 @@ void main(){
   if (uPass == 1) { oColor = vec4(.5, .5, 0., 1.); return; }
   vec3 d = normalize(vDir);
   float el = d.y;
-  if (el < -.004) { oColor = vec4(uFogColor, 1.); return; }   // under the horizon there is only mist
+  // The final bank is pure fog through .040. Leave room for the
+  // derivative samples at the first visible edge.
+  if (el < .030) { oColor = vec4(uFogColor, 1.); return; }
   float az = atan(d.x, d.z);
   float turn = az / TAU;
   vec2 circ = vec2(cos(az), sin(az));
@@ -82,33 +84,103 @@ void main(){
   vec2 cp = d.xz / (abs(d.y) + .32);
   float cl = fbm(cp * 1.25 + vec2(uTime * .006, 3.));
   float ce = .5 - .3 * uOvercast;                        // weather closes the cloud in
-  float cm = smoothstep(ce, ce + .03, cl) * smoothstep(.05, .28, el);
-  c = mix(c, uCloud, cm * (.5 + .35 * uOvercast));
-  c *= 1. - .05 * (smoothstep(ce, ce + .03, cl) - smoothstep(ce + .03, ce + .1, cl)) * smoothstep(.05, .28, el);
+  // A gauzy high veil between cumulus banks. Pull the brush across
+  // the wind so high clouds do not repeat the silhouettes below.
+  vec4 threads = skyNoise(vec2(turn * 67. + uTime * .002 + .73 * cl,
+    el * 56. + 3.4 * cl + 1.6 * sin(az * 3.)), 67.);
+  float silk = cl + .13 * (threads.r - .5) + .067 * (threads.g - .5);
+  float cm = smoothstep(ce - .08, ce + .132, silk) * smoothstep(.05,.28,el);
+  c = mix(c, uCloud, cm * (.24 + .61 * uOvercast));
+  c *= 1. - .04 * cm * smoothstep(.36,.61,threads.g);
   float cl2 = fbm(cp * 2.6 + vec2(-uTime * .004, 11.));
-  c = mix(c, uCloudLight, smoothstep(.6, .63, cl2) * .35 * smoothstep(.03, .2, el) * (1. - uOvercast));
+  float high = smoothstep(.53,.75, cl2 + .073 * (threads.z - .5));
+  c = mix(c, uCloudLight, high * (.11 + .15 * threads.r) * smoothstep(.03,.2,el) * (1. - uOvercast));
 
   // Layered wet strokes catching light on their lower edges.
   float clear = (1. - uOvercast) * (1. - uDark);
-  const float strokes = 30.;
-  vec2 sheet = vec2(turn * strokes, el * 13. + cl2 * .35) + .165 * skyNoise(vec2(turn * 132., el * 32.), 132.).xy;
+  // Separate long banks low over the lake from high, rising heads.
+  // Let a broad field of open blue divide them rather than putting
+  // a halo round every cell of the noise.
+  const float strokes = 20.;
+  vec4 masses = skyNoise(vec2(turn * 9. + uTime * .0014, el * 4.8 + 4.2), 9.);
+  float anvil = smoothstep(.16,.62,el + .18 * (masses.g - .5));
+  // Puff up a few high shoulders and let the long horizontal bottoms
+  // run together. The curl is lower on the far side of the lake.
+  float lobes = .49 * masses.a + .34 * threads.r + .17 * threads.g;
+  vec2 sheet = vec2(turn * strokes, el * 18. - 2.51 * anvil + cl2 * .39 + .52 * lobes)
+    + .165 * skyNoise(vec2(turn * 132., el * 32.), 132.).xy + .36 * masses.zw;
   float cloudShape = skyWash(sheet + vec2(uTime * .002, 12.), strokes) + .12 * cl2
-    + .13 * skyWash(sheet * 4.9, strokes * 4.9) + .044 * skyWash(sheet * 13.3, strokes * 13.3);
-  float edge = smoothstep(.57,.605,cloudShape);
+    + .13 * skyWash(sheet * 4.9, 98.) + .044 * skyWash(sheet * 13.3, 266.)
+    + .32 * (masses.r - .56) - .086 * smoothstep(.17,.57,el);
+  // Two loads of paint over the same cloud. Break the long outside
+  // curves into wisps, then pool the cooler wash on the inner folds.
+  // The integral number of strokes keeps the seam behind the viewer closed.
+  vec2 wisps = vec2(turn * 93. + .005 * uTime, el * 82. + .81 * cl2);
+  vec4 curl = skyNoise(wisps + 1.37 * sheet.y + cloudShape * vec2(.9, 3.4), 93.);
+  float span = fwidth(el);
+  float feather = 1. - smoothstep(.0022,.007,span);
+  float cloud = cloudShape + feather * (.053 * (curl.r - .5) + .025 * (curl.g - .5));
+  float softness = clamp(fwidth(cloud) * .57, .012, .063);
+  float edge = smoothstep(.588 - softness, .588 + softness, cloud);
+  float edgeSun = smoothstep(-.38, .97, dot(uSunDir,d));
   float bankLight = smoothstep(.065,.145,el) * (1. - smoothstep(.78,.97,el)) * clear;
-  c = mix(c, mix(uCloudLight,vec3(1.,.824,.659),.35 * clear), edge * .59 * bankLight);
-  c = mix(c, mix(uCloudLight,uCloud,.47), smoothstep(.65,.69,cloudShape) * .74 * bankLight);
-  c = mix(c, uCloudLight, (edge - smoothstep(.59,.67,cloudShape)) * bankLight * .54);
+  vec3 pearl = mix(uCloud, uCloudLight, .28 + .62 * edgeSun);
+  // The pooled lip breaks into short highlights. Break the underlying
+  // wash too or its pale band still traces the whole cloud in white.
+  float scrape = smoothstep(.28,.67, .62 * curl.b + .38 * masses.g);
+  c = mix(c, pearl, edge * (.19 + .37 * edgeSun) * bankLight * (.49 + .51 * scrape));
+  float body = smoothstep(.646,.687,cloud);
+  float sunward = edgeSun;
+  // Draw the shallow overhang beneath the upper flecks. The brighter
+  // edge faces the sun and the pooled wash drains toward the horizon.
+  float lift = smoothstep(.26,.77,curl.b * .49 + masses.b * .33 + .18 * cl2);
+  float depth = smoothstep(.60,.93,cloud);
+  vec3 bodyTint = mix(uCloud, uCloudLight, .12 + .29 * sunward + .20 * lift);
+  bodyTint = mix(bodyTint, mix(uSkyTop, uCloud, .74), .38 * depth);
+  c = mix(c, bodyTint, body * .86 * bankLight);
+  float lip = smoothstep(.21,.87, .47 * curl.r + .53 * threads.a);
+  float ledge = edge - smoothstep(.594,.632 + .055 * lip,cloud);
+  float broken = .07 + .93 * smoothstep(.35,.69,.49 * threads.b + .51 * curl.a);
+  vec3 rim = mix(pearl, uSunColor, .48 * sunward);
+  c = mix(c, rim, ledge * bankLight * (.24 + .72 * sunward) * broken);
+  float folded = smoothstep(.69,.725,cloud + .082 * (curl.b - .5));
+  vec3 under = mix(.88 * uCloud, uSkyTop, .28);
+  float billow = smoothstep(.38,.63,.47 * curl.g + .35 * cl + .18 * masses.r);
+  c = mix(c, under, folded * bankLight * (.57 - .25 * sunward) * (.4 + .6 * billow));
+  float drift = smoothstep(.38,.65,.47 * threads.g + .53 * curl.a);
+  c = mix(c,uCloudLight, lift * drift * folded * bankLight * .27);
+  float tail = smoothstep(.55,.73,curl.a) * smoothstep(.47,.585,cloud) * (1. - edge);
+  c = mix(c, bodyTint, tail * .43 * bankLight * feather);
   // a storm's cloud hangs low and heavy: a second, darker wash under the first, down to the ridges
   if (uStorm > 0.) {
     float sc = .55*fbm(cp * .76 + vec2(uTime * .009, 21.))
       +.32*cloudShape + .13*skyWash(sheet*3.+vec2(uTime*.013,3.),strokes*3.);
     float low = (.42*smoothstep(.38,.46,sc)+.36*smoothstep(.47,.5,sc)+.22*smoothstep(.54,.555,sc)) * smoothstep(.02, .12, el);
     c = mix(c, uCloud * vec3(.56,.68,.79), low * uStorm * .84);
-    float sheetLight = max(0., 1. - abs(mod(uTime, 19.) - 5.) * 2.8);
-    c += vec3(.57,.63,.84) * low * uStorm * uBreeze * sheetLight * sheetLight;
+    if (el < .35) {
+      // Falling water softens only the strip of horizon beneath each
+      // heavy cloud. Gusts carry the fine strokes along the bank.
+      vec2 rainPos = vec2(turn * 43. + el * 1.1 + uTime * .015, el * 2.6 - 3.);
+      vec4 rain = skyNoise(rainPos, 43.);
+      float shafts = smoothstep(.36,.71, rain.g * .63 + masses.r * .37);
+      float streak = skyNoise(rainPos * vec2(7.,1.6), 301.).b;
+      float drop = smoothstep(.038,.10,el) * (1. - smoothstep(.09,.27 + .08 * rain.a,el));
+      vec3 rainTint = mix(uCloud,uFogColor, .38);
+      c = mix(c, rainTint, uStorm * drop * (.12 + .72 * shafts) * (.18 + .18 * streak + .05 * threads.g));
+    }
+    // A faint light behind the clouds. Ease both ends so the reflection never flashes across the lake.
+    float sheetLight = 1. - smoothstep(0., 2., abs(mod(uTime, 19.) - 5.));
+    c += vec3(.57,.63,.84) * low * uStorm * uBreeze * sheetLight * .08;
     c *= 1. - .06 * uStorm * (low - smoothstep(.43, .5, sc) * smoothstep(.02, .12, el));
   }
+
+  // Low light on long, ragged strips of cloud, peach near the
+  // horizon and fading into mauve. Follow the day/night transition.
+  float twilight = 4. * uDark * (1. - uDark) * (1. - uOvercast) * (1. - uStorm);
+  float ribbon = .56 * threads.b + .44 * cl2 + .09 * curl.r;
+  float glaze = smoothstep(.50,.72,ribbon) * (1. - smoothstep(.15,.56,el));
+  c = mix(c, vec3(.99,.59,.39), twilight * glaze * (.38 + .36 * ledge));
+  c = mix(c, uCloudLight, twilight * glaze * smoothstep(.63,.71,threads.a) * .48);
 
   // what is coming: the next weather's cloud stands on the upwind horizon and climbs as its time nears.
   // (fb: the pixel's size in elevation, taken here so no screen derivative sits inside the branch)
@@ -157,34 +229,46 @@ void main(){
   vec2 sg = cp * 26.;
   float fs = length(fwidth(sg)) * .7071;
   if (uStars > 0.) {
+    // A sweep of cold light breaks up the deep wash. Leave the sky
+    // between clouds transparent to stars, and keep their positions fixed.
+    float silver = (edge - .78 * body) * (.42 + .43 * lift) + .15 * high;
+    c = mix(c, uCloudLight, uStars * silver * smoothstep(.079,.26,el) * (1. - shade) * .48);
     vec2 si = floor(sg);
     float sr = hash12(si);
     vec2 sp = vec2(hash12(si + 7.3), hash12(si + 31.1)) * .6 + .2;
-    float rad = max(.03 + .07 * step(.992, sr), fs * .8);       // never under a pixel across: a point that small would shimmer as the view turns
+    float bright = smoothstep(.986,1.,sr);
+    float rad = max(.033 + .063 * bright, fs * (.8 + .54 * bright));       // never under a pixel across: a point that small would shimmer as the view turns
     float star = (1. - smoothstep(rad - fs, rad + fs, distance(fract(sg), sp))) * step(.93, sr) * mix(.4, 1., fract(sr * 37.));
-    c = mix(c, uSunColor, star * uStars * (1. - cm) * (1. - shade) * smoothstep(.05, .16, el));
+    float glint = 1. - smoothstep(.0, rad * 2.5, distance(fract(sg), sp));
+    float visible = uStars * (1. - cm) * (1. - .9 * body) * (1. - shade) * smoothstep(.05, .16, el);
+    vec3 tint = mix(uSunColor, vec3(.76,.86,1.), fract(sr * 491.));
+    c = mix(c, tint, visible * min(1., star + .30 * bright * glint));
   }
 
   // the sun, seen through mist
   float sd = dot(d, uSunDir);
   float sun = uSunGlow * (1. - shade);
+  float amber = smoothstep(.58, .987, sd) * (1. - smoothstep(.2,.6,el));
+  c = mix(c, uCloudLight * vec3(1.09,.962,.78), amber * (1. - shade) * bankLight * (.14 + .37 * ledge));
   c = mix(c, uSunColor, smoothstep(.925, 1., sd) * .48 * sun);
   float halo = smoothstep(.98, 1., sd) * uSunGlow;
   c = mix(c, vec3(1.,.799,.511), .47 * halo * clear * (1. - shade));
   c = mix(c, uSunColor, smoothstep(.9976, .9992, sd) * .44 * sun);
   c = mix(c, uSunColor, smoothstep(.99856,.99869,sd) * min(1.,sun));
 
-  // A loose flight. They move with the game's clock and disappear into cloud.
-  float birdAz = .552 + uTime * .014;
-  vec2 birds = vec2(sin(az-birdAz),el-.213);
-  if(cos(az-birdAz)>.9 && abs(birds.x)<.105 && abs(birds.y)<.055){
-    float flap = uTime * 4.52;
-    float w = wings(birds,.0125,.08,flap,fb*.49);
-    w=max(w,wings(birds-vec2(-.033,.013),.009,-.18,flap+1.8,fb*.49));
-    w=max(w,wings(birds-vec2(.046,-.012),.0096,-.05,flap+2.5,fb*.49));
-    w=max(w,wings(birds-vec2(.072,-.020),.0068,.25,flap+4.2,fb*.49));
-    w=max(w,wings(birds-vec2(-.073,.011),.007,.07,flap+.52,fb*.49));
-    c=mix(c,vec3(.135,.176,.193),w*clear*.8);
+  if (clear > 0.) {
+    // A loose flight. They move with the game's clock and disappear into cloud.
+    float birdAz = .552 + uTime * .014;
+    vec2 birds = vec2(sin(az-birdAz),el-.213);
+    if(cos(az-birdAz)>.9 && abs(birds.x)<.105 && abs(birds.y)<.055){
+      float flap = uTime * 4.52;
+      float w = wings(birds,.0125,.08,flap,fb*.49);
+      w=max(w,wings(birds-vec2(-.033,.013),.009,-.18,flap+1.8,fb*.49));
+      w=max(w,wings(birds-vec2(.046,-.012),.0096,-.05,flap+2.5,fb*.49));
+      w=max(w,wings(birds-vec2(.072,-.020),.0068,.25,flap+4.2,fb*.49));
+      w=max(w,wings(birds-vec2(-.073,.011),.007,.07,flap+.52,fb*.49));
+      c=mix(c,vec3(.135,.176,.193),w*clear*.8);
+    }
   }
   // Everything below is the low band above the horizon: ridges, mist, far shore. Higher up the sky is
   // just its washes, so the work is skipped there. (fe: the pixel's size in elevation, taken out here
@@ -192,35 +276,53 @@ void main(){
   float fe = fwidth(el) * 1.5 + 1e-6;
   if (el < .28) {
     // three ridges, far to near
-    float h1 = ridge(az, circ, 3.7, .093, .151, 1350., .0023, 1.7);
-    { float t = clamp((h1 - el) / h1, 0., 1.);
-      vec3 rc = ${glsl('#82a4b2')} * uFarTint * (1. - .07 * smoothstep(.004, 0., h1 - el));
-      c = mix(c, mix(rc, uFogColor, sqrt(t) * .86), clamp((h1 - el) / fe + .5, 0., 1.)); }
-    float h2 = ridge(az, circ, 4.85, .079, .096, 970., .0050, 5.2);
-    { float t = clamp((h2 - el) / h2, 0., 1.);
-      vec3 rc = ${glsl('#567f8f')} * uFarTint * (1. - .08 * smoothstep(.004, 0., h2 - el));
-      c = mix(c, mix(rc, uFogColor, sqrt(t) * .92), clamp((h2 - el) / fe + .5, 0., 1.)); }
-    float h3 = ridge(az, circ, 6.25, .060, .068, 585., .010, 9.4);
-    { float t = clamp((h3 - el) / max(h3, .001), 0., 1.);
-      vec3 rc = ${glsl('#386270')} * uFarTint * (1. - .09 * smoothstep(.004, 0., h3 - el));
-      c = mix(c, mix(rc, uFogColor, sqrt(t) * .86), clamp((h3 - el) / fe + .5, 0., 1.)); }
+    if (el < .205 + .5 * fe) {
+      // Each ridge peaks at base + .692 * amp + 1.4 * treeH, with
+      // half a pixel of coverage above that. Allow .002 for haze on h1.
+      float h1 = ridge(az, circ, 3.7, .093, .151, 1350., .0023, 1.7);
+      { float t = clamp((h1 - el) / h1, 0., 1.);
+        vec3 rc = ${glsl('#82a4b2')} * uFarTint * (1. - .07 * smoothstep(.004, 0., h1 - el));
+        c = mix(c, mix(rc, uFogColor, sqrt(t) * .86), clamp((h1 - el) / fe + .5, 0., 1.)); }
+      if (el < .153 + .5 * fe) {
+        float h2 = ridge(az, circ, 4.85, .079, .096, 970., .0050, 5.2);
+        { float t = clamp((h2 - el) / h2, 0., 1.);
+          vec3 rc = ${glsl('#567f8f')} * uFarTint * (1. - .08 * smoothstep(.004, 0., h2 - el));
+          c = mix(c, mix(rc, uFogColor, sqrt(t) * .92), clamp((h2 - el) / fe + .5, 0., 1.)); }
+        if (el < .122 + .5 * fe) {
+          float h3 = ridge(az, circ, 6.25, .060, .068, 585., .010, 9.4);
+          { float t = clamp((h3 - el) / max(h3, .001), 0., 1.);
+            vec3 rc = ${glsl('#386270')} * uFarTint * (1. - .09 * smoothstep(.004, 0., h3 - el));
+            c = mix(c, mix(rc, uFogColor, sqrt(t) * .86), clamp((h3 - el) / fe + .5, 0., 1.)); }
+        }
+      }
 
-    // Warm mist gathers against the far slope.
-    float haze = smoothstep(.049,.139,el) * smoothstep(.79,1.,sd);
-    c = mix(c,vec3(.98,.769,.526),haze * clear * .29 * (1.-smoothstep(h1-.002,h1+.002,el)));
-    // Stray wisps on the hills.
-    float veil = skyWash(vec2(turn * 31. + 3., el * 111. - uTime * .002), 31.);
-    c = mix(c, uFogColor, .28 * clear * smoothstep(.594,.627,veil) * (1. - smoothstep(.045,.10,el)));
+      if (clear > 0.) {
+        // Warm mist gathers against the far slope.
+        float haze = smoothstep(.049,.139,el) * smoothstep(.79,1.,sd);
+        c = mix(c,vec3(.98,.769,.526),haze * clear * .29 * (1.-smoothstep(h1-.002,h1+.002,el)));
+        // Stray wisps on the hills.
+        float veil = skyWash(vec2(turn * 31. + 3., el * 111. - uTime * .002), 31.);
+        c = mix(c, uFogColor, .28 * clear * smoothstep(.594,.627,veil) * (1. - smoothstep(.045,.10,el)));
+        // Strands of mist cling to low saddles and part around the peaks.
+        // Keep the highest treetops sharp against the open sky.
+        float hollow = smoothstep(.053,.09,el) * (1. - smoothstep(.106,.151,el));
+        float wisp = veil + .11 * (threads.b - .5) + .14 * (masses.g - .5);
+        float liftMist = clear * hollow * smoothstep(.46,.70,wisp) * (1. - smoothstep(h1,h1+.01,el));
+        c = mix(c, mix(uFogColor, uCloudLight, .32), liftMist * (.36 + .27 * smoothstep(.61,.657,wisp)));
+      }
+    }
     // Rain can obscure one ridge while leaving the next ridge bright.
     float sweep = smoothstep(.04, .54, uAhead.z) * (1. - smoothstep(.15, .265, el));
     c = mix(c, mix(uAheadColor, uFogColor, .08), shade * (.25 + .58 * curtain) * sweep);
     // At the lake's draw distance the trees have faded to uFogColor.
     // Carry that colour above their crowns before revealing the hills.
     // The real shoreline supplies the trees right down to the water.
-    float band = skyWash(vec2(turn * 19. + uTime * .01, el * 26.), 19.);
-    float damp = smoothstep(.002, .008, uFogDensity);
-    float bankTop = .098 + .038 * band + .024 * damp;
-    c = mix(uFogColor, c, smoothstep(.040, bankTop, el));
+    if (el < .161) {
+      float band = skyWash(vec2(turn * 19. + uTime * .01, el * 26.), 19.);
+      float damp = smoothstep(.002, .008, uFogDensity);
+      float bankTop = .098 + .038 * band + .024 * damp;
+      c = mix(uFogColor, c, smoothstep(.040, bankTop, el));
+    }
   }
   // fog weather closes the sky: the ridges and the far shore go into it, and the height keeps only a little of its own tone
   float lowSky = 1. - smoothstep(.18, .46, el);

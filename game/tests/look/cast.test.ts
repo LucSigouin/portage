@@ -10,7 +10,7 @@
  *   seat, on every hull: at rest, through the whole stroke, bailing and asleep. Through the whole stroke, the
  *   recovery included, nothing of their own touches it either, and the paddler's own hands stay off the paddler's
  *   own head and chest (the stroke was redrawn: its hands went 12.5 cm into the head, and that was this test's
- *   yardstick). One thing is let through by name: the trapper's forearm brushes the front of his own beard.
+ *   yardstick).
  * - Ashore: standing, walking, running, jumping, with each tool in hand, and asleep.
  * - A player who comes back as someone else gets a new figure, and the old one is disposed of.
  */
@@ -296,12 +296,6 @@ describe('aboard, what each one wears and carries stays clear', () => {
 
   // The old stroke drew the lower arm back past the hip in its second half, and the crew was held against each
   // other through the first half only. The stroke was redrawn: both tests below hold the whole of it.
-  /**
-   * The trapper's beard is hair, and it hangs where the hand on the grip passes the chin: his own forearm goes
-   * this deep into its front through the pull, and no deeper (6.7 cm measured, hull 3, a kneeler, a tenth into the stroke).
-   */
-  const BEARD_BRUSH = 0.07;
-
   it('at rest, through the whole stroke, bailing and asleep: clear of their own arms, legs and paddle and of everyone beside them, on every hull, in every seat', () => {
     const tight = new Map<string, Nearest>();
     for (const lineup of LINEUPS) for (let tier = 0; tier < HULL_TIERS.length; tier += 1) for (const side of [1, -1]) {
@@ -339,8 +333,7 @@ describe('aboard, what each one wears and carries stays clear', () => {
     expect(paddler, 'the paddler\'s own hands and paddle against the paddler\'s own head and chest').toBeGreaterThanOrEqual(0);
     expect(sorted.length).toBeGreaterThan(50);
     for (const [pair, nearest] of sorted) {
-      const brushed = /^trapper's beard \/ own (left|right) forearm$/.test(pair);
-      expect(nearest.clearance, `${pair}: ${nearest.what}`).toBeGreaterThanOrEqual(brushed ? -BEARD_BRUSH : 0);
+      expect(nearest.clearance, `${pair}: ${nearest.what}`).toBeGreaterThanOrEqual(0);
     }
   });
 

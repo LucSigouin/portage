@@ -116,12 +116,58 @@ export function drying(b:Pen) {
   for(const s of sides) {
     for(let i=0;i<3;i++) {
       const a=i*tau/3+.4;
-      b.branch([s*2.08+.64*cos(a),0,.66*sin(a)],[2.08*s-.09*cos(a),2.32-.097*i,-.09*sin(a)],.072,bark,.051);
+      const tip:P=[2.08*s-.09*cos(a),2.32-.097*i,-.09*sin(a)];
+      const id=b.beam([s*2.08+.64*cos(a),0,.66*sin(a)],tip,.072,bark,{kind:K.BARK,r2:.051},8);
+      b.beam(tip,add(tip,-.002*cos(a),.006,-.002*sin(a)),.044,hemp,{kind:K.WOOD,id},7);
     }
-    for(let i=0;i<4;i++) b.band([s*2.08,1.897+i*.036,0],.125,.023,hemp,THIN,[half+.054*i,0,s*.12]);
+    // Four turns around the forks. Only the outside of each coil shows.
+    b.sheet(12,10,(i,j)=>{
+      const t=j*tau/10, r=.121+(i%3?.024:0);
+      return [s*2.08+r*cos(t),1.875+.012*i+s*.015*cos(t)+.01*sin(t),r*sin(t)];
+    },i=>['#bc8950','#e7bf80','#a76937'][i%3],K.PLAIN,THIN);
   }
-  b.branch([-2.47,2.024,0],[2.49,2.024,0],.074,'#925a36');
-  b.stroke([[-2.2,1.88,.17],[-.1,1.585,.215],[2.16,1.87,.18]],.014,hemp);
+  b.branch([2.49,2.024,0],[-2.563,2.024,0],.074,'#925a36');
+  // The landing looks straight down the ridge. A short crosspiece takes
+  // a folded wool blanket on the water side of the nearest tripod.
+  b.beam([-2.37,1.878,-.987],[-2.37,1.937,.609],.06,'#82502f',{kind:K.BARK,r2:.047},8);
+  for (const s of sides) {
+    b.tube([[-2.47,2.029,s*.078],[-2.445,2.11,0],[-2.37,2.086,-s*.073],[-2.265,1.995,-s*.088],
+      [-2.276,1.857,-s*.044],[-2.37,1.805,0],[-2.466,1.858,s*.019],[-2.47,2.029,s*.078]],
+      .017,hemp,{steps:14,id:THIN},4);
+    const z=-.23+s*.468;
+    b.at([-2.37,1.936+z*.036,z],[.105*s,0,-.15],1,()=>{
+      b.block([0,.063,0],[.208,.096,.049],hemp,K.WOOD);
+      for(const side of sides) b.block([side*.085,-.044,0],[.039,.139,.049],hemp,K.WOOD,[0,0,side*.068]);
+      b.block([0,.056,0],[.211,.019,.05],hide,K.CLOTH);
+    });
+  }
+  b.stroke([[-2.454,1.856,-.05],[-2.489,1.863,0],[-2.449,1.86,.05]],.017,hemp);
+  b.stroke([[-2.467,1.855,0],[-2.473,1.794,.039]],.011,hemp);
+  const drop = [-.23,-.07,0,.077,.14,.16,.28,.42,.48,.59,.63,.73,.776,.806,.921,.95];
+  const fold = (i:number,j:number):P=>{
+    const d=drop[i], f=Math.max(0,d)/.95, z=-.846+j*.1;
+    const wave=sin(j*1.27+.8*f);
+    // The loose end bellies out, then draws taut against the fork.
+    const swing=(.068*wave+.021*cos(j*2.5)+.06)*Math.max(0,1-j/10);
+    return [i===0?-2.299:i===1?-2.37:-2.44+f*(swing+.018*sin(j*1.6)),
+      1.914+z*.036+(i===1?.078:-Math.abs(d))+f*(.043*wave+.106*sin(j*.42-2)-.04),
+      z+f*(.086+.04*cos(j*.9))];
+  };
+  const stripes=[red,red,red,red,'#8e3125',red,red,cream,pine,cream,gold,cream,pine,red,'#8e3125'];
+  b.sheet(stripes.length,12,fold,i=>stripes[i],K.CLOTH);
+  // Fringes grow from the chords of the hem, even where it curls.
+  for(let j=0;j<12;j++) {
+    const a=fold(stripes.length,j), btm=fold(stripes.length,j+1);
+    for(let n=0;n<3;n++) {
+      const k=3*j+n;
+      b.sheet(2,1,(i,v)=>{
+        const t=(n+.1+v*.64)/3;
+        return [a[0]+t*(btm[0]-a[0])+.012*sin(k+i)*i,
+          a[1]+t*(btm[1]-a[1])-i*(.034+.011*cos(k*4.1)),a[2]+t*(btm[2]-a[2])+i*.012*sin(k)];
+      },i=>i===0?'#daae72':cream,K.CLOTH,THIN);
+    }
+  }
+  b.stroke([[-2.07,1.91,.13],[-1.31,1.782,.32],[.02,1.578,.31],[1.36,1.75,.25],[2.1,1.9,.125]],.014,hemp);
   // Buffalo-check shirt, pinned cuffs and pocket.
   b.at([-.753,2.11,.086],[0,.035,.036],1,()=>{
     const front=(i:number,j:number):P=>[(j-9)*.056,-i*.051+.043*cos(j*.54)*(i/22),.046*sin(j*1.2+i*.14)+.11*cos(i*.084)];
@@ -134,40 +180,130 @@ export function drying(b:Pen) {
     }
     b.stroke(seq(12,i=>add(front(i*2,9),0,0,.014)),.019,'#632627');
     for(let i=3;i<22;i+=3) b.nail(add(front(i,9),0,0,.042),.017,cream);
-    b.block([.267,-.351,.155],[.249,.215,.024],'#87322c',K.CLOTH);
-    b.block([.267,-.287,.177],[.251,.061,.023],red,K.CLOTH);
-    b.nail([.267,-.314,.194],.018,cream);
+    // Sew the pocket to the actual checks so it follows the shirt folds.
+    b.sheet(5,4,(i,j)=>add(front(5+i,12+j),0,i===5&&j!==2?.024:0,i<2?.023:.013),
+      i=>i===0?red:i===1?'#632627':'#87322c',K.CLOTH);
+    b.nail(add(front(6,14),0,0,.033),.018,cream);
   });
-  for(const s of sides) b.at([.617+s*.217,1.616+s*.035,.215],[0,-.13,s*.08],1,()=>{
+  for(const s of sides) b.at([.617+s*.217,1.624+s*.035,.281],[0,-.13,s*.08],1,()=>{
     b.form([0,0,0],[[-.622,0,0,.13],[-.604,.177,.053,.111],[-.53,.207,.063,.11],[-.437,.131,.051,.036],
       [-.367,.09,.038],[-.14,.105,.04],[-.104,.11,.041],[-.07,.11,.04],[-.045,.115,.04],[0,.109,.041],[0,0,0]],
-      i=>[pine,pine,cream,cream,cream,red,cream,red,pine,pine][i],K.CLOTH);
+      i=>[pine,pine,cream,cream,cream,red,cream,red,pine,pine][i],K.CLOTH,nextId(),12);
     b.block([.014,.001,0],[.047,.172,.119],hemp,K.WOOD,[.09,0,.172]);
   });
-  b.sheet(13,12,(i,j)=>[1.122+.054*j,2.093-.081*i,.098+.035*cos(j*1.41+i*.27)],i=>i===10||i===12?cream:pine,K.CLOTH);
-  for(const x of [1.208,1.692])b.block([x,2.07,.041],[.042,.165,.231],hemp);
-  b.branch([1.71,0,-.71],[1.71,.95,-.71],.038);
+  // Carry the towel over the ridge, then let the two hem stripes buckle.
+  const towelTop = [[1.863,-.097],[2.057,-.092],[2.112,-.043],[2.112,.043],[2.057,.092]];
+  b.sheet(15,8,(i,j)=>{
+    const x=1.122+.081*j;
+    if(i<towelTop.length) return [x,towelTop[i][0],towelTop[i][1]];
+    const t=(i-4)/11;
+    return [x-.048*t,2.057-t*(1+.042*sin(j*.81)),.092+t*(.069*cos(j*1.32+i*.17)+.026)];
+  },i=>i===12||i===14?cream:pine,K.CLOTH);
+  for(const x of [1.208,1.692]) b.block([x,2.077,0],[.042,.165,.231],hemp);
+  b.beam([1.71,0,-.71],[1.66,.96,-.71],.038,bark,{kind:K.BARK},6);
   b.at([1.71,1.22,-.71],[Math.PI,0,0],1.47,()=>boot(b,[0,0,0],half));
-  b.block([.18,.13,-1.1],[.451,.247,.24],gold,K.CLOTH,[0,.2,0]);
-  for(const x of [.06,.302]) b.block([x,.132,-1.1],[.037,.255,.251],hide,K.CLOTH,[0,.2,0]);
+  // The little bundled roll lies clear of the line, leather straps sunk in.
+  b.at([.18,.126,-1.1],[0,.2,half],1,()=>{
+    b.form([0,0,0],[[-.226,0,0],[-.226,.071,.067],[-.216,.128,.12],[-.14,.113,.109],
+      [-.106,.113,.109],[0,.134,.123],[.106,.113,.109],[.14,.113,.109],[.216,.128,.12],[.226,.071,.067],[.226,0,0]],
+      i=>i===3||i===6?hide:i===0||i===9?'#ac612b':gold,K.CLOTH,nextId(),10);
+  });
   b.oval([-1.655,.102,.73],[.322,.198,.22],'#938573',[0,.3,.17],undefined,K.STONE,8);
 }
 
-export function fire(b:Pen) {
-  b.oval([0,.02,0],[.587,.049,.54],'#51413a');
-  for(let i=0;i<12;i++) {
-    const t=i*tau/12;
-    const p=polar([0,.094,0],.51,t);
-    b.oval(p,[.141,.118+b.rand()*.052,.171],['#8a7a71','#9f9791','#716d6a','#ba9c81'][i%4],[.21,-t,.12],undefined,K.STONE,8);
+/** A stick of firewood in local coordinates, with its length along Y.
+ * Keep the bearing surface round and the cut faces inside the bark. */
+function billet(b: Pen, r: number, length: number, seed: number) {
+  const id = nextId(), seat = seed===5, n = seat ? 24 : 12;
+  const hues = ['#664231', '#835036', '#4e3630', '#704537', '#553932'];
+  // The two pieces on top have been riven with the axe. Shave off
+  // the upper quadrant without changing the four lower contact points.
+  const edge = (t: number): P => {
+    const x = cos(t), z = sin(t);
+    if (seat) return [x, 0, Math.max(z,-.85)];
+    return [x, 0, seed < 3 ? z : Math.max(z, -.36 + (seed===3 ? -.31 : .18)*x)];
+  };
+  b.sheet(1,n,(i,j) => {
+    const [x,,z] = edge(j*tau/n);
+    return [r*x, i*length, r*z];
+  }, (_,j) => seat && j>=16 && j<20 ? ['#ae6d44','#c88c54','#d09c63','#b67446'][j-16] : !seat && seed>=3 && j>=7 && j<11 ? ['#d99a53','#d6a36a','#f4d197','#c37644'][j-7]
+    : hues[(j*3 + seed)%hues.length], (_,j)=>seat && j>=16 && j<20 ? K.PLAIN : K.BARK, id, 1);
+  if (seat) {
+    // Fine broken fibres, diverting around the knot in the planed face.
+    const face = -.85*r;
+    for (let i=0;i<34;i++) {
+      const start = .02 + (i*.523%1)*1.4;
+      const span = Math.min(.08+.28*(.5+.5*cos(i*4)),length-start-.01);
+      const line = .071*sin(i*7.6);
+      b.sheet(6,1,(k,j) => {
+        const t = k/6, y = start+t*span;
+        const bend = line*(1+.52*Math.exp(-(((y-.32)/.08)**2)));
+        const x = Math.max(-.081,Math.min(.081,bend + .003*sin(i+y*21)));
+        return [x+j*.0035*sin(Math.PI*t),y,face-.001];
+      },i%3 ? '#9a5e3a' : '#edbd7d',K.PLAIN,id);
+    }
+    b.sheet(4,14,(i,j)=>{
+      const t = tau*j/14, f = [1,.84,.58,.41,0][i];
+      return [.021*f*cos(t),.32+.046*f*sin(t),face-.0017];
+    },i=>['#ad6b3d','#d59c60','#97563a','#703d2a'][i],K.PLAIN,id);
+    // A ring of spilled tea under the mug, darkest at the rolled base.
+    b.sheet(5,24,(i,j)=>{
+      const t=tau*j/24, f=[1,.95,.89,.79,.69,0][i];
+      return [.083*f*cos(t),length/2+.11*f*sin(t)+.009,face-.002];
+    },i=>['#b47647','#985838','#84432d','#673529','#41262a'][i],K.PLAIN,id);
   }
-  for(let i=0;i<8;i++){
-    const t=i*tau/8;
-    b.branch(polar([0,.145,0],.406,t),polar([0,.363,0],.083,t+.5),.079,'#482c24',.052);
-    const p=polar([0,.26,0],.22,t+.43);
-    const h=.22+b.rand()*.29;
-    b.form(p,[[0,.01,.02],[.058,.081,.093],[h*.56,.056,.051,.032],[h*.8,.031,.031,-.017],[h,0,0,.041]],
-      j=>['#d23913','#f15b18','#ffa62a','#ffc340'][j],K.PLAIN,THIN,7);
-    b.cone(.076,h*.62,cream,{pos:add(p,0,h*.29,0),glow:1,id:THIN},5);
+  for (const end of sides) {
+    const rings = [1,.86,.72,.685,.42,.38,.1,0];
+    const colour = [hues[seed%5], '#eac28b','#c28a53','#e2a765','#b3784c','#d9a065','#ae7046'];
+    const cut = (t: number, f: number, lift=0): P => {
+      const [x,,z] = edge(t);
+      const radius = f===1 ? f : f*(1+.071*sin(3*t+seed));
+      return [r*(x*radius+.25*(1-f)*cos(seed*3)), (end>0 ? length : 0)+end*lift,
+        r*(z*radius+(1-f)*(.19*sin(seed)+(seed>=3?.2:0)))];
+    };
+    b.sheet(rings.length-1,n,(i,j)=>cut(end*j*tau/n,rings[i]),i=>colour[i],K.PLAIN,id);
+    for (let split=0;split<1+seed%2;split++) {
+      const t = seed*2.14 + end*.5 + split*3.8;
+      b.sheet(3,1,(i,j)=>cut(t+[0,.06,-.06,.09][i]+j*.076,[.96,.71,.56,.2+.18*split][i],.0015),'#744332',K.PLAIN,id);
+    }
+  }
+}
+
+export function fire(b:Pen) {
+  b.oval([0,.018,0],[.557,.044,.54],'#51413a');
+  // Each stone occupies a different wedge. Vary the shoulder, break of
+  // the crown, and tilt while leaving clearance around the charred ends.
+  const edge = (i:number) => i*tau/12 + .05*sin(i*tau*5/12);
+  const stone = ['#938b82','#bda586','#675f5e','#957665','#9d9991','#716866','#857469'];
+  for (let i=0;i<12;i++) {
+    const t = (edge(i)+edge(i+1))/2, w = (edge(i+1)-edge(i))*.49;
+    const h = .19+.042*sin(i*3.4)+.026*cos(i*7.12);
+    const depth = .118+.022*cos(i*2.2);
+    b.sheet(4,10,(row,j) => {
+      const u = tau*j/10, y = [-.043,.36*h,.79*h,.96*h,h][row];
+      const r = [.79,.98,.88,.57,0][row];
+      const a = t+w*(r*sin(u)+.22*(1-r)*sin(i));
+      const d = .548+depth*(r*cos(u)+.12*(1-r)*cos(i));
+      return polar([0,y+r*(.013*sin(2*u+i)+.024*cos(u+i)),0],d,a);
+    },(row,j)=>row===0 ? '#5a5150' : j>=4 && j<6 ? '#9f6a51' : stone[i%7],K.STONE);
+  }
+  // Leave the air over the coals to the moving flames in CampView.
+  for (let i=0;i<16;i++) {
+    const t = i*2.4, p = polar([0,.056,0],.078*Math.sqrt(i),t);
+    b.cyl(.041,.059,.043, i%4 ? '#923827' : '#f0a04a',
+      {pos:p, flat:true, rot:[.23*cos(i),t,.18*sin(i)], glow:i%4 ? .22 : .82, id:THIN},6);
+  }
+  for (let i=0;i<5;i++) {
+    const across = i>=3;
+    const [x,y,z] = across ? [0,.239,(i-3.5)*.29] : [(i-1)*.19,.112,0];
+    const run = across ? .298 : i===1 ? .345 : .279;
+    const end = (d:number): P => across ? [d,y,z] : [x,y,d];
+    const ash = i%2 ? '#635551' : '#473a35';
+    b.beam(end(-run),end(run),.064,ash,{kind:K.BARK},9);
+    for (const side of sides) {
+      b.beam(end(side*(run-.073)),end(side*(run+.002)),.068,'#2c2223',{kind:K.BARK},9);
+      b.beam(end(side*run),end(side*(run+.004)),.045,'#e16834',{glow:.63,id:THIN},8);
+    }
   }
   for(let i=0;i<3;i++) {
     const t=i*tau/3+.36;
@@ -175,17 +311,40 @@ export function fire(b:Pen) {
   }
   for(let i=0;i<5;i++) b.band([0,1.49+.028*i,0],.079,.017,hemp);
   for(let i=0;i<6;i++) b.band([0,1.481-i*.051,0],.034,.008,iron,THIN,[0,i*half,0]);
-  b.stroke([[-.204,.928,0],[-.181,1.099,0],[0,1.222,0],[.181,1.099,0],[.204,.928,0]],.015,ink);
-  b.form([0,.679,0],[[0,0,0],[0,.147,.147],[.068,.207,.207],[.212,.218,.218],[.291,.19,.19],[.30,0,0]],
-    i=>[ink,iron,pine,'#296e6b',iron][i],K.METAL);
-  for(const y of [.767,.928,.973]) b.band([0,y,0],y===.973?.19:.215,.009,y===.973?cream:ink);
-  b.oval([0,.989,0],[.201,.031,.201],steel);
-  b.cyl(.051,.04,.056,ink,{pos:[0,1.04,0]});
-  for(const s of sides) b.nail([s*.21,.93,0],.024);
-  for(let i=0;i<5;i++) {
-    const x=1.05+(i%3)*.193+(i>=3?.09:0),y=i<3?.104:.261;
-    b.branch([x,y,-.275],[x+.012,y,.34+b.rand()*.072],.096,bark,.09);
+  b.stroke(seq(15,i=>[.216*cos(i*tau/28),.916+.308*sin(i*tau/28),0]),.012,ink);
+  // Soot rises unevenly up the enamel. A rolled lip, a shallow domed
+  // lid and a turned walnut knob pick up a little of the sky.
+  b.form([0,.679,0],[[0,0,0],[0,.132,.132],[.018,.171,.171],[.047,.194,.194],
+    [.089,.21,.21],[.16,.218,.218],[.23,.214,.214],[.266,.203,.203],[.286,.192,.192],[.29,0,0]],
+    (i,j)=>[ink,'#222330','#292c37','#2d3e48',j%5===0?'#234552':'#1c5360','#1e6171','#27727c','#33838a',iron][i],K.PLAIN,nextId(),24);
+  b.band([0,.941,0],.205,.005,cream);
+  b.band([0,.929,0],.21,.003,'#e7b95e');
+  b.band([0,.966,0],.194,.01,ink);
+  b.form([0,.966,0],[[0,0,0],[0,.196,.196],[.009,.199,.199],[.019,.182,.182],
+    [.037,.144,.144],[.048,.072,.072],[.048,0,0]],i=>[ink,steel,cream,'#a0b0a8','#bdcac0',steel][i],K.PLAIN,nextId(),24);
+  b.form([0,1.012,0],[[0,.037,.037],[.026,.03,.03],[.042,.051,.051],[.054,.049,.049],[.061,.036,.036],[.061,0,0]],
+    i=>[ink,'#422d29','#6a4032','#945635',bark][i],K.WOOD,nextId(),12);
+  for(const s of sides) {
+    b.oval([s*.211,.912,0],[.021,.038,.031],iron);
+    b.nail([s*.229,.916,0],.014);
   }
-  b.branch([-1.343,.17,-.691],[-.997,.17,.915],.172);
-  mug(b,[-1.185,.347,.114],1.24);
+  for(let i=0;i<5;i++) {
+    const x=1.05+(i%3)*.188+(i>=3?.094:0),y=i<3?.094:.094+.094*Math.sqrt(3);
+    b.at([x,y,-.275+.038*cos(i*7)],[half,0,0],1,()=>billet(b,.094,.635+.065*sin(3.9*i),i));
+  }
+  // Plane a strip along the crown wide enough for the enamel cup.
+  b.at([-1.343,.172,-.691],[half,0,-Math.atan2(.346,1.606)],1,
+    ()=>billet(b,.172,Math.hypot(.346,1.606),5));
+  mug(b,[-1.17,.172*1.85,.112],1.24);
+}
+
+/** Fit the rigid arrangement to the ground beneath its two outer supports.
+ * Use the rendered lattice, whose triangles can bridge the level clearing. */
+export function hearthFit(x: number, z: number, yaw: number, ground: (x:number, z:number)=>number) {
+  const s = Math.sin(yaw), c = Math.cos(yaw);
+  const height = (u:number,v:number) => ground(x+c*u+s*v,z-s*u+c*v);
+  const seat = Math.min(height(-1.343,-.691), height(-.997,.915));
+  const pile = Math.min(height(1.05,-.25), height(1.426,.34));
+  const slope = (pile-seat) / (1.238+1.17);
+  return { y: seat + 1.17*slope, roll: Math.atan(slope) };
 }

@@ -16,6 +16,7 @@ const bases = {
   stone_outcrop: { x: .85, z: .6, below: .003 },
   clay_bank: { x: .95, z: .45, below: .003 },
   driftwood_pile: { x: 1.1, z: .35, below: .012 },
+  junk_heap: { x: .83, z: .54, below: .002 },
   garden_bed: { x: 1, z: .6, below: .003 },
   shed: { x: 1, z: .95, below: -.8 },
   machinery: { x: .64, z: .62, below: -.8 },

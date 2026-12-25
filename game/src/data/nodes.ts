@@ -161,7 +161,7 @@ const NODE_TYPE_LIST: NodeTypeDefinition[] = [
     [action('Fish', 8, 'fishing_spot', REFILLS, { tool: 'fishing_rod' })]),
   nodeType('wreck_buoy', 'Float', 'A faded float tied to something heavy below.',
     [action('Haul up', 8, 'wreck_tackle_locker', NEVER, { attachment: 'winch' })], 'canoe'),
-  nodeType('message_bottle', 'Jar', 'A jam jar under a flat stone, paper inside.',
+  nodeType('message_bottle', 'Jar', 'A jam jar beside a flat stone, paper inside.',
     [action('Open', 1, 'message_bottle', NEVER)]),
   nodeType('cache', 'Cache', 'Put away carefully by somebody who meant to come back.',
     [action('Search', 4, 'cache_hatchet_head', NEVER)]),

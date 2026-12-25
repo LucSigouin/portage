@@ -40,7 +40,10 @@ function fillSail(mesh: THREE.Mesh, mount: Triple): (time: number) => void {
 /** A lug sail with a painted sunset, or a roll tied to the boom. */
 export const mastSailPart: AttachmentBuilder = (context) => {
   const b = partBuilder(context, 102), up = partBuilder(context, 122), down = partBuilder(context, 123);
-  mast(b, hullOf(context));
+  // Step the mast aft of the forward kneeler on the shorter ribbed hull.
+  // The forestay still lands at the bow.
+  const offset = context.hullTier === 2 ? 0.32 : 0;
+  mast(b, hullOf(context), context.mount[2] + offset);
   rigSail(up, false, context.finish);
   rigSail(down, true, context.finish);
   const raised = new THREE.Group(), lowered = down.mesh();
@@ -48,6 +51,10 @@ export const mastSailPart: AttachmentBuilder = (context) => {
   const fill = fillSail(sail, context.mount);
   const group = new THREE.Group();
   raised.add(sail);
+  if (offset) {
+    sail.geometry.translate(0, 0, offset);
+    lowered.geometry.translate(0, 0, offset);
+  }
   group.add(b.mesh(), raised, lowered);
   lowered.visible = false;
   return {

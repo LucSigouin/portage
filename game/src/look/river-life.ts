@@ -27,7 +27,7 @@ function animal(s: Scene, kind: 'moose' | 'beaver' | 'otter', pose = 'move', sca
     ['aColor', model.color, 3],
     ['aInfo', model.info, 4],
     ['aTex', model.tex, 4],
-    ['aBone', model.part, 1],
+    ['aBone', model.skin ?? model.part, model.skin ? 3 : 1],
   ] as const)
     g.setAttribute(key, new THREE.BufferAttribute(buffer, size));
   const mesh = new THREE.Mesh(g, animalMaterial(texture));

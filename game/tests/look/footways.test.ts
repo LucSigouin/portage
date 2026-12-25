@@ -3,7 +3,7 @@ import { PerspectiveCamera, Vector3 } from 'three';
 import { CAMERA_TUNING, orbitPosition } from '../../src/client/camera.ts';
 import { ISLANDS_BY_ID } from '../../src/data/index.ts';
 import { nearGroundAt } from '../../src/look/ground.ts';
-import { acrossWay, CLEARINGS, onWay } from '../../src/look/world/clearings.ts';
+import { acrossWay, CLEARINGS, footways, onWay } from '../../src/look/world/clearings.ts';
 import { placeAt, walkable } from '../../src/sim/country.ts';
 import { canWalk, stepOnFoot } from '../../src/sim/foot.ts';
 import { trailSigns } from '../../src/sim/footways.ts';
@@ -12,6 +12,19 @@ import { bodyBlocked } from '../../src/sim/solids.ts';
 import { newGame, teleport } from '../support.ts';
 
 describe('worn paths from the landing', () => {
+  it('carries the switchback wash through each bend and leaves ordinary paths alone', () => {
+    const climbs = new Set(['fire_tower_ridge', 'quarry_face', 'dads_lean_to']);
+    for (const path of CLEARINGS.filter(p => p.tended)) {
+      const expected = climbs.has(path.id) ? -1 : 1;
+      for (let d = 1; d < path.trackLength; d += 2) {
+        const { x, z } = onWay(path, d);
+        const mark = footways(new Float32Array([x, 0, z]), 2);
+        expect(mark?.[2], path.id).toBe(expected);
+        expect(Math.abs(mark![0])).toBeLessThan(.001);
+      }
+    }
+  });
+
   it.each([false, true])("climbs the westward bend at Dad's without sidestepping (sprint %s)", (run) => {
     const state = newGame();
     teleport(state, 'dads_lean_to', -524.09, -1188.01);
@@ -46,6 +59,21 @@ describe('worn paths from the landing', () => {
       expect(.5 - .5 * top.y, path.id).toBeLessThan(.4);
       expect(top.z, path.id).toBeLessThan(1);
     }
+  });
+
+  it('keeps the marked climb to Dad’s on the traversable shelf, including the cross slope', () => {
+    const path = CLEARINGS.find(p => p.id === 'dads_lean_to')!;
+    let worst = 0;
+    // Check the drawn triangles themselves. A walker can pass a forward
+    // grade check while standing sideways on an almost vertical face.
+    const step = .05;
+    for (let d = 2; d < path.trackLength - 4; d += .1) {
+      const { x, z } = onWay(path, d);
+      const y = nearGroundAt(x, z);
+      const grade = Math.hypot(nearGroundAt(x + step, z) - y, nearGroundAt(x, z + step) - y) / step;
+      worst = Math.max(worst, grade);
+    }
+    expect(worst).toBeLessThan(.7);
   });
 
   it('points walkers into the next leg with the posts clear of their line', () => {

@@ -34,7 +34,8 @@ import type { Placement } from './scatter.ts';
 import { walkable } from './country.ts';
 import { damBlocks } from '../data/gate.ts';
 import { trailSigns } from './footways.ts';
-import { terrainHeight } from './world.ts';
+import { restCircles } from './rest-stops.ts';
+import { nearestIsland, terrainHeight } from './world.ts';
 
 /** A solid circle on the ground, world metres. */
 export interface SolidCircle {
@@ -222,9 +223,43 @@ export function dressingAnchors(island: IslandDefinition): DressingAnchor[] {
       offshore('snag', variant, Math.round(shoreLength(island) / (region.fogWall ? 60 : 55)), 1.5, 5.5, (x, z, height) => height < 0 && clear(x, z, 6), () => 0.8 + random() * 0.5);
     }
   }
+  // In the flooded valley two snags can grow from one stump. Turn
+  // the leaning spar away from the broken cedar, keeping both centres
+  // and both circular solids exactly where the seeded draw placed them.
+  const snags = anchors.filter(a => a.kind === 'snag');
+  for (const spar of snags) {
+    if (spar.variant !== 1) continue;
+    const cedar = snags.find(s => s.variant === 0 &&
+      Math.hypot(s.x - spar.x, s.z - spar.z) < TRUNK_RADIUS.snag * (s.scale + spar.scale));
+    if (cedar) {
+      // Both local spines lean towards (-X, +Z) just above the roots.
+      spar.yaw = Math.atan2(spar.x - cedar.x, spar.z - cedar.z) + Math.PI / 4;
+      cedar.yaw = spar.yaw + Math.PI;
+    }
+  }
   // Herons come after the snags, so no crag, skerry or snag changes its place in this list.
   if (island.landmarks.some((landmark) => landmark.kind === 'reed_bed')) {
+    const firstBird = anchors.length;
     offshore('heron', 0, 7, 0.6, 2, (x, z, height) => height < 0 && height > -0.4 && clear(x, z, 6), () => 1);
+    // Keep the seeded rolls and every clear bird. When one lands on
+    // a submerged trunk, step around the shoal without rolling again.
+    const touchesTree = (x: number, z: number, space = 0) => snags.some(s =>
+      Math.hypot(x - s.x, z - s.z) < HERON_RADIUS + TRUNK_RADIUS.snag * s.scale + space);
+    for (let i = firstBird; i < anchors.length; i++) {
+      const bird = anchors[i];
+      if (!touchesTree(bird.x, bird.z)) continue;
+      for (let j = 0; j < 48; j++) {
+        const angle = bird.yaw + j * 2.399963;
+        const radius = 1.35 + .053 * j;
+        const x = bird.x + Math.cos(angle) * radius, z = bird.z + Math.sin(angle) * radius;
+        const h = terrainHeight(x, z);
+        if (h > -.06 || h < -.32 || touchesTree(x, z, .65) || !clear(x, z, 6) || !walkable(x, z)) continue;
+        if (anchors.some(other => other !== bird && other.kind === 'heron' && Math.hypot(x - other.x, z - other.z) < 2)) continue;
+        bird.x = x;
+        bird.z = z;
+        break;
+      }
+    }
   }
   if (island.id === START.islandId) {
     const top = spotPosition(island, { along: 0.02, across: 0.05 });
@@ -262,6 +297,9 @@ export function dressingSolids(island: IslandDefinition): SolidCircle[] {
  * Angle the rods on the inside bends toward the open channel. */
 export function nodeYaw(nodeId: string): number {
   switch (nodeId) {
+    // Face the Boom Bay winch away from the reel. Its two solid
+    // circles must turn along with the sleepers and the drum.
+    case 'boom_bay.machinery.1': return 7.18;
     case 'silo_twins.fishing_spot.1': return 4.54;
     case 'boom_bay.fishing_spot.1': return 5.61;
     case 'quarry_face.fishing_spot.1': return 5.37;
@@ -359,6 +397,9 @@ export function solidIndex(): SolidIndex {
     index.circles.push(...scatterSolids(island, scatterIsland(island, floraMixFor(island))), ...dressingSolids(island));
     index.circles.push(...(NODES_BY_ISLAND[island.id] ?? []).flatMap(nodeSolids), ...survivorSolids(island));
     index.footprints.push(...placedFootprints(island));
+  }
+  for (const rest of restCircles()) {
+    index.circles.push({ ...rest, islandId: nearestIsland(rest.x, rest.z) });
   }
   // What stands along the headland on the way to Bell Dock (`data/crossing.ts`).
   for (const sight of SHORE_SIGHTS) {

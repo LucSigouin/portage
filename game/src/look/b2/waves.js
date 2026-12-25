@@ -53,3 +53,23 @@ export function setShoreMap(texture) {
   WAVE_UNIFORMS.uShoreMap.value.set(layout.westX, layout.northZ, layout.cell, 0);
   WAVE_UNIFORMS.uShoreSize.value.set(layout.columns - 1, layout.rows - 1, layout.width, layout.height);
 }
+
+// At the lip of a wave, lay the same wet wash on the drawn ground
+// and lake. A ragged mark can then cross the straight triangle edge.
+export const WET_MARGIN = /* glsl */ `
+vec3 wetMargin(vec3 c, vec2 at, float height, float reach, vec3 light) {
+  vec4 grit = vnoise4(at * vec2(11., 14.));
+  float split = vnoise(at * 3.6 + .36 * grit.ra);
+  float width = .021 + .056 * split;
+  float edge = (1. - smoothstep(.007, width, abs(height))) * reach;
+  float change = .033 * (split - .5) + .016 * (grit.b - .5);
+  float water = 1. - smoothstep(-.032, .014, height + change);
+  float chip = smoothstep(.54,.61,grit.a * .72 + split * .28);
+  vec3 slate = mix(vec3(.213,.241,.243), vec3(.435,.421,.364), split);
+  slate *= 1. + .26 * (grit.g-.5) - .26 * chip;
+  vec3 wash = mix(slate, vec3(.603,.683,.57), water * (.71 - .22 * chip));
+  float lip = abs(height + .014 + change);
+  float bead = (1. - smoothstep(.001,.004,lip)) * smoothstep(.45,.72,grit.r);
+  return mix(c, (wash + bead * vec3(.39,.42,.38)) * light, edge);
+}
+`;

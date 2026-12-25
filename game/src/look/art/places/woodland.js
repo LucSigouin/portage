@@ -6,15 +6,40 @@ import { blade } from '../plants.js';
 export function floatplaneStamp(b, pos, yaw, size, colour, trim) {
   const id = nextId();
   moved(b, pos, [0, yaw, 0], () => {
-    const wash = (y, tone, points) => sheet(b, points.map(([x, span]) =>
-      [[x * size, y, span * size], [x * size, y, -span * size]]), tone, id, K.PAINT);
+    const wash = (y, tone, points) =>
+      sheet(
+        b,
+        points.map(([x, span]) => [
+          [x * size, y, span * size],
+          [x * size, y, -span * size],
+        ]),
+        tone,
+        id,
+        K.PAINT,
+      );
     wash(0, colour, [
-      [-.47, .036], [-.414, .084], [-.248, .104],
-      [-.202, .501], [-.158, .553], [-.042, .539], [-.007, .095],
-      [.325, .041], [.39, .195], [.461, .201], [.464, .031], [.497, .014],
+      [-0.47, 0.036],
+      [-0.414, 0.084],
+      [-0.248, 0.104],
+      [-0.202, 0.501],
+      [-0.158, 0.553],
+      [-0.042, 0.539],
+      [-0.007, 0.095],
+      [0.325, 0.041],
+      [0.39, 0.195],
+      [0.461, 0.201],
+      [0.464, 0.031],
+      [0.497, 0.014],
     ]);
-    wash(.003, trim, [[-.339, .055], [-.276, .082], [-.232, .07]]);
-    wash(.003, trim, [[-.52, .165], [-.483, .165]]);
+    wash(0.003, trim, [
+      [-0.339, 0.055],
+      [-0.276, 0.082],
+      [-0.232, 0.07],
+    ]);
+    wash(0.003, trim, [
+      [-0.52, 0.165],
+      [-0.483, 0.165],
+    ]);
   });
 }
 
@@ -47,6 +72,8 @@ export function timber(b, a, c, r, col, ends = 2, kind = K.BARK) {
   }
   return id;
 }
+// Grass baked into landmark footprints must keep the surveyed blade
+// positions. Shade the two sides independently without changing their reach.
 export function clump(b, p, h, marsh = false) {
   const id = nextId();
   for (let j = 0; j < 10; j++) {
@@ -54,22 +81,52 @@ export function clump(b, p, h, marsh = false) {
       reach = h * (0.24 + b.rand() * 0.54),
       y = h * (0.46 + b.rand() * 0.58);
     const tip = shift(p, reach * Math.sin(a), y, reach * Math.cos(a));
+    const tone = pick(b, ['#486032', '#6f813a', '#8c913b', '#4d683a', '#899542']);
     blade(
       b,
       id,
       shift(p, 0.13 * h * Math.sin(a), -0.022, 0.13 * h * Math.cos(a)),
       tip,
       h * (marsh ? 0.06 : 0.12),
-      pick(b, ['#637937', '#82953b', '#b4b348', '#536838', '#a4ac4c']),
+      (i, k) => (i === 0 ? '#41502f' : k ? tone : j % 3 === 1 ? '#9fa34a' : '#76883c'),
       h * 0.15,
     );
   }
-  if (marsh)
-    for (const s of sides) {
-      const tip = shift(p, s * h * 0.26, h * (s > 0 ? 1.42 : 1.15), s * h * 0.1);
-      twig(b, p, tip, 0.019, 0.013, '#80802f', { id }, 5);
-      twig(b, pointBetween(p, tip, 0.76), pointBetween(p, tip, 0.96), h * 0.047, h * 0.044, '#904827', { id: nextId() }, 7);
-    }
+  if (marsh) cattails(b, id, p, h);
+}
+export function wildClump(b, p, h, marsh = false) {
+  const id = nextId();
+  // A loose fan of bent blades. Keep the same six quads and
+  // seeded draws per blade so a plant never moves a landmark.
+  const spin = p[0] * 7.21 + p[2] * 4.83;
+  const width = h * (marsh ? 0.038 : 0.055);
+  for (let j = 0; j < 10; j++) {
+    const angle = spin + j * 2.399;
+    const reach = h * (0.235 + b.rand() * 0.572);
+    const height = h * (0.452 + b.rand() * 0.556);
+    const tone = pick(b, ['#486032', '#6f813a', '#8c913b', '#4d683a', '#899542']);
+    const dx = Math.sin(angle),
+      dz = Math.cos(angle);
+    const bend = 0.16 * Math.sin(j * 4.1 + spin);
+    const rows = [0, 0.31, 0.68, 1].map((t, i) => {
+      const r = reach * (0.112 + 0.917 * t * t);
+      const lift = height * (1.48 * t - 0.571 * t * t) - 0.023;
+      return [-1, 0, 1].map((side) => {
+        const w = [0.19, 1, 0.78, 0.016][i] * width;
+        const k = side * w + t * t * h * bend;
+        return shift(p, dx * r + dz * k, lift + Math.abs(side) * w * 0.34, dz * r - dx * k);
+      });
+    });
+    sheet(b, rows, (i, k) => (i === 0 ? '#41502f' : k ? tone : j % 3 === 1 ? '#9fa34a' : '#76883c'), id, K.LEAF);
+  }
+  if (marsh) cattails(b, id, p, h);
+}
+function cattails(b, id, p, h) {
+  for (const s of sides) {
+    const tip = shift(p, s * h * 0.26, h * (s > 0 ? 1.42 : 1.15), s * h * 0.1);
+    twig(b, p, tip, 0.019, 0.013, '#80802f', { id }, 5);
+    twig(b, pointBetween(p, tip, 0.76), pointBetween(p, tip, 0.96), h * 0.047, h * 0.044, '#904827', { id: nextId() }, 7);
+  }
 }
 export function firewood(b, pos, turn, n, rows) {
   moved(b, pos, [0, turn, 0], () => {

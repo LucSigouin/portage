@@ -1,0 +1,1641 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Portage · Art workbench</title>
+  <style>
+    @font-face {
+      font-family: Fell;
+      src: url(data:font/woff2;base64,FONTDATA);
+    }
+    * {
+      box-sizing: border-box;
+      scrollbar-color: #a89e80 transparent;
+      scrollbar-width: thin;
+    }
+    :root {
+      --paper: #fcf8ec;
+      --ink: #163c35;
+      --green: #16493d;
+      --rule: #cfc4a7;
+      --soft: #505f51;
+      --russet: #973e21;
+      --mist: #ede8d7;
+      --edge: clamp(14px, 2.6vw, 44px);
+    }
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font: 15px/1.45 system-ui;
+      font-variant-numeric: tabular-nums;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    ::selection {
+      background: #ffdbad;
+      color: #263c2a;
+    }
+    button,
+    select,
+    input {
+      font: inherit;
+      font-weight: 590;
+      font-size: 14px;
+      color: inherit;
+      background: transparent;
+      border: 1px solid #aea78e;
+      border-radius: 5px;
+      cursor: pointer;
+      padding: 7px 12px;
+      min-height: 38px;
+      min-width: 0;
+      max-width: 100%;
+      touch-action: manipulation;
+    }
+    button:hover {
+      background: #ebe4ce;
+    }
+    :focus-visible {
+      outline: 3px solid #b94b17;
+      outline-offset: 2px;
+    }
+    button:disabled {
+      opacity: 0.42;
+      cursor: default;
+    }
+    select {
+      appearance: none;
+      -webkit-appearance: none;
+      padding-right: 26px !important;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1L6 6L11 1' stroke='%2316493d' fill='none' stroke-width='1.6'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 8px center;
+    }
+    select:hover {
+      background-color: #ebe4ce;
+    }
+    input {
+      cursor: text;
+      background: var(--paper);
+      width: 100%;
+      font-weight: 450;
+      font-size: 16px;
+      caret-color: var(--russet);
+    }
+    input::placeholder {
+      color: var(--soft);
+    }
+    h1,
+    h2,
+    p {
+      margin: 0;
+    }
+    header,
+    .row,
+    nav,
+    .stepper,
+    .tools,
+    .batch {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    header {
+      height: 62px;
+      padding: 0 23px;
+      border-bottom: 1px solid var(--rule);
+      gap: 13px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font:
+        30px Fell,
+        Georgia,
+        serif;
+      border: 0;
+      padding: 0;
+    }
+    .brand:hover {
+      background: transparent;
+      color: var(--russet);
+    }
+    .brand svg {
+      width: 50px;
+    }
+    header span {
+      font-size: 14px;
+      font-weight: 560;
+      color: var(--soft);
+    }
+    #browse,
+    #close {
+      display: none;
+    }
+    #total {
+      margin-left: auto;
+      font-weight: 500;
+      font-size: 13px;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: clamp(270px, 24vw, 345px) minmax(0, 1fr);
+      height: calc(100dvh - 62px);
+    }
+    aside {
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      background: #f5efde;
+      border-right: 1px solid var(--rule);
+    }
+    .index {
+      padding: 14px 14px 8px;
+    }
+    nav {
+      gap: 1px;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      border-bottom: 1px solid var(--rule);
+    }
+    nav button {
+      border-radius: 0;
+      border: none;
+      font-size: 13px;
+      flex: 1;
+      padding: 6px 2px;
+      border-bottom: 3px solid transparent;
+    }
+    nav button[aria-pressed='true'] {
+      border-color: var(--russet);
+      color: var(--russet);
+    }
+    #results {
+      overflow: auto;
+      overscroll-behavior: contain;
+      padding: 0 8px 12px;
+    }
+    #results button {
+      display: flex;
+      text-align: left;
+      gap: 12px;
+      align-items: center;
+      width: 100%;
+      border: none;
+      padding: 10px 9px;
+      border-radius: 3px;
+      font-size: 15px;
+      line-height: 1.27;
+    }
+    #results img {
+      width: 58px;
+      height: 44px;
+      object-fit: cover;
+      border-radius: 2px;
+    }
+    small {
+      display: block;
+      margin-top: 4px;
+      color: var(--soft);
+      font-weight: 450;
+      font-size: 12px;
+    }
+    #results button[aria-current='true'],
+    .choice button[aria-pressed='true'],
+    #browse {
+      color: #fffbeb;
+      background: var(--green);
+    }
+    #results button[aria-current='true'] small {
+      color: #e7e1cb;
+    }
+    #results p {
+      margin: 16px 10px;
+      font-size: 14px;
+    }
+    main {
+      min-width: 0;
+      overflow: auto;
+      padding: 18px var(--edge) 44px;
+    }
+    article {
+      max-width: 1060px;
+      margin: auto;
+    }
+    h1 {
+      font:
+        clamp(28px, 3vw, 42px)/1.12 Fell,
+        Georgia,
+        serif;
+      letter-spacing: -0.02em;
+      overflow-wrap: anywhere;
+    }
+    .row {
+      justify-content: space-between;
+      flex-wrap: wrap;
+    }
+    #heading {
+      margin-bottom: 9px;
+    }
+    #scope {
+      max-width: 100%;
+      font-size: 14px;
+    }
+    .stepper {
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .stepper button,
+    .batch button {
+      width: 39px;
+      font-size: 19px;
+      line-height: 1;
+      padding: 3px;
+    }
+    .stepper span {
+      font-size: 13px;
+      white-space: nowrap;
+      min-width: 60px;
+      text-align: center;
+    }
+    #caption {
+      font-size: 14px;
+      color: var(--soft);
+      margin-bottom: 12px;
+      line-height: 1.4;
+    }
+    #caption b {
+      color: var(--russet);
+      font-weight: 680;
+    }
+    #stage {
+      position: relative;
+      max-width: 100%;
+      margin: auto;
+    }
+    #picture {
+      position: relative;
+      overflow: hidden;
+      isolation: isolate;
+      background: #eee8d7;
+      cursor: ew-resize;
+      touch-action: pan-y;
+      user-select: none;
+      -webkit-user-select: none;
+      --split: 50%;
+    }
+    #picture img {
+      display: block;
+      pointer-events: none;
+      object-fit: contain;
+      width: 100%;
+      height: 100%;
+      transform-origin: var(--origin, 50% 50%);
+    }
+    #front,
+    #divider,
+    .badge,
+    #expand,
+    #zoom {
+      position: absolute;
+    }
+    #front {
+      inset: 0;
+      clip-path: inset(0 0 0 var(--split));
+    }
+    #divider {
+      height: 100%;
+      left: var(--split);
+      top: 0;
+      transform: translateX(-50%);
+      width: 3px;
+      background: #fffdf2;
+      box-shadow: 1px 1px 4px #162f2690;
+    }
+    #divider::after {
+      content: '↔';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      width: 37px;
+      height: 37px;
+      background: var(--paper);
+      color: var(--green);
+      font: bold 22px system-ui;
+      box-shadow: 0 2px 6px #162f2660;
+    }
+    #picture:focus-visible {
+      outline-offset: -3px;
+    }
+    .badge,
+    #expand,
+    #zoom {
+      background: #11352ff2;
+      color: #fffaec;
+      padding: 5px 10px;
+      font-size: 12px;
+      font-weight: 650;
+      top: 10px;
+      border-radius: 3px;
+      pointer-events: none;
+      max-width: 45%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    #prior {
+      left: 10px;
+    }
+    #current {
+      right: 10px;
+      background: #87381bf5;
+    }
+    #expand,
+    #zoom {
+      top: auto;
+      bottom: 10px;
+      border: 1px solid #fdf7e5;
+      pointer-events: auto;
+      font-size: 14px;
+    }
+    #expand {
+      right: 10px;
+    }
+    #zoom {
+      left: 10px;
+    }
+    #expand:hover,
+    #zoom:hover {
+      background: #26594e;
+    }
+    #controls {
+      margin: 10px 0 15px;
+      gap: 10px;
+    }
+    .choice {
+      display: flex;
+      align-items: center;
+    }
+    .choice button {
+      border-radius: 0;
+      padding: 5px 11px;
+    }
+    .choice button + button {
+      border-left: 0;
+    }
+    .choice button:first-child {
+      border-radius: 4px 0 0 4px;
+    }
+    .choice button:last-child {
+      border-radius: 0 4px 4px 0;
+    }
+    #angle {
+      min-width: 90px;
+      max-width: 310px;
+      flex: 1;
+    }
+    #baseline {
+      max-width: 200px;
+    }
+    .batch {
+      justify-content: space-between;
+      margin: 12px 0 8px;
+      border-top: 1px solid var(--rule);
+      padding-top: 11px;
+    }
+    #count {
+      color: var(--soft);
+      font-size: 13px;
+    }
+    #strip {
+      display: grid;
+      grid-template-columns: repeat(10, minmax(0, 1fr));
+      gap: 6px;
+    }
+    #strip button {
+      padding: 0;
+      position: relative;
+      border: none;
+      border-radius: 2px;
+      aspect-ratio: 1.48;
+      overflow: hidden;
+      width: 100%;
+    }
+    #strip img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    #strip button span {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      font-size: 12px;
+      background: #123830f0;
+      color: white;
+      padding: 1px 5px;
+    }
+    #strip button[aria-current='true'] {
+      outline: 3px solid var(--russet);
+      outline-offset: 1px;
+    }
+    #strip button[aria-current='true'] span {
+      background: var(--russet);
+    }
+    #strip button:hover {
+      filter: brightness(1.12);
+    }
+    #memo,
+    details {
+      border-top: 1px solid var(--rule);
+      margin-top: 18px;
+      padding: 13px 0;
+      line-height: 1.5;
+    }
+    #memo strong {
+      color: var(--russet);
+      margin-right: 8px;
+    }
+    #memo p + p {
+      margin-top: 7px;
+    }
+    summary {
+      cursor: pointer;
+      font-weight: 650;
+      min-height: 36px;
+    }
+    details p {
+      font-size: 14px;
+      max-width: 75ch;
+      margin-bottom: 10px;
+    }
+    details h2 {
+      font:
+        24px Fell,
+        Georgia,
+        serif;
+      margin: 15px 0 6px;
+    }
+    #footnote {
+      font-size: 12px;
+      color: var(--soft);
+      padding: 4px 0;
+    }
+    #problem {
+      padding: 10px;
+      color: var(--russet);
+    }
+    body.full #stage {
+      position: fixed;
+      inset: 0;
+      background: #102c26;
+      display: grid;
+      place-items: center;
+      z-index: 3;
+    }
+    body.full #picture {
+      min-height: 0;
+      max-height: none;
+      width: 100%;
+      height: 100dvh;
+      touch-action: none;
+    }
+    body.full #picture.magnify img {
+      transform: scale(2.5);
+    }
+    body.full #zoom,
+    body.full #expand {
+      bottom: max(14px, env(safe-area-inset-bottom));
+    }
+    body.full {
+      overflow: hidden;
+    }
+    @media (min-width: 801px) {
+      #picture {
+        height: min(48vh, 52vw);
+        min-height: 255px;
+      }
+      #picture.portrait {
+        height: 55vh;
+      }
+    }
+    @media (max-width: 800px) {
+      header {
+        height: 55px;
+        padding: 0 14px;
+        justify-content: space-between;
+      }
+      .brand {
+        font-size: 26px;
+      }
+      .brand svg {
+        width: 44px;
+      }
+      #total,
+      header span {
+        display: none;
+      }
+      #browse,
+      #close {
+        display: block;
+      }
+      .layout {
+        display: block;
+        height: auto;
+      }
+      aside {
+        display: none;
+      }
+      .menu aside {
+        display: flex;
+        position: fixed;
+        inset: 0;
+        z-index: 4;
+        background: var(--paper);
+        border: none;
+      }
+      .menu {
+        overflow: hidden;
+      }
+      .index {
+        padding: 12px 14px;
+      }
+      .tools input {
+        flex: 1;
+      }
+      main {
+        padding: 14px 14px 34px;
+      }
+      #caption {
+        font-size: 13px;
+        min-height: 38px;
+      }
+      #heading {
+        gap: 6px;
+      }
+      #picture {
+        aspect-ratio: var(--ratio, 1.778);
+        max-height: 52dvh;
+      }
+      #picture.portrait {
+        aspect-ratio: var(--ratio, 0.8);
+        max-height: 45dvh;
+      }
+      body.full #picture.portrait,
+      body.full #picture {
+        aspect-ratio: auto;
+        max-height: none;
+      }
+      #strip {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 7px;
+      }
+      #strip button {
+        aspect-ratio: 1.55;
+      }
+      #controls {
+        gap: 7px;
+        margin: 9px 0;
+      }
+      #controls select {
+        font-size: 13px;
+        flex: 1;
+        padding: 5px;
+        max-width: 100%;
+      }
+      #memo {
+        font-size: 14px;
+      }
+      .stepper button,
+      .batch button,
+      #browse,
+      #close {
+        min-height: 40px;
+      }
+      .batch {
+        margin-top: 10px;
+        padding-top: 8px;
+      }
+      #expand,
+      #zoom {
+        padding: 5px 8px;
+        min-height: 34px;
+        font-size: 12px;
+        bottom: 6px;
+      }
+      #expand {
+        right: 6px;
+      }
+      #zoom {
+        left: 6px;
+      }
+      .badge {
+        font-size: 11px;
+        padding: 4px 6px;
+        top: 6px;
+      }
+      #prior {
+        left: 6px;
+      }
+      #current {
+        right: 6px;
+      }
+    }
+    @media (max-width: 520px) {
+      #heading h1 {
+        width: 100%;
+      }
+      #scope {
+        max-width: calc(100% - 163px);
+        flex: 1;
+      }
+      .choice {
+        flex: 1;
+      }
+      .choice button {
+        flex: 1;
+        padding: 6px;
+      }
+      #angle {
+        flex-basis: 100% !important;
+      }
+    }
+    @media (max-height: 360px) and (max-width: 800px) {
+      header {
+        height: 36px;
+      }
+      header button,
+      #browse {
+        min-height: 28px;
+        padding: 1px 8px;
+        font-size: 12px;
+      }
+      .brand {
+        font-size: 20px;
+        padding: 0;
+      }
+      .brand svg {
+        width: 32px;
+      }
+      main {
+        padding: 6px 10px;
+      }
+      #heading h1 {
+        font-size: 20px;
+        width: auto;
+        flex: 1;
+      }
+      #scope {
+        order: 3;
+        max-width: none;
+        flex-basis: 100%;
+        min-height: 26px;
+        padding: 1px;
+      }
+      .stepper button {
+        min-height: 29px;
+        width: 32px;
+      }
+      #picture {
+        max-height: 70dvh;
+      }
+      #caption {
+        min-height: 0;
+        margin-bottom: 6px;
+      }
+      #heading {
+        margin-bottom: 4px;
+      }
+      #strip button {
+        min-height: 27px;
+      }
+    }
+    body.full #picture {
+      max-height: none !important;
+      height: 100dvh !important;
+    }
+    #enlargeNav {
+      position: absolute;
+      display: flex;
+      bottom: max(14px, env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      gap: 8px;
+    }
+    #enlargeNav button {
+      background: var(--green);
+      color: var(--paper);
+      min-width: 44px;
+      font-size: 18px;
+    }
+    #context {
+      font-size: 13px;
+      color: var(--soft);
+      margin: 10px 0;
+    }
+    @media (max-height: 310px) and (max-width: 800px) {
+      article {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 4px 9px;
+      }
+      #stage {
+        grid-area: 1/1/2/2;
+        width: 100%;
+        align-self: start;
+      }
+      #heading {
+        grid-area: 1/2/2/3;
+        display: flex;
+        align-content: start;
+      }
+      #heading h1 {
+        font-size: 17px;
+        flex-basis: 100%;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        overflow: hidden;
+      }
+      #heading .stepper {
+        width: 100%;
+      }
+      #heading #scope {
+        order: 0;
+        flex-basis: 100%;
+      }
+      article > :not(#stage, #heading) {
+        grid-column: 1/-1;
+      }
+      #picture,
+      #picture.portrait {
+        height: 57dvh;
+        width: 100%;
+        aspect-ratio: auto;
+      }
+      #picture .badge {
+        display: none;
+      }
+      #divider::after {
+        width: 23px;
+        height: 23px;
+        font-size: 14px;
+      }
+      #expand {
+        padding: 2px 5px;
+        min-height: 23px;
+      }
+    }
+    @media (min-width: 1500px) and (min-height: 950px) {
+      article {
+        max-width: min(1600px, 104vh);
+      }
+      #picture {
+        height: min(58vh, 900px);
+      }
+      #caption,
+      #memo,
+      details p,
+      button,
+      select,
+      nav button {
+        font-size: 16px;
+      }
+      #results button {
+        font-size: 17px;
+        padding-block: 13px;
+      }
+      #results img {
+        width: 74px;
+        height: 56px;
+      }
+      #context,
+      #count,
+      small,
+      .badge,
+      #total {
+        font-size: 14px;
+      }
+    }
+    #overview {
+      max-width: 1640px;
+      margin: auto;
+    }
+    #overview h1 {
+      font-size: clamp(28px, 2.7vw, 42px);
+    }
+    #overview .intro {
+      margin: 4px 0 20px;
+      color: var(--soft);
+    }
+    #gallery {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
+      gap: 24px 20px;
+    }
+    .study {
+      min-width: 0;
+      border-top: 1px solid var(--rule);
+      padding-top: 8px;
+    }
+    .study .row {
+      margin-bottom: 7px;
+      gap: 4px;
+    }
+    .study h2 {
+      font:
+        clamp(22px, 1.7vw, 30px)/1.18 Fell,
+        Georgia,
+        serif;
+    }
+    .study button {
+      min-height: 35px;
+      font-size: 13px;
+      padding: 4px 9px;
+    }
+    .wipe {
+      position: relative;
+      overflow: hidden;
+      width: 100%;
+      aspect-ratio: 16/9;
+      background: #f7f1e3;
+      --split: 50%;
+      user-select: none;
+    }
+    .wipe img {
+      width: 100%;
+      height: 100%;
+      position: absolute;
+      inset: 0;
+      object-fit: contain;
+    }
+    .wipe img + img {
+      clip-path: inset(0 0 0 var(--split));
+    }
+    .wipe input {
+      position: absolute;
+      inset: 0;
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      cursor: ew-resize;
+      touch-action: pan-y;
+      opacity: 0;
+    }
+    .wipe:focus-within {
+      outline: 3px solid var(--russet);
+      outline-offset: 2px;
+    }
+    .wipe .badge {
+      pointer-events: none;
+      top: 7px;
+      font-size: 12px;
+    }
+    .wipe .left {
+      left: 7px;
+    }
+    .wipe .right {
+      right: 7px;
+      background: #88391e;
+    }
+    .wipe i {
+      position: absolute;
+      left: var(--split);
+      top: 0;
+      bottom: 0;
+      width: 3px;
+      transform: translateX(-50%);
+      background: var(--paper);
+      box-shadow: 0 1px 4px #13231f80;
+      pointer-events: none;
+    }
+    .wipe i::after {
+      content: '↔';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: var(--paper);
+      border-radius: 50%;
+      box-shadow: 0 2px 6px #162f2660;
+      font: 700 21px/36px system-ui;
+      color: var(--ink);
+      text-align: center;
+      width: 36px;
+    }
+    #returnGrid {
+      margin-bottom: 12px;
+    }
+    @media (max-width: 800px) {
+      #gallery {
+        gap: 18px;
+      }
+      #overview .intro {
+        font-size: 14px;
+        margin-bottom: 12px;
+      }
+      .study button {
+        min-height: 40px;
+      }
+    }
+  </style>
+  <header>
+    <button class="brand" id="home" title="All items">
+      <svg
+        viewBox="0 0 66 30"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        aria-hidden="true"
+      >
+        <path d="M3 10Q33 21 63 10Q57 25 33 23T3 10Z" fill="#b55432" />
+        <path d="M17 26h28m4 0h9M38 15L53 2m-12 9 2 2-9 7-2-2z" /></svg
+      >Portage
+    </button>
+    <span>Art workbench</span><span id="total"></span
+    ><button id="browse" aria-expanded="false" aria-controls="library">Browse items</button>
+  </header>
+  <div class="layout">
+    <aside id="library" aria-label="Browse art">
+      <div class="index">
+        <nav aria-label="Browse by">
+          <button>Items</button><button>Rounds</button><button>Map</button><button>Reports</button>
+        </nav>
+        <div class="tools">
+          <input id="search" type="search" aria-label="Search the index" autocomplete="off" /><button id="close">
+            Done
+          </button>
+        </div>
+      </div>
+      <div id="results"></div>
+    </aside>
+    <main>
+      <section id="overview" aria-label="All item comparisons">
+        <h1>Before and after</h1>
+        <p class="intro"></p>
+        <div id="gallery"></div>
+        <p id="noItems" hidden>No matching items. Try a different search.</p>
+      </section>
+      <article hidden>
+        <button id="returnGrid">← All items</button>
+        <div class="row" id="heading">
+          <h1></h1>
+          <select id="scope" aria-label="Filter passes"></select>
+          <div class="stepper">
+            <button id="prev" aria-label="Previous pass">←</button><span id="counter"></span
+            ><button id="next" aria-label="Next pass">→</button>
+          </div>
+        </div>
+        <p id="caption" aria-live="polite"></p>
+        <div id="stage">
+          <div
+            id="picture"
+            role="slider"
+            aria-label="Before and after divider"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow="50"
+            tabindex="0"
+          >
+            <div id="front"></div>
+            <div id="divider"></div>
+            <span id="prior" class="badge">Before</span><span id="current" class="badge">After</span>
+          </div>
+          <div id="enlargeNav" hidden>
+            <button id="back" aria-label="Previous comparison">←</button
+            ><button id="forward" aria-label="Next comparison">→</button>
+          </div>
+          <button id="zoom" hidden>Detail</button><button id="expand">Enlarge</button>
+        </div>
+        <p id="problem" role="status" hidden></p>
+        <div class="row" id="controls">
+          <div class="choice"><button>Before</button><button>Compare</button><button>After</button></div>
+          <select id="baseline" aria-label="Compare against"></select>
+          <select id="angle" aria-label="Camera view"></select>
+        </div>
+        <div class="batch">
+          <span id="count"></span>
+          <div class="tools">
+            <button id="earlier" aria-label="Earlier images">‹</button
+            ><select id="page" aria-label="Pass range"></select
+            ><button id="later" aria-label="Later images">›</button>
+          </div>
+        </div>
+        <div id="strip" aria-label="Choose a pass"></div>
+        <p id="context"></p>
+        <div id="memo"></div>
+        <details>
+          <summary id="summary"></summary>
+          <div id="notes"></div>
+        </details>
+        <p id="footnote"></p>
+      </article>
+    </main>
+  </div>
+  <script type="application/json" id="data">
+    REPORTDATA
+  </script>
+  <script>
+    'use strict';
+    const $ = (s) => document.querySelector(s);
+    const { entries, books, catalog, atlas, pics, notes, captures } = JSON.parse($('#data').textContent);
+    $('#data').remove();
+    const local = location.protocol === 'file:';
+    const tabs = [...document.querySelectorAll('nav button')],
+      modes = [...document.querySelectorAll('.choice button')];
+    const picture = $('#picture'),
+      before = new Image(),
+      after = new Image();
+    picture.prepend(before);
+    $('#front').append(after);
+    const all = 'Every pass',
+      latest = Math.max(...entries.map((e) => e.round));
+    const group = (list, field) => [...new Set(list.map((e) => e[field]))];
+    const descending = (a, b) => b - a;
+    const numbered = (n) => n.toLocaleString('en-US');
+    const plural = (n, name) => numbered(n) + ' ' + name + (n === 1 ? '' : name === 'pass' ? 'es' : 's');
+    const clean = (s) => s.replace(/^\d+ · /, '');
+    const previews = new Map();
+    for (const e of entries) {
+      previews.set(catalog[e.shot].id + '-' + e.tag, e.pair[1]);
+      previews.set(catalog[e.shot].id + '-' + e.from, e.pair[0]);
+    }
+    const embedded = (i) => 'data:image/webp;base64,' + pics[i];
+    function node(type, text) {
+      const el = document.createElement(type);
+      if (text !== undefined) el.textContent = text;
+      return el;
+    }
+    function options(select, items, value) {
+      select.replaceChildren(...items.map(([key, text]) => new Option(text, key)));
+      select.value = String(value);
+    }
+    const framesByTag = new Map(entries.map((e) => [e.tag, e]));
+    const cameras = new Map();
+    for (const [i, shot] of catalog.entries())
+      for (const tag of shot.tags.slice(1)) {
+        if (shot.group === 'Full build') continue;
+        if (!cameras.has(tag)) cameras.set(tag, []);
+        cameras.get(tag).push(i);
+      }
+    const frame = (tag) => framesByTag.get(tag) || notes[tag] || { title: tag };
+    const sorted = entries.slice().sort((a, b) => a.round - b.round);
+    const rounds = group(sorted, 'round').sort(descending);
+    const items = group(sorted, 'item').sort((a, b) => a.localeCompare(b));
+    const byItem = items.map((name) => {
+      const list = sorted.filter((e) => e.item === name);
+      return {
+        name,
+        list,
+        summary: captures.find((e) => e.item === name),
+        hint: plural(group(list, 'round').length, 'round') + ' · ' + plural(list.length, 'pass'),
+      };
+    });
+    const byRound = rounds.map((n) => {
+      const list = sorted.filter((e) => e.round === n);
+      return { name: 'Round ' + n, list, hint: group(list, 'item').join(', ') };
+    });
+    const maps = group(atlas, 'title').map((name) => ({ name, list: atlas.filter((e) => e.title === name) }));
+    const byBook = books
+      .map((b, i) => {
+        const list =
+          i === catalog[atlas[0].shot].book
+            ? atlas
+            : sorted.filter((e) => cameras.get(e.tag)?.some((j) => catalog[j].book === i));
+        return { name: b.label, list, book: i, hint: group(list, 'item').join(', ') };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
+    const overview = { name: 'All items', list: captures, hint: 'Before and after · Round ' + latest };
+    const library = [
+      [
+        overview,
+        { name: all, list: sorted, hint: rounds.length + ' rounds · ' + numbered(entries.length) + ' passes' },
+        ...byItem,
+      ],
+      byRound,
+      maps,
+      byBook,
+    ];
+    let tab = 0,
+      section = library[0][0],
+      filter = '',
+      list = [],
+      index = 0,
+      view,
+      mode = 1,
+      cut = 50,
+      expanded = false,
+      zoomed = false;
+    const range = (start, end) => start + '–' + end;
+    $('#total').textContent =
+      latest + ' rounds · ' + items.length + ' items · ' + numbered(entries.length) + ' passes';
+    function menu(open) {
+      document.body.classList.toggle('menu', open);
+      // Keep native selects mounted while the index covers the page.
+      $('main').inert = $('header').inert = open;
+      $('#browse').setAttribute('aria-expanded', String(open));
+      if (open) {
+        renderLibrary();
+        $('#results [aria-current=true]')?.scrollIntoView({ block: 'nearest' });
+      } else if (matchMedia('(max-width:800px)').matches) $('#browse').focus({ preventScroll: true });
+    }
+    function searchText(s) {
+      return s
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f’']/g, '');
+    }
+    function renderLibrary() {
+      const results = $('#results'),
+        q = searchText($('#search').value.trim());
+      tabs.forEach((t, i) => t.setAttribute('aria-pressed', String(i === tab)));
+      $('#search').placeholder = ['Find an item', 'Round or item', 'Find a place', 'Find a report'][tab];
+      const rows = [];
+      const visibleItems = new Set();
+      const matches = (s) => !q || searchText(s).includes(q);
+      // Prioritize the item itself over incidental mentions in camera names.
+      const resultsByName =
+        q && tab === 0
+          ? library[tab].slice().sort((a, b) => Number(matches(b.name)) - Number(matches(a.name)))
+          : library[tab];
+      for (const sectionRow of resultsByName) {
+        const { name, hint, list: rowsHere } = sectionRow;
+        if (!rowsHere.length) continue;
+        const isMap = tab === 2;
+        if (
+          !isMap &&
+          !matches(name + ' ' + (tab === 0 ? '' : hint)) &&
+          !(
+            tab === 0 &&
+            sectionRow !== overview &&
+            name !== all &&
+            rowsHere.some((e) => matches(catalog[e.shot].name + ' ' + clean(e.title)))
+          )
+        )
+          continue;
+        if (sectionRow.summary) visibleItems.add(name);
+        for (const e of isMap ? rowsHere : [rowsHere.at(-1)]) {
+          if (isMap && !matches(e.item + ' ' + name)) continue;
+          const row = node('button'),
+            title = node('span', isMap ? e.item : name);
+          const subtitle = isMap ? name : hint;
+          title.append(node('small', subtitle.length > 53 ? subtitle.slice(0, 50) + '…' : subtitle));
+          const thumb = new Image();
+          thumb.alt = '';
+          thumb.loading = 'lazy';
+          thumb.src = embedded(sectionRow.summary?.pair[0] ?? e.pair[1]);
+          row.append(thumb, title);
+          row.setAttribute('aria-current', String(sectionRow === section && (!isMap || e === list[index])));
+          row.onclick = () => select(sectionRow, sectionRow.summary ? 'latest' : '', isMap ? e : null);
+          rows.push(row);
+        }
+      }
+      if (!rows.length) {
+        const clear = node('button', 'Clear search');
+        clear.onclick = () => {
+          $('#search').value = '';
+          renderLibrary();
+        };
+        rows.push(node('p', 'No matches in ' + tabs[tab].textContent.toLowerCase() + '.'), clear);
+      }
+      results.replaceChildren(...rows);
+      if (section === overview) {
+        for (const card of $('#gallery').children) card.hidden = tab === 0 && !visibleItems.has(card.dataset.item);
+        $('#noItems').hidden = tab !== 0 || visibleItems.size > 0;
+      }
+    }
+    tabs.forEach(
+      (t, i) =>
+        (t.onclick = () => {
+          tab = i;
+          $('#search').value = '';
+          renderLibrary();
+          $('#results').scrollTop = 0;
+        }),
+    );
+    $('#search').oninput = () => {
+      renderLibrary();
+      $('#results').scrollTop = 0;
+    };
+    $('#search').onkeydown = (e) => {
+      if (e.key === 'Enter') $('#results button')?.click();
+    };
+    matchMedia('(min-width:801px)').addEventListener('change', (e) => {
+      if (e.matches && document.body.classList.contains('menu')) menu(false);
+    });
+    $('#browse').onclick = () => menu(true);
+    $('#close').onclick = () => menu(false);
+    $('#home').onclick = () => {
+      tab = 0;
+      $('#search').value = '';
+      select(overview);
+    };
+    let backTo;
+    function showGrid() {
+      section = overview;
+      tab = 0;
+      $('#search').value = '';
+      $('article').hidden = true;
+      $('#overview').hidden = false;
+      if (document.body.classList.contains('menu')) menu(false);
+      renderLibrary();
+      if (backTo) {
+        backTo.scrollIntoView({ block: 'center' });
+        backTo.focus({ preventScroll: true });
+        backTo = null;
+      } else {
+        $('main').scrollTop = 0;
+        window.scrollTo(0, 0);
+      }
+    }
+    $('#returnGrid').onclick = showGrid;
+    function select(row, scope = '', target = null) {
+      if (row === overview) {
+        showGrid();
+        return;
+      }
+      $('article').hidden = false;
+      $('#overview').hidden = true;
+      section = row;
+      const isRound = byRound.includes(section),
+        allItems = section.name === all;
+      const key = isRound ? 'item' : 'round';
+      const keys = group(section.list, key).sort(isRound ? (a, b) => a.localeCompare(b) : descending);
+      filter = scope;
+      const choices = [
+        ['', isRound ? 'All items' : 'All rounds'],
+        ...keys.map((k) => {
+          const count = section.list.filter((e) => e[key] === k).length;
+          return [k, (isRound ? k : 'Round ' + k) + ' (' + count + ')'];
+        }),
+      ];
+      if (row.summary) choices.unshift(['latest', 'Before → latest']);
+      options($('#scope'), choices, scope);
+      $('#scope').hidden = keys.length === 1 && !allItems && !row.summary;
+      list = scope === 'latest' ? [row.summary] : section.list.filter((e) => !scope || String(e[key]) === scope);
+      index = target ? list.indexOf(target) : list.length - 1;
+      if (index < 0) throw Error('Empty selection');
+      $('#scope').onchange = () => select(section, $('#scope').value);
+      $('#scope').setAttribute('aria-label', isRound ? 'Choose item' : 'Choose round');
+      $('details').open = section.book !== undefined;
+      if (document.body.classList.contains('menu')) menu(false);
+      go(index);
+      renderLibrary();
+      $('main').scrollTop = 0;
+      window.scrollTo(0, 0);
+    }
+    function batches() {
+      const result = [];
+      for (let end = list.length; end > 0; end -= 10) result.unshift([Math.max(0, end - 10), end]);
+      return result;
+    }
+    function strip() {
+      const pages = batches(),
+        p = pages.findIndex(([a, b]) => index >= a && index < b);
+      const [start, end] = pages[p];
+      $('#count').textContent = list.length === 1 ? '1 comparison' : numbered(list.length) + ' comparisons';
+      options(
+        $('#page'),
+        pages.map(([a, b], i) => [i, range(a + 1, b)]),
+        p,
+      );
+      $('.batch .tools').hidden = pages.length === 1;
+      $('#earlier').disabled = p === 0;
+      $('#later').disabled = p === pages.length - 1;
+      $('#earlier').onclick = () => go(pages[p - 1][1] - 1);
+      $('#later').onclick = () => go(pages[p + 1][0]);
+      $('#page').onchange = () => go(pages[+$('#page').value][1] - 1);
+      $('#strip').replaceChildren(
+        ...list.slice(start, end).map((e, n) => {
+          const b = node('button'),
+            img = new Image();
+          img.src = embedded(e.pair[1]);
+          img.alt = '';
+          const pos = start + n;
+          b.title = 'Round ' + e.round + ' · ' + e.item + ' · ' + clean(e.title);
+          b.setAttribute('aria-label', pos + 1 + ' · ' + b.title);
+          b.setAttribute('aria-current', String(pos === index));
+          b.onclick = () => {
+            go(pos);
+            $('#strip button[aria-current=true]').focus({ preventScroll: true });
+          };
+          b.append(img, node('span', pos + 1));
+          return b;
+        }),
+      );
+    }
+    function go(pos) {
+      if (pos < 0 || pos >= list.length) return;
+      index = pos;
+      const e = list[index],
+        shot = catalog[e.shot],
+        book = section.book ?? shot.book;
+      const title = clean(e.title);
+      $('article h1').textContent = e.item;
+      $('#caption').replaceChildren(
+        node('b', 'Round ' + e.round + ' · ' + title + '  '),
+        document.createTextNode(' ' + e.note),
+      );
+      $('#counter').textContent = numbered(index + 1) + ' / ' + numbered(list.length);
+      $('#back').disabled = $('#prev').disabled = index === 0;
+      $('#forward').disabled = $('#next').disabled = index === list.length - 1;
+      const whole = shot.group === 'Full build';
+      $('.batch').hidden = $('#strip').hidden = $('.stepper').hidden = whole;
+      $('#enlargeNav').hidden = !expanded || whole;
+      const shots = [...new Set([e.shot, ...(cameras.get(e.tag) || [])])];
+      const initial = section.book === undefined ? e.shot : (shots.find((j) => catalog[j].book === book) ?? e.shot);
+      options(
+        $('#angle'),
+        shots.map((j) => [j, catalog[j].name + ' · ' + catalog[j].group]),
+        local ? initial : e.shot,
+      );
+      $('#angle').hidden = !local || shots.length < 2;
+      $('#angle').onchange = () => setView(+$('#angle').value);
+      setView(local ? initial : e.shot);
+      const b = books[book];
+      const review = e.review || (section.book !== undefined && b.review);
+      $('#memo').replaceChildren();
+      if (review) {
+        const line = node('p');
+        line.append(node('strong', e.review ? 'Review' : 'Report review'), review);
+        $('#memo').append(line);
+      }
+      const checks = node('p');
+      if (whole) {
+        const history = node('button', 'View ' + plural(section.list.length, 'pass'));
+        history.onclick = () => select(section);
+        checks.append(history);
+      } else checks.append(node('strong', 'Checks'), b.checks);
+      $('#memo').append(checks);
+      if (whole) $('details').open = false;
+      $('#summary').textContent = b.label + ' · report notes';
+      $('#notes').replaceChildren(
+        ...[b.review !== review && b.review, ...b.log].filter(Boolean).map((t) => node('p', t)),
+      );
+      $('#footnote').textContent =
+        (e.round < 9 ? 'Rounds 1–8 were reconstructed from the early study batches. ' : '') +
+        (local
+          ? 'Original captures on this Mac.'
+          : 'Phone edition · matched previews. Additional angles are on the Mac.');
+      strip();
+      if (tab === 2) renderLibrary();
+    }
+    function setView(i) {
+      const e = list[index],
+        shot = catalog[i],
+        k = shot.tags.indexOf(e.tag);
+      view = { shot, k };
+      const previous = shot.tags.indexOf(e.from);
+      const from = i === e.shot ? previous : k - 1;
+      const choices = shot.tags
+        .slice(0, k)
+        .map((tag, n) => [
+          n,
+          (n === from ? (n === 0 ? 'Start' : 'Prior') : n === 0 ? 'Start' : 'Earlier') +
+            ' · ' +
+            clean(frame(tag).title),
+        ])
+        .filter(([n]) => local || n === from || previews.has(shot.id + '-' + shot.tags[n]))
+        .reverse();
+      options($('#baseline'), choices, from);
+      $('#baseline').hidden = choices.length <= 1;
+      $('#baseline').onchange = paint;
+      paint();
+    }
+    function paint() {
+      const e = list[index],
+        { shot, k } = view;
+      const current = shot.tags[k],
+        old = shot.tags[+$('#baseline').value];
+      const original = local && old && current;
+      const id = shot.id;
+      $('#context').textContent = [...new Set([section.name, shot.group, shot.name])].join(' · ');
+      const first = old === e.from ? e.pair[0] : previews.get(id + '-' + old);
+      $('#problem').hidden = true;
+      zoom(false);
+      for (const [i, img] of [before, after].entries()) {
+        img.alt = e.item + ' · ' + (i ? 'after' : 'before');
+        img.onerror = () => {
+          before.onerror = after.onerror = null;
+          $('#problem').textContent = 'Original unavailable. Showing the saved comparison for this pass.';
+          $('#problem').hidden = false;
+          before.src = embedded(e.pair[0]);
+          after.src = embedded(e.pair[1]);
+        };
+        img.src = original ? id + '-' + (i ? current : old) + '.jpg' : embedded(i ? e.pair[1] : first);
+      }
+      $('#prior').textContent =
+        +$('#baseline').value === 0
+          ? 'Start'
+          : old === e.from || +$('#baseline').value === k - 1
+            ? 'Before'
+            : clean(frame(old).title);
+      $('#current').textContent = clean(e.title);
+      if (shot.group === 'Full build') {
+        $('#prior').textContent = 'Before';
+        $('#current').textContent = 'Round ' + e.round;
+        $('#context').textContent = 'Original build · Round ' + e.round;
+      }
+      setMode(1);
+    }
+    after.onload = () => {
+      const ratio = after.naturalWidth / after.naturalHeight;
+      picture.classList.toggle('portrait', ratio < 1.25);
+      picture.style.setProperty('--ratio', ratio);
+    };
+    function split(v) {
+      const x = Math.max(0, Math.min(100, v));
+      cut = x;
+      picture.style.setProperty('--split', x + '%');
+      picture.setAttribute('aria-valuenow', String(Math.round(x)));
+      $('#divider').hidden = x === 0 || x === 100;
+      $('#prior').hidden = x < 20;
+      $('#current').hidden = x > 80;
+      mode = x === 100 ? 0 : x === 0 ? 2 : 1;
+      modes.forEach((b, i) => b.setAttribute('aria-pressed', String(i === mode)));
+    }
+    function setMode(i) {
+      split([100, 50, 0][i]);
+    }
+    modes.forEach((b, i) => (b.onclick = () => setMode(i)));
+    function slide(e) {
+      const box = picture.getBoundingClientRect();
+      split((100 * (e.clientX - box.left)) / box.width);
+    }
+    picture.onpointerdown = (e) => {
+      picture.setPointerCapture(e.pointerId);
+      slide(e);
+    };
+    picture.onpointermove = (e) => {
+      if (picture.hasPointerCapture(e.pointerId)) slide(e);
+    };
+    picture.onkeydown = (e) => {
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.stopPropagation();
+        e.preventDefault();
+        split(cut + (e.key === 'ArrowLeft' ? -5 : 5));
+      }
+    };
+    // Measure the change in a small copy of the pair. Both original images
+    // use the same transform, with the wipe on the unscaled outer frame.
+    let revision = 0;
+    async function updateDetail() {
+      const ticket = ++revision;
+      const figure = picture;
+      figure.style.removeProperty('--origin');
+      if (!expanded || !zoomed) return;
+      const pair = [before, after];
+      let x = 0.5,
+        y = 0.5;
+      try {
+        await Promise.all(pair.map((img) => img.decode()));
+        if (ticket !== revision) return;
+        const scratch = document.createElement('canvas');
+        const w = (scratch.width = 144);
+        const h = (scratch.height = Math.round((w * pair[1].naturalHeight) / pair[1].naturalWidth));
+        const ctx = scratch.getContext('2d', { willReadFrequently: true });
+        const [a, b] = pair.map((img) => {
+          ctx.drawImage(img, 0, 0, w, h);
+          return ctx.getImageData(0, 0, w, h).data;
+        });
+        let weight = 0,
+          sx = 0,
+          sy = 0;
+        for (let i = 0; i < a.length; i += 4) {
+          const diff = Math.max(
+            0,
+            Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) - 24,
+          );
+          weight += diff * diff;
+          sx += diff * diff * (((i / 4) % w) + 0.5);
+          sy += diff * diff * (Math.floor(i / (4 * w)) + 0.5);
+        }
+        if (weight) {
+          x = sx / (weight * w);
+          y = sy / (weight * h);
+        }
+      } catch {
+        // A sandbox without pixel readback still supports a centred zoom.
+      }
+      if (ticket !== revision) return;
+      // Account for the space outside a letterboxed image.
+      const w0 = picture.clientWidth,
+        h0 = picture.clientHeight;
+      const scale = Math.min(w0 / after.naturalWidth, h0 / after.naturalHeight);
+      x = 0.5 + ((x - 0.5) * after.naturalWidth * scale) / w0;
+      y = 0.5 + ((y - 0.5) * after.naturalHeight * scale) / h0;
+      const origin = (f) => Math.max(0, Math.min(1, (f * 2.5 - 0.5) / 1.5)) * 100 + '%';
+      figure.style.setProperty('--origin', origin(x) + ' ' + origin(y));
+    }
+    function zoom(on) {
+      zoomed = on;
+      updateDetail();
+      picture.classList.toggle('magnify', on);
+      $('#zoom').textContent = on ? 'Fit image' : 'Detail';
+    }
+    function enlarge(on) {
+      expanded = on;
+      document.body.classList.toggle('full', on);
+      $('#expand').textContent = on ? 'Done' : 'Enlarge';
+      $('#zoom').hidden = !on;
+      $('#enlargeNav').hidden = !on || view.shot.group === 'Full build';
+      zoom(false);
+      if (on) $('#expand').focus({ preventScroll: true });
+    }
+    $('#expand').onclick = () => enlarge(!expanded);
+    $('#zoom').onclick = () => zoom(!zoomed);
+    $('#back').onclick = $('#prev').onclick = () => go(index - 1);
+    $('#forward').onclick = $('#next').onclick = () => go(index + 1);
+    document.onkeydown = (e) => {
+      if (e.key === 'Escape') {
+        if (expanded) enlarge(false);
+        else if (document.body.classList.contains('menu')) menu(false);
+        return;
+      }
+      if (expanded && e.key === 'Tab') {
+        const controls = [...$('#stage').querySelectorAll('button:enabled')];
+        e.preventDefault();
+        controls[
+          (controls.indexOf(document.activeElement) + (e.shiftKey ? -1 : 1) + controls.length) % controls.length
+        ].focus();
+        return;
+      }
+      if (section === overview) return;
+      if (e.target.matches('select,input') || document.body.classList.contains('menu')) return;
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        go(index + (e.key === 'ArrowLeft' ? -1 : 1));
+      }
+    };
+    function makeGallery() {
+      $('#overview .intro').textContent =
+        items.length + ' items · Original on the left, Round ' + latest + ' on the right. Drag to compare.';
+      // Keep the opening row useful on a small screen as well as a wide canvas.
+      const leads = ['Moose', 'Drying rack', 'Pines', 'Trout Dam', 'Heron', 'Whistle Rock'];
+      const position = (row) => (leads.includes(row.name) ? leads.indexOf(row.name) : leads.length);
+      for (const row of byItem.slice().sort((a, b) => position(a) - position(b))) {
+        const e = row.summary,
+          shot = catalog[e.shot];
+        const card = node('section'),
+          heading = node('div'),
+          button = node('button', 'View item →');
+        card.className = 'study';
+        card.dataset.item = row.name;
+        heading.className = 'row';
+        heading.append(node('h2', row.name), button);
+        const wipe = node('div');
+        wipe.className = 'wipe';
+        for (const i of [0, 1]) {
+          const img = new Image();
+          img.alt = row.name + (i ? ' in round ' + latest : ' before the rounds');
+          img.loading = 'lazy';
+          img.decoding = 'async';
+          img.onerror = () => {
+            img.onerror = null;
+            img.src = embedded(e.pair[i]);
+          };
+          img.src = local ? shot.id + '-' + shot.tags[i] + '.jpg' : embedded(e.pair[i]);
+          wipe.append(img);
+        }
+        const left = node('span', 'Before'),
+          right = node('span', 'Round ' + latest),
+          handle = node('i'),
+          input = node('input');
+        input.type = 'range';
+        input.min = '0';
+        input.max = '100';
+        input.value = '50';
+        input.setAttribute('aria-label', 'Compare ' + row.name);
+        left.className = 'badge left';
+        right.className = 'badge right';
+        input.oninput = () => {
+          const amount = Number(input.value);
+          input.setAttribute('aria-valuetext', amount + '% original, ' + (100 - amount) + '% latest');
+          wipe.style.setProperty('--split', amount + '%');
+          left.hidden = amount < 23;
+          right.hidden = amount > 72;
+          handle.hidden = amount === 0 || amount === 100;
+        };
+        input.oninput();
+        wipe.append(left, right, handle, input);
+        button.setAttribute('aria-label', 'Open ' + row.name + ' and its pass history');
+        button.onclick = () => {
+          backTo = button;
+          select(row, 'latest');
+        };
+        card.append(heading, wipe);
+        $('#gallery').append(card);
+      }
+    }
+    makeGallery();
+    select(section, filter);
+  </script>
+</html>

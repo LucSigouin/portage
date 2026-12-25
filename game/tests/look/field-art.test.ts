@@ -2,9 +2,11 @@ import * as THREE from 'three';
 import { afterAll, describe, expect, it } from 'vitest';
 import { FOOTPRINT_BAND, NODE_SOLIDS } from '../../src/data/footprints.ts';
 import { TUNING } from '../../src/data/index.ts';
-import { closeFlora, closeNode, disposeCloseArt, nodeDetail } from '../../src/look/close-art.ts';
+import { closeFlora, closeNode, disposeCloseArt, floraDetail, middleTree, nodeDetail } from '../../src/look/close-art.ts';
+import { TRUNK_RADIUS } from '../../src/sim/solids.ts';
 import { NODE_TYPE_IDS, nodeGeometry } from '../../src/look/nodes.ts';
 import { coarsePropLibrary, finePropLibrary, instancedMesh } from '../../src/look/props.ts';
+import { KIND } from '../../src/look/b2/detail.js';
 import { treeScale } from '../../src/look/art/nature.js';
 
 afterAll(disposeCloseArt);
@@ -45,6 +47,80 @@ describe('field drawings at walking distance', () => {
       expect(drawing.index).toBeNull();
       expect(drawing.attributes.aInfo.count).toBe(drawing.attributes.position.count);
       expect(drawing.boundingSphere!.radius).toBeGreaterThan(0.1);
+    }
+  });
+
+  it.each(['birch', 'spruce', 'pine'] as const)('keeps %s painted in both walking and middle-distance batches', (kind) => {
+    for (const [variant, source] of finePropLibrary()[kind].entries()) {
+      const tree = instancedMesh(source, [{ x: 0, y: 0, z: 0, scale: 1, yaw: 0 }], 91);
+      const ink = tree.geometry.getAttribute('aInst');
+      floraDetail(tree, kind, variant);
+      expect(tree.geometry.getAttribute('aInst')).toBe(ink);
+      expect(tree.geometry.getAttribute('position').count).toBeLessThanOrEqual(source.getAttribute('position').count);
+      for (const level of [tree.geometry, closeFlora(kind, variant)]) {
+        const uv = level.getAttribute('aTex');
+        const cells = new Set<number>();
+        for (let i = 0; i < uv.count; i += 3) {
+          if (uv.getZ(i) < 99) continue;
+          const x = (uv.getX(i) + uv.getX(i + 1) + uv.getX(i + 2)) / 3;
+          const y = (uv.getY(i) + uv.getY(i + 1) + uv.getY(i + 2)) / 3;
+          cells.add(Math.floor(y * 2) * 4 + Math.floor(x * 4));
+        }
+        expect([...cells].sort()).toEqual(kind === 'spruce' ? [0, 1, 2] : kind === 'pine' ? [3, 4] : [5, 6, 7]);
+        expect(level.getAttribute('position').array.every(Number.isFinite)).toBe(true);
+        expect(level.getAttribute('normal').array.every(Number.isFinite)).toBe(true);
+      }
+      tree.geometry.dispose();
+      tree.dispose();
+    }
+  });
+
+  it.each([0, 1])('keeps pine %i inside the trunk circle and every spray on its twig through the walking handoff', variant => {
+    const sockets = (geometry: THREE.BufferGeometry, scale: number, budget: number) => {
+      const { position, aTex } = geometry.attributes;
+      expect(position.count / 3).toBeLessThanOrEqual(budget);
+      const tips: THREE.Vector3[] = [];
+      const p = new THREE.Vector3();
+      let radius = 0;
+      for (let i = 0; i < position.count; i++) {
+        p.fromBufferAttribute(position, i).multiplyScalar(scale);
+        if (p.y >= FOOTPRINT_BAND.low && p.y <= FOOTPRINT_BAND.high) radius = Math.max(radius, Math.hypot(p.x, p.z));
+        // The bottom centre of either pine tile is the root of its painted stem.
+        if (aTex.getZ(i) !== 100) continue;
+        const u = aTex.getX(i), v = aTex.getY(i);
+        if (!(u === .875 && v === 0 || u === .125 && v === .5)) continue;
+        if (!tips.at(-1)?.equals(p)) tips.push(p.clone());
+      }
+      expect(radius).toBeGreaterThan(0);
+      expect(radius).toBeLessThanOrEqual(TRUNK_RADIUS.pine);
+      expect(tips).toHaveLength(50);
+      return tips;
+    };
+    const close = sockets(closeFlora('pine', variant), treeScale('pine', variant)[0], 6218);
+    const middle = sockets(middleTree('pine', variant), 1, 1414);
+    for (const [i, p] of close.entries()) expect(p.distanceTo(middle[i])).toBeLessThan(.00001);
+  });
+
+  it('keeps the painted pine fans and the height of both leaders at lake distance', () => {
+    for (const [variant, far] of coarsePropLibrary().pine.entries()) {
+      const middle = middleTree('pine', variant);
+      middle.computeBoundingBox();
+      far.computeBoundingBox();
+      const size = (g: THREE.BufferGeometry) => g.boundingBox!.getSize(new THREE.Vector3());
+      const delta = size(middle).sub(size(far));
+      expect(Math.abs(delta.y)).toBeLessThan(.03);
+      expect(Math.max(Math.abs(delta.x), Math.abs(delta.z))).toBeLessThan(.4);
+
+      const { position, aTex } = far.attributes;
+      const cells = new Set<number>();
+      for (let i = 0; i < aTex.count; i += 3) {
+        if (aTex.getZ(i) !== 100) continue;
+        const u = (aTex.getX(i) + aTex.getX(i+1) + aTex.getX(i+2)) / 3;
+        const v = (aTex.getY(i) + aTex.getY(i+1) + aTex.getY(i+2)) / 3;
+        cells.add(Math.floor(4 * u) + 4 * Math.floor(2 * v));
+        expect(position.getY(i)).toBeGreaterThan(FOOTPRINT_BAND.high);
+      }
+      expect(cells).toEqual(new Set([3, 4]));
     }
   });
 
@@ -151,4 +227,72 @@ describe('field drawings at walking distance', () => {
       mesh.dispose();
     }
   });
+});
+
+it.each(['pine', 'birch'] as const)('changes the %s trunk plan as well as its height and colour', (kind) => {
+  const variants = finePropLibrary()[kind];
+  for (let i = 0; i < variants.length; i++) {
+    const shape = closeFlora(kind, i);
+    expect(shape).toBe(closeFlora(kind, i));
+    for (const channel of ['position', 'normal', 'aColor']) {
+      expect(shape.getAttribute(channel).array.every(Number.isFinite)).toBe(true);
+    }
+    for (let j = 0; j < i; j++) {
+      const positions = shape.getAttribute('position');
+      // Close drawings are unscaled and their bark is drawn before the
+      // crowns. At least one limb must actually bend a different way.
+      const other = closeFlora(kind, j).getAttribute('position');
+      const info = shape.getAttribute('aInfo');
+      const bark = kind === 'birch' ? KIND.BIRCH : KIND.BARK;
+      let offset = 0;
+      for (let k = 0; k < positions.count; k++) {
+        if (info.getZ(k) !== bark) continue;
+        offset = Math.max(offset, Math.abs(positions.getX(k) - other.getX(k)));
+      }
+      expect(offset).toBeGreaterThan(.15);
+    }
+  }
+});
+
+it('grows a high single leader and a divided birch alongside the harvest shape', () => {
+  function trunkSpan(variant: number) {
+    const mesh = closeFlora('birch', variant);
+    const position = mesh.getAttribute('position'), info = mesh.getAttribute('aInfo');
+    // Measure the bark at the same height, independent of the final
+    // instance scale. The fork cannot be faked by recolouring the crown.
+    let west = Infinity, east = -Infinity;
+    for (let i = 0; i < position.count; i += 3) {
+      if (info.getZ(i) !== KIND.BIRCH) continue;
+      for (let j = 0; j < 3; j++) {
+        const a = i + j, b = i + (j + 1) % 3;
+        if (position.getY(a) >= 1.7 || position.getY(b) < 1.7) continue;
+        const t = (1.7 - position.getY(a)) / (position.getY(b) - position.getY(a));
+        const x = THREE.MathUtils.lerp(position.getX(a), position.getX(b), t);
+        west = Math.min(west, x);
+        east = Math.max(east, x);
+      }
+    }
+    return east - west;
+  }
+  expect(trunkSpan(1)).toBeLessThan(.29);
+  expect(trunkSpan(0)).toBeGreaterThan(.38);
+  expect(trunkSpan(2)).toBeGreaterThan(.6);
+});
+
+it.each([0, 1, 2])('roots every painted birch spray at a solid twig on variant %i', (variant) => {
+  const tree = closeFlora('birch', variant);
+  const { position: p, aInfo: info, aTex: uv } = tree.attributes;
+  const wood: THREE.Vector3[] = [];
+  const tips = new Map<string, THREE.Vector3>();
+  for (let i = 0; i < p.count; i++) {
+    if (info.getZ(i) === KIND.BARK) wood.push(new THREE.Vector3().fromBufferAttribute(p, i));
+    // Birch occupies the second atlas row. Pick the centre of each
+    // spray at the bottom of its cell, where the painted twig starts.
+    if (uv.getZ(i) < 99 || uv.getY(i) !== .5 || (4 * uv.getX(i)) % 1 !== .5) continue;
+    const point = new THREE.Vector3().fromBufferAttribute(p, i);
+    tips.set(point.toArray().join(','), point);
+  }
+  expect(tips.size).toBe(55);
+  for (const tip of tips.values()) expect(wood.some(v => v.distanceToSquared(tip) < .007 ** 2)).toBe(true);
+  expect(p.count / 3).toBeLessThanOrEqual(7213);
 });

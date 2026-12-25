@@ -1,5 +1,5 @@
 /**
- * The cast on the fully fitted long canoe: every attachment aboard, a crew of four, each of the four people in
+ * The cast on the fully fitted canoes: every attachment aboard, a crew of four, each of the four people in
  * every seat. Nobody's body, clothes or what they carry is inside a piece, at rest, paddling, laying the paddle
  * down and taking it up, bailing or asleep.
  *
@@ -24,12 +24,12 @@ const SPACING = 0.02;
 const POSES = ['rest', 'paddle', 'stopstart', 'bail', 'sleep'] as const;
 type Pose = (typeof POSES)[number];
 
-/** The long hull with every attachment and a crew of four of one character, level at the origin. */
-function fitted(who: CharacterId): GameState {
+/** The hull with every attachment and a crew of four of one character, level at the origin. */
+function fitted(who: CharacterId, tier: number): GameState {
   const state = createGame(7, { crew: 4 });
   for (const player of state.players) player.character = who;
-  state.canoe.hullTier = 3;
-  state.canoe.attachments = ATTACHMENT_IDS.filter((attachmentId) => ATTACHMENTS[attachmentId].minimumHullTier <= 3);
+  state.canoe.hullTier = tier;
+  state.canoe.attachments = ATTACHMENT_IDS.filter((attachmentId) => ATTACHMENTS[attachmentId].minimumHullTier <= tier);
   Object.assign(state.canoe, { position: { x: 0, y: 0, z: 0 }, heading: 0, pitch: 0, roll: 0, beached: false, sailRaised: true });
   return state;
 }
@@ -82,14 +82,14 @@ function nameOf(figure: Figure, mesh: THREE.Mesh): string {
 }
 
 /** Every place a crew of four of `who` is inside a piece, as `pose: seat N's part in piece`, each once. */
-function inside(who: CharacterId, poses: readonly Pose[] = POSES): string[] {
+function inside(who: CharacterId, tier: number, poses: readonly Pose[] = POSES): string[] {
   const found = new Map<string, string>();
   const cube = new THREE.Box3();
   const around = new THREE.Box3();
   const point = new THREE.Vector3();
   const half = new THREE.Vector3(SPACING / 2, SPACING / 2, SPACING / 2);
   for (const pose of poses) {
-    const state = fitted(who);
+    const state = fitted(who, tier);
     for (const player of state.players) Object.assign(player, { paddling: pose === 'paddle' || pose === 'stopstart', bailing: pose === 'bail', asleep: pose === 'sleep' });
     const view = new CanoeView();
     view.sync(state, crewOf(state), 0, 0, true, true);
@@ -97,7 +97,7 @@ function inside(who: CharacterId, poses: readonly Pose[] = POSES): string[] {
     const holders = (view as unknown as { attachments: THREE.Group }).attachments.children;
     const parts = holders.map((holder, index) => ({ id: state.canoe.attachments[index] as AttachmentId, triangles: trianglesOf(holder), box: new THREE.Box3().setFromObject(holder, true) }));
     const members = (view as unknown as { members: Map<number, { figure: Figure }> }).members;
-    const points = new Map<THREE.Mesh, Float32Array>();
+    const points = new Map<THREE.Mesh, { version: number; samples: Float32Array }>();
     // Long enough for the paddles to change sides twice (the times `attachments.test.ts` uses).
     const seconds = pose === 'paddle' ? 9 : pose === 'stopstart' ? 5.2 : pose === 'bail' ? 2.6 : 0.4;
     for (let time = 0; time < seconds; time += 1 / 10) {
@@ -116,8 +116,12 @@ function inside(who: CharacterId, poses: readonly Pose[] = POSES): string[] {
             if (found.has(key) || !reach.intersectsBox(part.box)) continue;
             const close = near(part.triangles, reach);
             if (close.count === 0) continue;
-            if (!points.has(mesh)) points.set(mesh, sown(mesh));
-            const own = points.get(mesh)!;
+            // The curved sleeve changes its surface as the elbow bends.
+            // Only reuse a sample when the vertices are still in place.
+            const version = (mesh.geometry.getAttribute('position') as THREE.BufferAttribute).version;
+            const cached = points.get(mesh);
+            const own = cached?.version === version ? cached.samples : sown(mesh);
+            if (cached?.version !== version) points.set(mesh, { version, samples: own });
             // where those triangles are, all together: a point outside it touches none of them
             around.makeEmpty();
             for (let triangle = 0; triangle < close.count; triangle += 1) {
@@ -143,19 +147,11 @@ function inside(who: CharacterId, poses: readonly Pose[] = POSES): string[] {
   return [...found.values()].sort();
 }
 
-/**
- * What today's paddler does, by this measure: laying the paddle down, the aft kneeler's elbow is drawn back into
- * the map table behind them (the stroke's "arms going backwards", being redrawn). Nobody of the cast may add to it.
- * When the stroke no longer does it, this list can go.
- */
-const PADDLER_TODAY = ['stopstart: seat 2\'s right elbow in map_table'];
-
-describe('the cast on the fully fitted long canoe', () => {
+describe.each([2, 3])('the cast on the fully fitted tier %i canoe', (tier) => {
   for (const who of CHARACTER_IDS) {
-    it(`four of the ${who}: nobody in any seat is inside a piece, at rest, paddling, starting and stopping, bailing or asleep (but for what today's paddler's elbow does)`, () => {
-      const found = inside(who);
-      console.log(`CAST fitted, ${who}: ${found.length === 0 ? 'inside nothing' : found.join('; ')}`);
-      expect(found.map((hit) => hit.replace(/ at .*$/, '')).filter((hit) => !PADDLER_TODAY.includes(hit)), found.join('; ')).toEqual([]);
+    it(`four of the ${who}: nobody in any seat is inside a piece, at rest, paddling, starting and stopping, bailing or asleep`, () => {
+      const found = inside(who, tier);
+      expect(found, found.join('; ')).toEqual([]);
     }, 240_000);
   }
 });

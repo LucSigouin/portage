@@ -28,7 +28,7 @@ import type { CameraPose, CanoeBounds, FrameInfo, StageName, WorldView } from '.
 import { parseDebugParameters } from '../client/debug/parameters.ts';
 import { crewOf } from './crew.ts';
 import { createAnimals } from './animals/index.ts';
-import { cabinMaterial, cutawayMaterial, depotMaterial, GU, inkMaterial, mistMaterial } from './b2/palette.js';
+import { cabinMaterial, cutawayMaterial, depotMaterial, GU, mistMaterial } from './b2/palette.js';
 import { DEPOT_FRAME } from './art/places/depot.js';
 import { Depot } from './world/depot.ts';
 import { bellAt, bellRings } from './bell.ts';
@@ -57,7 +57,7 @@ import type { Rgb } from './daylight.ts';
 import { Effects } from './effects.ts';
 import { heroMargin, heroWindow, heroWindows } from './hero-windows.ts';
 import type { HeroWindow } from './hero-windows.ts';
-import { disposeLandmarks, landmarkGeometry } from './landmarks.ts';
+import { disposeLandmarks, landmarkGeometry, landmarkInk } from './landmarks.ts';
 import { LAMP_SLOTS, LampGlows, lampsOf, poolLamps } from './lamps.ts';
 import type { Lamp } from './lamps.ts';
 import { LakeScene } from './kettle-lake.ts';
@@ -75,6 +75,7 @@ import { FOREST_NEAR, buildForest } from './forest.ts';
 import type { Forest } from './forest.ts';
 import type { IslandProps } from './props.ts';
 import { RAIN_SHED_SHARE, Rain } from './rain.ts';
+import { hearthFit } from '../beta/art/camp.ts';
 import { LocalShadows, shadowSize } from './shadows.ts';
 import {
   CHIP_TEST_MILLISECONDS, FIRST_WARM_UP_FRAMES, FrameLadder, HATCH_BY_SHADOWS, WARM_UP_FRAMES, WATER_CELL_BY_DETAIL, climbTo, drawingPixelRatio, fitMilliseconds,
@@ -91,8 +92,9 @@ import { buildFalls } from './falls.ts';
 import { GATE } from '../data/gate.ts';
 import { buildGate } from './gate.ts';
 import { FINE_GROUND } from './world/distance.ts';
-import { buildGround, cameraGround } from './ground.ts';
+import { buildGround, cameraGround, GROUND_BOX, TILE_SIZE, NEAR_CELLS } from './ground.ts';
 import type { Ground } from './ground.ts';
+import { trailFloor } from './trail-floor.ts';
 import { Understory } from './world/understory.ts';
 import { buildIslandDressing, disposeTerrainMaterials } from './terrain.ts';
 import { MIST_STRENGTH, THINNEST_MIST, easeWeather, lampShareAt, lowMistAt, rainVelocity, starsAt, stormBearing, weatherGoals, wetFor } from './weather.ts';
@@ -403,6 +405,7 @@ export class InkWashWorldView implements WorldView {
     this.penName = parseDebugParameters(window.location.search).pen;
     const post = createPost(renderer, this.camera, this.penName);
     this.post = post;
+    this.rain.linkPaper(post.uniforms.uFrame, post.uniforms.uPaperLeft);
     // ?boil=1 turns B2's line boil on, on real time. It exists so the steadiness test can be seen to fail. Never on otherwise.
     post.pen.uBoil.value = this.boil ? 1 : 0;
     // ?heropen=0 keeps the full pen on a far hero, as it was. It exists so the far-figure test can be seen to fail.
@@ -424,23 +427,29 @@ export class InkWashWorldView implements WorldView {
     // Everything else that knows where the water is reads its roughness from the same map (b2/waves.js).
     setShoreMap(shore);
     const water = createWater(post.reflection, post.resolution, shore);
+    water.uniforms.uBedGrid.value.set(GROUND_BOX.westX, GROUND_BOX.northZ, TILE_SIZE / NEAR_CELLS);
     this.water = water;
     post.linkWater(water.uniforms.uDrift);
 
     this.heroes.add(this.canoe.group, this.canoe.ashore);
     this.ground = buildGround();
+    const trails = this.ground.trails();
+    this.canoe.trailFloor = trailFloor(trails);
     if (switches.get('undergrowth') !== '0') {
       this.understory = new Understory(switches.get('animals') !== '0');
       this.ground.group.add(this.understory.mesh);
     }
     this.falls = FALLS.map(buildFalls);
     for (const fall of this.falls) this.ground.group.add(fall.group);
-    this.dam = buildGate();
+    this.dam = buildGate(cameraGround.height);
+    this.shadows.addGroundProps(this.scene, [...trails, this.dam]);
     this.ground.group.add(this.sites.mesh, this.dam);
     this.scene.add(sky.mesh, water.mesh, this.ground.group, this.heroes, this.effects.group, this.beacon, this.glows.mesh);
     this.wilderness = new Wilderness();
     this.scene.add(this.wilderness.group, this.beams.mesh, this.plane.group, this.camp.group);
     this.scene.add(createAnimals({
+      waterContacts: water.uniforms.uWildRings.value,
+      submerged: water.uniforms.uWade.value,
       state: () => this.state, camera: this.camera, rung: () => this.ladder.rung,
       onStartle: (kind, x, z) => this.onStartle?.(kind, x, z),
       onDraw: list => {
@@ -498,12 +507,19 @@ export class InkWashWorldView implements WorldView {
       // Both the quarry ledges and the Pointer shed can wrap around the walker.
       const material = landmark.kind === 'quarry_cut' || landmark.kind === 'cabin_roof' ? cutawayMaterial
         : landmark.kind === 'boathouse' ? depotMaterial
-        : landmark.kind === 'steeple' ? cabinMaterial : inkMaterial;
+        : landmark.kind === 'steeple' ? cabinMaterial : landmarkInk(landmark.kind);
       const mesh = new THREE.Mesh(landmarkGeometry(landmark.kind), material);
       const spot = spotPosition(definition, landmark.spot);
       mesh.position.set(spot.x, Math.max(0, terrainHeight(spot.x, spot.z)) - 0.1, spot.z);
-      if (landmark.kind === 'campfire') this.camp.addHearth(mesh.position, SMOKE_GUIDES.has(definition.id));
       mesh.rotation.y = -(landmark.bearing + definition.rotation);
+      if (landmark.kind === 'campfire') {
+        if (import.meta.env?.MODE === 'beta') {
+          const fit = hearthFit(spot.x, spot.z, mesh.rotation.y, cameraGround.height);
+          mesh.position.y = fit.y - .1;
+          mesh.rotation.z = fit.roll;
+        }
+        this.camp.addHearth(mesh.position, SMOKE_GUIDES.has(definition.id), mesh.rotation.y);
+      }
       mesh.updateMatrix();
       if (landmark.kind === 'boathouse') this.depot = new Depot(mesh.matrix.clone().multiply(DEPOT_FRAME));
       if (landmark.kind === 'steeple') {
@@ -1131,7 +1147,7 @@ export class InkWashWorldView implements WorldView {
         skipped.length = 0;
         skipped.push(sky.mesh, water.mesh, this.ground.group, this.glows.mesh, this.beams.mesh, this.effects.group);
         if (this.trees) skipped.push(this.trees.group);
-        this.shadows.render(renderer, this.scene, subject, size, this.trees?.near ?? null, skipped);
+        this.shadows.render(renderer, this.scene, subject, size, this.trees?.near ?? null, skipped, this.understory?.mesh);
       }
       const rain = this.rainStrokes && this.rain.falling;
       const overlays = this.postcard || fishing ? (rain ? this.rain.scene : null) : (rain ? [this.rain.scene, marks.scene] : marks.scene);

@@ -81,10 +81,12 @@ describe('four coats', () => {
     const colours = coloursOf(createCrew(seatOutfit(0), 'voyageur'));
     // Keep the complete swatch, including each shade of the cloth panels, in addition to the identity checks above.
     expect([...colours.keys()].sort()).toEqual([
-      '#272332', '#302d32', '#354353', '#493834', '#4c322b', '#57697b', '#64402e', '#65402f', '#712f2b', '#73422d',
+      '#272332', '#292635', '#302d32', '#333545', '#354353', '#3c4151', '#41495a', '#434c5c', '#493834',
+      '#4c322b', '#57697b', '#64402e', '#653e2b', '#65402f', '#712f2b', '#73422d',
       '#8b3f2e', '#952f28', '#963029', '#973029', '#a16825', '#a16926', '#a46b26', '#a9483a', '#aa632b', '#aa772d',
-      '#b73727', '#bc3d2a', '#bd3d2a', '#be3d2a', '#c03e2b', '#c13e2b', '#cb882c', '#d5a542', '#d98465', '#e6b76f',
-      '#e8c7a6', '#f1b641', '#f1e1ba', '#f2e2bb', '#f6e6be', '#f7c651', '#fff3d2',
+      '#b73727', '#bc3d2a', '#bd3d2a', '#be3d2a', '#c03e2b', '#c13e2b', '#cb882c', '#d5a542', '#d98465',
+      '#dd9575', '#df9d7d', '#e0a585', '#e4b696', '#e6b76f', '#e6bf9e',
+      '#e8c7a6', '#f1b641', '#f1e1ba', '#f2e2bb', '#f3cd8c', '#f6e6be', '#f7c651', '#fff3d2',
     ]);
   });
 });

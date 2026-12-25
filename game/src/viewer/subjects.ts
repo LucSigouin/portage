@@ -12,13 +12,15 @@ import { buildAttachment } from '../look/attachments.ts';
 import { makeHullShape } from '../look/b2/canoe.js';
 import { Builder, nextId } from '../look/b2/geo.js';
 import { KIND } from '../look/b2/detail.js';
-import { PAL, inkMaterial } from '../look/b2/palette.js';
+import { PAL } from '../look/b2/palette.js';
 import { CanoeView } from '../look/canoe.ts';
 import { buildCharacter } from '../look/characters.ts';
 import { crewOf } from '../look/crew.ts';
-import { landmarkFarGeometry, landmarkGeometry } from '../look/landmarks.ts';
+import { landmarkFarGeometry, landmarkGeometry, landmarkInk } from '../look/landmarks.ts';
 import { floraFor } from '../look/presets.ts';
 import { buildIslandProps, coarsePropLibrary, finePropLibrary, instancedMesh } from '../look/props.ts';
+import { closeFlora, closeNode } from '../look/close-art.ts';
+import { groundScale } from '../look/art/field.js';
 import { nodeGeometry } from '../look/nodes.ts';
 import { hashText, scatterIsland } from '../look/scatter.ts';
 import type { FloraKind } from '../look/scatter.ts';
@@ -187,12 +189,27 @@ export function attachmentAlone(attachmentId: AttachmentId, tier: number, flags:
 
 export function landmarkSubject(kind: LandmarkKind, far: boolean): Subject {
   const geometry = far ? landmarkFarGeometry(kind) : landmarkGeometry(kind);
-  return finish(new THREE.Mesh(geometry, inkMaterial), { notes: far ? ['The outline the game draws from far off: no pen marks inside the washes.'] : [] });
+  return finish(new THREE.Mesh(geometry, landmarkInk(kind)), { notes: far ? ['The outline the game draws from far off: no pen marks inside the washes.'] : [] });
 }
 
 /** A scavenge node: instanced as the game does, so the node material hides the half its state does not show. */
 export function nodeSubject(typeId: Parameters<typeof nodeGeometry>[0], usedUp: boolean): Subject {
-  const mesh = instancedMesh(nodeGeometry(typeId), [{ x: 0, y: 0, z: 0, yaw: 0, scale: 1 }], hashText(typeId));
+  // These close drawings face +Z in the field. Turn them toward the viewer's front camera.
+  const faceViewer = typeId === 'machinery' || typeId === 'message_bottle' || typeId === 'clay_bank' || typeId === 'junk_heap';
+  const geometry = faceViewer ? closeNode(typeId, usedUp) : nodeGeometry(typeId);
+  const mesh = instancedMesh(geometry, [{ x: 0, y: 0, z: 0, yaw: faceViewer ? Math.PI : 0, scale: 1 }], hashText(typeId));
+  if (typeId === 'machinery' || typeId === 'junk_heap') {
+    // Only the top course of masonry and the exposed scrap belong on
+    // the level viewer floor. Keep the buried parts on the world mesh.
+    const floor = typeId === 'junk_heap' ? 0 : -.055;
+    const positions = mesh.geometry.getAttribute('position').clone();
+    for (let i = 0; i < positions.count; i++) {
+      if (positions.getY(i) < floor) positions.setY(i, floor);
+    }
+    mesh.geometry.setAttribute('position', positions);
+    mesh.geometry.boundingSphere = null;
+    mesh.computeBoundingSphere();
+  }
   (mesh.geometry.getAttribute('aInst') as THREE.BufferAttribute).setY(0, usedUp ? 1 : 0);
   return finish(mesh, { dispose: () => mesh.geometry.dispose() });
 }
@@ -204,6 +221,15 @@ export function survivorSubject(npcId: NpcId): Subject {
 
 /** A tree, bush, boulder or reed clump, one variant of the game's library, drawn the way an island instances it. */
 export function propSubject(kind: FloraKind, variant: number, coarse: boolean): Subject {
+  if (kind === 'sedge') {
+    // The small prop library is the bank outline. Match the walking
+    // instance's scale and show the flowers facing the front camera.
+    const geometry = coarse ? finePropLibrary().sedge[variant] : closeFlora(kind, variant);
+    const scale = coarse ? 1 : groundScale(kind, variant);
+    const yaw = Math.PI + 0.46 * variant;
+    const mesh = instancedMesh(geometry, [{ x: 0, y: 0, z: 0, yaw, scale }], hashText(`${kind}.${variant}`));
+    return finish(mesh, { dispose: () => mesh.geometry.dispose() });
+  }
   const library = coarse ? coarsePropLibrary() : finePropLibrary();
   const mesh = instancedMesh(library[kind][variant], [{ x: 0, y: 0, z: 0, yaw: 0, scale: 1 }], hashText(`${kind}.${variant}`));
   return finish(mesh, { dispose: () => mesh.geometry.dispose(), notes: coarse ? ['The half-triangle copy the game draws from the middle distance.'] : [] });
@@ -225,7 +251,7 @@ export function islandSubject(island: IslandDefinition): Subject {
   group.add(props.near, props.far, props.detail);
   props.far.visible = false;
   for (const landmark of island.landmarks) {
-    const mesh = new THREE.Mesh(landmarkGeometry(landmark.kind), inkMaterial);
+    const mesh = new THREE.Mesh(landmarkGeometry(landmark.kind), landmarkInk(landmark.kind));
     const spot = spotPosition(island, landmark.spot);
     mesh.position.set(spot.x, Math.max(0, terrainHeight(spot.x, spot.z)) - 0.1, spot.z);
     mesh.rotation.y = -(landmark.bearing + island.rotation);

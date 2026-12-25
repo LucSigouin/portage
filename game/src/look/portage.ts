@@ -31,7 +31,7 @@ import { PAL } from './b2/palette.js';
 import { buildHull } from './b2/canoe.js';
 import type { Crew as Figure, HullShape } from './b2/canoe.js';
 import { CAST_BUILD } from './cast.ts';
-import { stepFoot } from './gait.ts';
+import { fitBoot, stepFoot } from './gait.ts';
 
 /**
  * The carriers of the canoe, the leader first. Empty unless it is carried.
@@ -389,6 +389,7 @@ interface PoseArgs {
   hipY: number; lean: number; twist: number; tilt: number;
   pitchL: number; pitchR: number; bend: number;
   handL: THREE.Vector3; handR: THREE.Vector3; kneeL: THREE.Vector3; kneeR: THREE.Vector3; footL: THREE.Vector3; footR: THREE.Vector3;
+  trailHeight?: (x: number, z: number) => number;
   footYaw: number; elbowL?: THREE.Vector3; elbowR?: THREE.Vector3;
 }
 /**
@@ -410,6 +411,7 @@ const carry = {
 export function poseCarrier(
   figure: Figure, time: number, stride: number, moving: number,
   railAt: (at: number, handLeft: THREE.Vector3, handRight: THREE.Vector3) => void, from: number, least: number,
+  trailHeight?: (x: number, z: number) => number,
 ): void {
   // `stand` first: it puts away the bailing tin and the paddle, as it does ashore. The carry then poses every joint again.
   figure.stand(time, stride, moving, 0, false, null);
@@ -418,7 +420,12 @@ export function poseCarrier(
   const pitchL = stepFoot(footL, stride, 0, moving, CARRY_STRIDE);
   const pitchR = stepFoot(footR, stride + Math.PI, 0, moving, CARRY_STRIDE);
   const rig = figure.paddler as unknown as Rig;
+  if (trailHeight) {
+    fitBoot(figure.paddler.L.boot, footL, pitchL, trailHeight);
+    fitBoot(figure.paddler.R.boot, footR, pitchR, trailHeight);
+  }
   const args: PoseArgs = {
+    trailHeight,
     hipY: CARRY_HIP - 0.014 * moving * Math.sin(stride) ** 2,
     lean: CARRY_LEAN,
     twist: 0,

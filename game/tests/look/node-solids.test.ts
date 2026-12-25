@@ -79,7 +79,10 @@ describe('the rules stand each spot\'s circles where the look draws the spot', (
     expect(worldViewSource).toContain('yaw: nodeYaw(node.id),');
     for (const node of NODES) {
       expect(rulesHash(node.id)).toBe(lookHash(node.id));
-      if (node.typeId !== 'fishing_spot') expect(nodeYaw(node.id)).toBe((lookHash(node.id) % 628) / 100);
+      if (node.typeId !== 'fishing_spot') {
+        const adjustment = node.id === 'boom_bay.machinery.1' ? 2.48 : 0;
+        expect(nodeYaw(node.id)).toBe((lookHash(node.id) % 628) / 100 + adjustment);
+      }
     }
   });
 

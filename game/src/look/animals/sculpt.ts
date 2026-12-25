@@ -14,9 +14,10 @@
 import * as THREE from 'three';
 import type { Builder } from '../b2/geo.js';
 import type { Triple } from './rig.ts';
+export type { Triple };
 
-/** The material kinds the animals' own shader adds to the game's (material.ts): fur, and antler or horn. */
-export const PAINTED = { FUR: 17, ANTLER: 18 } as const;
+/** The material kinds the animals' own shader adds to the game's (material.ts): fur, antler or horn, and tail scales. */
+export const PAINTED = { FUR: 17, ANTLER: 18, SCALES: 20, DOWN: 21, BEAVER_FACE: 32, BEAVER_COAT: 33, BEAVER_WAKE: 34, OTTER_COAT: 35, POPLAR_LEAF: 36, FEATHER: 37, PLUMAGE: 38, PLUMES: 39 } as const;
 
 /** The builder's arrays, which its own pieces fill: position, normal, colour, ink info, local frame. */
 interface RawBuilder {
@@ -66,6 +67,13 @@ export function noise3(x: number, y: number, z: number, seed = 0): number {
   return lerp(x0, x1, sz);
 }
 
+/** A little wandering of the wash, so no two hand-widths of the coat are quite one colour. */
+export function wander(colour: Rgb, point: Triple, scale: number, amount: number, seed: number): Rgb {
+  const n = noise3(point[0] * scale, point[1] * scale, point[2] * scale, seed) - 0.5;
+  const m = noise3(point[0] * scale * 3.1, point[1] * scale * 3.1, point[2] * scale * 3.1, seed + 7) - 0.5;
+  return scaleRgb(colour, 1 + n * amount + m * amount * 0.5);
+}
+
 /**
  * One ring of a loft. `at` is its centre; `rx` the half width (along the loft's side), `ry` the half height (across
  * it). `ridge` narrows the upper half toward a crest (a hump, a mane), `keel` the lower (a brisket, a jaw), `power`
@@ -108,6 +116,8 @@ export interface LoftOptions {
    * the pen sees no crease where the parts join. Changes `normal` in place.
    */
   bend?: (point: Triple, normal: THREE.Vector3) => void;
+  /** Shift a section across its local up axis before measuring normals and fur direction. */
+  relief?: (along: number, angle: number, ring: Ring) => number;
   /**
    * The fur's frame where the loft's own will not do (a closed end, where rings round the spine would draw rings of
    * hair): given the point, how far along (0 to 1) and the loft's own frame, the frame to use instead.
@@ -172,7 +182,7 @@ function section(ring: Ring, angle: number): [number, number] {
 }
 
 /** Write a grid of points as triangles: `P[i][j]`, `i` along, `j` round. Normals, colours and frames per point. */
-export function emitGrid(builder: Builder, P: THREE.Vector3[][], N: THREE.Vector3[][], C: Rgb[][], T: [number, number][][], id: number, kind: number, seed: number, flip = false): void {
+export function emitGrid(builder: Builder, P: THREE.Vector3[][], N: THREE.Vector3[][], C: Rgb[][], T: (readonly [number, number, number?])[][], id: number, kind: number, seed: number, flip = false): void {
   const raw = builder as unknown as RawBuilder;
   const rows = P.length;
   const cols = P[0].length;
@@ -185,17 +195,60 @@ export function emitGrid(builder: Builder, P: THREE.Vector3[][], N: THREE.Vector
     raw.n.push(n.x, n.y, n.z);
     raw.c.push(c[0], c[1], c[2]);
     raw.i.push(id, 0, kind, 0);
-    raw.t.push(t[0], t[1], 0, seed);
+    raw.t.push(t[0], t[1], t[2] ?? 0, seed);
   };
   for (let i = 0; i < rows - 1; i += 1) {
     for (let j = 0; j < cols - 1; j += 1) {
       // skip a quad squeezed to nothing (a closed end)
       if (P[i][j].distanceToSquared(P[i + 1][j + 1]) < 1e-12 && P[i + 1][j].distanceToSquared(P[i][j + 1]) < 1e-12) continue;
-      const quad: [number, number][] = flip
-        ? [[i, j], [i, j + 1], [i + 1, j], [i + 1, j], [i, j + 1], [i + 1, j + 1]]
-        : [[i, j], [i + 1, j], [i, j + 1], [i + 1, j], [i + 1, j + 1], [i, j + 1]];
-      for (const [a, b] of quad) push(a, b);
+      // Cut it along the diagonal it bends least over, so no fold runs across the lie of the surface.
+      const [a, b, c, d] = [P[i][j], P[i][j + 1], P[i + 1][j], P[i + 1][j + 1]];
+      const quad: [number, number][] =
+        bend(a, d, b, c) < bend(b, c, a, d) - 0.02
+          ? flip
+            ? [[i, j], [i, j + 1], [i + 1, j + 1], [i, j], [i + 1, j + 1], [i + 1, j]]
+            : [[i, j], [i + 1, j + 1], [i, j + 1], [i, j], [i + 1, j], [i + 1, j + 1]]
+          : flip
+            ? [[i, j], [i, j + 1], [i + 1, j], [i + 1, j], [i, j + 1], [i + 1, j + 1]]
+            : [[i, j], [i + 1, j], [i, j + 1], [i + 1, j], [i + 1, j + 1], [i, j + 1]];
+      for (const [first, second, third] of [quad.slice(0, 3), quad.slice(3)]) {
+        // Where a row draws in to a point, one of the two triangles has lost a side and has no face.
+        const [p, q, r] = [first, second, third].map(([a, b]) => P[a][b]);
+        if (Math.min(p.distanceToSquared(q), q.distanceToSquared(r), r.distanceToSquared(p)) < 1e-12) continue;
+        for (const [a, b] of [first, second, third]) push(a, b);
+      }
     }
+  }
+}
+
+/** How sharply a square bends over one of its diagonals: 0 flat, 2 folded shut. The other two corners lie on either side of it. */
+function bend(from: THREE.Vector3, to: THREE.Vector3, left: THREE.Vector3, right: THREE.Vector3): number {
+  const along = v3().subVectors(to, from);
+  const [one, two] = [v3().crossVectors(along, v3().subVectors(left, from)), v3().crossVectors(v3().subVectors(right, from), along)];
+  // A corner that lies on the diagonal would leave a face with no area.
+  return one.lengthSq() < 1e-14 || two.lengthSq() < 1e-14 ? 2 : 1 - one.normalize().dot(two.normalize());
+}
+
+/** One corner of a face placed by hand. */
+export interface Corner {
+  at: THREE.Vector3;
+  normal: THREE.Vector3;
+  colour: Rgb;
+  tex: [number, number];
+}
+
+/** One triangle, turned so its front is the side its corners' normals look from. One with no area is left out. `glow`: how much of its colour holds whatever the light does. */
+export function emitFace(builder: Builder, [a, b, c]: readonly [Corner, Corner, Corner], id: number, kind: number, seed: number, glow = 0): void {
+  const raw = builder as unknown as RawBuilder;
+  const face = v3().subVectors(b.at, a.at).cross(v3().subVectors(c.at, a.at));
+  if (face.lengthSq() < 1e-14) return;
+  const looks = face.dot(v3().addVectors(a.normal, b.normal).add(c.normal));
+  for (const { at, normal, colour, tex } of looks > 0 ? [a, b, c] : [a, c, b]) {
+    raw.p.push(at.x, at.y, at.z);
+    raw.n.push(normal.x, normal.y, normal.z);
+    raw.c.push(colour[0], colour[1], colour[2]);
+    raw.i.push(id, glow, kind, 0);
+    raw.t.push(tex[0], tex[1], 0, seed);
   }
 }
 
@@ -265,7 +318,8 @@ export function loft(builder: Builder, keys: readonly Ring[], paint: (spot: Spot
     let last: THREE.Vector3 | null = null;
     for (let j = 0; j <= around; j += 1) {
       const angle = (j / around) * Math.PI * 2;
-      const [x, y] = section(ring, angle);
+      const [x, rise] = section(ring, angle);
+      const y = rise + (options.relief?.(i / (rings.length - 1), angle, ring) ?? 0);
       const point = centres[i].clone().addScaledVector(side, x).addScaledVector(up, y);
       if (last) girth += point.distanceTo(last);
       last = point;
@@ -301,22 +355,27 @@ export function loft(builder: Builder, keys: readonly Ring[], paint: (spot: Spot
     around: j / around,
   })));
   const before = (builder as unknown as RawBuilder).p.length;
-  emitGrid(builder, P, N, C, T, options.id, options.kind, options.seed);
+  // A ring advances from side to tangent × side. Traverse the ring
+  // before advancing along the spine, or the shader reads an inside
+  // face and reverses even a correctly oriented smooth normal.
+  emitGrid(builder, P, N, C, T, options.id, options.kind, options.seed, true);
   if (options.caps ?? true) {
     for (const end of [0, rings.length - 1]) {
       const ring = rings[end];
       if (ring.rx < 1e-4 && ring.ry < 1e-4) continue;
-      cap(builder, P[end], centres[end], tangent.subVectors(centres[end === 0 ? 1 : end], centres[end === 0 ? 0 : end - 1]).normalize().multiplyScalar(end === 0 ? -1 : 1), C[end], options, T[end]);
+      cap(builder, P[end], centres[end], tangent.subVectors(centres[end === 0 ? 1 : end], centres[end === 0 ? 0 : end - 1]).normalize().multiplyScalar(end === 0 ? -1 : 1), C[end], options, T[end], end === 0);
     }
   }
   return ((builder as unknown as RawBuilder).p.length - before) / 9;
 }
 
 /** Close a ring with a fan to its centre, the normal along the loft. */
-function cap(builder: Builder, ring: THREE.Vector3[], centre: THREE.Vector3, normal: THREE.Vector3, colours: Rgb[], options: LoftOptions, frame: [number, number][]): void {
+function cap(builder: Builder, ring: THREE.Vector3[], centre: THREE.Vector3, normal: THREE.Vector3, colours: Rgb[], options: LoftOptions, frame: [number, number][], reverse: boolean): void {
   const raw = builder as unknown as RawBuilder;
   for (let j = 0; j < ring.length - 1; j += 1) {
-    for (const [p, c, t] of [[centre, colours[j], frame[j]], [ring[j], colours[j], frame[j]], [ring[j + 1], colours[j + 1], frame[j + 1]]] as const) {
+    const a = reverse ? j + 1 : j;
+    const b = reverse ? j : j + 1;
+    for (const [p, c, t] of [[centre, colours[j], frame[j]], [ring[a], colours[a], frame[a]], [ring[b], colours[b], frame[b]]] as const) {
       raw.p.push(p.x, p.y, p.z);
       raw.n.push(normal.x, normal.y, normal.z);
       raw.c.push(c[0], c[1], c[2]);

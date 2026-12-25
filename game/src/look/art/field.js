@@ -2,7 +2,7 @@
 // the lake. Keep each state a single draw. The harvest trees come in two
 // pieces so the scars can sit on the exact same stem as the wild trees.
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { model } from './drawing.js';
+import { T, model } from './drawing.js';
 import { driftwood } from './driftwood.js';
 import { boulder, outcrop } from './shore.js';
 import { crate, cache } from './supplies.js';
@@ -16,15 +16,17 @@ import { homestead } from './homestead.js';
 import { harvest } from './harvest.js';
 import { signal } from './cairn.js';
 
-function tree(kind, spent) {
-  const group = harvest(kind, spent);
+export { drawReed } from './floor.js';
+
+function tree(kind, spent, painted) {
+  const group = harvest(kind, spent, painted);
   const parts = group.children.map((child) => child.geometry);
   const geometry = mergeGeometries(parts);
   for (const part of parts) part.dispose();
   return geometry.scale(1, group.scale.y, 1);
 }
 
-export function drawNode(id, spent) {
+export function drawNode(id, spent, painted = false) {
   if (Object.hasOwn(salvage, id)) return model(477, (b) => salvage[id](b, spent)).geometry;
   if (Object.hasOwn(homestead, id)) {
     const g = model(832, (b) => homestead[id](b, spent)).geometry;
@@ -43,9 +45,9 @@ export function drawNode(id, spent) {
       return plants.tree(spent).geometry;
     case 'birch':
     case 'spruce':
-      return tree(id, spent);
+      return tree(id, spent, painted);
     case 'clay_bank':
-      return harvest(id, spent).geometry.scale(0.86, 1, 0.79);
+      return harvest(id, spent).geometry;
     case 'fishing_spot':
       return gear.fishing(spent).geometry;
     case 'boat_wreck':
@@ -69,17 +71,36 @@ export function drawNode(id, spent) {
   }
 }
 
-export function drawFlora(kind, variant = 0) {
+export function drawFlora(kind, variant = 0, painted = false) {
   switch (kind) {
     case 'spruce':
-      return nature.fir(variant).geometry;
+      return nature.fir(variant, painted).geometry;
     case 'pine':
-      return nature.pine().geometry;
+      return nature.pine(variant, painted).geometry;
     case 'birch':
-      return nature.birch().geometry;
+      return nature.birch(variant, painted).geometry;
     case 'stone':
       return boulder().geometry;
     default:
-      return model(298, floor[kind]).geometry;
+      return model(298, b => floor[kind](b, variant)).geometry;
+  }
+}
+
+// Match the scale of the close instance while baking the cheaper outlines.
+export function groundScale(kind, variant) {
+  if (kind === 'scrub') return .74 + .22 * variant;
+  if (kind === 'sedge') return .72 + .19 * variant;
+  return 1;
+}
+
+export function drawGroundProp(b, kind, variant) {
+  const size = groundScale(kind, variant);
+  const old = b.root;
+  b.root = new T.Matrix4().makeScale(size, size, size);
+  if (old) b.root.premultiply(old);
+  try {
+    floor[kind](b, variant, true);
+  } finally {
+    b.root = old;
   }
 }

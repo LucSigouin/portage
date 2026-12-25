@@ -3,6 +3,7 @@
  * (The bell post, the cook shack and the jammer are in `wilds.ts`.)
  */
 import type { LandmarkKind } from '../../data/index.ts';
+import { drawReed } from '../art/field.js';
 import { KIND } from '../b2/detail.js';
 import { PAL } from '../b2/palette.js';
 import { seededRandom } from '../scatter.ts';
@@ -55,10 +56,8 @@ export const REACH: Partial<Record<LandmarkKind, LandmarkBuilder>> = {
       const x = Math.cos(angle) * reach * 5.4;
       const z = Math.sin(angle) * reach * 3.8;
       const height = 1.3 + random() * 1.1;
-      builder.cone(detail ? 0.05 : 0.08, height + 0.4, index % 3 ? TONE.reed : TONE.reedPale, {
-        pos: [x, height * 0.5 - 0.4, z], rot: [0.28 * (random() - 0.5), 0, 0.28 * (random() - 0.5) - 0.08], id: PEN.id, glow: 0.45, flat: true, kind: KIND.PLAIN,
-      }, 4);
-      if (index % 3 === 0) builder.cyl(0.05, 0.05, 0.26, TONE.cattail, { pos: [x - 0.03, height * 0.9, z], id: PEN.id, glow: 0.3, flat: true, kind: KIND.PLAIN }, 5);
+      const rx = 0.28 * (random() - 0.5), rz = 0.28 * (random() - 0.5) - 0.08;
+      drawReed(builder, x, z, height, rx, rz, 61 + index, index % 3 === 0, true);
     }
   },
 };

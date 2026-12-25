@@ -13,8 +13,8 @@ import type { GameState } from '../sim/index.ts';
 import { KIND } from './b2/detail.js';
 import { Builder } from './b2/geo.js';
 import type { Triple } from './b2/geo.js';
-import { PAL, inkMaterial } from './b2/palette.js';
-import { landmarkGeometry } from './landmarks.ts';
+import { PAL } from './b2/palette.js';
+import { landmarkGeometry, landmarkInk } from './landmarks.ts';
 import { seededRandom } from './scatter.ts';
 import { watchDistance, within } from './world/distance.ts';
 import { splitStone } from './world/granite.ts';
@@ -112,26 +112,50 @@ function hungPaddle(): THREE.Mesh {
   return mesh;
 }
 
-const HANG_HEIGHT = 6.2;
+// The crossing tree stands on Cold Creek's painted bedrock. Its trunk
+// reaches the pickup just above the falling sheet.
+const PINE_LEDGE = 4.37;
+const HANG_HEIGHT = PINE_LEDGE + 6.05;
+
+// The near and far pine have different branch tips. Give both the same
+// bare crook and wind the cord twice around it, clear of the lower sprays.
+function paddleBough() {
+  const b = new Builder(5733);
+  const bark = { kind: KIND.BARK };
+  b.beam([2.12, .19, -.25], [1.16, .04, 0], .155, '#614231', { ...bark, r2: .116 });
+  b.beam([1.24, .04, 0], [.51, .112, 0], .12, '#704737', { ...bark, r2: .094 });
+  b.beam([.53, .112, 0], [-.18, .112, 0], .097, '#603d2d', { ...bark, r2: .083 });
+  b.beam([-.14, .112, 0], [-.49, .29, -.08], .085, '#734b33', { ...bark, r2: .04 });
+  b.beam([-.33, .21, -.04], [-.46, .47, .02], .05, '#694233', { ...bark, r2: .017 });
+  for (const x of [-.021, .021])
+    b.torus(.094, .022, '#dbb678', { ...PEN, pos: [x, .112, 0], rot: [0, Math.PI / 2, 0] }, 14, 5);
+  b.sphere(.039, '#c39658', { ...PEN, pos: [0, 0, 0] }, 7);
+  return b.mesh();
+}
 
 export class CrossingShore {
   readonly group = new THREE.Group();
   readonly paddle: THREE.Mesh;
+  private readonly branch = paddleBough();
 
   constructor() {
     this.group.name = 'crossing shore';
     for (const sight of SHORE_SIGHTS) this.group.add(this.stand(sight));
     this.paddle = hungPaddle();
-    this.paddle.position.set(TOMS_PADDLE.x + 0.35, HANG_HEIGHT, TOMS_PADDLE.z + 1);
+    this.paddle.position.set(TOMS_PADDLE.x - 1.4, HANG_HEIGHT, TOMS_PADDLE.z + .42);
+    this.branch.position.copy(this.paddle.position);
+    const pine = this.group.getObjectByName('shore:paddle_pine')!;
+    pine.attach(this.branch);
     this.paddle.scale.setScalar(1.3);
     this.group.add(this.paddle);
   }
 
   private stand(sight: ShoreSight): THREE.Mesh {
     const { fine, far } = shapesOf(sight.kind);
-    const mesh = new THREE.Mesh(far, inkMaterial);
+    const mesh = new THREE.Mesh(far, landmarkInk(LANDMARK[sight.kind]));
     mesh.name = `shore:${sight.kind}`;
     mesh.position.set(sight.x, Math.max(-0.15, terrainHeight(sight.x, sight.z)) - 0.1, sight.z);
+    if (sight.kind === 'paddle_pine') mesh.position.y = PINE_LEDGE;
     mesh.rotation.y = -sight.bearing;
     mesh.scale.setScalar(sight.scale);
     mesh.updateMatrix();
@@ -161,6 +185,7 @@ export class CrossingShore {
       far.dispose();
     }
     library.clear();
+    this.branch.geometry.dispose();
     this.paddle.geometry.dispose();
   }
 }

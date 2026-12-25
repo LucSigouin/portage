@@ -2,6 +2,19 @@
 import type { ChangelogPanelBody } from '../client/viewmodels/changelog.ts';
 export const betaReleases: ChangelogPanelBody['releases'] = [
   {
+    "version": "1.0.935",
+    "date": "Dec 25, 2026",
+    "title": "Closer to the wild",
+    "itemId": "pilot_compass",
+    "notes": [
+      "Watch the bull moose walk, wade and bolt with new antlers and a heavier stride. Herons lift off and land on full wings.",
+      "Spot redrawn otters, beavers, ravens, jays, gulls and loons along the water, with ripples where they stand and swim.",
+      "Look into the pines, spruce and birch. Limbs are thicker, needles hang in sprays and crowns keep their shape from near to far.",
+      "Walk shores with more underfoot: grit in the seams of the rock, worn trail edges, marsh sedge and plants along the banks.",
+      "Look for the canoe rests and yellow boards along each carry."
+    ]
+  },
+  {
     "version": "1.0.934",
     "date": "Dec 22, 2026",
     "title": "Reading the river",

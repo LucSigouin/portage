@@ -41,7 +41,7 @@ describe('the simulation is pure', () => {
   it('imports nothing but itself and the data tables', () => {
     for (const [path, source] of Object.entries(simulation)) {
       for (const match of source.matchAll(/from\s+'([^']+)'/g)) {
-        expect(match[1], `${path} imports ${match[1]}`).toMatch(/^(\.\/|\.\.\/data\/)[a-z]+\.ts$/);
+        expect(match[1], `${path} imports ${match[1]}`).toMatch(/^(\.\/|\.\.\/data\/)[a-z-]+\.ts$/);
       }
     }
     for (const [path, source] of Object.entries(data)) {

@@ -8,8 +8,8 @@ import * as THREE from 'three';
 import { FINISHES } from '../../data/finishes.ts';
 import { awning, freight } from '../art/outfit.js';
 import {
-  BAMBOO, BOLT, BRASS, CLAY, EMBER, GLASS, IRON, KIND, PAL, PAPER, ROPE, SOOT, STEEL, THIN,
-  hullOf, line, only, partBuilder, rig,
+  BAMBOO, BOLT, BRASS, CLAY, EMBER, IRON, KIND, PAL, ROPE, SOOT, STEEL, THIN,
+  hullOf, line, only, partBuilder,
 } from './kit.ts';
 import type { AttachmentBuilder, Triple } from './kit.ts';
 
@@ -62,6 +62,10 @@ export const cargoRackPart: AttachmentBuilder = (context) => {
 /** Nothing on the firebox stands higher than this above its mount: the lowest a paddling hand comes over it. */
 export const FIREBOX_TOP = 0.028;
 
+// The ribbed hull has its bow seat directly over the slab. Fit a shallow tray
+// at the aft lip, below the seat and just ahead of the kneeler's bailing hand.
+export const RIBBED_HEARTH = { offset: 0.04, top: 0.097 };
+
 /**
  * The firebox: a clay-lined iron hearth on a stone slab, its coals glowing up through a grate, the draught
  * glowing aft. It takes the floor from under the bow paddler's back to where the forward kneeler dips a bailing
@@ -72,7 +76,8 @@ export const fireboxPart: AttachmentBuilder = (context) => {
   const b = partBuilder(context, 107);
   const hull = hullOf(context);
   const [, y, z] = context.mount;
-  const centre = z - 0.13;
+  const compact = context.hullTier === 2;
+  const centre = compact ? z + RIBBED_HEARTH.offset : z - 0.13;
   const [width, depth] = [0.5, 0.14];
   const slab = y - 0.04;
   const rim = y + FIREBOX_TOP - 0.008;
@@ -103,66 +108,15 @@ export const fireboxPart: AttachmentBuilder = (context) => {
   for (const side of [-1, 1]) b.torus(0.02, 0.005, STEEL, { pos: [side * (width / 2 + 0.008), slab + 0.03, centre + 0.035], rot: [0, Math.PI / 2, 0], kind: KIND.METAL }, 8);
   // the poker, laid on the slab's aft lip
   b.beam([-0.27, slab + 0.007, aft + 0.004], [0.27, slab + 0.007, aft + 0.005], 0.005, IRON, { id: THIN, kind: KIND.PLAIN }, 4);
-  return { ...only(b.mesh()), lamp: [0, rim, centre] };
+  const stove = b.mesh();
+  if (compact) {
+    const scale = (RIBBED_HEARTH.top - hull.floor) / (y + FIREBOX_TOP - hull.floor);
+    stove.geometry.scale(1, scale, 1).translate(0, (hull.floor - y) * (1 - scale), 0);
+  }
+  return { ...only(stove), lamp: [0, compact ? RIBBED_HEARTH.top : rim, centre] };
 };
 
-/** The map table: a chart board across the rails, the lens on its arm, the lodestone hung over a bearing ring. */
-export const mapTablePart: AttachmentBuilder = (context) => {
-  const b = partBuilder(context, 116);
-  const hull = hullOf(context);
-  const [, y] = context.mount;
-  // it sits between the kneeler's back and the stern paddler's knees
-  // On the short hulls there is not room for both: the stern paddler, who is always aboard, comes first.
-  const end = hull.seat(0) - 0.64;
-  const from = Math.min(Math.max(hull.seat(2) + 0.25, end - 0.34), end - 0.24);
-  const depth = end - from;
-  const z = from + depth / 2;
-  const half = hull.halfBeam(z) + 0.03;
-  b.box(half * 2, 0.028, depth, PAL.woodLight, { pos: [0, y, z], kind: KIND.WOOD, axis: 0 });
-  for (const side of [-1, 1]) {
-    b.box(0.05, 0.06, depth - 0.04, PAL.woodDark, { pos: [side * (half - 0.07), y - 0.042, z] });
-    b.bolt(side * (half - 0.05), y + 0.02, z - depth / 2 + 0.05, BOLT, 0.016);
-    b.bolt(side * (half - 0.05), y + 0.02, z + depth / 2 - 0.05, BOLT, 0.016);
-    b.box(0.02, 0.03, depth, PAL.wood, { pos: [side * (half - 0.01), y + 0.026, z] });
-  }
-  b.box(half * 2, 0.03, 0.02, PAL.wood, { pos: [0, y + 0.026, z - depth / 2 + 0.01] });
-  // the chart: paper, a coast inked on it, islands in wash, the course in red
-  const top = y + 0.017;
-  const [chartWidth, chartDepth] = [Math.min(0.56, half * 2 - 0.3), depth - 0.08];
-  const chart = b.box(chartWidth, 0.006, chartDepth, PAPER, { pos: [-0.04, top, z + 0.01], rot: [0, 0.05, 0], flat: true });
-  const on = (u: number, v: number): Triple => [-0.04 + (u - 0.5) * chartWidth, top + 0.006, z + 0.01 + (v - 0.5) * chartDepth];
-  b.tube([on(0.04, 0.3), on(0.2, 0.18), on(0.36, 0.34), on(0.5, 0.2), on(0.68, 0.3), on(0.94, 0.14)], 0.004, PAL.inkSoft, { id: THIN, flat: true, kind: KIND.PLAIN, steps: 20 }, 4);
-  for (const [u, v, radius] of [[0.25, 0.62, 0.028], [0.52, 0.72, 0.02], [0.72, 0.56, 0.034], [0.86, 0.8, 0.016]]) {
-    b.cyl(radius, radius, 0.003, PAL.sage, { pos: on(u, v), id: chart, flat: true, kind: KIND.PLAIN }, 8);
-  }
-  for (const [u0, v0, u1, v1] of [[0.12, 0.82, 0.22, 0.72], [0.3, 0.66, 0.42, 0.58], [0.5, 0.54, 0.62, 0.46], [0.7, 0.42, 0.8, 0.34]]) {
-    b.beam(on(u0, v0), on(u1, v1), 0.004, PAL.rust, { id: THIN, flat: true, kind: KIND.PLAIN }, 4);
-  }
-  b.sphere(0.012, PAL.rust, { pos: on(0.84, 0.3), flat: true, kind: KIND.PLAIN }, 6);
-  // the lens on a jointed brass arm, over the chart
-  const foot: Triple = [half - 0.13, y + 0.014, z + depth / 2 - 0.06];
-  b.cyl(0.022, 0.026, 0.02, BRASS, { pos: foot, kind: KIND.METAL }, 8);
-  const elbow: Triple = [foot[0] - 0.02, foot[1] + 0.13, foot[2] - 0.02];
-  const eye: Triple = [foot[0] - 0.2, foot[1] + 0.1, foot[2] - 0.1];
-  b.beam(foot, elbow, 0.007, BRASS, { kind: KIND.METAL }, 5);
-  b.beam(elbow, [eye[0] + 0.05, eye[1], eye[2] + 0.02], 0.007, BRASS, { kind: KIND.METAL }, 5);
-  b.sphere(0.012, BRASS, { pos: elbow, kind: KIND.METAL }, 6);
-  b.torus(0.052, 0.009, BRASS, { pos: eye, rot: [Math.PI / 2, 0, 0], kind: KIND.METAL }, 12);
-  b.cyl(0.046, 0.046, 0.005, GLASS, { pos: eye, glow: 0.25, flat: true }, 12);
-  // the lodestone on a thread from a little gallows, over a ring of bearings
-  const post: Triple = [-(half - 0.14), y + 0.014, z - depth / 2 + 0.07];
-  b.beam(post, [post[0], post[1] + 0.17, post[2]], 0.009, PAL.woodDark, {}, 5);
-  b.beam([post[0], post[1] + 0.165, post[2]], [post[0] + 0.09, post[1] + 0.165, post[2] + 0.04], 0.007, PAL.woodDark, {}, 5);
-  const stone: Triple = [post[0] + 0.09, post[1] + 0.045, post[2] + 0.04];
-  rig(b, [stone[0], post[1] + 0.165, stone[2]], [stone[0], stone[1] + 0.02, stone[2]], 0.003);
-  const lode = b.sphere(0.024, '#3d3f47', { pos: stone, scale: [0.8, 0.9, 1.8], rot: [0, 0.5, 0], kind: KIND.STONE }, 7);
-  b.sphere(0.012, PAL.rust, { pos: [stone[0] - 0.02, stone[1], stone[2] - 0.036], id: lode, flat: true, kind: KIND.PLAIN }, 5);
-  b.torus(0.06, 0.004, PAL.inkSoft, { pos: [stone[0], y + 0.016, stone[2]], rot: [Math.PI / 2, 0, 0], id: THIN, flat: true, kind: KIND.PLAIN }, 14);
-  // dividers left open on the chart
-  const hinge = on(0.6, 0.86);
-  for (const leg of [-0.035, 0.035]) b.beam([hinge[0], hinge[1] + 0.004, hinge[2]], [hinge[0] + leg, hinge[1] + 0.004, hinge[2] - 0.09], 0.004, STEEL, { id: THIN, flat: true, kind: KIND.PLAIN }, 4);
-  return only(b.mesh());
-};
+export { mapTablePart } from './chart-board.ts';
 
 /** The fishing rig: two rods racked on the starboard rail. */
 export const fishingRigPart: AttachmentBuilder = (context) => {
@@ -203,7 +157,10 @@ export const fishingRigPart: AttachmentBuilder = (context) => {
 export const canopyPart: AttachmentBuilder = (context) => {
   const hull = hullOf(context);
   const top = context.mount[1] + 1.072;
-  const hoops = [Math.min((hull.seat(2) + 0.22 + hull.seat(0) - 0.62) / 2, hull.seat(0) - 0.76), hull.seat(0) + 0.31];
+  // The rolled canvas projects forward of its hoop. Leave room for the
+  // kneeler's head even as they turn to bail.
+  const fore = context.hullTier === 2 ? 0.98 : Math.min((hull.seat(2) + 0.22 + hull.seat(0) - 0.62) / 2, hull.seat(0) - 0.76);
+  const hoops = [fore, hull.seat(0) + 0.31];
   const at = (z: number, angle: number, swell = 0): Triple => {
     const base = hull.gunwale(z) + 0.02;
     return [Math.cos(angle) * (hull.halfBeam(z) + 0.012 + swell), base + Math.sin(angle) * (top - base + swell), z];

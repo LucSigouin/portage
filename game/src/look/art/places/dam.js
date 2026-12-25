@@ -4,7 +4,7 @@ import { siteOf } from '../../world/kit.ts';
 import { nearGroundAt } from '../../ground.ts';
 import { THIN } from '../../b2/geo.js';
 import { shale } from '../finds.js';
-import { clump, pick, heart, pitch, cedar } from './woodland.js';
+import { wildClump, pick, heart, pitch, cedar } from './woodland.js';
 
 const pale = '#f1cb7e',
   mud = '#654433',
@@ -235,7 +235,7 @@ function pond(b) {
       const { x, back, front } = TROUT_POND[at + k];
       const z = (bank ? front : back) + 3.45;
       const h = .4 + b.rand() * (k === 0 ? .921 : .55);
-      clump(b, [x, .043, z + (b.rand() - .5) * .56], h, k % 3 === 0);
+      wildClump(b, [x, .043, z + (b.rand() - .5) * .56], h, k % 3 === 0);
       if (k % 2) shale(b, [x - .316, .058, z], [.36, .18, .28], at, '#807b65');
     }
   }
@@ -283,7 +283,7 @@ export function dam() {
         [4.53, 2.715, 0.536],
         [-8.199, 3.792, 0.473],
       ]) {
-        clump(b, [x, 0.046, z], h);
+        wildClump(b, [x, 0.046, z], h);
         for (let i = 0; i < 5; i++) {
           const p = [x + b.rand() - 0.413, 0.181 + b.rand() * 0.214, z - 0.152 + b.rand() * 0.298];
           b.sphere(0.357, pick(b, ['#7f8438', '#64672e', '#99913e']), { pos: p, scale: [1, 0.614, 0.93], kind: K.SOIL }, 6);
@@ -299,7 +299,7 @@ export function dam() {
         [8.907, 1.676, 1.376],
         [9.578, 4.115, 0.867],
       ]) {
-        clump(b, [x, 0, z], h, true);
+        wildClump(b, [x, 0, z], h, true);
         ripple(b, x, z, 0.944);
         for (let n = 0; n < 3; n++) shale(b, [x + b.rand() - 0.51, 0.046, z + b.rand() * 0.382], [0.307, 0.257, 0.43], z + n, '#75725b');
       }

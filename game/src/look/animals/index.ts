@@ -6,7 +6,8 @@
  * One mesh, one draw call a pass, whatever the count: the animals near the eye are packed into it (`pack`), each
  * vertex naming its part's row in a texture of matrices that the frame writes (`material.ts`, `rig.ts`). Nothing is
  * drawn far from the eye, and the whole is held to `ANIMAL_BUDGET` (`look/budget.ts`): at most 60 animals' worth of
- * triangles, nearest first. The ladder's low rungs draw them nearer and fewer.
+ * triangles, nearest first. The ladder's low rungs draw them nearer and fewer. While a big one wades close by there is one draw more, in the
+ * colour pass alone: its picture and its rings, laid on the lake once that is painted and before the animals are.
  *
  * The world view mounts it with one line: `createAnimals(host)` returns the mesh, which works out its frame itself
  * the first time the renderer looks at it each frame (`updateMatrixWorld`), before any pass draws it.
@@ -17,23 +18,56 @@
  */
 import * as THREE from 'three';
 import { TUNING } from '../../data/index.ts';
+import { waterRoughnessAt, waveHeight } from '../../sim/index.ts';
 import type { GameState } from '../../sim/index.ts';
 import { ANIMAL_BUDGET } from '../budget.ts';
+import { nearGroundAt } from '../ground.ts';
 import { GU } from '../b2/palette.js';
 import { beaverModel, otterModel, poseBeaver, poseOtter } from './beasts.ts';
 import { mooseModel, poseMoose } from './moose.ts';
 import { squirrelModel, hareModel, poseForager } from './foragers.ts';
 import { gullModel, gullYoungModel, heronModel, jayModel, loonChickModel, loonModel, poseGull, poseHeron, poseJay, poseLoon, poseRaven, ravenModel } from './birds.ts';
 import { illustratedModel } from './illustrated.ts';
+import { updateHerons, waderContacts } from '../world/wader.ts';
+import { groundWash } from './ground-wash.ts';
+import { flatOnLake, writeWater } from './ripples.ts';
+import { footContacts, waterContacts } from './surface.ts';
 import { populate } from './habits.ts';
-import { SIGN_MODELS, fitOtterSlide } from './sign.ts';
+import { SIGN_MODELS, fitBankSign } from './sign.ts';
 import type { AnimalKind, Habit, ModelName, Person, World } from './habits.ts';
+import { lakeMarks } from './lake-marks.ts';
 import { BONE_ROWS, animalMaterial, boneTexture, stillAnimalMaterial } from './material.ts';
-import { Pose, writePose } from './rig.ts';
+import { Pose, smooth, writePose } from './rig.ts';
 import type { Act, Model } from './rig.ts';
 
 /** Triangles of one pass the animals may draw: the budget's room, 60 animals of 400. */
 export const ANIMAL_TRIANGLES = ANIMAL_BUDGET.animals * ANIMAL_BUDGET.trianglesEach;
+
+/** What lives on the lake, and how far a place there is on the way to where the lake is drawn flat (b2/waves.js), 0 to 1. */
+const AFLOAT: ReadonlySet<ModelName> = new Set<ModelName>(['loon', 'loonChick', 'otter', 'beaver']);
+function drawnFlat(x: number, z: number): number {
+  const area = GU.uWaveArea.value;
+  return smooth(area.z, area.w, Math.max(Math.abs(x - area.x), Math.abs(z - area.y)));
+}
+
+/**
+ * What each vertex of the bull is to the sun (`material.ts`, `shankShader`). A long thin leg is drawn wider than it is, metres: most round the hoof, so
+ * that it stands in a shade of its own, and nothing where the leg goes into the body. The trunk over the legs is less than nothing: how soft its shade is.
+ */
+const cast = new WeakMap<Model, Float32Array>();
+function castOf(model: Model): Float32Array | null {
+  if (model.name !== 'moose') return null;
+  let shades = cast.get(model);
+  if (!shades) {
+    shades = Float32Array.from({ length: model.vertices }, (_, at) => {
+      if (!/^(thigh|knee|shin|foot)/.test(model.partNames[model.skin ? model.skin[3 * at] : model.part[at]])) return -1;
+      const y = model.position[3 * at + 1];
+      return 0.05 * (1 - smooth(0.6, 1.05, y)) + 0.06 * (1 - smooth(0.06, 0.2, y)) - smooth(1, 1.3, y);
+    });
+    cast.set(model, shades);
+  }
+  return shades;
+}
 
 /** Sign lies still. */
 function still(pose: Pose): void {
@@ -71,6 +105,8 @@ export interface AnimalsHost {
   state(): GameState | null;
   camera: THREE.Camera;
   rung(): number;
+  waterContacts?: THREE.Vector4[];
+  submerged?: THREE.Vector4[];
   onStartle?: World['onStartle'];
   onDraw?: (list: AnimalsReport['list']) => void;
 }
@@ -91,6 +127,8 @@ export interface AnimalsReport {
 }
 
 const MAX_VERTICES = ANIMAL_TRIANGLES * 3;
+/** Parts in the animal that has the most. */
+const MAX_PARTS = 40;
 
 /** Who the animals mind: every crew member ashore, and the canoe with whoever is aboard. */
 export function peopleOf(state: GameState): Person[] {
@@ -104,16 +142,20 @@ export const hourAt = (time: number): number => (((time % TUNING.time.daySeconds
 
 export class Animals {
   readonly mesh: THREE.Mesh;
+  /** What lies flat on the lake round the wading ones: the same corners, by their numbers (`pack`). */
+  private readonly laid: THREE.Mesh;
+  private readonly marks = new THREE.BufferGeometry();
+  private readonly paint: THREE.ShaderMaterial;
   readonly animals: Habit[];
   private readonly models = new Map<ModelName, Model>();
-  private readonly slides = new Map<number, Model>();
+  private readonly bankSigns = new Map<number, Model>();
   private readonly poses = new Map<ModelName, Pose>();
   private readonly illustrations = new Map<ModelName, Pose | null>();
   private detailed = new Set<number>();
   private readonly bones = boneTexture();
   private readonly geometry = new THREE.BufferGeometry();
   private readonly attributes: Record<string, THREE.BufferAttribute>;
-  private readonly scratch = Array.from({ length: 32 }, () => new THREE.Matrix4());
+  private readonly scratch = Array.from({ length: MAX_PARTS }, () => new THREE.Matrix4());
   /** Animals packed in the mesh now, by index into `animals`, in the order they were packed. */
   private packed: number[] = [];
   private readonly shown = new Set<number>();
@@ -121,6 +163,7 @@ export class Animals {
   private report: AnimalsReport = { living: 0, out: 0, drawn: 0, triangles: 0, milliseconds: 0, list: [] };
   /** False: no work and nothing drawn (to measure what they cost, inside one page). */
   enabled = true;
+  private ready = false;
   private readonly frustum = new THREE.Frustum();
   private readonly viewProjection = new THREE.Matrix4();
   private readonly sphere = new THREE.Sphere();
@@ -139,23 +182,45 @@ export class Animals {
       this.poses.set(name, new Pose(model));
     }
     const buffer = (size: number): THREE.BufferAttribute => new THREE.BufferAttribute(new Float32Array(MAX_VERTICES * size), size).setUsage(THREE.DynamicDrawUsage);
-    this.attributes = { position: buffer(3), normal: buffer(3), aColor: buffer(3), aInfo: buffer(4), aTex: buffer(4), aInst: buffer(4), aBone: buffer(1) };
-    for (const [name, attribute] of Object.entries(this.attributes)) this.geometry.setAttribute(name, attribute);
+    this.attributes = { position: buffer(3), normal: buffer(3), aColor: buffer(3), aInfo: buffer(4), aTex: buffer(4), aInst: buffer(4), aBone: buffer(3) };
+    for (const [name, attribute] of Object.entries(this.attributes)) {
+      this.geometry.setAttribute(name, attribute);
+      this.marks.setAttribute(name, attribute);
+    }
+    this.marks.setIndex(new THREE.BufferAttribute(new Uint32Array(1200), 1).setUsage(THREE.DynamicDrawUsage)).setDrawRange(0, 0);
     this.geometry.setDrawRange(0, 0);
     this.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);
-    this.mesh = new THREE.Mesh(this.geometry, animalMaterial(this.bones));
+    this.paint = animalMaterial(this.bones);
+    this.mesh = new THREE.Mesh(this.geometry, this.paint);
     this.mesh.name = 'animals';
-    this.mesh.frustumCulled = false;
-    this.mesh.matrixAutoUpdate = false;
+    this.laid = new THREE.Mesh(this.marks, lakeMarks(this.bones));
+    this.laid.name = 'animals on the lake';
+    this.marks.boundingSphere = this.geometry.boundingSphere;
+    for (const mesh of [this.mesh, this.laid]) {
+      mesh.frustumCulled = false;
+      mesh.matrixAutoUpdate = false;
+    }
+    // The lake (5, b2/water.js), then what lies on it, and then the animals.
+    this.laid.renderOrder = 6;
+    this.mesh.renderOrder = 7;
+    // The two go into the scene together.
+    this.mesh.addEventListener('added', () => this.mesh.parent!.add(this.laid));
+    this.mesh.addEventListener('removed', () => this.laid.removeFromParent());
     // The frame is worked out when the renderer first looks at the scene each frame: before any pass draws it.
     const update = this.mesh.updateMatrixWorld.bind(this.mesh);
     this.mesh.updateMatrixWorld = (force?: boolean): void => {
       this.frame();
+      // Only the colour pass has any use for a mark on the lake: the mirror and the sun draw the animals in another coat, and the pen has a pass of
+      // its own. The first time round it is drawn whether there is a mark or not, so that its shader is ready before a bull is met.
+      this.laid.visible = this.enabled && (this.marks.drawRange.count > 0 || !this.ready) && this.mesh.material === this.paint && GU.uPass.value === 0;
+      this.ready ||= this.laid.visible;
       update(force);
     };
     this.geometry.addEventListener('dispose', () => {
       this.bones.dispose();
-      (this.mesh.material as THREE.Material).dispose();
+      this.marks.dispose();
+      (this.laid.material as THREE.Material).dispose();
+      this.paint.dispose();
     });
   }
 
@@ -176,27 +241,52 @@ export class Animals {
     return this.detailed.has(index) ? this.illustrations.get(name)! : this.poses.get(name)!;
   }
 
+  /** The lake's own mirror (b2/water.js), from the lake beside the flock in the scene: over a shoal a wading animal's picture is taken from it. */
+  private borrowMirror(): void {
+    const mine = (this.laid.material as THREE.ShaderMaterial).uniforms;
+    if (mine.tRefl.value || !this.mesh.parent) return;
+    for (const { material } of this.mesh.parent.children as THREE.Mesh[]) {
+      const { tRefl, uReflect, uBedGrid } = (material as THREE.ShaderMaterial | undefined)?.uniforms ?? {};
+      if (tRefl?.value && uReflect && uBedGrid) {
+        Object.assign(mine, { tRefl, uReflect, uBedGrid });
+        this.paint.uniforms.uBedGrid = uBedGrid;
+      }
+    }
+  }
+
   /** The frame, from the host: once a frame, however many passes look at the mesh. */
   private frame(): void {
     const host = this.host;
     this.mesh.visible = this.enabled;
-    if (!this.enabled) GU.uPaws.value.w = 0;
+    if (!this.enabled) {
+      GU.uPaws.value.w = 0;
+      GU.uSoles.value.forEach(p => p.w = 0);
+      if (host) updateHerons(host.camera.position, ANIMAL_TRIANGLES, host.camera.projectionMatrix.elements[5]);
+      host?.waterContacts?.forEach(p => p.set(0, 0, 0, 0));
+      this.lastKey = '';
+    }
     if (!host || !this.enabled) return;
     const state = host.state();
     if (!state) return;
     const elements = host.camera.matrixWorld.elements;
-    const key = `${state.time}|${elements[12]}|${elements[13]}|${elements[14]}|${elements[8]}|${elements[10]}|${host.rung()}`;
+    const projectionY = host.camera.projectionMatrix.elements[5];
+    const key = `${projectionY}|${state.time}|${elements[12]}|${elements[13]}|${elements[14]}|${elements[8]}|${elements[10]}|${host.rung()}`;
+    this.borrowMirror();
     if (key === this.lastKey) return;
     this.lastKey = key;
     const from = performance.now();
     this.update(state, host.camera, host.rung());
+    // The stationary birds use only the triangle allowance left over
+    // after the whole visible flock, including its finer drawings.
+    updateHerons(this.eye, ANIMAL_TRIANGLES - this.report.triangles, projectionY, this.frustum);
     host.onDraw?.(this.report.list);
-    // One crossing per island. The sun's depth pass cannot pose bones
-    // from a texture, so place the small contact wash at the actual paws.
+    // Ground contact wash at the paws, in addition to the posed sun shadow: a small animal's, and with none of those about, the
+    // soft dark a bull holds between its hooves once it is up out of the water. In the sun its own shade falls there, and one is enough:
+    // the pool shrinks to nothing, but not quite to 0, which would let the plants stand up through it (`uPaws` in palette.js).
     const paws = this.report.list.find((a) => a.distance < 33 && (a.kind === 'hare' || a.kind === 'squirrel'
-      || (a.kind === 'beaver' && a.y > .15)));
+      || (a.kind === 'beaver' && a.y > .15))) ?? this.report.list.find((a) => a.kind === 'moose' && a.distance < 33);
     if (paws) GU.uPaws.value.set(paws.x, paws.y - (paws.kind === 'beaver' ? .15 : 0), paws.z,
-      paws.kind === 'beaver' ? .26 : paws.kind === 'hare' ? .14 : .086);
+      paws.kind === 'beaver' ? .26 : paws.kind === 'hare' ? .14 : paws.kind === 'moose' ? Math.max(1e-4, 1.9 * smooth(-.2, .25, paws.y) * (1 - GU.uShadeStrength.value)) : .086);
     else GU.uPaws.value.w = 0;
     this.report.milliseconds = performance.now() - from;
   }
@@ -277,15 +367,37 @@ export class Animals {
     this.detailed = detailed;
     if (changed) this.pack(chosen);
     // Each drawn one's pose, into its rows.
+    const rings = this.host?.waterContacts;
+    const submerged = this.host?.submerged;
+    if (submerged) for (const point of submerged) point.w = 0;
+    const soles = this.host && GU.uSoles.value;
+    let toes = 0, contacts = 0;
     const data = this.bones.image.data as Float32Array;
     let row = 0;
     for (const index of this.packed) {
       const animal = this.animals[index];
       const pose = this.packedPose(index);
       MODELS[animal.model].pose(pose, animal.act);
-      writePose(pose, animal.at, data, row, this.scratch);
+      const { at } = animal;
+      const ride = at.y;
+      // Far out the lake is drawn flat, while the rules still have waves there: what floats sits on the lake that is drawn.
+      const flat = AFLOAT.has(animal.model) ? drawnFlat(at.x, at.z) : 0;
+      if (flat && nearGroundAt(at.x, at.z) < -.2) at.y -= flat * waveHeight(at.x, at.z, state.time, waterRoughnessAt(at.x, at.z, state.weather.stormLevel));
+      writePose(pose, at, data, row, this.scratch);
+      at.y = ride;
+      if (soles && this.eye.distanceToSquared(animal.at) < 14 * 14) {
+        toes = footContacts(soles, toes, animal, pose, this.scratch);
+      }
+      if (rings && this.eye.distanceToSquared(animal.at) < 36 * 36) {
+        contacts = waterContacts(rings, contacts, animal, pose, this.scratch, world, submerged);
+        // The water round its legs is laid on the lake only once they are placed.
+        writeWater(pose, this.scratch, data, row);
+      }
       row += pose.model.parents.length;
     }
+    if (soles) while (toes < soles.length) soles[toes++].w = 0;
+    if (rings && submerged) contacts = waderContacts(rings, submerged, contacts, this.eye, this.frustum, state.time, state.weather.stormLevel);
+    if (rings) while (contacts < rings.length) rings[contacts++].set(0, 0, 0, 0);
     if (this.packed.length > 0) this.bones.needsUpdate = true;
     this.report = {
       living: this.animals.length,
@@ -310,13 +422,14 @@ export class Animals {
     };
     let vertex = 0;
     let row = 0;
+    const lying: number[] = [];
     for (const index of chosen) {
       let model = this.packedPose(index).model;
-      // Both drawings follow the real bank. Only the close tracks need fitting.
-      if (model.name === 'otterSlide' || (model.name === 'mooseTracks' && this.detailed.has(index))) {
-        const slide = this.slides.get(index) ?? fitOtterSlide(model, this.animals[index].at);
-        this.slides.set(index, slide);
-        model = slide;
+      // Flat marks follow the visible bank. Only the close tracks need fitting.
+      const flat = model.name === 'otterSlide' || model.name === 'whiteRock' || model.name === 'mooseTracks';
+      if (flat && (model.name !== 'mooseTracks' || this.detailed.has(index))) {
+        model = this.bankSigns.get(index) ?? fitBankSign(model, this.animals[index].at);
+        this.bankSigns.set(index, model);
       }
       arrays.position.set(model.position, vertex * 3);
       arrays.normal.set(model.normal, vertex * 3);
@@ -326,17 +439,30 @@ export class Animals {
       // Its own ink ids (so two side by side keep a line between them) and its own stretch of the wash's noise.
       const shift = ((index * 389) % 1997 + 3) / 2003;
       const noise = (index * 0.618) % 1 * 40;
+      const shades = castOf(model);
       for (let at = 0; at < model.vertices; at += 1) {
         const offset = (vertex + at) * 4;
         arrays.aInst[offset] = shift;
         arrays.aInst[offset + 1] = 0;
         arrays.aInst[offset + 2] = noise;
-        arrays.aInst[offset + 3] = 0;
-        arrays.aBone[vertex + at] = row + model.part[at];
+        arrays.aInst[offset + 3] = flat ? -20 : shades ? shades[at] : 0;
+        const target = (vertex + at) * 3, source = at * 3;
+        arrays.aBone[target] = row + (model.skin ? model.skin[source] : model.part[at]);
+        arrays.aBone[target + 1] = model.skin ? row + model.skin[source + 1] : 0;
+        arrays.aBone[target + 2] = model.skin ? model.skin[source + 2] : 0;
       }
+      for (const corner of flatOnLake(model)) lying.push(vertex + corner);
       vertex += model.vertices;
       row += model.parents.length;
     }
+    let numbers = this.marks.index!;
+    if (numbers.count < lying.length) {
+      numbers = new THREE.BufferAttribute(new Uint32Array(2 * lying.length + 600), 1).setUsage(THREE.DynamicDrawUsage);
+      this.marks.setIndex(numbers);
+    }
+    (numbers.array as Uint32Array).set(lying);
+    numbers.needsUpdate = true;
+    this.marks.setDrawRange(0, lying.length);
     for (const [name, attribute] of Object.entries(this.attributes)) {
       attribute.clearUpdateRanges();
       attribute.addUpdateRange(0, vertex * attribute.itemSize);
@@ -401,8 +527,10 @@ export function animalMesh(name: ModelName, poseName: string): { mesh: THREE.Mes
   const model = illustratedModel(name) ?? entry.build();
   const pose = new Pose(model);
   entry.pose(pose, { ...ACT_DEFAULTS, ...(ANIMAL_POSES[poseName] ?? ANIMAL_POSES.rest).act });
+  // The paper viewer has no water to carry the bow wave.
+  if (name === 'beaver') pose.scale('wake', 0);
   const rows = new Float32Array(model.parents.length * 16);
-  writePose(pose, { x: 0, y: 0, z: 0, heading: 0, pitch: 0, roll: 0, scale: 1 }, rows, 0, Array.from({ length: 32 }, () => new THREE.Matrix4()));
+  writePose(pose, { x: 0, y: 0, z: 0, heading: 0, pitch: 0, roll: 0, scale: 1 }, rows, 0, Array.from({ length: MAX_PARTS }, () => new THREE.Matrix4()));
   const matrices = model.partNames.map((_, index) => new THREE.Matrix4().fromArray(rows, index * 16));
   const kept: number[] = [];
   for (let vertex = 0; vertex < model.vertices; vertex += 3) if (Math.abs(matrices[model.part[vertex]].determinant()) > 1e-6) kept.push(vertex);
@@ -414,25 +542,44 @@ export function animalMesh(name: ModelName, poseName: string): { mesh: THREE.Mes
   const tex = new Float32Array(count * 4);
   const point = new THREE.Vector3();
   const turn = new THREE.Matrix3();
+  const blended = new THREE.Matrix4();
   let at = 0;
   for (const first of kept) {
     for (let corner = 0; corner < 3; corner += 1) {
       const vertex = first + corner;
-      const matrix = matrices[model.part[vertex]];
+      const offset = vertex * 3;
+      let matrix = matrices[model.skin ? model.skin[offset] : model.part[vertex]];
+      const share = model.skin?.[offset + 2] ?? 0;
+      if (model.skin && share > 0) {
+        const other = matrices[model.skin[offset + 1]];
+        for (let i = 0; i < 16; i++) blended.elements[i] = matrix.elements[i] * (1 - share) + other.elements[i] * share;
+        matrix = blended;
+      }
       point.fromArray(model.position, vertex * 3).applyMatrix4(matrix).toArray(position, at * 3);
-      point.fromArray(model.normal, vertex * 3).applyMatrix3(turn.getNormalMatrix(matrix)).normalize().toArray(normal, at * 3);
+      point.fromArray(model.normal, vertex * 3).applyMatrix3(turn.setFromMatrix4(matrix)).normalize().toArray(normal, at * 3);
       colour.set(model.color.subarray(vertex * 3, vertex * 3 + 3), at * 3);
       info.set(model.info.subarray(vertex * 4, vertex * 4 + 4), at * 4);
       tex.set(model.tex.subarray(vertex * 4, vertex * 4 + 4), at * 4);
       at += 1;
     }
   }
+  // Last, so that every corner of the animal keeps its place in the list.
+  const joint = (part: number): THREE.Vector3 => new THREE.Vector3().fromArray(model.pivots, 3 * part).applyMatrix4(matrices[part]);
+  // A corner of a skin belongs to whichever of its two joints carries most of it.
+  const carrier = (vertex: number): number => (model.skin ? model.skin[3 * vertex + (model.skin[3 * vertex + 2] >= 0.5 ? 1 : 0)] : model.part[vertex]);
+  const wash = groundWash(model, position, info, kept.flatMap((first) => [0, 1, 2].map((corner) => carrier(first + corner))), joint);
   const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
-  geometry.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
-  geometry.setAttribute('aColor', new THREE.BufferAttribute(colour, 3));
-  geometry.setAttribute('aInfo', new THREE.BufferAttribute(info, 4));
-  geometry.setAttribute('aTex', new THREE.BufferAttribute(tex, 4));
+  const attribute = (name: string, own: Float32Array, more: number[], size: number): void => {
+    const both = new Float32Array(own.length + more.length);
+    both.set(own);
+    both.set(more, own.length);
+    geometry.setAttribute(name, new THREE.BufferAttribute(both, size));
+  };
+  attribute('position', position, wash.position, 3);
+  attribute('normal', normal, wash.normal, 3);
+  attribute('aColor', colour, wash.colour, 3);
+  attribute('aInfo', info, wash.info, 4);
+  attribute('aTex', tex, wash.tex, 4);
   geometry.computeBoundingSphere();
   const mesh = new THREE.Mesh(geometry, stillAnimalMaterial());
   return { mesh, dispose: () => geometry.dispose() };

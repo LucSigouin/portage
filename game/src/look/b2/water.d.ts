@@ -1,9 +1,12 @@
-import type { Camera, IUniform, Mesh, Texture, Vector2, Vector4, WebGLRenderer } from 'three';
+import type { Camera, IUniform, Mesh, Texture, Vector2, Vector3, Vector4, WebGLRenderer } from 'three';
 
 export interface Water {
   mesh: Mesh;
   uniforms: {
     uDrift: IUniform<Vector2>;
+    uBedGrid: IUniform<Vector3>;
+    uWildRings: IUniform<Vector4[]>;
+    uWade: IUniform<Vector4[]>;
     uShoreRings: IUniform<Vector4[]>;
     /** The shore map: ground height and roughness, baked by `look/shoremap.ts`. */
     tShore: IUniform<Texture>;

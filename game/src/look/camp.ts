@@ -5,7 +5,7 @@ import { campFloor } from './ground.ts';
 import type { GameState, PlayerId } from '../sim/types.ts';
 import type { CanoeView } from './canoe.ts';
 import { Builder, THIN } from './b2/geo.js';
-import { GU, PAL } from './b2/palette.js';
+import { GU } from './b2/palette.js';
 import { ISLAND_BUDGET } from './budget.ts';
 import { CREW_LAYER } from './b2/post.js';
 import { CAMP_ART, campPack } from './camp-pieces.ts';
@@ -19,12 +19,22 @@ const SPARKS = 7;
 /** An orange curl with a yellow core. Smaller instances are airborne sparks. */
 function flame(): THREE.InstancedMesh {
   const b = new Builder(407);
-  const hot = { ...EMBER, id: THIN };
-  b.beam([0, 0, 0], [0.014, 0.38, 0], 0.131, '#f56530', { ...hot, r2: 0.108 });
-  b.beam([0.014, 0.38, 0], [-0.045, 0.77, 0], 0.11, '#ff9238', { ...hot, r2: 0.042 });
-  b.beam([-0.045, 0.73, 0], [0.039, 1, 0], 0.045, '#ff9238', { ...hot, r2: 0.003 });
-  b.beam([0, 0, 0.05], [0.042, 0.684, 0.052], 0.139, PAL.glow, { ...hot, r2: 0.007 });
-  const mesh = instancedMesh(b.geometry(), Array.from({ length: TONGUES + SPARKS }, () => ({ x: 0, y: 0, z: 0, yaw: 0, scale: 1 })), 85);
+  // Sweep a narrow, curling tip out of a broad low base. Keep the hot
+  // streak on one flank so turning the instance changes its silhouette.
+  const rings = [
+    [0, .053, 0], [.12, .107, -.016], [.29, .099, -.026], [.5, .063, .022],
+    [.7, .031, .048], [.86, .013, .032], [1, .001, -.006],
+  ];
+  const paint = ['#ff6024', '#ff8224', '#ffae36', '#ff922b', '#ff7120', '#ff5e23'];
+  const hot = ['#ffbf55', '#fff1a4', '#ffe678', '#ffce55', '#ffab38', '#ff8020'];
+  b.grid(rings.map(([y, r, x]) => Array.from({ length: 8 }, (_, j) => {
+    const t = j * Math.PI * 2 / 7;
+    return new THREE.Vector3(x + r * Math.cos(t), y, r * Math.sin(t) * .74);
+  })), (i,j) => (j === 1 || j === 4 || (i < 3 && j === 5) ? hot : paint)[i], () => THIN, { kind: EMBER.kind });
+  const geometry = b.geometry();
+  const info = geometry.getAttribute('aInfo');
+  for (let i = 0; i < info.count; i++) info.setY(i, EMBER.glow);
+  const mesh = instancedMesh(geometry, Array.from({ length: TONGUES + SPARKS }, () => ({ x: 0, y: 0, z: 0, yaw: 0, scale: 1 })), 85);
   mesh.name = 'flames';
   mesh.matrixAutoUpdate = true;
   mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.8, 0), 1.4);
@@ -41,11 +51,11 @@ function burn(mesh: THREE.InstancedMesh, time: number): void {
     const angle = i * 2.4;
     const wave = time * (6 + i * 0.54) + angle;
     if (i < TONGUES) {
-      const radius = i < 2 ? 0.046 : 0.238;
-      const length = (i < 2 ? 0.73 : 0.46) * (0.94 + 0.16 * Math.sin(wave) + 0.11 * Math.cos(wave * 1.49));
+      const radius = i < 2 ? 0.046 : 0.196 + .029 * Math.sin(angle * 2);
+      const length = (i < 2 ? .62 : .47 + .074 * Math.sin(angle)) * (.91 + .15 * Math.sin(wave) + .09 * Math.cos(wave * 1.49));
       brush.position.set(radius * Math.sin(angle), 0, radius * Math.cos(angle));
       brush.scale.set(1, length, 1);
-      brush.rotation.set(lean * wind.y + 0.13 * Math.cos(wave), angle, -lean * wind.x + 0.1 * Math.sin(wave * 0.6), 'XZY');
+      brush.rotation.set(lean * wind.y + 0.13 * Math.cos(wave), angle + .46 * Math.sin(wave * .54), -lean * wind.x + 0.1 * Math.sin(wave * 0.6), 'XZY');
     } else {
       const age = (time * 0.84 + i / SPARKS) % 1;
       const size = Math.sin(Math.PI * age);
@@ -175,8 +185,9 @@ export class CampView {
 
   /** The permanent cooking pots are already lit in the rules and throw
    * light after dusk. Seat the flame on the logs below the hanging pot. */
-  addHearth(at: THREE.Vector3, guide = false): void {
+  addHearth(at: THREE.Vector3, guide = false, yaw = 0): void {
     const fire = flame();
+    fire.userData.basis = new THREE.Vector4(at.x, at.z, Math.cos(yaw), Math.sin(yaw));
     fire.position.copy(at);
     fire.position.y += .145;
     fire.scale.set(1.07, .84, 1.07);
@@ -198,8 +209,15 @@ export class CampView {
       trail.visible = Math.hypot(here.x - trail.position.x, here.z - trail.position.z) < (trail.material.uniforms.ahead.value ? 300 : 265);
       trail.material.uniforms.t.value = time;
     }
+    const hearth = GU.uHearth.value;
+    hearth.set(0, 0, 0, 0);
+    let nearest = 24;
     for (const fire of this.hearths) {
       const distance = Math.hypot(here.x - fire.position.x, here.z - fire.position.z);
+      if (import.meta.env?.MODE === 'beta' && distance < nearest) {
+        hearth.copy(fire.userData.basis);
+        nearest = distance;
+      }
       fire.visible = distance < 92;
       if (fire.visible) burn(fire, time);
     }

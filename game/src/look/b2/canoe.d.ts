@@ -28,6 +28,8 @@ export interface Limbs { upper: Mesh; fore: Mesh; elbow: Mesh; mitt: Mesh; thigh
 
 /** What a seated figure does besides paddle. */
 export interface SeatedPose {
+  /** The seat determines the resting grip and elbow room. */
+  seat?: number;
   /** The bend of the course, from -1 (port) to 1 (starboard). */
   steering?: number;
   /** 1: kneeling on the floor, heels tucked under (the two places between the seats). */
@@ -74,7 +76,7 @@ export interface Crew {
    * sole: unit ground normal in figure space. Omit for level ground.
    * shore: blend from the standing pose into the solo put-in's kneel and scoop.
    */
-  stand(time: number, stride?: number, moving?: number, lying?: number, holding?: boolean | number, jump?: { trail: number; tuck: number; arms: number; crouch: number } | null, sole?: Vector3, shore?: ShoreView, run?: number, bank?: number, sitting?: number): void;
+  stand(time: number, stride?: number, moving?: number, lying?: number, holding?: boolean | number, jump?: { trail: number; tuck: number; arms: number; crouch: number } | null, sole?: Vector3, shore?: ShoreView, run?: number, bank?: number, sitting?: number, height?: (x: number, z: number) => number): void;
   /** The paddle left in the canoe: laid across the gunwales in `holder`, a group placed as the seated figure would be. */
   leave(holder: Object3D, restSide?: number, rail?: number): void;
 }

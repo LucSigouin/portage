@@ -62,12 +62,21 @@ export const GU: typeof WAVE_UNIFORMS & {
   tNoise: IUniform<DataTexture>;
   tLitter: IUniform<DataTexture | null>;
   uLitter: IUniform<Vector3>;
+  uLanding: IUniform<Vector4>;
+  uDrying: IUniform<Vector4>;
+  uTrout: IUniform<Vector4>;
+  uCairn: IUniform<Vector4>;
+  uShingle: IUniform<Vector4>;
   uWalker: IUniform<Vector4>;
   uWalls: IUniform<Vector4>;
   uFittings: IUniform<Vector4>;
   uWorkSpace: IUniform<number>;
   uShadeStrength: IUniform<number>;
   uBoots: IUniform<Vector3[]>;
+  uTimber: IUniform<Vector4>;
+  tRest: IUniform<DataTexture | null>;
+  uHearth: IUniform<Vector4>;
+  uSoles: IUniform<Vector4[]>;
   uPaws: IUniform<Vector4>;
   uContact: IUniform<number>;
   uShadeMatrix: IUniform<import('three').Matrix4>;
@@ -77,10 +86,14 @@ export const GU: typeof WAVE_UNIFORMS & {
 export const NOISE: string;
 
 /** The wash-and-pen material for everything built with `Builder`. */
+export const trailMaterial: ShaderMaterial;
 export const inkMaterial: ShaderMaterial;
 export const cabinMaterial: ShaderMaterial;
 export const cutawayMaterial: ShaderMaterial;
 export const depotMaterial: ShaderMaterial;
+export function forestMaterial(texture: DataTexture, painted?: import('three').CanvasTexture | null): ShaderMaterial;
+export const paintedCanopyMaterial: ShaderMaterial;
+export const landmarkBoughMaterial: ShaderMaterial;
 export const canopyMaterial: ShaderMaterial;
 export const mistMaterial: ShaderMaterial;
 export function undergrowthMaterial(atlas: import('three').Texture, reach: Vector4): ShaderMaterial;

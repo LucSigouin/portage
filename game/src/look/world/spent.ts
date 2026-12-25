@@ -18,7 +18,9 @@ const HIDE = 'if (aGone * (aInst.y - .5) > 0.) gl_Position = vec4(0., 0., -2., 1
 /** The vertex shader with the used-up switch added. Throws if B2's shader no longer has the two lines it hangs on. */
 export function withSpentSwitch(vertexShader: string): string {
   if (!vertexShader.includes(DECLARED) || !vertexShader.includes(PLACED)) throw new Error('The ink vertex shader has changed: world/spent.ts cannot add the used-up switch.');
-  return vertexShader.replace(DECLARED, `in float aGone;\n${DECLARED}`).replace(PLACED, `${PLACED}\n  ${HIDE}`);
+  // The undergrowth helpers also assign gl_Position before main. A single
+  // replacement leaves the ordinary node path showing both states at once.
+  return vertexShader.replace(DECLARED, `in float aGone;\n${DECLARED}`).replaceAll(PLACED, `${PLACED}\n  ${HIDE}`);
 }
 
 const materials = new Map<THREE.ShaderMaterial, THREE.ShaderMaterial>();

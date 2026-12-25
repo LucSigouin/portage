@@ -289,7 +289,10 @@ describe('scavenge nodes', () => {
     expect(node.material).toBe(nodeMaterial());
     expect(node.geometry.getAttribute('aGone')).toBe(nodeGeometry('crate').getAttribute('aGone'));
     const material = nodeMaterial();
-    expect(material.vertexShader).toContain('aGone * (aInst.y - .5) > 0.');
+    for (const shader of [material, material.userData.mirror as THREE.ShaderMaterial]) {
+      const main = shader.vertexShader.slice(shader.vertexShader.indexOf('void main()'));
+      expect(main).toMatch(/gl_Position = projectionMatrix \* viewMatrix \* wp;\s*if \(aGone \* \(aInst\.y - \.5\) > 0\.\)/);
+    }
     expect(material.uniforms).toBe(inkMaterial.uniforms);
     expect(material.fragmentShader).toBe(inkMaterial.fragmentShader);
     expect((material.userData.mirror as THREE.ShaderMaterial).defines.MIRROR).toBe(1);

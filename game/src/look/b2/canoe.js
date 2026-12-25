@@ -8,9 +8,9 @@ import { FINISHES } from '../../data/finishes.ts';
 import { PAL } from './palette.js';
 import { KIND } from './detail.js';
 import { CREW_LAYER } from './post.js';
-import { dressAs } from '../cast.ts';
+import { bendSleeve, dressAs } from '../cast.ts';
 import { kneelAtHull } from '../canoe/shore-bail.ts';
-import { bendKnee, stepFoot } from '../gait.ts';
+import { bendKnee, fitBoot, stepFoot, strideMetres } from '../gait.ts';
 
 const B2_LENGTH = 5.6;
 
@@ -226,8 +226,8 @@ export function buildHull(shape, tier = 0, finish = 'pines', fishBlaze = false) 
     const pts = outer.map((row) => [row[j].x, row[j].y + 0.004, row[j].z]);
     if (old && j === 0) {
       // this rail snapped between two stations
-      b.tube(pts.slice(0, 21), railR, railColor, { steps: 40 }, 6);
-      b.tube(pts.slice(23), railR, railColor, { steps: 28 }, 6);
+      b.tube(pts.slice(0, 21), railR, railColor, { steps: 40 }, 10);
+      b.tube(pts.slice(23), railR, railColor, { steps: 28 }, 10);
       if (tier === 0) {
         // splintered ends
         b.beam(pts[20], [pts[20][0] + 0.03, pts[20][1] + 0.05, pts[20][2] + 0.1], 0.013, '#d8c8a2', { r2: 0.004, kind: KIND.WOOD }, 5);
@@ -243,7 +243,7 @@ export function buildHull(shape, tier = 0, finish = 'pines', fishBlaze = false) 
         }
       }
     } else {
-      b.tube(pts, railR, railColor, { steps: 72, kind: tier >= 3 ? KIND.PAINT : KIND.WOOD }, 6);
+      b.tube(pts, railR, railColor, { steps: 72, kind: tier >= 3 ? KIND.PAINT : KIND.WOOD }, 10);
     }
     if (!old) {
       // rebuilt: a rub strake along each side, and blocks on the rail where things bolt on
@@ -268,8 +268,8 @@ export function buildHull(shape, tier = 0, finish = 'pines', fishBlaze = false) 
     pts.push([0, hullSheer(0.992) + 0.03, sg * (0.992 * HL + 0.014)]);
     b.tube(pts, 0.022, tinned ? PAL.tin : PAL.woodDark, { steps: 24, kind: tinned ? KIND.METAL : KIND.WOOD }, 6);
     const deck = [];
-    for (let q = 0; q <= 5; q++) {
-      const t = sg * (0.76 + (0.232 * q) / 5);
+    for (let q = 0; q <= 15; q++) {
+      const t = sg * (0.76 + (0.232 * q) / 15);
       const y = hullSheer(t) + 0.012;
       const w = hullHW(t);
       deck.push([new THREE.Vector3(-w, y, t * HL), new THREE.Vector3(0, y + 0.02, t * HL), new THREE.Vector3(w, y, t * HL)]);
@@ -277,13 +277,38 @@ export function buildHull(shape, tier = 0, finish = 'pines', fishBlaze = false) 
     const did = nextId();
     const mendId = nextId();
     // on the old hull half the stern deck has gone: a hole on the leaky one, a sheet of bark pitched over it once patched
-    const gone = (i, j) => old && sg < 0 && i <= 2 && j === 1;
+    const gone = (i, j) => old && sg < 0 && i < 9 && j === 1;
     b.grid(deck, (i, j) => (gone(i, j) ? (tier === 0 ? null : BARK) : tinned ? PAL.tin : old ? '#8f8371' : '#c9a877'), (i, j) => (gone(i, j) ? mendId : did),
       { kind: (i, j) => (gone(i, j) ? KIND.BIRCH : tinned ? KIND.METAL : KIND.WOOD) });
+    // A spruce sprig inlaid up the ridge of each unbroken deck. Both
+    // halves follow the camber, leaving the iron plate and repairs clear.
+    if (sg > 0 || !old) {
+      const wood = tinned ? '#5c625f' : old ? '#574437' : '#713c27';
+      const inset = tinned ? '#f6cf85' : old ? '#dbc19a' : '#fae1a4';
+      const onDeck = (q, u) => {
+        const [left, mid, right] = deck[q];
+        const point = mid.clone().lerp(u < 0 ? left : right, Math.abs(u));
+        point.y += .002;
+        return point;
+      };
+      const first = old ? 1 : 6;
+      for (const side of [-1, 1]) {
+        const mark = (cells, colour) => {
+          const rows = cells.map(([q, a, c]) => [onDeck(q, side * a), onDeck(q, side * c)]);
+          if (sg !== side) for (const row of rows) row.reverse();
+          b.grid(rows, () => colour, () => did, { kind: KIND.PLAIN });
+        };
+        for (let i = first; i < 12; i += 2) {
+          mark([[i, .42, .62], [i + 1, .2, .41], [i + 2, .055, .16]], (i - first) % 4 ? inset : wood);
+        }
+        const rows = Array.from({ length: 15 - first }, (_, i) => first + i);
+        mark(rows.map(q => [q, 0, .009 / hullHW(q * .232 / 15 + .76)]), wood);
+      }
+    }
     if (tier === 1 && sg < 0) {
       const lift = (v) => [v.x, v.y + 0.006, v.z];
-      b.tube([deck[0][1], deck[1][1], deck[2][1], deck[3][1]].map(lift), 0.013, PITCH, { id: THIN, flat: true, kind: KIND.PLAIN }, 5);
-      b.tube([deck[3][1], deck[3][2]].map(lift), 0.013, PITCH, { id: THIN, flat: true, kind: KIND.PLAIN }, 5);
+      b.tube([deck[0][1], deck[3][1], deck[6][1], deck[9][1]].map(lift), 0.013, PITCH, { id: THIN, flat: true, kind: KIND.PLAIN }, 5);
+      b.tube([deck[9][1], deck[9][2]].map(lift), 0.013, PITCH, { id: THIN, flat: true, kind: KIND.PLAIN }, 5);
       b.tube([deck[0][1], deck[0][2]].map(lift), 0.013, PITCH, { id: THIN, flat: true, kind: KIND.PLAIN }, 5);
     }
     if (!old) {
@@ -313,7 +338,20 @@ export function buildHull(shape, tier = 0, finish = 'pines', fishBlaze = false) 
     const w = hullHW(t) * 2 - 0.03;
     b.box(w, 0.03, 0.05, frame, { pos: [0, HULL.seatY, z - 0.14] });
     b.box(w, 0.03, 0.05, frame, { pos: [0, HULL.seatY, z + 0.14] });
-    b.box(w * 0.86, 0.016, 0.25, old ? '#d6c9a8' : '#e4d8ba', { pos: [0, HULL.seatY + 0.004, z], kind: KIND.CANE }); // cane seat
+    const seat = b.box(w * 0.86, 0.016, 0.25, old ? '#d6c9a8' : '#e4d8ba', { pos: [0, HULL.seatY + 0.004, z], kind: KIND.CANE });
+    // Leather selvedges turn over the ends of the cane. Bind each one
+    // in three places, with a pale return stitch on the middle whipping.
+    for (const side of [-1, 1]) {
+      const x = side * w * .415;
+      const y = HULL.seatY + .01;
+      b.box(.034, .014, .246, old ? '#7d5840' : '#965333', { id: seat, pos: [x, y, z], kind: KIND.LEATHER });
+      for (const dz of [-.089, 0, .089]) {
+        for (let i = -1; i <= 1; i++) {
+          b.beam([x - .017, y + .008, z + dz + i * .008], [x + .017, y + .008, z + dz + i * .008 + .006],
+            .004, i === 0 ? '#f5d794' : '#bb8e50', { id: seat, kind: KIND.ROPE }, 5);
+        }
+      }
+    }
     for (const sx of [-1, 1]) for (const dz of [-0.14, 0.14]) b.bolt((sx * w) / 2 - sx * 0.035, HULL.seatY + 0.018, z + dz, '#3a3b44', 0.012);
   }
   // thwart lashed to the gunwales
@@ -441,13 +479,45 @@ export function showStarterTin(kit, aboard) {
   if (kit.geometry.drawRange.start !== start) kit.geometry.setDrawRange(start, Infinity);
 }
 
-function buildPaddle() {
+function buildPaddle(accent) {
   const b = new Builder(3);
   const id = nextId();
-  b.cyl(0.018, 0.018, 0.98, PAL.woodLight, { pos: [0, -0.49, 0], id }, 6);
-  b.box(0.11, 0.035, 0.035, PAL.woodLight, { pos: [0, -0.01, 0], id });
-  b.sphere(1, PAL.woodLight, { pos: [0, -1.19, 0], scale: [0.088, 0.29, 0.012], id }, 10);
-  b.sphere(1, PAL.rust, { pos: [0, -1.4, 0], scale: [0.07, 0.085, 0.014] }, 10);
+  const timber = { id, kind: KIND.WOOD, axis: 1 };
+  b.cyl(.018, .016, .945, PAL.woodLight, { ...timber, pos: [0, -.4725, 0] }, 12);
+  // A carved palm grip with a shoulder blended into the shaft.
+  b.sphere(1, PAL.wood, { ...timber, pos: [0, -.01, 0], scale: [.055, .022, .018], axis: 0 }, 16);
+  b.sphere(1, PAL.woodLight, { ...timber, pos: [0, -.034, 0], scale: [.031, .041, .017] }, 12);
+  for (const y of [-.081, -.853]) {
+    b.cyl(.0195, .0195, .041, accent, { id, pos: [0, y, 0], kind: KIND.PAINT }, 12);
+    for (const sign of [-1, 1]) {
+      b.torus(.018, .0032, '#f5d48c', { id, pos: [0, y + .02 * sign, 0], rot: [Math.PI / 2, 0, 0], kind: KIND.ROPE }, 12, 4);
+    }
+  }
+
+  // An otter-tail blade, with a raised cedar spine and feathered outer
+  // edges. Bend the painted bands to a point on the spine. Keep the
+  // original tip and throat stations used by the stroke solver.
+  const sections = [
+    [.9, .014, .015], [.939, .02, .016], [.978, .037, .014],
+    [1.034, .058, .013], [1.102, .076, .012], [1.19, .088, .012],
+    [1.26, .087, .011], [1.304, .083, .011], [1.318, .082, .011],
+    [1.338, .079, .011], [1.355, .077, .01], [1.406, .068, .01],
+    [1.446, .056, .009], [1.472, .037, .006], [1.482, .02, .004], [1.485, .001, 0],
+  ];
+  const strips = [-1, -.89, -.29, -.15, 0, .15, .29, .89, 1];
+  const ribs = sections.map(([along, width, depth], i) => strips.map(u => {
+    const point = (i >= 7 && i <= 10 ? .032 : 0) * (1 - Math.abs(u));
+    return new THREE.Vector3(width * u, -along - point, depth * (1 - Math.abs(u) ** 1.4));
+  }));
+  for (const sign of [-1, 1]) {
+    const face = ribs.map(row => row.map(v => new THREE.Vector3(v.x, v.y, sign * v.z)));
+    if (sign < 0) for (const row of face) row.reverse();
+    b.grid(face, (i, j) => {
+      if (i === 7 || i === 9) return '#ffedc1';
+      if (i >= 10 || i === 8) return accent;
+      return [PAL.woodDark, PAL.woodLight, PAL.wood, '#f9d393'][Math.min(j, 7 - j)];
+    }, () => id, { axis: 1, kind: i => i >= 7 ? KIND.PAINT : KIND.WOOD });
+  }
   return b.mesh();
 }
 
@@ -500,7 +570,7 @@ export function createPaddler({ coat: coatColor = PAL.ochre, toque = '#a9483a', 
   const L = side(dressed.L);
   const R = side(dressed.R);
 
-  const paddle = buildPaddle();
+  const paddle = buildPaddle(toque);
   root.add(paddle);
   const pm = new THREE.Matrix4();
   const px = new THREE.Vector3();
@@ -517,8 +587,21 @@ export function createPaddler({ coat: coatColor = PAL.ochre, toque = '#a9483a', 
     torso.position.set(p.shift ?? 0, p.hipY, 0);
     torso.rotation.set(p.lean, p.twist, p.tilt || 0, 'YXZ');
     torso.updateMatrix();
+    // Give the Trapper room to reach across his beard. Draw the chin up
+    // and back as the paddle rises, then settle it back into the ruff.
+    const load = character === 'trapper' ? p.load ?? 0 : 0;
+    if (character === 'trapper') dressed.neck.position.set(0, .53 + .064 * load, -.08 * load);
     dressed.neck.rotation.set(p.nod ?? 0, p.look ?? 0, p.level ?? 0, 'YXZ');
     dressed.neck.updateMatrixWorld();
+    if (dressed.hem) {
+      // Keep the hanging back of the raincoat closer to vertical than
+      // the torso. Gather it above the seat or a folded knee.
+      const loose = THREE.MathUtils.smoothstep(p.hipY, .18, .61);
+      const flight = p.tailLift ?? 0;
+      dressed.hem.scale.set(1 + .18 * loose, 1 + (4 - 3.65 * flight) * loose, 1 + .42 * loose);
+      dressed.hem.rotation.set(-.76 * loose * p.lean, -.58 * loose * p.twist, -.52 * loose * (p.tilt || 0));
+      dressed.hem.updateMatrixWorld();
+    }
     for (const [s, sg, hand, knee, foot, bend, slide] of [
       [L, 1, p.handL, p.kneeL, p.footL, p.elbowL, p.slideL],
       [R, -1, p.handR, p.kneeR, p.footR, p.elbowR, p.slideR],
@@ -534,15 +617,28 @@ export function createPaddler({ coat: coatColor = PAL.ochre, toque = '#a9483a', 
       if (bend) hint.copy(bend);
       else hint.set(sg * 0.5, -1, -0.45);
       ik(s.S, hand, ARM_UPPER, ARM_FORE, hint, s.E, s.H);
+      if (load) {
+        // Under the sheepskin the top shoulder rolls forward and the
+        // sleeve bows out around the collar. In the well it also has to
+        // reach the higher grip without leaving the mitten behind.
+        const bow = load * (sg > 0 ? p.gripL : p.gripR);
+        if (p.well && bow > 0) s.H.copy(hand);
+        s.S.x += sg * .119 * bow;
+        s.S.y -= .03 * bow;
+        s.S.z += .066 * bow;
+        s.E.x += sg * .087 * bow;
+        s.E.y -= (p.well ? .024 : .05) * bow;
+        s.E.z += (.108 * p.extension + (p.well ? .042 : 0)) * bow;
+      }
       limb(s.upper, s.S, s.E, 0.058);
       limb(s.fore, s.E, s.H, 0.05);
       s.elbow.position.copy(s.E);
-      s.elbow.scale.setScalar(0.058);
       s.mitt.position.copy(s.H);
       s.mitt.scale.setScalar(0.062);
       s.mitt.rotation.set(sg > 0 ? p.wristL ?? 0 : p.wristR ?? 0, 0, 0);
+      bendSleeve(s);
       const bootZ = foot.z + 0.045 * Math.cos(p.footYaw || 0);
-      if (p.sole) {
+      if (!p.trailHeight && p.sole) {
         // The sole is 5 cm below the boot's origin. Put its whole plane against
         // the slope, sharing the difference between thigh and shin.
         const n = p.sole;
@@ -551,11 +647,19 @@ export function createPaddler({ coat: coatColor = PAL.ochre, toque = '#a9483a', 
         knee.y += rise * 0.5;
       }
       s.hip.set(sg * 0.09 + (p.shift ?? 0), p.hipY + 0.03, sg * (p.hipSwing ?? 0));
-      if (p.bend) bendKnee(s.hip, knee, foot, p.bend);
+      if (p.bend || p.trailHeight) bendKnee(s.hip, knee, foot, p.bend, p.trailHeight);
       limb(s.thigh, s.hip, knee, 0.075);
       limb(s.shin, knee, foot, 0.062);
       s.knee.position.copy(knee);
-      s.knee.scale.setScalar(0.075);
+      // A kneeling paddler rests the cloth flat against the floor.
+      if (p.hipY < .1) {
+        s.knee.quaternion.identity();
+        s.knee.scale.set(.075, .063, .075);
+      } else {
+        s.knee.quaternion.copy(s.thigh.quaternion).slerp(s.shin.quaternion, .5);
+        s.knee.scale.setScalar(.075);
+      }
+      if (p.trailHeight) continue;
       s.boot.position.set(foot.x, foot.y - 0.01, bootZ);
       if (p.sole) s.boot.quaternion.setFromUnitVectors(UP, p.sole);
       else s.boot.rotation.set(0, p.footYaw || 0, 0);
@@ -628,6 +732,9 @@ const PADDLE_TIP = 1.485;
 const STROKE_WELL_HOLD = 0.3;
 // Laid across the gunwales, the hands hold the shaft this far down it from the grip: the one nearer the grip, the other.
 const REST_HOLD = [0.22, 0.78];
+// Grip spacing and elbow room while the blade is resting across the rails.
+const LAP_SPACING = [0, .012, .035, -.013];
+const LAP_ELBOW = [-.24, .23, .24, -.20];
 // A paddle laid across the gunwales lies this high above the figure's seat, and at least this far over the rail
 // where it crosses it (a bow seat's rail stands higher than a stern seat's).
 const REST_HEIGHT = 0.14;
@@ -784,6 +891,13 @@ export function createCrew(outfit, character) {
         // The hands stay ahead of the shoulders, so the elbows keep off whatever stands behind the kneeler.
         G.z = Math.min(Math.max(G.z, STROKE_WELL_GRIP_AHEAD[0]), STROKE_WELL_GRIP_AHEAD[1]);
       }
+      // A shortened outrigger stroke pulls the grip into the Trapper’s
+      // face. Keep its blade aim between the spars and tip the shaft
+      // forward at the grip, a little farther in the raised well pose.
+      if (character === 'trapper' && more?.span) {
+        // Let the paddle clear the rack before reaching forward.
+        G.z += (key[2] + (well ? .025 : 0) - G.z) * smooth(.1, .5, effort);
+      }
       // rest pose: paddle across the gunwales, its blade out on the side it works on, so laying it down and taking it
       // up never swings it across the canoe. At rest it is the rest pose exactly, whatever the crew's stroke clock
       // is doing. On the way down and up it starts and lands gently, and is lifted a little: over the gunwale it
@@ -851,10 +965,18 @@ export function createCrew(outfit, character) {
       // In an outrigger's well the shaft stands nearly upright until the paddle is almost down: the hands slide to
       // their resting hold only then (sliding sooner, the lower hand went down the shaft into the cargo rack).
       const held = well > 0 ? smooth(0, STROKE_WELL_HOLD, effort) : working;
-      const upper = REST_HOLD[0] * (1 - held);
-      const settled = REST_HOLD[1] + (STROKE_LOW_HAND - higher - REST_HOLD[1]) * held;
+      // The lower kneeling seats leave room to rest a hand a little
+      // nearer the centre of the shaft. Rejoin the stroke at the catch.
+      const station = more?.seat ?? 0;
+      const lap = (1 - held) * (1 - bail) * (1 - doze);
+      const inset = LAP_SPACING[station] * lap;
+      const upper = REST_HOLD[0] * (1 - held) + inset;
+      // In the narrow well, slide the lower mitten up the shaft just
+      // above the fishing rig as the Trapper takes the weight.
+      const rise = well > 0 && character === 'trapper' ? .06 * smooth(.3, .75, effort) : 0;
+      const settled = REST_HOLD[1] + (STROKE_LOW_HAND - higher - rise - REST_HOLD[1]) * held;
       // The hold is drawn in early in the carry: at half effort a hand was 9 cm off the shaft, at arm's length.
-      const lower = settled + (Math.min(settled, STROKE_LOW_HAND - higher - CARRY_HOLD_IN * (1 - working)) - settled) * smooth(0, 0.4, carried);
+      const lower = settled - inset + (Math.min(settled, STROKE_LOW_HAND - higher - CARRY_HOLD_IN * (1 - working)) - settled) * smooth(0, 0.4, carried);
       const top = s >= 0 ? handR : handL;
       const low = s >= 0 ? handL : handR;
       // How far down the shaft from the grip each hand holds: it can ride up that far and no further (`pose`).
@@ -882,6 +1004,10 @@ export function createCrew(outfit, character) {
       const lowDown = LOW_ELBOW_DOWN + LOW_ELBOW_LIFT * smooth(0.4, 0.5, phase) * (1 - smooth(0.62, 0.68, phase));
       elbowL.set(0.5 + (TOP_ELBOW[0] - 0.5) * gripL, lowDown + (TOP_ELBOW[1] - lowDown) * gripL, -0.45 + (TOP_ELBOW[2] + 0.45) * gripL);
       elbowR.set(-0.5 - (TOP_ELBOW[0] - 0.5) * gripR, lowDown + (TOP_ELBOW[1] - lowDown) * gripR, -0.45 + (TOP_ELBOW[2] + 0.45) * gripR);
+      // One elbow rests out and the other tucks beside the ribs.
+      // Alternate the relaxed arm with the side of the paddle.
+      elbowL.x += lap * (.12 * s + LAP_ELBOW[station]);
+      elbowR.x += lap * (.12 * s - LAP_ELBOW[station]);
       const reach = key[7];
       // Load the blade on entry, unwind through the pull, then sit up
       // for the exit. Ease the shoulders ahead into the next catch. Keep
@@ -938,6 +1064,8 @@ export function createCrew(outfit, character) {
         look: -0.76 * twist * awake - 0.38 * steering + 0.09 * lead * working * awake,
         nod: -0.72 * (lean - 0.1) * awake + 0.135 * bail + 0.1 * doze,
         level: -0.65 * tilt * awake + 0.055 * steering,
+        load: working * awake,
+        well, gripL, gripR, extension: smooth(.28, .98, reach),
         wristL: -roll - 0.27 * gripL * awake,
         wristR: -roll - 0.27 * gripR * awake,
         handL,
@@ -987,7 +1115,7 @@ export function createCrew(outfit, character) {
     // is in the right hand, carried a little forward and up. jump: { trail, tuck, arms, crouch }, each 0..1 (see
     // look/jump-pose.ts): the legs trailing from the push, the knees drawn up, the arms thrown up, and the knees
     // giving over planted feet on landing. Left out, or all 0: the figure stands and walks exactly as it did.
-    stand(t, stride = 0, moving = 0, lying = 0, holding = false, jump = null, sole = null, shore = null, run = 0, bank = 0, sitting = 0) {
+    stand(t, stride = 0, moving = 0, lying = 0, holding = false, jump = null, sole = null, shore = null, run = 0, bank = 0, sitting = 0, height) {
       if (tin) tin.visible = false;
       if (paddler.paddle.parent === paddler.root) paddler.paddle.visible = false;
       const up = 1 - lying;
@@ -1034,7 +1162,9 @@ export function createCrew(outfit, character) {
       handL.addScaledVector(_h.fromArray(stance.left), rest);
       handR.addScaledVector(_h.fromArray(stance.right), rest * (1 - carry));
       const elbowOut = 0.5 - 0.3 * gait;
-      elbowL.set(elbowOut, -1, -0.45 - 0.65 * gait);
+      // The angler carries the creel behind the left elbow.
+      const creel = character === 'angler' ? (.06 + .36 * run) * ground : 0;
+      elbowL.set(elbowOut + creel, -1, -0.45 - 0.65 * gait);
       elbowR.set(-elbowOut, -1, -0.45 - 0.65 * gait);
 
       // The legs trail behind from the push, draw up under the body and
@@ -1045,8 +1175,21 @@ export function createCrew(outfit, character) {
       const footZ = -0.1 * lying - 0.24 * trail + 0.05 * tuck;
       sFootL.set(0.11 + spread, footY, footZ);
       sFootR.set(-0.12 - spread, footY, footZ + 0.06 * (1 - moving) * up + step);
-      const pitchL = stepFoot(sFootL, stride, run, gait);
-      const pitchR = stepFoot(sFootR, stride + Math.PI, run, gait);
+      const fit = height && sole && !sitting && !lying && !trail && !tuck && !shore?.kneel;
+      const length = strideMetres(run, fit ? sole : undefined);
+      // Place the feet a little uphill of the hips to keep a downhill
+      // landing within reach, especially on a traverse.
+      if (fit) {
+        const uphill = .12 * THREE.MathUtils.smoothstep(1 - sole.y, .06, .26);
+        for (const foot of [sFootL, sFootR]) {
+          const across = Math.max(0, -Math.sign(foot.x) * sole.x);
+          const correction = uphill * (1 - THREE.MathUtils.smoothstep(across * sole.z, 0, .25));
+          foot.x -= uphill * sole.x;
+          foot.z -= correction * Math.max(0, sole.z);
+        }
+      }
+      const pitchL = stepFoot(sFootL, stride, run, gait, length);
+      const pitchR = stepFoot(sFootR, stride + Math.PI, run, gait, length);
       const pose = {
         hipY: 0.8 + dip - 0.17 * crouch,
         shift,
@@ -1070,6 +1213,56 @@ export function createCrew(outfit, character) {
         bend: ground,
         sole,
       };
+      if (fit) {
+        // Brace uphill through the hips and shoulders. Keep the gaze nearer
+        // level and let the hands follow the shoulders, including held tools.
+        const brace = THREE.MathUtils.smoothstep(1 - sole.y, .012, .18);
+        const climb = -sole.z * brace;
+        const cross = sole.x * brace;
+        // On a steep traverse the raised knee comes up under the hand,
+        // with the opposite arm loose for balance. Flex the supporting leg.
+        const pause = brace * rest;
+        pose.lean += (.36 + .21 * pause) * climb;
+        pose.twist -= .20 * pause * cross;
+        pose.nod -= .13 * pause * climb;
+        sFootR.z -= (.06 * up + stance.step) * .4 * pause;
+        sKneeL.x += .045 * pause;
+        sKneeR.x -= .045 * pause;
+        for (const [hand, side, free] of [[handL, 1, 1], [handR, -1, 1 - carry]]) {
+          const balance = THREE.MathUtils.clamp(.45 - side * cross, 0, 1);
+          hand.lerp(_h.set(side * (.39 - .12 * balance), .69 + .19 * balance, -.035 + .37 * balance), pause * free);
+        }
+        pose.tilt += .25 * cross;
+        pose.nod -= .18 * climb;
+        pose.level -= .18 * cross;
+        pose.bend = Math.max(pose.bend, brace);
+        elbowL.x += .15 * brace * ground;
+        elbowR.x -= .15 * brace * ground;
+        for (const hand of [handL, handR]) {
+          hand.x -= .1 * cross;
+          hand.z += .14 * climb;
+        }
+
+        // Draw the heel back before bringing the knee through. The
+        // clearance fades out before the sole takes any load.
+        for (const foot of [sFootL, sFootR]) {
+          foot.z -= .074 * brace * THREE.MathUtils.smoothstep(foot.y, .14, .34);
+        }
+        // Turn the downhill toe across the grade, rotating in the sole's
+        // plane to keep the full tread planted on the rock.
+        const splay = .36 * pause;
+        const left = fitBoot(paddler.L.boot, sFootL, pitchL, height, splay * (1 + cross));
+        const right = fitBoot(paddler.R.boot, sFootR, pitchR, height, -splay * (1 - cross));
+        // Let the hips settle over the lower boot, carrying the hands
+        // with the shoulders, and gather the hem above a high heel.
+        const heel = Math.max(paddler.L.boot.position.y, paddler.R.boot.position.y);
+        const drop = THREE.MathUtils.clamp(pose.hipY - Math.min(left, right) + .04 * pause, .06 * pause, .125);
+        pose.hipY -= drop;
+        pose.tailLift = 1 - THREE.MathUtils.smoothstep(pose.hipY - heel, .25, .48);
+        handL.y -= drop;
+        handR.y -= drop;
+        pose.trailHeight = height;
+      }
       if (sitting) {
         // Settle on the ground with one knee higher and warm both palms.
         // The walking leg solver keeps both boots planted as the hips sink.

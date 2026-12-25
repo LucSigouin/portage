@@ -1,7 +1,7 @@
 import { K, T, nextId, model, oval, moved, sheet, shift, twig, rod, half, disc } from './drawing.js';
-import { nature, crown, treeScale } from './nature.js';
-import { shale } from './finds.js';
-import { grass, cream } from './kit.js';
+import { nature, treeScale } from './nature.js';
+import { clayBank } from './clay-bank.ts';
+import { cream } from './kit.js';
 
 // A torn edge makes one paper-thin turn around a horizontal axis.
 export function curl(b, p, a, size) {
@@ -105,112 +105,11 @@ function resin(b, spent) {
   }
 }
 
-function bank(b, spent) {
-  // Undercut lip. Each band follows the same irregular contour, down to the wet edge.
-  const ledge = nextId(),
-    rand = b.rand;
-  const row = (height, z, span, noise = 0.051) =>
-    Array.from({ length: 14 }, (_, j) => {
-      const x = (j / 13 - 0.5) * 2;
-      return [x * span, height + noise * Math.sin(7 * x + 0.56) + rand() * 0.035, z - 0.236 * x * x + 0.033 * Math.sin(j * 11)];
-    });
-  const rows = [
-    row(-0.084, 0.094, 1.303),
-    row(0.075, 0.058, 1.285),
-    row(0.128, -0.05, 1.212),
-    row(0.489, -0.143, 1.143),
-    row(0.56, 0.206, 1.222),
-    row(0.659, 0.164, 1.247),
-    row(0.739, 0.138, 1.162),
-    row(0.803, -0.051, 1.123),
-    row(0.711, -0.773, 1.021),
-    row(0.332, -1.017, 1.251),
-    row(-0.091, -1.139, 1.314),
-  ];
-  const bands = ['#8d6542', '#634537', '#43322b', '#593429', '#a35f38', '#bc7941', '#7d8c39', '#84943e', '#98603d', '#865433'];
-  sheet(b, rows, (i) => bands[i], ledge, K.SOIL);
-  for (const k of [0, 13]) {
-    // Close each cut end against the SAME irregular contour as the bank.
-    const c = [k === 0 ? -1.296 : 1.296, 0.336, -0.752];
-    const sides = [];
-    for (let j = 0; j < rows.length; j++) sides.push(...rows[j][k], ...c, ...rows[(j + 1) % rows.length][k]);
-    const side = new T.BufferGeometry();
-    side.setAttribute('position', new T.Float32BufferAttribute(sides, 3));
-    side.computeVertexNormals();
-    b.add(side, '#9d5b36', { id: ledge, kind: K.SOIL });
-  }
-  for (let j = 0; j < 11; j++) {
-    const x = -1.028 + j * 0.203,
-      z = -0.047 - 0.196 * x * x;
-    const p = [x, 0.738 + 0.057 * Math.sin(x * 7), z];
-    crown(b, ledge, p, 0.212, 0.122 + rand() * 0.06, 0.249, 0.04, ['#707e3c', '#8d9d46', '#acb340'][j % 3], K.LEAF, 0.165, 9);
-    if (j % 3 !== 1) grass(b, p, 0.342 + rand() * 0.318, j);
-    if (j % 3 === 2) {
-      const q = shift(p, 0, -0.093, 0.167);
-      rod(b, [p, q, shift(q, 0.061, -0.174, 0.091), shift(q, 0.133, -0.401 - 0.059 * Math.sin(j), -0.08)], 0.024, '#71452a', ledge, K.BARK);
-      twig(b, shift(q, 0.061, -0.174, 0.091), shift(q, -0.062, -0.278, 0.026), 0.022, 0.004, '#c48343', { id: ledge });
-    }
-  }
-  for (const x of [-1.11, 1.127]) shale(b, [x, 0.178, -0.219], [0.342, 0.447, 0.537], x, '#b3784c');
-  for (const [x, z, r] of [
-    [-0.876, 0.319, 0.181],
-    [1.101, 0.16, 0.29],
-    [0.822, 0.628, 0.129],
-    [-0.37, 0.765, 0.078],
-    [0.218, 0.384, 0.135],
-  ]) {
-    shale(b, [x, r * 0.251, z], [r, 0.562 * r, r * 0.728], z, '#959b97');
-  }
-  if (spent) return;
-  // Moist clay in long undulating beds with a paler line at the cut.
-  const clay = nextId();
-  const seam = (y, z) =>
-    Array.from({ length: 27 }, (_, j) => {
-      const x = (j / 13 - 1) * 1.092;
-      return [x, y + 0.038 * Math.sin(4 * x) + 0.024 * Math.sin(9 * x + y), z - 0.279 * x * x + 0.048 * Math.cos(5 * x + 3 * y)];
-    });
-  const cut = [
-    seam(-0.028, 0.452),
-    seam(0.133, 0.465),
-    seam(0.202, 0.41),
-    seam(0.278, 0.413),
-    seam(0.301, 0.413),
-    seam(0.438, 0.328),
-    seam(0.479, 0.319),
-    seam(0.549, 0.171),
-    seam(0.552, -0.19),
-  ];
-  sheet(b, cut, (i) => ['#7a858e', '#819498', '#8fa1a9', '#b7c4c2', '#8a9ba5', '#708690', '#a6b3b5', '#88929b'][i], clay, K.SOIL);
-  for (const k of [0, 26])
-    sheet(
-      b,
-      cut.map((row) => [row[k], shift(row[k], k ? -0.219 : 0.219, 0, -0.389)]),
-      '#64757d',
-      clay,
-      K.SOIL,
-    );
-  for (const j of [5, 12, 19]) {
-    const start = cut[2][j],
-      mid = cut[4][j - 1],
-      end = cut[6][j];
-    twig(b, start, mid, 0.002, 0.011, '#50616b', { id: clay }, 4);
-    twig(b, mid, end, 0.013, 0.003, '#50616b', { id: clay }, 4);
-  }
-  for (const [x, z, r] of [
-    [-0.538, 0.564, 0.287],
-    [-0.151, 0.611, 0.217],
-    [0.308, 0.582, 0.384],
-    [0.631, 0.431, 0.217],
-  ]) {
-    oval(b, '#a7b6be', [x, r * 0.392, z], [r, r * 0.586, r * 0.818], undefined, [0.11, x * 2, 0.149], 9);
-  }
-}
-
-export function harvest(id, spent) {
-  if (id === 'clay_bank') return model(623, (b) => bank(b, spent));
+export function harvest(id, spent, painted = false) {
+  if (id === 'clay_bank') return model(623, (b) => clayBank(b, spent));
   const tree = new T.Group(),
     birch = id === 'birch';
-  const trunk = birch ? nature.birch() : nature.fir();
+  const trunk = birch ? nature.birch(0, painted) : nature.fir(0, painted);
   // A clear stem on the harvestable spruce. Lift only the sprays, moving
   // their sockets along the same curved trunk as the tree in nature.js.
   if (!birch) {

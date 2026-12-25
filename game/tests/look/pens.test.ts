@@ -363,6 +363,14 @@ describe('the samples tell the ground from the things that stand on it', () => {
     return found!.slice(1, 4).map(Number);
   }
 
+  it('keeps feathered moss colours out of the three discrete ink ids', () => {
+    const shader = terrainMaterialFor().fragmentShader.split('float mossFloor =')[1].split('id = mix(mix(')[0];
+    // A second assignment mixing in the smooth colour mask turned the
+    // entire moss boundary into many adjacent black outline strokes.
+    expect(shader.match(/\bmossM\s*=[^;]+;/g)).toEqual(['mossM = step(0., mossV) * step(mossFloor, h);']);
+    expect(shader.match(/\bsand\s*=[^;]+;/g)).toEqual(['sand = step(.5, sandV);']);
+  });
+
   /** The pen's `groundAt`, read off its shader and worked out here as the chip works it out. */
   function groundAt(): (id: number) => number {
     const text = /float groundAt\(float id\)\{\n\s*return ([^;]+);/.exec(pens(null).world.fragmentShader);

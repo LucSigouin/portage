@@ -1,5 +1,6 @@
 import type { DataTexture, IUniform, Vector4 } from 'three';
 
+export const WET_MARGIN: string;
 export const WAVE_COUNT: number;
 /** The most the chop reaches per point of roughness, metres: the amplitudes of the rules' `WAVE_TABLE` added up, without its longest wave. */
 export const WAVE_CHOP: number;

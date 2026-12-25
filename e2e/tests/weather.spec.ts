@@ -30,7 +30,7 @@ const BREAK = process.env.PORTAGE_LOOK_BREAK ?? '';
 test.use({
   viewport: { width: 1920, height: 1080 },
   deviceScaleFactor: 1,
-  launchOptions: { args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] },
+  launchOptions: { args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] },
 });
 test.setTimeout(240_000);
 
@@ -262,41 +262,43 @@ type Clip = { x: number; y: number; width: number; height: number };
  * shore and the water ahead are in the picture.
  */
 async function standOffTheFarShore(page: Page): Promise<FarShoreBands> {
-  // Where the canoe floats is asked of the rules. Fog hides a shore by its distance (`WEATHER.fog.visibility`: a tenth
-  // of it is left at that many metres), and on the lake country no water is further than about 130 m from a shore, so
-  // "the far shore goes into the sky" is asked of the longest water there is: from the open water of each lake
-  // (`country-support.ts`), the bearing with the most water before the first dry ground across 9 degrees. The `play` shot's own spot
-  // has its far shore 433 m ahead, and a shore at twice fog's sight is faint grey pen lines, not gone.
+  // Fog leaves a tenth of the shore visible at WEATHER.fog.visibility. The roomiest point in each lake
+  // can be too close to the far shore, so sample open water on a grid. Keep 40 m clear all around
+  // the canoe for the camera, the crew and the drift during the live storm.
   await open(page, 'shot=play&live=1&hold=1');
   const stand = await page.evaluate(async () => {
     const data = await import('/src/data/index.ts' as string);
     const sim = await import('/src/sim/index.ts' as string);
-    const support = await import('/tests/country-support.ts' as string);
+    const { COUNTRY_BOX, shoreGap, countryRegion } = await import('/src/sim/country.ts' as string);
     let best: { x: number; z: number; bearing: number; away: number; room: number; region: string } | null = null;
-    for (const region of data.REGIONS) {
-      let spot: { x: number; z: number; room: number };
-      try { spot = support.openWater(region.id); } catch { continue; }
-      // A degree a ray; a bearing is as good as the shortest water in the 9 degrees round it (a far shore wide
-      // enough in the picture to read, not a slot between two points).
-      const water: number[] = [];
-      for (let turn = 0; turn < 360; turn += 1) {
-        const forward = sim.bearingVector((turn / 360) * Math.PI * 2);
-        let away = 0;
-        while (away < 4000 && sim.terrainHeight(spot.x + forward.x * away, spot.z + forward.z * away) <= 0) away += 2;
-        water.push(away);
-      }
-      for (let turn = 0; turn < 360; turn += 1) {
-        let away = Infinity;
-        for (let side = -4; side <= 4; side += 1) away = Math.min(away, water[(turn + side + 360) % 360]);
-        if (!best || away > best.away) best = { x: spot.x, z: spot.z, bearing: (turn / 360) * Math.PI * 2, away, room: spot.room, region: region.id };
+    const step = 40;
+    const rays = Array.from({ length: 360 }, (_, turn) => sim.bearingVector((turn / 360) * Math.PI * 2));
+    for (let z = COUNTRY_BOX.northZ; z <= COUNTRY_BOX.southZ; z += step) {
+      for (let x = COUNTRY_BOX.westX; x <= COUNTRY_BOX.eastX; x += step) {
+        const room = -shoreGap(x, z);
+        if (room < 40) continue;
+        // Score each bearing by its shortest ray across nine degrees so a narrow gap can't win.
+        const water = rays.map((forward) => {
+          let away = 0;
+          while (away < 4000 && sim.terrainHeight(x + forward.x * away, z + forward.z * away) <= 0) away += 2;
+          return away;
+        });
+        for (let turn = 0; turn < 360; turn += 1) {
+          let away = Infinity;
+          for (let side = -4; side <= 4; side += 1) away = Math.min(away, water[(turn + side + 360) % 360]);
+          if (!best || away > best.away) best = { x, z, bearing: (turn / 360) * Math.PI * 2, away, room, region: countryRegion(x, z) };
+        }
       }
     }
-    return { ...best!, sight: data.WEATHER.fog.visibility as number };
+    if (!best) throw new Error('No open water for the far shore test');
+    return { ...best, sight: data.WEATHER.fog.visibility as number };
   });
   console.log(`staged on the ${stand.region}'s open water at ${stand.x.toFixed(0)}, ${stand.z.toFixed(0)} (${stand.room.toFixed(0)} m of room), bow on bearing ${stand.bearing.toFixed(2)}: at least ${stand.away} m of water ahead across 9 degrees, fog's sight is ${stand.sight} m`);
-  // Two and a half times fog's sight: a three-hundredth of that shore is left. (The longest there is: 604 m on 2026-11-15.)
+  // Two and a half times fog's sight: a three-hundredth of that shore is left.
   expect(stand.away, 'water ahead of the bow').toBeGreaterThan(stand.sight * 2.5);
-  await open(page, `shot=at&x=${stand.x}&z=${stand.z}&h=${stand.bearing}&live=1&hold=1`);
+  // At the default pitch (0.36), hills and treetops reach into the sky band. Tilt up just enough
+  // for sky above the ridges, keeping the waterline above the water band.
+  await open(page, `shot=at&x=${stand.x}&z=${stand.z}&h=${stand.bearing}&cam=8.5,0.28&live=1&hold=1`);
   // The sky over the far shore, the far shore itself, and the water in front of the canoe. Where the far shore is in
   // the picture is asked of the game: the first dry ground straight ahead of the eye, seen through the look's own
   // camera, and the 65 pixels above its waterline. On the islands that band was written here as y 55 to 120; on the
@@ -396,23 +398,29 @@ test('clear, rain, storm and fog are told apart afloat', async ({ page }) => {
   await stillAfloat('the lull');
   console.log(`storm: white marks on the water ${(seen.storm.water * 100).toFixed(2)}% in a 10 m/s wind, ${(lull.marks * 100).toFixed(2)}% at 2 m/s`);
   expect(seen.storm.water).toBeGreaterThan(lull.marks * 1.2);
-  // Fog: the far shore goes into the sky, and nothing falls. (That it goes into the sky whole, under 2.5, is the
-  // test below: it is expected to fail until the pen fades with the fog.)
+  // Fog hides the far shore. The next test also checks that the ink fades.
   expect(seen.fog.shore).toBeLessThan(seen.clear.shore * 0.7);
   expect(problems).toEqual([]);
 });
 
 test('in fog the far shore goes into the sky whole', async ({ page }) => {
-  // Expected to fail until 2026-11-15 (871 m off, the far shore stood 4.0 off the sky against the bound of 2.5: its
-  // fills went into the fog and its ink lines did not). Builder 4c made the pen fade with the mist past a clear
-  // day's (b2/post.js fogFade) and left out of the pen's buffer what lies past the fade's end (world-view.ts
-  // hideInFog), and the mark came off. `PORTAGE_LOOK_BREAK='&penfog=0'` brings the old lines back: then it fails.
   const { SKY, SHORE } = await standOffTheFarShore(page);
   await stage(page, "W('fog'); H(10);", true, 1200);
   const [sky, shore] = [await measure(page, SKY), await measure(page, SHORE)];
   const off = Math.abs(sky.brightness - shore.brightness);
   console.log(`fog: far shore ${off.toFixed(1)} off the sky, the bound is 2.5`);
   expect(off, 'the far shore off the sky, in fog').toBeLessThan(2.5);
+
+  // Even in clear weather the horizon wash hides all ink past 545 m. Include the nearer banks
+  // on either side, then disable only the pen's fog fade (&penfog=0) on the same frozen frame.
+  const banks = { ...SHORE, x: SKY.x, width: SKY.width };
+  const redraw = 'view.render(window.portage.app.lastPose);';
+  await stage(page, 'window.portage.loop.stop();' + redraw, false, 0);
+  const mist = await measure(page, banks);
+  await stage(page, 'view.post.clearFog.value = 1;' + redraw, false, 0);
+  const ink = await measure(page, banks);
+  console.log(`fog: shore contrast ${mist.contrast.toFixed(2)} with pen fade, ${ink.contrast.toFixed(2)} without`);
+  expect(mist.contrast, 'fog softens the ink on the nearer shores').toBeLessThan(ink.contrast * 0.9);
 });
 
 test('at night the lantern makes a clear difference, and the canoe shows without it', async ({ page }) => {
@@ -584,8 +592,13 @@ test('a rain stroke stops at what stands in front of it: the canoe and its crew,
   const eye: [number, number, number] = [canoe.x + Math.cos(canoe.heading) * 2.6, 0.6, canoe.z + Math.sin(canoe.heading) * 2.6];
   const frame = { x: 100, y: 100, width: 1720, height: 880 };
   await look(eye, [canoe.x, 1, canoe.z], true, true);
+  // The top four rows are bare paper at this size, even under the uneven wash edge.
+  const margin = { x: 0, y: 0, width: 1920, height: 4 };
+  const wetMargin = await page.screenshot({ clip: margin });
   const withStrokes = await page.screenshot({ clip: frame });
   await look(eye, [canoe.x, 1, canoe.z], false, true);
+  const dryMargin = await page.screenshot({ clip: margin });
+  expect((await compare(page, wetMargin, dryMargin)).different, 'rain stays inside the painting').toBe(0);
   const without = await page.screenshot({ clip: frame });
   await look(eye, [canoe.x, 1, canoe.z], false, false);
   const bare = await page.screenshot({ clip: frame });

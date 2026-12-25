@@ -29,7 +29,7 @@ export const FOREST_BUDGET = {
   /** Trees in the whole country (each a spire when far). */
   trees: 110_000,
   /** Triangles of one pass, from any eye: near trees in full, every tree's spire (a near one's folded to nothing). */
-  triangles: 1_000_000,
+  triangles: 981_000,
   /** Draw calls a pass, however many trees. */
   calls: 2,
 } as const;
@@ -37,11 +37,12 @@ export const FOREST_BUDGET = {
 /** The room kept for animals, packed in the nearby wildlife drawing. */
 export const ANIMAL_BUDGET = { animals: 60, trianglesEach: 400, calls: 4 } as const;
 
-/** Three two-triangle fans per root. One batch each for wings and chalk.
+/** Three two-triangle fans per root, three roots per granite shelf.
+ * Move 18,840 triangles from the forest allowance to the existing ground batch. One batch each for wings and chalk.
  * Allow for two permanent fires near the eye, 16 instances of 96 triangles,
  * and the smoke at First Fire, a 24-segment strip. */
 export const ISLAND_BUDGET = {
-  roots: 2260, wings: 28, hearths: 2, smokeSegments: 24, ringTriangles: 256, calls: 6,
+  cragTriangles: 1100, roots: 5400, wings: 28, hearths: 2, smokeSegments: 24, ringTriangles: 256, calls: 6,
 } as const;
 
 /** One pass of the whole frame, at most: the scene, the forest and the animals together. */

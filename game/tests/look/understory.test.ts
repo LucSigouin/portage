@@ -11,7 +11,7 @@ import { ISLAND_BUDGET } from '../../src/look/budget.ts';
 import { nearGroundAt } from '../../src/look/ground.ts';
 import { acrossWay, alongWay, CLEARINGS } from '../../src/look/world/clearings.ts';
 import { Pollinators, visitor } from '../../src/look/world/pollinators.ts';
-import { plantPlot, Understory } from '../../src/look/world/understory.ts';
+import { frontDrawing, plantPlot, SAPLING_FADE, SAPLING_ROWS, Understory } from '../../src/look/world/understory.ts';
 import type { Root } from '../../src/look/world/understory.ts';
 import { bushEdge, COUNTRY_CELL, walkable } from '../../src/sim/country.ts';
 import { onBoardwalk } from '../../src/sim/dock.ts';
@@ -46,6 +46,50 @@ describe('plants follow the geography of the lake', () => {
     const along = alongWay(path, x, z);
     expect(along).toBeGreaterThan(0);
     expect(along).toBeLessThan(path.length - 4);
+  });
+
+  it('varies each stand without moving the butterflies to closed flowers', () => {
+    const path = CLEARINGS.find(c => c.id === 'blue_burn')!;
+    const roots = bed(path.from.x, path.from.z, 62);
+    const flowers = roots.filter(p => p.front === 'fireweed');
+    const drawings = new Set(flowers.map(frontDrawing));
+    expect(drawings).toEqual(new Set([SPRAY.fireweed, sprays.SPRAY_INK.fireweedSeed, sprays.SPRAY_INK.fireweedBud]));
+    const feeding = flowers.filter(p => visitor(p) === 'butterfly');
+    expect(feeding.length).toBeGreaterThan(0);
+    expect(feeding.every(p => frontDrawing(p) === SPRAY.fireweed)).toBe(true);
+    expect(new Set(Object.values(sprays.SPRAY_INK)).size).toBe(Object.keys(sprays.SPRAY_INK).length);
+    expect(Math.max(...Object.values(sprays.SPRAY_INK))).toBeLessThan(sprays.BARK);
+  });
+
+  it('replaces inland reed beds on the flat orchard landing and keeps the lane open', () => {
+    const orchard = CLEARINGS.find(c => c.id === 'orchard_hill')!;
+    const { x, z } = onWay(orchard, 12);
+    const low = bed(x, z, 6).filter(p => !p.bush && p.y > .19 && p.y < .35);
+    const kinds = new Set(low.map(p => p.front));
+    expect(kinds.has('cattail')).toBe(false);
+    expect(kinds.has('oats')).toBe(true);
+    expect(kinds.has('grass')).toBe(true);
+    expect(kinds.size).toBeGreaterThanOrEqual(4);
+    for (const p of low) expect(Math.abs(acrossWay(orchard, p.x, p.z))).toBeGreaterThanOrEqual(1.84);
+  });
+
+  it('roots small shoots on the climb and spreads fronds across the contour', () => {
+    const path = CLEARINGS.find(c => c.id === 'dads_lean_to')!;
+    const { x, z } = onWay(path, 32);
+    const plants = bed(x, z, 15).filter(p => !p.bush);
+    const grasses = plants.filter(p => p.front === 'grass' && p.height < .36);
+    expect(grasses.length).toBeGreaterThan(4);
+    const fronds = plants.filter(p => (p.matSlope || p.bank) && ['bracken', 'sweetfern', 'fern'].includes(p.front));
+    expect(fronds.length).toBeGreaterThan(1);
+    for (const p of [...grasses, ...fronds]) {
+      expect(p.y).toBeCloseTo(nearGroundAt(p.x, p.z), 5);
+      expect(Math.abs(acrossWay(path, p.x, p.z))).toBeGreaterThanOrEqual(1.84);
+    }
+    for (const p of fronds) {
+      const g = (p.bank ?? p.matSlope)!;
+      const rise = g.x * Math.cos(p.turn) - g.z * Math.sin(p.turn);
+      expect(Math.abs(rise)).toBeLessThan(.36 * Math.hypot(g.x, g.z));
+    }
   });
 
   it('grows the same plants on a return visit, including at negative world coordinates', () => {
@@ -141,6 +185,21 @@ describe('plants follow the geography of the lake', () => {
     }
   });
 
+  it('fills the blocked openings at Truss Bridge and the Beacon and leaves the nearby paths clear', () => {
+    for (const [x, z] of [[-217.8, 121.6], [-368.6, -1354]]) {
+      expect(bushEdge(x, z)).toBeGreaterThan(0);
+      expect(bed(x, z, .7).some(p => p.bush && !p.slope && p.height >= 1.8 && p.width >= 1.8)).toBe(true);
+    }
+    // The right-hand gaps at First Fire and Birch Islet really are open.
+    for (const [x, z] of [[-230.45, 1349.26], [239.15, 1188.07]]) {
+      expect(walkable(x, z)).toBe(true);
+      // The shader caps each fan at .65 of its planted width.
+      for (const p of bed(x, z, 4)) {
+        if (p.bush) expect(Math.hypot(p.x - x, p.z - z)).toBeGreaterThan(.65 * p.width + TUNING.foot.bodyRadius);
+      }
+    }
+  });
+
   it('breaks up repeated shrub profiles on an orbit without splitting the trunks of the conifers', () => {
     const atlas = vi.spyOn(sprays, 'paintSprays').mockReturnValue(new THREE.CanvasTexture({ height: sheetHeight } as HTMLCanvasElement));
     const stand = new Understory(false);
@@ -166,6 +225,112 @@ describe('plants follow the geography of the lake', () => {
         expect(splitTrunks).toBe(0);
       }
     } finally {
+      stand.dispose();
+      atlas.mockRestore();
+    }
+  });
+
+  it('replaces the low juniper with complete rooted shoots and keeps the instance budget', () => {
+    const atlas = vi.spyOn(sprays, 'paintSprays').mockReturnValue(new THREE.CanvasTexture({ height: sheetHeight } as HTMLCanvasElement));
+    const stand = new Understory(false);
+    const { mesh } = stand;
+    const ink = mesh.geometry.getAttribute('aInst');
+    const root = new THREE.Matrix4();
+    const tip = new THREE.Matrix4();
+    try {
+      for (const light of [false, true]) {
+        let plants = 0;
+        for (const [x, z] of [[-368.53, -1352.12], [284.81, -333.78]]) {
+          stand.update({ x, z }, [], light);
+          expect(mesh.count).toBeLessThanOrEqual(ISLAND_BUDGET.roots);
+          const originals = new Map<number, number>();
+          for (let i = 0; i < mesh.count; i++) {
+            if (ink.getX(i) !== SPRAY.juniper) continue;
+            if (ink.getW(i) === 0 && ink.getY(i) < 0) originals.set(ink.getZ(i), i);
+            if (ink.getW(i) < 5) continue;
+            const tint = ink.getZ(i);
+            expect(originals.has(tint)).toBe(true);
+            mesh.getMatrixAt(originals.get(tint)!, root);
+            expect(Math.hypot(root.elements[12] - x, root.elements[14] - z)).toBeLessThan(13.001);
+            for (let j = 0; j < 72; j++) {
+              mesh.getMatrixAt(i + j, tip);
+              expect(tip.equals(root)).toBe(true);
+              expect(ink.getW(i + j)).toBe(5 + j);
+            }
+            originals.delete(tint);
+            plants++;
+            i += 71;
+          }
+          expect(originals.size).toBe(0);
+        }
+        expect(plants).toBeGreaterThan(0);
+      }
+    } finally {
+      stand.dispose();
+      atlas.mockRestore();
+    }
+  });
+
+  it('hands trees between the painted and branched crowns without dropping a visible trunk', () => {
+    const atlas = vi.spyOn(sprays, 'paintSprays').mockReturnValue(new THREE.CanvasTexture({ height: sheetHeight } as HTMLCanvasElement));
+    const stand = new Understory(false);
+    const clock = GU.uTime.value;
+    const { mesh } = stand;
+    const data = mesh.geometry.getAttribute('aInst');
+    const phase = mesh.geometry.getAttribute('aTransition');
+    const pose = new THREE.Matrix4();
+    try {
+      let previous = new Set<string>();
+      let arrivals = 0, departures = 0;
+      for (let k = 0; k < 8; k++) {
+        GU.uTime.value = 80 + k;
+        const x = -242.09 + 3.1 * k, z = 1345.65 - .1 * k;
+        stand.update({ x, z }, [], false);
+        expect(mesh.count).toBeLessThanOrEqual(ISLAND_BUDGET.roots);
+        const current = new Set<string>();
+        for (let i = 0; i < mesh.count; i++) {
+          if (data.getW(i) >= 0) continue;
+          const start = phase.getX(i);
+          mesh.getMatrixAt(i, pose);
+          const key = pose.elements[12] + ',' + pose.elements[14];
+          expect(current.has(key)).toBe(false);
+          for (let part = 0; part < SAPLING_ROWS; part++) {
+            expect(data.getW(i + part)).toBe(-1 - part);
+            expect(phase.getX(i + part)).toBe(start);
+          }
+          i += SAPLING_ROWS - 1;
+          if (start < 0) {
+            departures++;
+            expect(previous.has(key)).toBe(true);
+            expect(-start).toBe(GU.uTime.value + 1);
+          } else {
+            current.add(key);
+            if (k && !previous.has(key)) {
+              arrivals++;
+              expect(start).toBe(GU.uTime.value + 1);
+            }
+          }
+        }
+        previous = current;
+      }
+      expect(arrivals).toBeGreaterThan(0);
+      expect(departures).toBeGreaterThan(0);
+      // A landing replay can rewind the paint clock without moving.
+      GU.uTime.value = 0;
+      stand.update({ x: -242.09 + 3.1 * 7, z: 1345.65 - .1 * 7 }, [], false);
+      let settled = 0;
+      for (let i = 0; i < mesh.count; i++) {
+        if (data.getW(i) >= 0) continue;
+        expect(phase.getX(i)).toBe(0);
+        settled++;
+      }
+      expect(settled).toBeGreaterThan(0);
+      for (const pass of [mesh.material, mesh.material.userData.mirror]) {
+        expect(pass.defines.SAPLING_FADE).toBe(SAPLING_FADE);
+        expect(pass.defines.SAPLING_TIPS).toBe(SAPLING_ROWS - 2);
+      }
+    } finally {
+      GU.uTime.value = clock;
       stand.dispose();
       atlas.mockRestore();
     }
@@ -234,6 +399,36 @@ describe('plants follow the geography of the lake', () => {
     }
   });
 
+  it('anchors damp soil to the wet plants when the ground texture recentres', () => {
+    const atlas = vi.spyOn(sprays, 'paintSprays').mockReturnValue(
+      new THREE.CanvasTexture({ height: sheetHeight } as HTMLCanvasElement),
+    );
+    const plants = new Understory(false);
+    const marsh = CLEARINGS.find(c => c.id === 'heron_marsh')!;
+    const sample = bed(marsh.from.x, marsh.from.z, 18).find(p => p.front === 'cattail' && !p.bush)!;
+    expect(sample).toBeDefined();
+    function soil(x: number, z: number) {
+      plants.update({ x, z }, [], false);
+      const map = GU.tLitter.value!;
+      expect(map.format).toBe(THREE.RGFormat);
+      const { width, height, data } = map.image;
+      const centre = GU.uLitter.value;
+      const col = Math.floor((.5 + (sample.x - centre.x) * centre.z) * width);
+      const row = Math.floor((.5 + (sample.z - centre.y) * centre.z) * height);
+      const at = 2 * (row * width + col);
+      return [data![at], data![at + 1]];
+    }
+    try {
+      const [contact, moisture] = soil(sample.x, sample.z);
+      expect(contact).toBeGreaterThan(40);
+      expect(moisture).toBeGreaterThan(180);
+      expect(soil(sample.x + 5.1, sample.z - 3.6)).toEqual([contact, moisture]);
+    } finally {
+      plants.dispose();
+      atlas.mockRestore();
+    }
+  });
+
   it('keeps low roots against the drawn bank in the same six-triangle plant batch', () => {
     // Only the atlas needs a DOM. Exercise real instance matrices and
     // the litter map on the CPU, including a plot seam at Plane Bay.
@@ -247,7 +442,7 @@ describe('plants follow the geography of the lake', () => {
       const centre = GU.uLitter.value;
       const col = Math.floor((.5 + (stop.x - centre.x) * centre.z) * width);
       const row = Math.floor((.5 + (stop.z - centre.y) * centre.z) * height);
-      return data![row * width + col];
+      return data![2 * (row * width + col)];
     }
     try {
       for (const pass of [stand.mesh.material, stand.mesh.material.userData.mirror]) {
@@ -339,6 +534,44 @@ describe('plants follow the geography of the lake', () => {
       visit(117.53, 721.09, false);
       visit(-81.38, 578.28, false);
       expect(visit(-236.38, 1340.025, true)).toEqual(first);
+    } finally {
+      stand.dispose();
+      atlas.mockRestore();
+    }
+  });
+
+  it('keeps rendered forks outside raised rock footprints across plot seams', () => {
+    const atlas = vi.spyOn(sprays, 'paintSprays').mockReturnValue(new THREE.CanvasTexture({ height: sheetHeight } as HTMLCanvasElement));
+    const stand = new Understory(false);
+    const { mesh } = stand, ink = mesh.geometry.getAttribute('aInst');
+    const matrix = new THREE.Matrix4(), vertex = new THREE.Vector3();
+    try {
+      let nearPairs = 0;
+      for (const [x, z] of [[-236.38, 1340.025], [-81.38, 578.28], [284.81, -333.78], [-218.8, 121.74]]) {
+        stand.update({ x, z }, [], false);
+        const rocks: THREE.Matrix4[] = [];
+        for (let i = 0; i < mesh.count; i++) {
+          if (ink.getW(i) !== 2) continue;
+          mesh.getMatrixAt(i, matrix);
+          if (matrix.elements[5] <= .03) continue;
+          if (Math.hypot(x - matrix.elements[12], z - matrix.elements[14]) < 17) rocks.push(matrix.clone().invert());
+        }
+        for (let i = 0; i < mesh.count; i++) {
+          if (ink.getX(i) >= 0) continue;
+          mesh.getMatrixAt(i, matrix);
+          for (const rock of rocks) {
+            // A ledge's inverse transform maps its footprint to the
+            // unit disk. Include the outer corners of each taper.
+            for (const t of [0, .5, 1]) for (const side of [-.9, 0, .9]) {
+              vertex.set(t, 0, side * (1 - t * (2 + ink.getX(i)))).applyMatrix4(matrix).applyMatrix4(rock);
+              const r = vertex.x ** 2 + vertex.z ** 2;
+              if (r < 4) nearPairs++;
+              if (r < 1) throw new Error(`Buried fork at ${ink.getY(i)}, ${ink.getZ(i)}`);
+            }
+          }
+        }
+      }
+      expect(nearPairs).toBeGreaterThan(0);
     } finally {
       stand.dispose();
       atlas.mockRestore();

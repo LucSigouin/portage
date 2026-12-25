@@ -57,7 +57,7 @@ const landmarkFile = (kind: LandmarkKind): string => {
   if (kind in NARROWS) return 'src/look/world/narrows.ts';
   return 'src/look/landmarks.ts';
 };
-const FLORA_FILE: Record<string, string> = { spruce: 'src/look/b2/flora.js (spruce)', pine: 'src/look/b2/flora.js (whitePine)', birch: 'src/look/b2/flora.js (birch)' };
+const FLORA_FILE: Record<string, string> = { sedge: 'src/look/art/floor.js (flowers)', spruce: 'src/look/b2/flora.js (spruce)', pine: 'src/look/b2/flora.js (whitePine)', birch: 'src/look/b2/flora.js (birch)' };
 
 /** The controls whose answers change how an attachment is drawn, by what the game's `update` reads. */
 function stateControl(attachmentId: AttachmentId): Control | null {
@@ -277,7 +277,9 @@ function props(): Entry[] {
   const entries: Entry[] = [];
   for (const kind of Object.keys(VARIANTS) as FloraKind[]) {
     for (let variant = 0; variant < VARIANTS[kind]; variant += 1) {
-      const controls = TREES.includes(kind) ? [control('detail', 'Drawn', [choice('full', 'Every bough'), choice('half', 'Half the triangles (middle distance)')])] : [];
+      const controls = kind === 'sedge'
+        ? [control('detail', 'Drawn', [choice('full', 'Walking distance'), choice('half', 'Shoreline outline')])]
+        : TREES.includes(kind) ? [control('detail', 'Drawn', [choice('full', 'Every bough'), choice('half', 'Half the triangles (middle distance)')])] : [];
       entries.push({
         id: `prop/${kind}-${variant + 1}`,
         group: 'prop',

@@ -1,7 +1,7 @@
 /**
  * The bolted-on pieces, checked from their own meshes with no graphics card:
  * every id has a real drawing, each one sits at the mount the rules give,
- * the ones with a state follow it, and on the fully fitted long canoe no
+ * the ones with a state follow it, and on the fully fitted canoes no
  * crew member is inside a piece.
  */
 import * as THREE from 'three';
@@ -265,7 +265,7 @@ describe('pieces with a state', () => {
   });
 });
 
-describe('the fully fitted long canoe with a crew of four', () => {
+describe('crew clearance on the fully fitted canoes', () => {
   /** `stopstart`: paddling, laying the paddle down and taking it up again, every 1.3 s. */
   type Pose = 'rest' | 'paddle' | 'stopstart' | 'bail' | 'sleep';
   interface Hit { pose: Pose; seat: number; part: AttachmentId; limb: string }
@@ -335,33 +335,15 @@ describe('the fully fitted long canoe with a crew of four', () => {
     expect(told(hits(2, ['rest', 'paddle'], true, 1))).toEqual([]);
   });
 
-  it('on the ribbed hull, a bow paddler fits too, but for the firebox the rules mount on the bow seat', () => {
-    // Tier 2: the bow seat is at z = -1.269 and the firebox mount at z = -1.25. In the report.
-    const found = hits(2, ['rest', 'paddle', 'bail', 'sleep'], false, 2);
-    expect([...new Set(found.map((hit) => `seat ${hit.seat} in ${hit.part}`))].sort()).toEqual(['seat 1 in firebox']);
-  });
-
   it('lets the two kneelers swing their paddles clear of every piece too, the outrigger decks included', () => {
     // Seats 2 and 3 kneel beside the decks. Paddling, at rest, and laying the paddle down and taking it up.
     const inTheWay = hits(3, ['paddle', 'rest', 'stopstart'], true).filter((hit) => hit.seat >= 2);
     expect(told(inTheWay), inTheWay.map((hit) => `${hit.part} ${hit.limb}`).join('; ')).toEqual([]);
   });
 
-  it('keeps the aft kneeler clear of the cargo rack and limits contact to three pieces on the ribbed hull', () => {
-    // The rules spread the seats with the hull's length and leave the mounts amidships where they are. On the long
-    // hull the aft kneeler has 32 cm between their back and the stern paddler's knees, for the map table, the
-    // canopy's hoop and the outriggers' aft spar. On the ribbed hull they have 4 cm. In the report, with the numbers.
-    // The fishing rig is clear since the stroke in an outrigger's well keeps the hands ahead of the shoulders.
-    // With the trouser legs oriented from the hip down, neither thigh's
-    // slabs touch the cargo rack, even with all four places taken.
-    const kneeler = ['seat 2 in canopy', 'seat 2 in map_table', 'seat 2 in outrigger_starboard'];
-    const seen: Record<number, string[]> = {};
-    for (const crew of [3, 4]) {
-      const found = hits(2, ['rest', 'paddle', 'stopstart', 'bail', 'sleep'], false, crew);
-      seen[crew] = [...new Set(found.map((hit) => `seat ${hit.seat} in ${hit.part}`))].sort();
-    }
-    // The fourth, kneeling forward, has the mast's foot at their back as well.
-    expect(seen).toEqual({ 3: ['seat 1 in firebox', ...kneeler], 4: ['seat 1 in firebox', ...kneeler, 'seat 3 in mast_sail'] });
+  it.each([2, 3, 4])('keeps a crew of %i clear of every fitting on the ribbed hull', (crew) => {
+    const found = hits(2, ['rest', 'paddle', 'stopstart', 'bail', 'sleep'], false, crew);
+    expect(told(found), found.map((hit) => `${hit.part} ${hit.limb}`).join('; ')).toEqual([]);
   });
 
   it('on the ribbed hull, three or four paddles are clear of every piece as well', () => {

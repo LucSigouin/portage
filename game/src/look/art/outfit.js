@@ -277,9 +277,8 @@ function sail(b, id, finish) {
   }
 }
 
-export function mast(b, hull) {
-  const id = nextId(),
-    z = -0.4;
+export function mast(b, hull, z = -0.4) {
+  const id = nextId();
   twig(b, [0, hull.floor, z], [0, 4.563, z], 0.067, 0.037, cedar, { id, ...wood });
   for (const y of [0.368, 0.509, 1.796, 3.396, 4.291, 4.49]) disc(b, [0, y, z], 0.082 - 0.005 * y, 0.092, iron, id, flat);
   oval(b, gold, [0, 4.586, z], [0.078, 0.096, 0.078], id);

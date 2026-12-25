@@ -2,7 +2,7 @@
 // Each builder adds its pieces to a Builder at the place it is given. props.ts builds a few variants
 // of each at the origin and instances them over every island; landmarks.ts places the big ones.
 import * as THREE from 'three';
-import { THIN } from './geo.js';
+import { nextId } from './geo.js';
 import { PAL } from './palette.js';
 import { KIND } from './detail.js';
 
@@ -118,17 +118,161 @@ export function birch(b, x, y, z, H, rand, coarse = false) {
 }
 
 export function snag(b, x, z, H, rand) {
-  const tx = (rand() - 0.5) * 0.9;
-  const tz = (rand() - 0.5) * 0.7;
-  const id = b.beam([x, -1.5, z], [x + tx, H, z + tz], 0.17, '#aba69c', { r2: 0.05, kind: KIND.DRIFT }, 7);
+  // Both silhouettes flare inside the trunk solid. The short cedar
+  // leans back into a crook, the taller spar lost its top in a split.
+  const cedar = H < 6;
+  const id = nextId();
+  const rings = [
+    [-1.5, 0, 0, 0.135],
+    [0.09, 0, 0, cedar ? 0.151 : 0.123],
+    [0.43, cedar ? 0.018 : -0.021, cedar ? -0.025 : 0.036, cedar ? 0.172 : 0.132],
+    [H * 0.36, cedar ? -0.104 : -0.257, cedar ? 0.102 : 0.29, cedar ? 0.142 : 0.099],
+    [H * (cedar ? 0.46 : 0.56), cedar ? 0.13 : -0.48, cedar ? 0.12 : 0.505, cedar ? 0.15 : 0.081],
+    [H * (cedar ? 0.56 : 0.78), cedar ? 0.19 : -0.82, cedar ? 0.01 : 1.04, cedar ? 0.136 : 0.062],
+    [H * (cedar ? 0.64 : 1), cedar ? 0.125 : -1.27, cedar ? -0.033 : 1.61, cedar ? 0.117 : 0.04],
+  ];
+  const bark = ['#44423d', '#6e5c4d', '#8f806b', '#8e8071', '#a49885', '#b8a996'];
+  const trunk = rings.map(([y, dx, dz, radius], i) =>
+    Array.from({ length: 7 }, (_, k) => {
+      const a = ((k % 6) * Math.PI) / 3;
+      const r = radius * (0.98 + 0.097 * Math.cos(a * 3 + y * 0.9));
+      const chip =
+        i === 6
+          ? (cedar ? [-0.15, 0.13, -0.23, 0.42, -0.035, -0.1] : [0, -0.07, 0.075, -0.12, -0.06, 0.14])[k % 6]
+          : 0.048 * Math.sin(a * 2 + y);
+      return new THREE.Vector3(x + dx + r * Math.cos(a), y + chip, z + dz + r * Math.sin(a));
+    }),
+  );
+  // The water stain fades up into strands of sun-bleached sapwood.
+  // Tint shared corners together so there is no painted ring seam.
+  const start = b.c.length;
+  b.grid(
+    trunk,
+    () => bark[3],
+    () => id,
+    { axis: 1, kind: KIND.SNAG },
+  );
+  const wet = new THREE.Color('#42352b'),
+    dry = new THREE.Color(cedar ? '#aa9480' : '#b9b1a1');
+  const tint = new THREE.Color();
+  for (let i = start; i < b.c.length; i += 3) {
+    const along = b.t[(4 * i) / 3 + 1];
+    const u = b.t[(4 * i) / 3] - x,
+      v = b.t[(4 * i) / 3 + 2] - z;
+    const vein = Math.sin(23 * u - 16 * v + 0.38 * along);
+    const rise = THREE.MathUtils.smoothstep(along, -0.08, 0.76 + 0.23 * vein);
+    tint
+      .copy(wet)
+      .lerp(dry, rise)
+      .multiplyScalar(0.79 + 0.13 * vein + (0.12 * along) / H);
+    tint.toArray(b.c, i);
+  }
+  const cap = new THREE.BufferGeometry().setFromPoints(trunk.at(-1).slice(0, 6));
+  cap.setIndex([0, 2, 1, 0, 3, 2, 0, 4, 3, 0, 5, 4]);
+  cap.computeVertexNormals();
+  b.add(cap, '#cdad7c', { id, kind: KIND.SNAG, axis: 1 });
+
+  // A limb grows out with a heavy elbow, forks and breaks to a
+  // splinter. Each three-sided section is shared by the next bend.
+  const limb = (path, color) => {
+    const geometry = new THREE.BufferGeometry();
+    const points = [],
+      faces = [];
+    for (const [i, [centre, radius]] of path.entries()) {
+      const k = points.length;
+      const tangent = path[Math.min(i + 1, path.length - 1)][0]
+        .clone()
+        .sub(path[Math.max(i - 1, 0)][0])
+        .normalize();
+      const up = new THREE.Vector3(0, 1, 0);
+      const side = new THREE.Vector3().crossVectors(tangent, up).normalize();
+      up.crossVectors(side, tangent);
+      for (let j = 0; j < 3; j++) {
+        const a = (j * Math.PI * 2) / 3;
+        points.push(
+          centre
+            .clone()
+            .addScaledVector(side, radius * Math.cos(a))
+            .addScaledVector(up, radius * Math.sin(a)),
+        );
+        if (i) {
+          const v = k + j,
+            w = k + ((j + 1) % 3);
+          faces.push(v - 3, v, w - 3, w - 3, v, w);
+        }
+      }
+      if (i === path.length - 1) faces.push(k, k + 2, k + 1);
+    }
+    geometry.setFromPoints(points);
+    geometry.setIndex(faces);
+    geometry.computeVertexNormals();
+    b.add(geometry, color, { id, kind: KIND.SNAG, axis: 1 });
+  };
+  // The roots arch out from the narrow collar. Their tips stay
+  // below the troughs and inside the existing .30 m solid radius.
   for (let i = 0; i < 3; i++) {
-    const f = 0.45 + rand() * 0.45;
-    const p = [x + tx * f, -1.5 + (H + 1.5) * f, z + tz * f];
-    const a = rand() * 6.28;
-    const l = 0.5 + rand() * 0.9;
-    b.beam(p, [p[0] + Math.cos(a) * l, p[1] + l * 0.55, p[2] + Math.sin(a) * l], 0.045, '#aba69c', { r2: 0.015, id, kind: KIND.DRIFT }, 5);
+    const a = i * 2.08 + (cedar ? 0.73 : 0.1);
+    const root = (r, y, turn) => new THREE.Vector3(x + r * Math.sin(a + turn), y, z + r * Math.cos(a + turn));
+    limb(
+      [
+        [root(0.232, -0.28, -0.05), 0.054],
+        [root(0.219, 0.066, 0.09), 0.079],
+        [root(0.187, 0.19 + 0.062 * Math.sin(a), 0.21), 0.071],
+        [root(0.062, 0.62 + 0.26 * Math.sin(a), 0.42), 0.032],
+      ],
+      i === 1 ? '#76513a' : '#6e5842',
+    );
+  }
+  if (cedar) {
+    // A short strip of pale heartwood splinters alongside the dark bark.
+    limb(
+      [
+        [new THREE.Vector3(x + 0.1, H * 0.565, z - 0.066), 0.068],
+        [new THREE.Vector3(x + 0.026, H * 0.639, z - 0.139), 0.047],
+        [new THREE.Vector3(x - 0.038, H * 0.703, z - 0.15), 0.008],
+      ],
+      '#c99b5f',
+    );
+  }
+  const phase = rand() * 6.28;
+  for (let i = 3; i < 6; i++) {
+    if (cedar && i === 5) continue;
+    const [y, dx, dz] = rings[i];
+    const a = phase + (cedar ? 2.26 : 2.77) * i;
+    const l = (i === 4 ? 1.2 : cedar ? 0.74 : i === 3 ? 0.39 : 1.02) * (0.79 + 0.4 * rand());
+    const point = (t, h, bend) =>
+      new THREE.Vector3(
+        x + dx + Math.cos(a) * l * t - Math.sin(a) * bend,
+        y + h * l,
+        z + dz + Math.sin(a) * l * t + Math.cos(a) * bend,
+      );
+    const elbow = point(0.34, 0.29, 0.04),
+      fork = point(0.76, 0.38, 0.025);
+    limb(
+      [
+        [point(0, 0, 0), 0.092],
+        [elbow, 0.063],
+        [fork, 0.041],
+        [point(1, i === 3 ? 0.26 : 0.67, -0.12), 0.018],
+      ],
+      bark[i],
+    );
+    if (i === 4)
+      limb(
+        [
+          [elbow, 0.046],
+          [point(0.61, 0.59, 0.21), 0.022],
+          [point(0.65, 0.84, 0.23), 0.007],
+        ],
+        bark[5],
+      );
+    if (i === 3 && cedar)
+      limb(
+        [
+          [fork, 0.029],
+          [point(1.08, 0.47, 0.13), 0.007],
+        ],
+        bark[4],
+      );
   }
 }
-
-
-

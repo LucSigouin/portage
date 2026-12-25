@@ -55,6 +55,31 @@ export function heroPen(span, numbers = HERO_PEN) {
   return 1 - ((1 - numbers.floor) * fallen) / (1 + fallen);
 }
 
+// Share the exact edge calculation with rain while preserving the
+// approved composite shader, including its original branch and text.
+const PAPER_MARGIN = /* glsl */ `  float left = step(.001, uPaperLeft);
+  float dEdge = min((1. - vUv.x) * asp.x, min(vUv.y, 1. - vUv.y)) - uFrame;
+  float dLeft = (vUv.x - uPaperLeft) * asp.x - uFrame;
+  if (min(dEdge, dLeft) < .14) {
+    float nz = fbm(q * 3.1) - .5 + (vnoise4(q * 52.).b - .5) * .12 + (vnoise(q * 24.) - .5) * .3;
+    float bristle = (vnoise(vec2(q.x * 1.5, q.y * 46.)) - .5) * .11 + (vnoise(vec2(q.x * 3., q.y * 7.)) - .5) * .12;
+    dEdge += nz * uFrame * 1.7;
+    dLeft += mix(nz * uFrame * 1.7, bristle, left);
+    float dd = min(dEdge, dLeft);`;
+const PAPER_MASK = 'smoothstep(0., .0035, dd)';
+export const PAPER_EDGE = /* glsl */ `
+uniform float uPaperLeft, uFrame;
+float paintingDistance(vec2 uv, float aspect){
+  vec2 asp = vec2(aspect, 1.);
+  vec2 q = uv * asp;
+${PAPER_MARGIN.replaceAll('vUv', 'uv')}
+    return dd;
+  }
+  return min(dEdge, dLeft);
+}
+float paintingCoverage(float dd){ return ${PAPER_MASK}; }
+`;
+
 const COMPOSITE = /* glsl */ `
 precision highp float;
 uniform sampler2D tColor, tAux, tDepth;
@@ -109,6 +134,30 @@ float heroAt(vec4 t){ return step(1.5, t.x); }
 float crewAt(vec4 t){ return step(3.5, t.x); }
 #ifdef PEN_FAR
 uniform bool uPortrait;
+uniform float uRelief, uShadowDetail;
+// Small pools of darker pigment where surfaces meet. Opposed taps in
+// inverse depth cancel on a flat slope at any angle. Reject silhouettes
+// across a large depth jump rather than dirtying the sky behind them.
+float hollow(vec2 centre, float invDepth, float span) {
+  float metre = span / invDepth;
+  float radius = clamp(.24 / metre, 3., 19.);
+  // A lifted paw or sleeve must not shade a distant surface on
+  // the other side of its silhouette. Limit near taps in metres.
+  float distant = smoothstep(2.25, 6., 1. / invDepth);
+  float shade = 0.;
+  for (int j = 0; j < 6; ++j) {
+    float r = (j < 3 ? .37 : 1.) * radius;
+    vec2 dir = vec2(cos(float(j)*1.618), sin(float(j)*1.618));
+    vec2 tap = dir * r * uPx;
+    vec2 heights = vec2(invZ(centre + tap), invZ(centre - tap)) / invDepth - 1.;
+    float stepZ = r * span;
+    vec2 angle = heights * inversesqrt(heights * heights + stepZ * stepZ);
+    float reach = mix(1.56 * r * metre, .49 + .9 * r * metre, distant);
+    vec2 valid = 1. - smoothstep(vec2(.23 * reach), vec2(reach), abs(heights) / invDepth);
+    shade += max(0., dot(angle,valid) - .12);
+  }
+  return min(1., shade * .19);
+}
 // The full camera's vertical span at this depth, even inside a cropped hero
 // window. Both passes use the same curve as the canoe and its crew.
 float distancePen(float depth){
@@ -237,6 +286,12 @@ vec4 penAt(vec2 uv, vec2 apx, float r, vec4 de, float inner, float weight, float
         inkI -= max(ne, ie) * (1. - edge) * wash;
         inkG += wash;
 #endif
+#ifdef PEN_FAR
+        // All three close washes feather across one another. Outlining
+        // only the sand draws closed loops across bare rock. Keep the
+        // distant divisions and all true silhouette and contact edges.
+        inkG -= wash * smoothstep(.32,.92,nearK);
+#endif
       }
     }
   }
@@ -295,6 +350,13 @@ void main(){
   bool plain = !solid(aux.a);                // open water or sky: no depth needed to know nothing is here
   float wc = plain ? 1. / uFar : invZ(aUv);
   float nearK = plain ? 1. : 1. - smoothstep(5., 110., 1. / wc);
+#ifdef PEN_FAR
+  if (!plain && PEN_CALM > 0. && uRelief > 0. && uShadowDetail > .9 && wc > .023) {
+    float stroke = 2. * length(uRay[1]) / uRes.y;
+    float ambient = hollow(aUv, wc, stroke) * (1. - smoothstep(18.,43.,1. / wc));
+    col *= mix(vec3(1.), vec3(.58,.643,.72), ambient);
+  }
+#endif
   // pen half-width in ink-buffer texels (before its thick-and-thin), and how far a line may wander
   float rBase = uLineW * uSc * uS;
   float wobR = uWobble * uSc * uS;
@@ -536,16 +598,8 @@ void main(){
   col = mix(col, uPaper, uWash);
 
   // bare paper around the painting; in the lobby the left of the sheet is left unpainted
-  float left = step(.001, uPaperLeft);
-  float dEdge = min((1. - vUv.x) * asp.x, min(vUv.y, 1. - vUv.y)) - uFrame;
-  float dLeft = (vUv.x - uPaperLeft) * asp.x - uFrame;
-  if (min(dEdge, dLeft) < .14) {
-    float nz = fbm(q * 3.1) - .5 + (vnoise4(q * 52.).b - .5) * .12 + (vnoise(q * 24.) - .5) * .3;
-    float bristle = (vnoise(vec2(q.x * 1.5, q.y * 46.)) - .5) * .11 + (vnoise(vec2(q.x * 3., q.y * 7.)) - .5) * .12;
-    dEdge += nz * uFrame * 1.7;
-    dLeft += mix(nz * uFrame * 1.7, bristle, left);
-    float dd = min(dEdge, dLeft);
-    float mk = smoothstep(0., .0035, dd);
+${PAPER_MARGIN}
+    float mk = ${PAPER_MASK};
     float pool = (1. - smoothstep(0., .011, dd)) * mk;
     col *= 1. - .16 * pool;
     // a faint bleed of the wash into the paper
@@ -674,6 +728,8 @@ export function createPost(renderer, camera, pen = DEFAULT_PEN) {
     uSc: GU.uSc,
     uLineW: { value: 1.3 },
     uPortrait: { value: false },
+    uRelief: GU.uFine,
+    uShadowDetail: GU.uHatch,
     uWobble: { value: 1.5 }, // pixels (at 1080p) a line may sit off the true edge
     uBoil: { value: 0 }, // off, always: the 7-a-second re-wobble of the whole frame made Luc motion sick. Only ?boil=1 turns it on, to prove the steadiness test can fail.
     uBoilTime: { value: 0 },

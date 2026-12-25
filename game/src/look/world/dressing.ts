@@ -16,10 +16,12 @@ import { terrainHeight } from '../../sim/index.ts';
 import { dressingAnchors } from '../../sim/solids.ts';
 import type { DressingAnchor } from '../../sim/solids.ts';
 import { KIND } from '../b2/detail.js';
-import { snag, whitePine } from '../b2/flora.js';
+import { pine } from '../art/nature.js';
+import { paintBoughs } from '../art/boughs.ts';
+import { snag } from '../b2/flora.js';
 import { Builder, nextId } from '../b2/geo.js';
 import type { Triple } from '../b2/geo.js';
-import { canopyMaterial, cutawayMaterial, mistMaterial, PAL } from '../b2/palette.js';
+import { paintedCanopyMaterial, cutawayMaterial, mistMaterial } from '../b2/palette.js';
 import { DAY, DUSK, NIGHT } from '../daylight.ts';
 import { nearGroundAt } from '../ground.ts';
 import type { Direction } from '../daylight.ts';
@@ -27,7 +29,9 @@ import { presetIdFor } from '../presets.ts';
 import { instancedMesh } from '../props.ts';
 import type { InstanceTransform } from '../props.ts';
 import { hashText, seededRandom } from '../scatter.ts';
+import { disposeCrags, watchCrags } from './crag-detail.ts';
 import { splitStone } from './granite.ts';
+import { disposeHerons, heron, watchHerons } from './wader.ts';
 import { PEN, TONE } from './kit.ts';
 
 export interface Dressing {
@@ -50,12 +54,14 @@ function shape(key: string, seed: number, draw: (builder: Builder) => void, fini
 }
 
 export function disposeDressing(): void {
+  disposeCrags();
+  disposeHerons();
   for (const geometry of library.values()) geometry.dispose();
   library.clear();
 }
 
 /** A crag: a few frost-split blocks leaning on each other. `variant` 0 has moss on its head. */
-function crag(builder: Builder, variant: number, tones: readonly string[]): void {
+function crag(builder: Builder, variant: number, tones: readonly string[], bedDepth = 0, sculpt = false): void {
   const random = seededRandom(400 + variant);
   // Break the skyline around a high centre, keeping the seeded feet of every block.
   const profiles = [
@@ -70,21 +76,9 @@ function crag(builder: Builder, variant: number, tones: readonly string[]): void
     const x = (random() - 0.5) * 2.8;
     const z = (random() - 0.5) * 2.2;
     splitStone(builder, width, height, depth, tones[block % tones.length], {
-      pos: [x, height / 2 - 0.5 + (block % 2) * 0.3, z], rot: [(random() - 0.5) * 0.4, random() * 3, (random() - 0.5) * 0.4],
+      bedDepth, sculpt, pos: [x, height / 2 - 0.5 + (block % 2) * 0.3, z], rot: [(random() - 0.5) * 0.4, random() * 3, (random() - 0.5) * 0.4],
     }, profiles[variant][block]);
   }
-}
-
-/** A grey heron, standing: it does not move. */
-function heron(builder: Builder): void {
-  const grey = '#8fa0aa';
-  for (const x of [-0.05, 0.05]) builder.beam([x, -0.5, 0.02], [x, 0.6, 0], 0.013, '#6f6a55', PEN, 4);
-  builder.sphere(0.2, grey, { pos: [0, 0.74, 0.05], scale: [0.75, 0.85, 1.75], rot: [0.35, 0, 0], kind: KIND.PLAIN }, 8);
-  builder.box(0.05, 0.2, 0.42, PAL.slate, { pos: [0.13, 0.72, 0.16], rot: [0.35, 0, 0], kind: KIND.PLAIN });
-  builder.tube([[0, 0.84, -0.2], [0, 1.02, -0.3], [0, 1.18, -0.22], [0, 1.3, -0.26]], 0.034, '#dfe3df', { steps: 8, flat: true, kind: KIND.PLAIN }, 5);
-  builder.sphere(0.06, '#e6e8e2', { pos: [0, 1.32, -0.29], scale: [0.8, 0.8, 1.5], flat: true, kind: KIND.PLAIN }, 6);
-  builder.cone(0.022, 0.24, PAL.ochre, { pos: [0, 1.31, -0.47], rot: [-Math.PI / 2, 0, 0], flat: true, kind: KIND.PLAIN }, 5);
-  builder.beam([0, 1.36, -0.27], [0, 1.3, -0.08], 0.012, PAL.ink, PEN, 4);
 }
 
 /**
@@ -301,15 +295,19 @@ export function dressIsland(island: IslandDefinition): Dressing {
   const standing = (kind: DressingAnchor['kind'], variant: number, lift: (height: number) => number): InstanceTransform[] => anchors
     .filter((anchor) => anchor.kind === kind && anchor.variant === variant)
     .map((anchor) => ({ x: anchor.x, y: lift(terrainHeight(anchor.x, anchor.z)), z: anchor.z, yaw: anchor.yaw, scale: anchor.scale }));
-  const add = (target: THREE.Group, name: string, geometry: THREE.BufferGeometry, transforms: InstanceTransform[], salt: number): void => {
+  const add = (target: THREE.Group, name: string, geometry: THREE.BufferGeometry, transforms: InstanceTransform[], salt: number): THREE.InstancedMesh | undefined => {
     counts[name] = (counts[name] ?? 0) + transforms.length;
     if (transforms.length === 0) return;
     const mesh = instancedMesh(geometry, transforms, seed + salt);
     if (name === 'crag' || name === 'trail_sign') mesh.material = cutawayMaterial;
-    if (name === 'signal_pine') mesh.material = canopyMaterial;
+    if (name === 'signal_pine') {
+      paintedCanopyMaterial.uniforms.tBoughs.value ??= paintBoughs();
+      mesh.material = paintedCanopyMaterial;
+    }
     if (name === 'fog_heap') mesh.material = mistMaterial;
     mesh.name = name;
     target.add(mesh);
+    return mesh;
   };
 
   const signs = anchors.filter(a => a.kind === 'trail_sign')
@@ -320,7 +318,9 @@ export function dressIsland(island: IslandDefinition): Dressing {
     const tones = preset === 'ridge' ? ['#a7a6a6', '#b4a9a6', '#8f9092'] : ['#b3aba3', '#c3a79c', '#a59f9b'];
     for (let variant = 0; variant < 3; variant += 1) {
       const transforms = standing('crag', variant, (height) => height - 0.3);
-      add(always, 'crag', shape(`crag.${preset}.${variant}`, 2420 + variant, (builder) => crag(builder, variant, tones)), transforms, 11 + variant);
+      const mesh = add(always, 'crag', shape(`crag.${preset}.${variant}`, 2420 + variant, (builder) => crag(builder, variant, tones, 2.05)), transforms, 11 + variant);
+      if (mesh) watchCrags(mesh, () => shape(`crag.close.${preset}.${variant}`, 2420 + variant,
+        builder => crag(builder, variant, tones, 2.05, true)));
     }
   }
   // Rough water breaks on rock: skerries stand off every island of rock where the roughness is 3.
@@ -339,12 +339,14 @@ export function dressIsland(island: IslandDefinition): Dressing {
   // Herons stand in the shallows off a reed bed, and do not move.
   if (has('reed_bed')) {
     const transforms = standing('heron', 0, () => 0);
-    add(close, 'heron', shape('heron', 2440, heron), transforms, 41);
+    const birds = add(close, 'heron', shape('heron', 2440, b => heron(b, 2)), transforms, 41);
+    if (birds) watchHerons(birds);
   }
   // The island a game starts on is marked by one great pine over the camp.
   if (island.id === START.islandId) {
     const top = spotPosition(island, { along: 0.02, across: 0.05 });
-    add(always, 'signal_pine', shape('signal_pine', 2450, (builder) => whitePine(builder, 0, 0, 0, 15, seededRandom(5))),
+    add(always, 'signal_pine', shape('signal_pine', 2450, (builder) => pine(builder, undefined, 2, true),
+      geometry => geometry.scale(1.67, 1.77, 1.67)),
       [{ x: top.x, y: terrainHeight(top.x, top.z), z: top.z, yaw: 0.4, scale: 1.7 }], 51);
   }
   // Nothing breaks the water beside a float: it marks a load sunk out of sight (a chest, an outboard, a crate, Tom's

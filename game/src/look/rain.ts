@@ -12,7 +12,8 @@
  * for that: the frame's own depth is read, and each hero window's is copied.
  */
 import * as THREE from 'three';
-import { GU } from './b2/palette.js';
+import { GU, NOISE } from './b2/palette.js';
+import { PAPER_EDGE } from './b2/post.js';
 import type { Rgb } from './daylight.ts';
 
 /** The box of air round the eye that holds the strokes, metres. */
@@ -30,7 +31,7 @@ const HERO_DEPTH_PIXELS = 1920 * 1080;
 /** A rectangle of the canvas in pixels, from the bottom left (a hero window). */
 interface CanvasWindow { x: number; y: number; w: number; h: number }
 
-/** A stroke's length in metres: a pen flick, longer in a storm. It moves a ninth of that in a frame, so it slides and never jumps. */
+/** A stroke's full length in metres, before the soft limit near the eye. */
 export function strokeLength(storm: number): number {
   return 1 + 0.5 * storm;
 }
@@ -59,10 +60,14 @@ export class Rain {
     tWorldDepth: { value: null as THREE.Texture | null },
     tHeroDepth: { value: null as THREE.Texture | null },
     uBehind: { value: 0 },
+    tNoise: GU.tNoise,
+    uFrame: { value: 0 },
+    uPaperLeft: { value: 0 },
     uFogDensity: GU.uFogDensity,
     uLamp: GU.uLamp,
     uLampTint: GU.uLampTint,
     uDark: GU.uDark,
+    uFoam: GU.uFoam,
   };
   private readonly shift: [number, number, number] = [0, 0, 0];
   /**
@@ -111,7 +116,7 @@ export class Rain {
       vertexShader: /* glsl */ `
         in vec4 aSeed;
         in vec2 aCorner;
-        uniform vec3 uShift, uBox, uDirection, uInk;
+        uniform vec3 uShift, uBox, uDirection, uInk, uFoam;
         uniform float uLength, uLevel, uSheet, uFogDensity, uDark;
         uniform vec2 uPixel;
         uniform vec4 uLamp[4];
@@ -126,19 +131,31 @@ export class Rain {
           vec3 head = middle + mod(aSeed.xyz * uBox + uShift - middle + uBox * .5, uBox) - uBox * .5;
           float own = fract(aSeed.w * 61.7);
           vec3 tail = head - uDirection * uLength * mix(.65, 1.2, own);
-          vec3 at = mix(tail, head, aCorner.x);
           vec3 off = head - cameraPosition;
           float far = length(off);
           vec4 clipHead = projectionMatrix * viewMatrix * vec4(head, 1.);
           vec4 clipTail = projectionMatrix * viewMatrix * vec4(tail, 1.);
-          vec4 clip = mix(clipTail, clipHead, aCorner.x);
-          // a pen line: about a pixel and a half wide up close, a hair at the back of the box, plus a pixel of soft edge
-          float halfWidth = clamp(2.2 * uSheet * 6. / max(far, 1.), .45 * uSheet, .95 * uSheet) * mix(.8, 1.2, own);
-          vec2 along = (clipHead.xy / max(clipHead.w, 1e-4) - clipTail.xy / max(clipTail.w, 1e-4)) / uPixel;
+          // Keep the heads in the wind, but draw each flick nearly parallel
+          // to its neighbours. Let perspective take over looking down the fall.
+          vec3 fall = mat3(viewMatrix) * uDirection;
+          float align = .84 * smoothstep(.25, .75, length(fall.xy));
+          clipTail.xy += align * (clipTail.w - clipHead.w) * clipHead.xy / max(.3, clipHead.w);
+          // Foreshorten a nearby stroke smoothly. Work in sheet pixels, then
+          // map the shortened span back along the drop for depth and water.
+          vec2 along = (clipHead.xy / max(clipHead.w, .3) - clipTail.xy / max(clipTail.w, .3)) / uPixel;
+          float reach = mix(1.18, .82, smoothstep(5., 16., far));
+          float limit = uSheet * uLength * mix(28., 52., own) * reach;
+          float keep = inversesqrt(1. + dot(along, along) / (limit * limit));
+          float share = keep * clipHead.w / max(.3, mix(clipTail.w, clipHead.w, keep));
+          float back = share * (1. - aCorner.x);
+          vec4 clip = mix(clipHead, clipTail, back);
+          // a pen line: about two pixels wide up close, a hair at the back of the box, plus a pixel of soft edge
+          float weight = fract(aSeed.z * 11. + aSeed.x * 7.);
+          float halfWidth = clamp(13.2 / max(far, 1.), .45, 1.04) * uSheet * mix(.8, 1.25, weight);
           vec2 across = normalize(vec2(-along.y, along.x) + 1e-6);
           clip.xy += across * (halfWidth + 1.) * aCorner.y * uPixel * clip.w;
           vAt = vec3((halfWidth + 1.) * aCorner.y, aCorner.x, halfWidth);
-          vHeight = at.y;
+          vHeight = mix(head.y, tail.y, back);
           // drawn only when its number is under the rain's level; faded out at the box's faces (where it wraps), too near the eye, and by the mist
           vec3 edge = abs(head - middle) / (uBox * .5);
           float alpha = smoothstep(0., .06, uLevel - aSeed.w)
@@ -152,8 +169,13 @@ export class Rain {
             if (v > lit) { lit = v; tint = uLampTint[i].rgb; }
           }
           lit = smoothstep(.05, .4, lit) * uDark;
-          vInk = mix(uInk, tint * vec3(.96, .93, .86), lit);
-          vAlpha = alpha * mix(1., 1.5, lit);
+          // A few drops catch the pearl light on the water. The same ones
+          // keep it as they fall, and at night the whole pen is already pale.
+          float glint = smoothstep(.46, .73, fract(aSeed.x * 17. + aSeed.y * 31.));
+          glint *= mix(.46, 1., aCorner.x) * (1. - uDark * uDark);
+          vec3 pen = mix(uInk, uFoam * vec3(.8, .93, 1.), glint * .81);
+          vInk = mix(pen, tint * vec3(.96, .93, .86), lit);
+          vAlpha = alpha * mix(.9, 1.1, own) * mix(1., 1.5, lit);
           gl_Position = clipHead.w < .3 || clipTail.w < .3 || alpha <= 0. ? vec4(2., 2., 2., 1.) : clip;
         }`,
       fragmentShader: /* glsl */ `
@@ -166,9 +188,12 @@ export class Rain {
         uniform float uStrength, uBehind;
         uniform vec2 uPixel;
         uniform sampler2D tWorldDepth, tHeroDepth;
+        ${NOISE}
+        ${PAPER_EDGE}
         void main(){
           // the pen lands light, presses, and lifts: thin at the tail, full near the head
-          float press = smoothstep(0., .55, vAt.y) * (1. - smoothstep(.9, 1., vAt.y));
+          float press = smoothstep(0., .42, vAt.y) * (1. - smoothstep(.86, 1., vAt.y));
+          press *= .84 + .24 * smoothstep(.58, .85, vAt.y);
           float line = 1. - smoothstep(vAt.z * press - .5, vAt.z * press + .5, abs(vAt.x));
           // it ends where it meets the water
           float mark = line * press * vAlpha * uStrength * smoothstep(0., .12, vHeight);
@@ -176,11 +201,12 @@ export class Rain {
           if (mark < .004) discard;
           // behind a tree, a roof, the ground, the canopy or the crew: not drawn. The depths are read only where the
           // stroke marks the pixel, the world's first, and the heroes' only if the world did not hide it.
+          vec2 uv = gl_FragCoord.xy * uPixel * .5;
           if (uBehind > .5) {
-            vec2 uv = gl_FragCoord.xy * uPixel * .5;
             if (gl_FragCoord.z > textureLod(tWorldDepth, uv, 0.).x) discard;
             if (uBehind > 1.5 && gl_FragCoord.z > textureLod(tHeroDepth, uv, 0.).x) discard;
           }
+          mark *= paintingCoverage(paintingDistance(uv, uPixel.y / uPixel.x));
           oColor = vec4(vInk, mark);
         }`,
       transparent: true,
@@ -243,6 +269,12 @@ export class Rain {
     renderer.setRenderTarget(target);
     renderer.render(this.copyScene, this.copyCamera);
   };
+
+  /** Keep the post pass's live uniforms as the frame changes between stages. */
+  linkPaper(uFrame: THREE.IUniform<number>, uPaperLeft: THREE.IUniform<number>): void {
+    this.uniforms.uFrame = uFrame;
+    this.uniforms.uPaperLeft = uPaperLeft;
+  }
 
   /** How many strokes are drawn now. */
   get drawn(): number {

@@ -272,7 +272,8 @@ describe('nothing new moves behind the menu', () => {
     const numbers: number[] = [];
     view.group.traverseVisible((object) => {
       const positions = (object as THREE.Mesh).geometry?.getAttribute?.('position');
-      if (positions) numbers.push(...(positions.array as Float32Array));
+      // Large hulls exceed the engine's function argument limit if spread.
+      if (positions) for (const value of positions.array as Float32Array) numbers.push(value);
     });
     return numbers;
   }

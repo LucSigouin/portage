@@ -12,9 +12,11 @@ import { fallsBlock } from '../data/falls.ts';
 import * as THREE from 'three';
 import { KIND } from './b2/detail.js';
 import { distantTree } from './art/nature.js';
-import { Builder, THIN } from './b2/geo.js';
+import { drawGroundProp } from './art/field.js';
+import { Builder } from './b2/geo.js';
 import { PAL, canopyMaterial, inkMaterial } from './b2/palette.js';
 import { COUNTRY_BOX, placeAt, shoreGap } from '../sim/country.ts';
+import { clearRockFeet, plantOnRock, rootTilt } from './world/cliff-foot.ts';
 import { terrainHeight } from '../sim/index.ts';
 import { shoreSpruceGeometry } from './forest.ts';
 import { VARIANTS, seededRandom } from './scatter.ts';
@@ -28,46 +30,20 @@ import type { FloraKind, Placement } from './scatter.ts';
 /** `coarse` asks a tree for the same tree with about half the triangles. */
 type PropBuilder = (builder: Builder, variant: number, random: () => number, coarse?: boolean) => void;
 
-const BLADE = { id: THIN, glow: 0.45, flat: true, kind: KIND.PLAIN } as const;
-
 /** One variant of each kind, built round the origin with its foot at y = 0. */
 export const PROP_BUILDERS: Record<FloraKind, PropBuilder> = {
   spruce: (builder, variant, _random, coarse) => distantTree(builder, 'spruce', variant, coarse),
   pine: (builder, variant, _random, coarse) => distantTree(builder, 'pine', variant, coarse),
   birch: (builder, variant, _random, coarse) => distantTree(builder, 'birch', variant, coarse),
-  scrub: (builder, variant, random) => {
-    const radius = 0.5 + variant * 0.25 + random() * 0.15;
-    builder.sphere(radius, variant ? PAL.sage : PAL.sageDeep, { pos: [0, radius * 0.35, 0], scale: [1.35, 0.7, 1.1], kind: KIND.LEAF }, 8);
-    builder.sphere(radius * 0.7, PAL.sage, { pos: [radius * 0.8, radius * 0.25, 0.2], scale: [1.2, 0.7, 1], kind: KIND.LEAF }, 8);
-  },
+  scrub: (builder, variant) => drawGroundProp(builder, 'scrub', variant),
   boulder: (builder, variant, random) => {
     const radius = 0.34 + variant * 0.16;
     const tone = ['#b3aaa0', '#c2a79c', '#a59f9b'][variant];
     builder.sphere(radius, tone, { pos: [0, radius * 0.22, 0], scale: [1.25, 0.72, 1], rot: [random() * 0.4, random() * 3, random() * 0.3], kind: KIND.STONE }, 7);
     if (variant > 0) builder.sphere(radius * 0.5, tone, { pos: [radius * 1.1, radius * 0.1, radius * 0.5], scale: [1.2, 0.7, 1], rot: [0, random() * 3, 0], kind: KIND.STONE }, 6);
   },
-  reed: (builder, variant, random) => {
-    // A clump standing in the shallows: bare pen strokes, a cattail head on every fourth.
-    const blades = 10 + variant * 4;
-    for (let index = 0; index < blades; index += 1) {
-      const x = (random() - 0.5) * 2.4;
-      const z = (random() - 0.5) * 1.5;
-      const height = 1 + random() * 0.75;
-      builder.cone(0.03, height, index % 3 ? '#8c9c68' : '#a3a56c', {
-        pos: [x, height * 0.45, z], rot: [0.28 * (random() - 0.5), 0, 0.28 * (random() - 0.5) - 0.08], ...BLADE,
-      }, 4);
-      if (index % 4 === 0) builder.cyl(0.035, 0.035, 0.2, '#6b4f3a', { pos: [x - 0.03, height * 0.86, z], id: THIN, glow: 0.3, flat: true, kind: KIND.PLAIN }, 5);
-    }
-  },
-  sedge: (builder, variant, random) => {
-    const tone = variant ? '#7f9a70' : '#98a86f';
-    for (let index = 0; index < 5; index += 1) {
-      const height = 0.24 + random() * 0.3;
-      builder.cone(0.03, height, index % 2 ? tone : '#8ba173', {
-        pos: [(random() - 0.5) * 0.22, height * 0.45 - 0.04, (random() - 0.5) * 0.22], rot: [0.6 * (random() - 0.5), 0, 0.6 * (random() - 0.5) - 0.08], ...BLADE,
-      }, 4);
-    }
-  },
+  reed: (builder, variant) => drawGroundProp(builder, 'reed', variant),
+  sedge: (builder, variant) => drawGroundProp(builder, 'sedge', variant),
 };
 
 /** Trees far away: a trunk and three or four strokes, one mesh for every variant. */
@@ -141,6 +117,7 @@ export function farPropLibrary(): Partial<Record<FloraKind, THREE.BufferGeometry
 }
 
 export function disposePropLibrary(): void {
+  clearRockFeet();
   for (const geometries of [...Object.values(library ?? {}), ...Object.values(coarseLibrary ?? {})]) for (const geometry of geometries) geometry.dispose();
   for (const geometry of Object.values(farLibrary ?? {})) geometry.dispose();
   library = null;
@@ -193,6 +170,7 @@ export function instancedMesh(source: THREE.BufferGeometry, transforms: readonly
     mesh.setMatrixAt(index, matrix.compose(position, quaternion, scale));
     perInstance[index * 4] = 0.02 + random() * 0.96;
     perInstance[index * 4 + 2] = random() * 8;
+    perInstance[index * 4 + 3] = rootTilt(transform);
   });
   geometry.setAttribute('aInst', new THREE.InstancedBufferAttribute(perInstance, 4));
   mesh.instanceMatrix.needsUpdate = true;
@@ -236,7 +214,7 @@ export function buildIslandProps(placements: readonly Placement[], seed: number)
   const trees: THREE.InstancedMesh[] = [];
   const drawings: CloseArt[] = [];
   (Object.keys(VARIANTS) as FloraKind[]).forEach((kind, kindIndex) => {
-    const ofKind = placements.filter((placement) => placement.kind === kind);
+    const ofKind = placements.filter((placement) => placement.kind === kind).map(plantOnRock);
     counts[kind] = ofKind.length;
     if (ofKind.length === 0) return;
     const tree = TREES.includes(kind);

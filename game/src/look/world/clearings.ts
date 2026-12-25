@@ -89,7 +89,10 @@ export function footways(positions: Float32Array, step: number): Float32Array | 
       if (Math.abs(side) > 12 || y < -12 || y > p.length + 12) continue;
       marks[i] = side;
       marks[i + 1] = Math.min(y, p.length - y);
-      marks[i + 2] = 1;
+      // The sign of the coverage channel marks long switchbacks.
+      // Keep its magnitude at one so a partially covered triangle
+      // cannot paint a second trail beyond the edge of this strip.
+      marks[i + 2] = p.trackLength > 1.22 * p.length ? -1 : 1;
     }
   }
   return marks;

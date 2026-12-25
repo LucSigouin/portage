@@ -60,6 +60,13 @@ export function trailLanding(link: LakePortage, reverse: boolean) {
   return { shore, heading, approach };
 }
 
+/** Centre and bearing of the yellow board, shared by art and collision. */
+export function blazeFrame(link: LakePortage, reverse: boolean) {
+  const { shore, heading } = trailLanding(link, reverse);
+  const dx = Math.cos(heading), dz = Math.sin(heading);
+  return { x: shore.x + dz * 4 + dx * 2.1, z: shore.z - dx * 4 + dz * 2.1, heading, dx, dz };
+}
+
 /** Signed metres beyond the dam, extending the ends into the banks. */
 export function gateOffset(point: LakePoint): number {
   const { along, across } = gateCoordinates(point);

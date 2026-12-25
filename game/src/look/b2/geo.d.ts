@@ -47,6 +47,8 @@ export class Builder {
   constructor(seed?: number);
   /** Vertex positions accumulated so far, in xyz triples. */
   readonly p: readonly number[];
+  readonly c: number[];
+  readonly t: number[];
   rand: () => number;
   /** Applied to every piece added (not to grids). */
   base: Matrix4 | null;

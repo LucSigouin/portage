@@ -7,7 +7,7 @@ import { bedroll, bench, drying, fire } from './camp.ts';
 import { gull, nest, stumps } from './shore.ts';
 import { rain, planter, firebox } from './gear.ts';
 
-import { orchard, reeds, leaning, struck, snags, blaze } from './woods.ts';
+import { woodInk, orchard, reeds, leaning, struck, snags, blaze } from './woods.ts';
 
 const drawings:Record<string,[(b:Pen)=>void,number,number]>={
   'landmark/orchard_rows':[orchard,-22,14],
@@ -45,7 +45,7 @@ export function render(id:string, spins:boolean) {
   const [draw,yaw,pitch]=drawings[id], pen=new Pen(1984);
   const before=models.find(m=>m.id===id)!.build({});
   draw(pen);
-  const mesh=pen.mesh();
+  const mesh=pen.mesh(woodInk(draw));
   const after=finish(mesh,{dispose:()=>mesh.geometry.dispose()});
   const subjects=[before,after];
   const distance=Math.max(...subjects.map(s=>fitDistance(s,1)))*1.32;

@@ -23,15 +23,17 @@
 import * as THREE from 'three';
 import type { LandmarkKind } from '../../data/index.ts';
 import { BELL_END, BELL_SHORE } from '../../sim/dock.ts';
+import { OLD_PINES, needlePad, softCap } from '../art/boughs.ts';
 import { boardWear, landing, WHARF_BOARDS } from '../art/places/landing.js';
 import { KIND } from '../b2/detail.js';
 import { nextId } from '../b2/geo.js';
 import type { Builder, PieceOptions, Triple } from '../b2/geo.js';
 import { PAL } from '../b2/palette.js';
 import { seededRandom } from '../scatter.ts';
+import { boomLogs } from './boom.ts';
 import { quarryFlake, splitStone } from './granite.ts';
 import { COTTAGE_RIDGE } from './shallows.ts';
-import { PEN, TONE, gable, gableEnd, ladder, moved, pane, siteOf, turnY } from './kit.ts';
+import { LANDMARK_SUNK, PEN, TONE, gable, gableEnd, ladder, moved, pane, siteOf, turnY } from './kit.ts';
 import type { LandmarkBuilder } from './kit.ts';
 
 /** Colours the wild country adds, in the same key as `TONE`. */
@@ -62,26 +64,250 @@ function log(builder: Builder, from: Triple, to: Triple, radius: number, tone: s
   }
 }
 
-/** An old pine: a thick tube of a trunk along `spine`, limbs out of it, flat clumps of needles on their ends. */
-function oldPine(builder: Builder, spine: Triple[], radius: number, random: () => number, detail: boolean, options: { from?: number; limbs?: number; dead?: boolean } = {}): void {
-  builder.tube(spine, radius, PAL.bark, { steps: detail ? spine.length * 5 : spine.length * 2, kind: KIND.BARK, r2: radius * 0.3 } as PieceOptions, detail ? 8 : 6);
+/** The point `out` metres away from `from` along a bearing, and `lift` metres up. */
+const reach3 = (from: Triple, out: number, bearing: number, lift: number): Triple => [from[0] + out * Math.cos(bearing), from[1] + lift, from[2] + out * Math.sin(bearing)];
+
+/** How much of its girth an old pine loses on the way to its top, outside the beta, and the height it starts at. */
+const TAPER = 0.74;
+const FULL = 2.4;
+
+/** One pad of needles seen from far off. It stands where the painted pad of the near drawing stands, and is as large. */
+function needleCloud(builder: Builder, at: Triple, radius: number, tone: string, bearing: number, id: number): void {
+  const random = seededRandom(Math.round(97 * (at[0] + 3 * at[1] + 7 * at[2])));
+  softCap(builder, id, tone, KIND.NEEDLE, needlePad(at, radius * 1.16, radius * (0.74 + 0.2 * random()), 0.05, bearing), bearing + 6 * random(), random, radius > 1 ? 6 : radius > 0.72 ? 5 : 4);
+}
+
+/**
+ * The crown of the leaning pine, read off the drawing you walk up to (`WINDBLOWN` in beta/art/woods.ts) in the metres of that one:
+ * the line of each limb from the bark to its tip and how thick it starts, and its pads. A pad is its place, its size, the way it is
+ * drawn out, how steeply it is tilted, how deep it is and how far its end hangs, and how light it is. Only the small tufts are left out.
+ */
+type FarPad = [x: number, y: number, z: number, size: number, way: number, tilt: number, thick: number, droop: number, light: number];
+const LEANING_CROWN: { thick: number; line: Triple[]; pads: FarPad[] }[] = [
+  { thick: 0.17, line: [[0.55, 3.55, -2.13], [0.65, 3.77, -2.9], [0.61, 4.01, -3.79], [0.64, 4.38, -4.87]], pads: [
+    [0.64, 4.6, -4.82, 1.12, -1.54, 0.2, 0.54, 0.1, 1],
+    [0.29, 4.59, -4.67, 0.66, -2.03, 0.24, 0.5, 0.06, 0],
+    [1.56, 4.37, -4.3, 0.8, -0.93, 0.06, 0.5, 0, 1],
+  ] },
+  { thick: 0.12, line: [[0.75, 4.38, -1.99], [0.95, 4.79, -1.83], [1.37, 5.03, -1.59], [1.84, 5.53, -1.51]], pads: [
+    [1.82, 5.65, -1.51, 0.98, -0.5, 0.26, 0.56, 0, 1],
+    [1.83, 5.36, -2, 0.7, -0.61, 0.1, 0.54, 0, 1],
+  ] },
+  { thick: 0.19, line: [[0.4, 5.26, -3.42], [0.16, 5.68, -4.34], [-0.22, 5.89, -5.44], [-0.24, 6.43, -6.81]], pads: [
+    [-0.35, 6.74, -6.54, 1.4, -1.96, 0.1, 0.74, 0.2, 0],
+    [0.04, 6.26, -7.4, 0.9, -1.35, -0.26, 0.5, 0.3, 1],
+    [-0.68, 6.62, -7.37, 0.9, -1.88, 0.04, 0.5, 0.22, 1],
+    [-0.68, 6.38, -6.25, 1.12, -1.96, 0.1, 0.7, 0.1, 1],
+    [0.65, 6.61, -6.3, 1.05, -1.15, 0.18, 0.68, 0.06, 1],
+  ] },
+  { thick: 0.17, line: [[0.82, 6.12, -4.05], [1.42, 6.38, -4.58], [2.18, 6.23, -5.15], [2.91, 6.02, -6.04]], pads: [
+    [2.89, 6.19, -6, 1.06, -1.24, -0.16, 0.62, 0.3, 1],
+    [3.18, 6.42, -5.48, 0.7, -0.35, 0.1, 0.58, 0, 1],
+  ] },
+  { thick: 0.12, line: [[0.6, 7.06, -4.59], [0.8, 7.33, -4.28], [1.21, 7.46, -3.98], [1.72, 7.83, -3.87]], pads: [
+    [1.7, 7.95, -3.87, 0.96, -0.37, 0.14, 0.42, 0.06, 2],
+    [1.65, 7.74, -3.96, 0.6, -0.26, 0.05, 0.44, 0.08, 2],
+  ] },
+  { thick: 0.16, line: [[0.25, 7.02, -4.73], [-0.47, 7.35, -4.74], [-1.32, 7.5, -5.14], [-2.36, 7.95, -5.48]], pads: [
+    [-2.34, 8.12, -5.47, 1.2, -2.26, 0.06, 0.46, 0.12, 1],
+    [-2.19, 7.93, -5.58, 0.92, -2.3, 0.14, 0.44, 0.06, 1],
+    [-3.16, 8.09, -5.59, 0.76, -2.5, 0.1, 0.4, 0.16, 1],
+    [-2.23, 7.82, -4.16, 0.86, 2.97, 0.02, 0.44, 0.12, 0],
+  ] },
+  { thick: 0.15, line: [[0.43, 7.43, -5.56], [0.06, 7.88, -6.57], [-0.1, 8.11, -7.89], [-0.47, 8.78, -9.36]], pads: [
+    [-0.59, 9.13, -9.24, 1.4, -1.94, 0.1, 0.76, 0.2, 0],
+    [-0.19, 8.76, -9.96, 0.84, -1.39, -0.18, 0.5, 0.34, 1],
+    [-1, 8.92, -9.98, 1.02, -1.93, -0.08, 0.5, 0.3, 1],
+    [-1.03, 8.79, -8.94, 1.12, -2.09, 0.12, 0.7, 0.08, 1],
+    [0.51, 8.92, -9.08, 1.12, -1.21, 0.16, 0.74, 0.08, 1],
+  ] },
+  { thick: 0.14, line: [[0.8, 8.06, -6.11], [1.46, 8.52, -6.68], [2.16, 8.89, -7.47], [2.78, 9.54, -8.52]], pads: [
+    [2.78, 9.81, -8.38, 1.32, -1.22, 0.16, 0.74, 0.08, 2],
+    [3.21, 9.58, -9.02, 0.82, -1.18, -0.12, 0.5, 0.26, 2],
+    [3.08, 9.47, -7.99, 0.86, -0.67, 0.12, 0.6, 0.06, 1],
+    [2.06, 9.66, -8.71, 1.06, -1.57, 0.24, 0.7, 0, 2],
+  ] },
+  { thick: 0.11, line: [[0.78, 9.52, -7.6], [1.26, 9.85, -7.15], [2.07, 10.07, -7], [2.93, 10.58, -7.32]], pads: [
+    [2.98, 10.72, -7.36, 1.16, -0.89, 0.1, 0.48, 0.1, 2],
+    [2.79, 10.45, -7.61, 0.92, -0.9, 0.04, 0.46, 0.12, 1],
+    [2.28, 10.41, -5.91, 0.9, 0.58, 0.16, 0.46, 0.06, 2],
+  ] },
+  { thick: 0.1, line: [[0.54, 9.4, -7.79], [0.06, 10.08, -8.81], [-0.47, 10.43, -10.2], [-0.93, 11.2, -11.82]], pads: [
+    [-0.81, 11.41, -11.55, 1.4, -1.44, 0.1, 0.74, 0.14, 1],
+    [-0.57, 11.28, -12.43, 0.9, -1.36, -0.08, 0.48, 0.26, 2],
+    [-0.71, 11.18, -11.19, 1.16, -1.72, 0.18, 0.76, 0.04, 2],
+    [-1.45, 11.43, -12.62, 1.02, -1.88, 0.06, 0.44, 0.16, 2],
+    [-1.79, 11.1, -10.35, 1.05, -2.56, 0.16, 0.7, 0.04, 2],
+  ] },
+  { thick: 0.09, line: [[0.96, 10.33, -8.86], [1.42, 10.65, -9.21], [1.7, 10.96, -9.83], [1.72, 11.38, -10.64]], pads: [
+    [1.73, 11.59, -10.61, 1.18, -1.75, 0.16, 0.74, 0.04, 2],
+    [1.55, 11.53, -10.6, 0.92, -1.74, 0.2, 0.68, 0, 1],
+    [2.5, 11.38, -9.94, 0.82, -0.69, 0.24, 0.6, 0, 2],
+  ] },
+  { thick: 0.08, line: [[0.81, 10.57, -9.26], [0.67, 10.99, -9.99], [0.72, 11.3, -10.92], [0.48, 11.92, -11.92]], pads: [
+    [0.53, 12, -11.6, 1.36, -1.33, 0.14, 0.78, 0.06, 2],
+    [0.38, 12.06, -12.73, 1.02, -1.69, -0.02, 0.46, 0.18, 2],
+    [0.88, 11.81, -11.42, 0.95, -1.49, 0.2, 0.72, 0, 1],
+    [-0.14, 11.8, -10.83, 1, -2.45, 0.2, 0.72, 0, 2],
+  ] },
+  { thick: 0.09, line: [[0.86, 10.9, -9.45], [0.85, 11.35, -9.85], [0.83, 11.75, -10.2], [0.81, 12.2, -10.5]], pads: [
+    [0.81, 12.34, -10.55, 1.15, -1.8, 0.14, 0.72, 0.06, 2],
+  ] },
+];
+
+/** Those limbs and pads, in few triangles. `place` puts a point of the close drawing where the trunk of this one stands. */
+function windblownCrown(builder: Builder, trunk: number, tone: string, place: (at: Triple, limb: Triple) => Triple, axis: (height: number) => Triple, squeeze: number): void {
+  const washes = [['#33483a', '#3f5634', '#526838'], ['#2f4640', '#3a5240', '#4d6540']];
+  for (const { thick, line, pads } of LEANING_CROWN) {
+    // Three-sided, and bent as the close one is. It starts inside the trunk.
+    const [bark, ...rest] = line;
+    const heart = axis(bark[1]);
+    const points = [[(bark[0] + heart[0]) / 2, bark[1] - 0.06, (bark[2] + heart[2]) / 2] as Triple, ...rest].map((point) => new THREE.Vector3(...place(point, bark)));
+    const wood = (spots: THREE.Vector3[], girths: number[]): void => builder.grid(spots.map((point, step) => {
+      const along = spots[Math.min(spots.length - 1, step + 1)].clone().sub(spots[Math.max(0, step - 1)]).normalize();
+      const aside = along.clone().cross(new THREE.Vector3(0, 1, 0)).normalize();
+      const top = aside.clone().cross(along);
+      const girth = girths[step] * thick;
+      return Array.from({ length: 4 }, (_, side) => point.clone().addScaledVector(top, girth * Math.cos((side * Math.PI * 2) / 3)).addScaledVector(aside, -girth * Math.sin((side * Math.PI * 2) / 3)));
+    }), () => tone, () => trunk, { kind: KIND.BARK, tex: (step, side) => [step * 0.5, side * thick * 1.6, 0, 0.3] });
+    wood(points, [1.25, 0.86, 0.56, 0.2]);
+    const id = nextId();
+    pads.forEach(([x, y, z, size, way, tilt, deep, droop, light], index) => {
+      const random = seededRandom(Math.round(97 * (x + 3 * y + 7 * z)));
+      const centre = place([x, y, z], bark);
+      const ahead = Math.cos(way);
+      const across = Math.sin(way);
+      // One that lies beside its limb hangs on a fork of it. It leaves the limb a little before the place nearest to the pad.
+      const middle = new THREE.Vector3(...centre);
+      const spots = Array.from({ length: 31 }, (_, spot) => points[Math.floor(spot / 10)].clone().lerp(points[Math.min(3, Math.floor(spot / 10) + 1)], (spot % 10) / 10));
+      const nearest = spots.reduce((best, spot, k) => (spot.distanceTo(middle) < spots[best].distanceTo(middle) ? k : best), 0);
+      if (spots[nearest].distanceTo(middle) > 0.68) wood([spots[Math.max(4, nearest - 5)], middle], [0.46, 0.16]);
+      const round = needlePad(centre, size, size * deep * squeeze, 0.1, way);
+      // Blunt to windward and drawn out to lee, tilted and hanging as the close pad is (`windPad`).
+      const at = (px: number, py: number, pz: number): Triple => {
+        const out = px * ahead + pz * across;
+        const aside = pz * ahead - px * across;
+        const u = out * (1 + 0.17 * out);
+        const v = aside * (0.95 - 0.22 * out);
+        return round.at(u * ahead - v * across, 0.04 + py + (tilt * out - droop * Math.max(0, out) ** 2) / deep - 0.24 * aside * aside, u * across + v * ahead) as Triple;
+      };
+      softCap(builder, id, washes[(index + (y > 8 ? 1 : 0)) % 2][light], KIND.NEEDLE, { at, heart: round.heart }, way + 6 * random(), random, size > 1.12 ? 5 : 4);
+    });
+  }
+}
+
+/**
+ * One of the three old pines from across the lake: the trunk and every limb of the drawing you walk up to
+ * (beta/art/woods.ts), with its three or four pads of needles on each, so nothing jumps where the two change places.
+ *
+ * Outside the beta this is also the drawing you walk up to (`near`). There the trunk keeps to the line and the girth
+ * that the rules hold people off (`LANDMARK_FOOTPRINTS`), and only its limbs and needles come from the table. Up to
+ * `full` metres it has all its girth, and above that it thins.
+ */
+function farPine(builder: Builder, kind: keyof typeof OLD_PINES, near?: { spine: Triple[]; radius: number; full?: number }): (share: number) => Triple {
+  const { stem, radius, squeeze, limbs } = OLD_PINES[kind];
+  const stand = ([x, y, z]: Triple): Triple => [x, (y + LANDMARK_SUNK) * squeeze, z];
+  const line = near && new THREE.CatmullRomCurve3(near.spine.map((point) => new THREE.Vector3(...point)));
+  // Limbs leave the near trunk at the heights they leave the far one.
+  const bole = (share: number): Triple => {
+    const far = stand(stem(share));
+    if (!line) return far;
+    let low = 0;
+    let high = 1;
+    for (let halving = 0; halving < 14; halving += 1) {
+      const middle = (low + high) / 2;
+      if (line.getPoint(middle).y < far[1]) low = middle;
+      else high = middle;
+    }
+    return line.getPoint(low).toArray() as Triple;
+  };
+  const trunk = nextId();
+  // Umber at the foot, russet up the bole, cinnamon at the top.
+  const bark = ['#5c4030', '#6b4635', '#784d37', '#85553a', '#925e3d', '#9b643f'];
+  if (near) {
+    const start = builder.c.length;
+    builder.tube(near.spine, near.radius, bark[1], { steps: near.spine.length * 5, kind: KIND.BARK, id: trunk }, 8);
+    const top = near.spine[near.spine.length - 1][1];
+    const full = near.full ?? FULL;
+    const rings = line!.getSpacedPoints(near.spine.length * 5);
+    for (let corner = start; corner < builder.c.length; corner += 3) {
+      const height = Math.max(0, builder.p[corner + 1] / top);
+      builder.c[corner] *= 0.92 + 0.42 * height;
+      builder.c[corner + 1] *= 0.94 + 0.27 * height;
+      // A tube keeps one girth. Draw each ring in toward the middle, from `full` to the top.
+      const skin = new THREE.Vector3().fromArray(builder.p, corner);
+      const middle = rings.reduce((nearest, ring) => (ring.distanceToSquared(skin) < nearest.distanceToSquared(skin) ? ring : nearest));
+      const thin = THREE.MathUtils.clamp((middle.y - full) / (top - full), 0, 1);
+      skin.lerp(middle, TAPER * thin).toArray(builder.p, corner);
+    }
+  } else {
+    const steps = 6;
+    const sides = 5;
+    const skin = Array.from({ length: steps + 1 }, (_, ring) => {
+      const share = ring / steps;
+      const girth = radius * (1 - 0.77 * share + 0.39 * (1 - share) ** 15);
+      return Array.from({ length: sides + 1 }, (_unused, side) => new THREE.Vector3(...stand(reach3(stem(share), girth, (side / sides) * Math.PI * 2, share === 0 ? -0.4 : 0))));
+    });
+    // The strike charred all but the east side of the struck pine.
+    const charred = (side: number): boolean => kind === 'struck_pine' && Math.cos(((side + 0.5) / sides) * Math.PI * 2 + 0.12) < 0.34;
+    builder.grid(skin, (ring, side) => (charred(side) ? (ring % 2 ? WILD.charGrey : WILD.char) : bark[Math.floor((ring / steps) * bark.length)]), () => trunk, {
+      kind: KIND.BARK,
+      // The grain of the leaning one runs up its stem. On the others it still lies across.
+      ...(kind === 'leaning_pine' && { tex: (ring: number, side: number): [number, number, number, number] => [(ring / steps) * 6.4, side * radius * 0.83, 0, 0.3] }),
+    });
+  }
+  if (kind === 'leaning_pine') {
+    // Its limbs and pads are the close ones, moved over by as much as the near trunk stands beside the far one.
+    const { height } = OLD_PINES.leaning_pine;
+    const place = (point: Triple, limb: Triple): Triple => {
+      const at = stand(point);
+      if (!line) return at;
+      const [here, there] = [bole(limb[1] / height), stand(stem(limb[1] / height))];
+      return [at[0] + here[0] - there[0], at[1], at[2] + here[2] - there[2]];
+    };
+    windblownCrown(builder, trunk, bark[3], place, (at) => stem(at / height) as Triple, squeeze);
+    return bole;
+  }
+  const washes = [['#374c33', '#425a32'], ['#33493a', '#3d543e']];
+  limbs.forEach(([share, bearing, length, lift, light, fill]) => {
+    const root = bole(share);
+    const id = nextId();
+    const wash = washes[Math.sin(bearing * 2.36 + stem(share)[1]) > 0.27 ? 1 : 0];
+    const thick = Math.min(0.062 + 0.036 * length, 0.56 * (near?.radius ?? radius) * (1 - 0.7 * share));
+    builder.beam(root, reach3(root, length * 0.92, bearing, lift * squeeze), thick, bark[3], { r2: 0.03, kind: KIND.BARK, id: trunk }, near ? 5 : 3);
+    // The limb sags, forks to both sides and turns up at its tip, as it does close by (`spray` in beta/art/woods.ts).
+    const skew = 0.39 * Math.sin(bearing * 1.73 + length * 0.67);
+    const joint = reach3(root, length * 0.47, bearing + 0.12 + skew * 0.34, (lift * 0.44 - 0.16 + skew * 0.27) * squeeze);
+    const elbow = reach3(root, length * 0.75, bearing - 0.06 + skew * 0.21, (lift * 0.56 - 0.11 + skew * 0.19) * squeeze);
+    for (const side of [-1, 1]) {
+      const along = (0.11 + side * (0.07 + 0.2 * skew)) / 0.28;
+      const fork: Triple = [joint[0] + (elbow[0] - joint[0]) * along, joint[1] + (elbow[1] - joint[1]) * along, joint[2] + (elbow[2] - joint[2]) * along];
+      const end = reach3(fork, (0.43 + 0.12 * side * skew) * length, bearing + side * (1.04 + skew), (lift * 0.36 + 0.19 + side * skew) * squeeze);
+      needleCloud(builder, end, (0.3 * length + 0.19) * fill, wash[light], bearing + side * 0.76, id);
+    }
+    needleCloud(builder, reach3(root, length, bearing, lift * squeeze), (0.3 * length + 0.3) * fill, wash[light], bearing, id);
+    if (skew > -0.19) needleCloud(builder, [joint[0], joint[1] + 0.06, joint[2]], (0.19 * length + 0.21) * fill, wash[light], bearing, id);
+  });
+  return bole;
+}
+
+/** The pines used to draw their limbs from the landmark's own dice. Roll the same number, so every chip, splinter
+ * and stone that comes after them still lies where the rules know it. */
+function skip(random: () => number, rolls: number): void {
+  for (let roll = 0; roll < rolls; roll += 1) random();
+}
+
+/** A fallen pine: a tube of a trunk along `spine` and the bare limbs still on it. */
+function deadPine(builder: Builder, spine: Triple[], radius: number, random: () => number, detail: boolean, from: number, limbs: number, tone: string = PAL.bark): void {
+  builder.tube(spine, radius, tone, { steps: detail ? spine.length * 5 : spine.length * 2, kind: KIND.BARK }, detail ? 8 : 6);
   const curve = new THREE.CatmullRomCurve3(spine.map((point) => new THREE.Vector3(...point)));
-  const limbs = options.limbs ?? (detail ? 9 : 5);
-  const from = options.from ?? 0.45;
-  const tones = [PAL.pineDark, PAL.pine, '#567264', PAL.pineDark];
   for (let limb = 0; limb < limbs; limb += 1) {
     const share = from + (limb / limbs) * (0.98 - from);
     const at = curve.getPoint(share);
     const angle = limb * 2.4 + random() * 0.6;
     const reach = (2.6 - share * 1.6) * (0.8 + random() * 0.4);
     const tip: Triple = [at.x + Math.cos(angle) * reach, at.y + 0.3 + random() * 0.3, at.z + Math.sin(angle) * reach];
-    builder.beam([at.x, at.y, at.z], tip, radius * 0.22, PAL.bark, { r2: 0.03, kind: KIND.BARK }, 5);
-    if (options.dead) continue;
-    // A white pine's boughs: ragged, layered clumps along the limb, the biggest past its middle, lifted at the tip.
-    builder.sphere(0.85 + reach * 0.3, tones[limb % 4], { pos: [tip[0], tip[1] + 0.15, tip[2]], scale: [1.35, 0.6, 1.1], rot: [(random() - 0.5) * 0.3, angle, (random() - 0.5) * 0.3], kind: KIND.NEEDLE }, detail ? 8 : 6);
-    if (!detail) continue;
-    builder.sphere(0.7 + reach * 0.25, tones[(limb + 1) % 4], { pos: [at.x + (tip[0] - at.x) * 0.6, tip[1] - 0.15, at.z + (tip[2] - at.z) * 0.6], scale: [1.3, 0.55, 1.1], rot: [0, angle + 0.6, 0.15], kind: KIND.NEEDLE }, 7);
-    builder.sphere(0.45 + reach * 0.15, tones[(limb + 2) % 4], { pos: [tip[0] + Math.cos(angle) * 0.6, tip[1] + 0.45, tip[2] + Math.sin(angle) * 0.6], scale: [1.2, 0.6, 1], rot: [0, angle - 0.4, 0], kind: KIND.NEEDLE }, 6);
+    builder.beam([at.x, at.y, at.z], tip, radius * 0.22, tone, { r2: 0.03, kind: KIND.BARK }, 5);
   }
 }
 
@@ -949,20 +1175,48 @@ export const WILDS: Partial<Record<LandmarkKind, LandmarkBuilder>> = {
     for (const [x, z, r] of [[0, 0, 1.6], [-1.4, 0.6, 1.1], [1.1, -0.9, 0.9], [-0.6, -1.3, 0.8]]) builder.sphere(r, WILD.scorch, { pos: [x, -0.02, z], scale: [1.3, 0.04, 1], rot: [0, x, 0], flat: true, kind: KIND.PLAIN }, detail ? 10 : 6);
     // The standing half: a trunk split down its middle, its open face pale, the crown on one side.
     const spine: Triple[] = [[0, -0.4, 0], [0.15, 3, 0], [0.4, 7, 0.1], [0.8, 11, 0.2], [1.1, 13.5, 0.3]];
-    oldPine(builder, spine, 0.42, random, detail, { from: 0.55, limbs: detail ? 8 : 4 });
-    builder.box(0.05, 7.5, 0.55, WILD.blaze, { pos: [-0.38, 3.6, 0], rot: [0, 0, 0.03], kind: KIND.WOOD });
+    const pine = farPine(builder, 'struck_pine', detail ? { spine, radius: 0.42 } : undefined);
+    skip(random, 5 * (detail ? 8 : 4));
+    const girth = (y: number): number => 1 - TAPER * THREE.MathUtils.clamp((y - FULL) / (spine[4][1] - FULL), 0, 1);
+    // The pale cut winds up the burnt side, close against the wood. Up to head height it is a plank of the same shape
+    // as ever in the drawing the rules measure (`LANDMARK_FOOTPRINTS`).
+    if (detail) builder.box(0.05, 2.75, 0.55, WILD.blaze, { pos: [-0.309, 1.225, 0], rot: [0, 0, 0.03], kind: KIND.WOOD });
+    const cut = Array.from({ length: 8 }, (_, step) => {
+      const share = detail ? 0.2 + 0.055 * step : 0.05 + 0.11 * step;
+      const at = pine(share);
+      const out = detail ? 0.45 * girth(at[1])
+        : OLD_PINES.struck_pine.radius * (1.04 - 0.77 * share + 0.39 * (1 - share) ** 15);
+      const middle = detail ? Math.PI - 0.06 * step : 2.64 + 0.33 * Math.sin(share * 15);
+      return [-1, 0, 1].map((side) => new THREE.Vector3(...reach3(at, out, middle + side * (0.42 + 0.08 * Math.cos(step * 2)), 0)));
+    });
+    builder.grid(cut, () => WILD.blaze, nextId, { kind: KIND.WOOD });
     // The torn half, down on the rock, splintered end toward the trunk, its dead crown out over the water.
     const torn: Triple[] = [[-0.7, 0.5, 0.2], [-3, 0.6, 0.8], [-6.5, 0.7, 1.5], [-9, 0.9, 2.2]];
-    oldPine(builder, torn, 0.32, random, detail, { from: 0.5, limbs: detail ? 6 : 3, dead: true });
-    if (!detail) return;
+    deadPine(builder, torn, 0.32, random, detail, 0.5, detail ? 6 : 3, WILD.char);
+    if (!detail) {
+      // From across the lake: the torn top, and the dead limbs still out on the burnt side.
+      for (let splinter = 0; splinter < 4; splinter += 1) {
+        const foot = reach3(pine(0.93), 0.2, splinter * 1.7, 0);
+        builder.beam(foot, [foot[0] - 0.2 - 0.13 * splinter, foot[1] + 1.7 - 0.24 * splinter, foot[2] + 0.3 * Math.cos(splinter * 1.7)], 0.11, splinter % 2 ? WILD.char : WILD.blaze, { r2: 0.01, kind: KIND.WOOD }, 3);
+      }
+      for (let limb = 0; limb < 4; limb += 1) {
+        const foot = pine(0.26 + 0.13 * limb);
+        const bearing = 2.89 + 0.29 * Math.sin(limb);
+        const knee = reach3(foot, 0.7, bearing, 0.25);
+        builder.beam(foot, knee, 0.11, WILD.char, { r2: 0.07, kind: KIND.BARK }, 3);
+        builder.beam(knee, reach3(knee, 0.55, bearing + 0.3, 0.6), 0.07, WILD.char, { r2: 0.01, kind: KIND.BARK }, 3);
+      }
+      return;
+    }
     for (let splinter = 0; splinter < 6; splinter += 1) {
-      builder.cone(0.06, 0.9 + random() * 0.8, WILD.blaze, { pos: [-0.3 + random() * 0.4, 7.6 + random() * 0.6, -0.2 + random() * 0.4], rot: [(random() - 0.5) * 0.4, 0, (random() - 0.5) * 0.4], kind: KIND.WOOD }, 4);
+      builder.cone(0.06, 0.9 + random() * 0.8, WILD.blaze, { pos: [-0.06 + random() * 0.3, 7.6 + random() * 0.6, -0.2 + random() * 0.4], rot: [(random() - 0.5) * 0.4, 0, (random() - 0.5) * 0.4], kind: KIND.WOOD }, 4);
     }
     // The scorch: a dark spiral down the bark, and the ring of sitting stones round the foot.
     for (let turn = 0; turn < 14; turn += 1) {
       const y = 7 - turn * 0.5;
       const angle = turn * 0.7;
-      builder.box(0.12, 0.55, 0.05, WILD.char, { pos: [Math.cos(angle) * 0.44 + 0.1, y, Math.sin(angle) * 0.44], rot: [0, -angle, 0.4], flat: true, kind: KIND.PLAIN });
+      const at: Triple = y > 2.4 ? pine((y / OLD_PINES.struck_pine.squeeze - LANDMARK_SUNK) / OLD_PINES.struck_pine.height) : [0.1, y, 0];
+      builder.box(0.12, 0.55, 0.05, WILD.char, { pos: reach3(at, 0.44 * girth(y), angle, 0), rot: [0, -angle, 0.4], flat: true, kind: KIND.PLAIN });
     }
     for (let stone = 0; stone < 7; stone += 1) {
       const angle = (stone / 7) * Math.PI * 2 + 0.4;
@@ -970,51 +1224,19 @@ export const WILDS: Partial<Record<LandmarkKind, LandmarkBuilder>> = {
     }
   },
 
-  /** Boom Bay: the drive's boom timbers, squared and bleached, chained end to end along the bar, the rusted spool of cable half in the gravel, a coffee can on it. */
-  boom_logs: (builder, detail) => {
-    const random = seededRandom(13);
-    const timbers = detail ? 7 : 4;
-    let at: Triple = [-14, 0.32, 1];
-    for (let timber = 0; timber < timbers; timber += 1) {
-      const angle = -0.25 + timber * 0.12 + (random() - 0.5) * 0.15;
-      const next: Triple = [at[0] + Math.cos(angle) * 4.2, 0.3 + (timber % 2) * 0.06, at[2] - Math.sin(angle) * 4.2];
-      builder.beam(at, next, 0.4, timber % 2 ? WILD.boom : WILD.boomDark, { r2: 0.36, kind: KIND.DRIFT }, detail ? 6 : 4);
-      if (detail) {
-        builder.torus(0.14, 0.035, PAL.rustDark, { pos: [next[0], 0.72, next[2]], rot: [Math.PI / 2, 0, angle], kind: KIND.METAL }, 8);
-        builder.torus(0.14, 0.035, PAL.rust, { pos: [next[0] + 0.14, 0.74, next[2]], rot: [0, angle, 0], kind: KIND.METAL }, 8);
-      }
-      at = next;
-    }
-    // Two strays thrown up the bar, crossed.
-    builder.beam([-6, 0.36, 4.5], [-1.5, 0.4, 6.2], 0.38, WILD.boom, { kind: KIND.DRIFT }, detail ? 6 : 4);
-    builder.beam([-3, 0.7, 7], [-4.5, 0.36, 3.2], 0.36, WILD.boomDark, { kind: KIND.DRIFT }, detail ? 6 : 4);
-    builder.beam([-9.5, 0.36, 5.5], [-7, 0.38, 8.8], 0.36, WILD.boomDark, { kind: KIND.DRIFT }, detail ? 6 : 4);
-    // The cable spool, on its side and half in the gravel.
-    builder.cyl(0.95, 0.95, 0.12, WILD.log, { pos: [4, 0.5, 4], rot: [Math.PI / 2, 0, 0.3], kind: KIND.WOOD }, 14);
-    builder.cyl(0.95, 0.95, 0.12, WILD.log, { pos: [4, 0.5, 5.2], rot: [Math.PI / 2, 0, 0.3], kind: KIND.WOOD }, 14);
-    builder.cyl(0.62, 0.62, 1.1, PAL.rust, { pos: [4, 0.5, 4.6], rot: [Math.PI / 2, 0, 0.3], kind: KIND.METAL }, 14);
-    if (!detail) return;
-    for (let turn = 0; turn < 6; turn += 1) builder.torus(0.64, 0.035, PAL.rustDark, { pos: [4, 0.5, 4.15 + turn * 0.18], kind: KIND.METAL }, 14);
-    builder.tube([[4.6, 0.3, 4.8], [6, 0.08, 5.5], [7.5, 0.05, 4.4], [8.6, -0.3, 3.2]], 0.03, PAL.rustDark, { kind: KIND.METAL, steps: 16 }, 4);
-    builder.cyl(0.08, 0.08, 0.16, '#8c3a2e', { pos: [4, 1.55, 4.6], kind: KIND.METAL }, 8);
-    builder.torus(0.11, 0.03, PAL.rust, { pos: [4.2, 1.48, 4.2], rot: [Math.PI / 2, 0, 0.4], kind: KIND.METAL }, 8);
-    // A boom chain dragged up the gravel, and the stakes the boom was tied to.
-    const chain: Triple[] = [[-12.3, 0.25, 1], [-13.5, 0.05, 1.8], [-14.4, 0.05, 3.3]];
-    for (let link = 0; link < 9; link += 1) {
-      const share = link / 8;
-      const index = Math.min(1, Math.floor(share * 2));
-      const local = share * 2 - index;
-      const [a, b] = [chain[index], chain[index + 1]];
-      builder.torus(0.09, 0.025, PAL.rustDark, { pos: [a[0] + (b[0] - a[0]) * local, 0.07, a[2] + (b[2] - a[2]) * local], rot: [link % 2 ? Math.PI / 2 : 0, 0.6, 0], kind: KIND.METAL }, 6);
-    }
-    for (const [x, z] of [[-14.6, 3.6], [9, -1.2]]) builder.beam([x, -0.3, z], [x + 0.1, 1.1, z], 0.12, PAL.woodDark, { kind: KIND.WOOD }, 5);
-  },
+  boom_logs: boomLogs,
 
   /** A white pine on a flat rock with a fresh axe blaze at chest height: the bark cut away to the pale wood, chips on the rock under it. */
   blaze: (builder, detail) => {
     const random = seededRandom(5);
     const spine: Triple[] = [[0, -0.4, 0], [0.1, 4, 0], [0.4, 9, 0.1], [0.7, 13, 0.1], [0.9, 15.5, 0.2]];
-    oldPine(builder, spine, 0.34, random, detail, { from: 0.4 });
+    const crown = farPine(builder, 'blaze', detail ? { spine, radius: 0.34 } : undefined)(1);
+    skip(random, 5 * (detail ? 9 : 5));
+    // Its leader broke once. The top has grown on to one side.
+    const top = nextId();
+    needleCloud(builder, reach3(crown, 0.64, 0.18, 0.16), 1.2, '#3a4f32', 0.18, top);
+    needleCloud(builder, reach3(crown, 1.5, 0.23, -0.1), 0.82, '#3a4f32', 0.18, top);
+    needleCloud(builder, reach3(crown, 0.42, 2.9, 0.02), 0.62, '#3a4f32', 2.9, top);
     builder.box(0.42, 0.8, 0.1, WILD.blaze, { pos: [0.02, 1.45, -0.3], rot: [0.02, 0, 0], kind: KIND.WOOD, glow: 0.25 });
     builder.box(0.3, 0.45, 0.08, WILD.blaze, { pos: [0.04, 0.7, -0.31], kind: KIND.WOOD, glow: 0.2 });
     if (!detail) return;
@@ -1207,7 +1429,9 @@ export const WILDS: Partial<Record<LandmarkKind, LandmarkBuilder>> = {
   leaning_pine: (builder, detail) => {
     const random = seededRandom(23);
     const spine: Triple[] = [[0, -0.3, 0], [0.2, 2.5, -1.2], [0.4, 5.5, -3.6], [0.7, 8.6, -6.8], [1.0, 11.2, -9.6]];
-    oldPine(builder, spine, 0.48, random, detail, { from: 0.5 });
+    // The bough with Tom's paddle on it goes into the trunk 6.2 m up (look/crossing-shore.ts), so it is thick that far.
+    farPine(builder, 'leaning_pine', detail ? { spine, radius: 0.48, full: 6.4 } : undefined);
+    skip(random, 5 * (detail ? 9 : 5));
     for (let root = 0; root < (detail ? 8 : 4); root += 1) {
       const angle = Math.PI * 0.2 + (root / 8) * Math.PI * 1.6;
       builder.tube([[0, 0.25, 0], [Math.cos(angle) * 0.9, 0.35, Math.sin(angle) * 0.9 + 0.3], [Math.cos(angle) * 2, -0.1, Math.sin(angle) * 1.8 + 0.6]], 0.11, PAL.bark, { kind: KIND.BARK, steps: 8 }, 5);

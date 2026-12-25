@@ -82,6 +82,40 @@ describe('hero windows', () => {
     expect(after.w).toBeGreaterThan(before.w + 100);
   });
 
+  it('project the floats and mast at their own depths, keeping the pen margin on each side', () => {
+    const view = camera();
+    const stern = box(0, 0, 6, 0.6);
+    const mast = box(0, 2.1, -1, 0.4);
+    const port = box(-2, 0, 0);
+    const starboard = box(2, 0, 0);
+    const parts = [stern, mast, port, starboard];
+    const canoe = new THREE.Group().add(...parts);
+    const margin = heroMargin(HEIGHT);
+    for (const angle of [0, 0.2, -0.4, 1.3]) {
+      canoe.rotation.y = angle;
+      canoe.updateMatrixWorld();
+      const window = heroWindow(canoe, view, WIDTH, HEIGHT, margin)!;
+      const pieces = parts.map((part) => heroWindow(part, view, WIDTH, HEIGHT, 0)!);
+      expect(window.x).toBe(Math.min(...pieces.map((p) => p.x)) - margin);
+      expect(window.y).toBe(Math.min(...pieces.map((p) => p.y)) - margin);
+      expect(window.x + window.w).toBe(Math.max(...pieces.map((p) => p.x + p.w)) + margin);
+      expect(window.y + window.h).toBe(Math.max(...pieces.map((p) => p.y + p.h)) + margin);
+    }
+  });
+
+  it('include the exact near-plane cut of a part without stretching its neighbours toward the eye', () => {
+    const view = camera();
+    const crossing = box(0.07, 0, 9.7, 0.1);
+    const back = box(-2, 0, 0);
+    const behind = box(4, 0, 12);
+    const hero = new THREE.Group().add(crossing, back, behind);
+    hero.updateMatrixWorld();
+    const window = heroWindow(hero, view, WIDTH, HEIGHT, 0)!;
+    const edge = new THREE.Vector3(0.12, 0, 10 - view.near).project(view);
+    expect(window.x + window.w).toBe(Math.ceil((edge.x + 1) * WIDTH / 2));
+    expect(window.x).toBe(heroWindow(back, view, WIDTH, HEIGHT, 0)!.x);
+  });
+
   it('join windows that overlap and keep apart those that do not', () => {
     const apart = heroWindows([box(-4, 0, 0), box(4, 0, 0)], camera(), WIDTH, HEIGHT, 10);
     expect(apart.length).toBe(2);
@@ -156,10 +190,10 @@ describe('material twins', () => {
     expect(inkMaterial.defines).toEqual({});
     expect(mirror.defines).toEqual({ MIRROR: 1 });
     expect(mirror.uniforms).toBe(inkMaterial.uniforms);
-    // The same GLSL also draws cutaway scenery, tree crowns and foliage. Neither hero variant
+    // The same GLSL also draws cutaways, trails, animal tracks and foliage. Neither hero variant
     // defines those flags. Only omit entire, unbranched blocks that both compile out.
     const source = inkMaterial.fragmentShader
-      .replace(/#ifdef (?:UNDERGROWTH|DEPOT)\n[^#]*#endif/g, '')
+      .replace(/#ifdef (?:UNDERGROWTH|DEPOT|BOUGHS|TREELINE|TRAIL|ANIMAL)\n[^#]*#endif/g, '')
       .replace(/#if defined\((?:CUTAWAY|CANOPY)\) && !defined\(MIRROR\)\n[^#]*#endif/g, '');
     const guarded = source.slice(source.indexOf('#ifdef MIRROR'), source.indexOf('#endif', source.indexOf('#ifdef MIRROR')));
     expect(source.indexOf('#ifdef MIRROR')).toBeGreaterThan(0);

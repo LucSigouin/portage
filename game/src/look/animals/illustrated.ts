@@ -4,27 +4,31 @@
 import * as THREE from 'three';
 import { Brush } from '../art/brush.ts';
 import * as wildlife from '../art/wildlife.js';
-import type { PieceOptions } from '../b2/geo.js';
-import { wake } from './beasts.ts';
+import { nextId, type PieceOptions } from '../b2/geo.js';
+import { beaverWake, wake } from './beasts.ts';
 import { betaWildlife } from '../../beta/wildlife.ts';
 import { wings } from './birds.ts';
 import type { ModelName } from './habits.ts';
 import { buildModel, Parts } from './rig.ts';
+import { markWater, mirrored, ripples, splash } from './ripples.ts';
 import type { Model } from './rig.ts';
 
 const flight: Partial<Record<keyof typeof wildlife, Parameters<typeof wings>[1]>> = {
   loon: {
+    posture: 'diver',
     shoulder: [0.09, 0.09, -0.1],
     inner: 0.26,
     outer: 0.3,
     chord: 0.19,
     colour: '#1d3542',
-    hand: '#192937',
+    hand: '#385166',
     tip: '#192937',
     tipShare: 0,
   },
   heron: {
-    shoulder: [0.08, 0.82, -0.06],
+    posture: 'wader',
+    fingers: 5,
+    shoulder: [0.08, 0.81, 0.055],
     inner: 0.36,
     outer: 0.44,
     chord: 0.32,
@@ -34,6 +38,7 @@ const flight: Partial<Record<keyof typeof wildlife, Parameters<typeof wings>[1]>
     tipShare: 0.35,
   },
   gull: {
+    posture: 'gull',
     shoulder: [0.06, 0.25, -0.04],
     inner: 0.27,
     outer: 0.34,
@@ -48,9 +53,9 @@ const flight: Partial<Record<keyof typeof wildlife, Parameters<typeof wings>[1]>
     inner: 0.09,
     outer: 0.11,
     chord: 0.08,
-    colour: '#697887',
-    hand: '#52677b',
-    tip: '#354053',
+    colour: '#7d8c9a',
+    hand: '#526075',
+    tip: '#343e52',
     tipShare: 0,
   },
   raven: {
@@ -88,15 +93,29 @@ export function illustratedModel(name: ModelName): Model | undefined {
   const size = species === 'gull' || species === 'raven' || species === 'jay' ? 0.01 : 1;
   const facing = new THREE.Matrix4().makeScale(-size, size, -size);
   const parts = new Parts();
+  const mantle = species === 'gull' || species === 'heron' ? nextId() : undefined;
   wildlife[species]((joint, parent, [x, y, z], draw) => {
     parts.add(joint, parent, [-size * x, size * y, -size * z], (builder) => {
       builder.root = facing;
       draw(builder);
     });
-  });
+  }, mantle);
   const wing = flight[species];
-  if (wing) wings(parts, wing, true);
+  if (wing) wings(parts, wing, true, mantle);
+  if (species === 'heron') {
+    ripples(parts, ['L', 'R'], [0.014, 0.018], [
+      [0, 0.0105, '#6b4a35'],
+      [0.12, 0.0105, '#75533a'],
+      [0.25, 0.015, '#7a553c'],
+      [0.36, 0.014, '#6f5a4c'],
+      [0.5, 0.018, '#66727c'],
+      [0.62, 0.03, '#6f8aa2'],
+    ]);
+    mirrored(parts, 10, 2, 2);
+    splash(parts);
+  }
   if (species === 'otter') wake(parts, 'front', [0, 0, -0.45], 1.6, 0.4);
-  if (species === 'beaver') wake(parts, 'body', [0, 0, -0.5], 2.2, 0.45);
-  return buildModel(name, 527, parts.specs, FeatherBrush);
+  if (species === 'beaver') beaverWake(parts);
+  if (species === 'beaver' || species === 'otter' || species === 'gull') mirrored(parts, species === 'beaver' ? 3 : 8, 1);
+  return markWater(buildModel(name, 527, parts.specs, FeatherBrush));
 }

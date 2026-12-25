@@ -1,4 +1,5 @@
-import { betaLandmark } from '../beta/landmarks.ts';
+import { inkMaterial } from './b2/palette.js';
+import { betaLandmark, betaLandmarkInk } from '../beta/landmarks.ts';
 /**
  * Landmarks: the big things that name an island. Each kind is one mesh in
  * B2's hand, built round the origin (ground at y = 0, front toward -z) and
@@ -46,6 +47,10 @@ export function registerLandmark(kind: LandmarkKind, build: LandmarkBuilder): vo
     built.dispose();
   }
   geometries.delete(kind);
+}
+
+export function landmarkInk(kind?: LandmarkKind) {
+  return kind && import.meta.env?.MODE === 'beta' ? betaLandmarkInk(kind) : inkMaterial;
 }
 
 const geometries = new Map<LandmarkKind, THREE.BufferGeometry>();

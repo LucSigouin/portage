@@ -34,7 +34,7 @@ it('packs each tapered otter slide against its own visible bank, including the s
     for (let i = 0; i < geometry.drawRange.count; i += 3) {
       const id = aInfo.getX(i);
       const points = [vertex(i), vertex(i + 1), vertex(i + 2)];
-      if (aInfo.getZ(i) !== KIND.SOIL) {
+      if (aInfo.getZ(i) !== KIND.SLIDE) {
         if (!bits.has(id)) bits.set(id, []);
         bits.get(id)!.push(...points.map(groundGap));
         continue;

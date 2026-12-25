@@ -16,25 +16,35 @@ export const SLATE = '#354353';
 type Section = [height: number, halfWidth: number, depth: number, z?: number, x?: number];
 type Cut = {
   glow?: number;
+  /** Integer part selects a garment pattern, fraction varies its fibres. */
+  seed?: number;
   id?: number;
   sides?: number;
-  open?: boolean;
+  open?: boolean | 'end';
   kind?: MaterialKind;
   bend?: (point: THREE.Vector3, across: number, ahead: number, row: number) => void;
 };
 
 /** Sew rings together with shared normals across the last seam. Separate end caps keep the edge crisp. */
 export function loft(b: Builder, colour: string, sections: Section[], cut: Cut = {}): number {
-  const n = cut.sides ?? 16;
+  const n = cut.sides ?? 24;
   const positions: number[] = [];
   const index: number[] = [];
   const point = new THREE.Vector3();
+  // Each column of knitting follows its own meridian over the slouch.
+  // The band and crown both start at their lower edge.
+  const yarn: number[] | undefined = cut.kind === KIND.KNIT ? [] : undefined;
   sections.forEach(([y, width, depth, z = 0, x = 0], row) => {
     for (let i = 0; i < n; i++) {
       const a = 2 * Math.PI * i / n;
       const s = Math.sin(a), c = Math.cos(a);
       point.set(x + s * width, y, z + c * depth);
       cut.bend?.(point, s, c, row);
+      if (yarn) {
+        const prev = positions.length - 3 * n;
+        const run = row ? yarn[prev + 1] + Math.hypot(point.x - positions[prev], point.y - positions[prev + 1], point.z - positions[prev + 2]) : y;
+        yarn.push(s * width, run, c * width);
+      }
       positions.push(point.x, point.y, point.z);
       if (row > 0) {
         const left = (row - 1) * n + i, right = (row - 1) * n + (i + 1) % n;
@@ -42,8 +52,9 @@ export function loft(b: Builder, colour: string, sections: Section[], cut: Cut =
       }
     }
   });
-  for (const row of cut.open ? [] : [0, sections.length - 1]) {
+  for (const row of cut.open === 'end' ? [0] : cut.open ? [] : [0, sections.length - 1]) {
     const first = positions.length / 3;
+    if (yarn) yarn.push(...yarn.slice(row * n * 3, (row + 1) * n * 3));
     positions.push(...positions.slice(row * n * 3, (row + 1) * n * 3));
     for (let i = 1; i < n - 1; i++) {
       if (row === 0) index.push(first, first + i + 1, first + i);
@@ -52,12 +63,13 @@ export function loft(b: Builder, colour: string, sections: Section[], cut: Cut =
   }
   const shape = new THREE.BufferGeometry();
   shape.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  if (yarn) shape.setAttribute('tex', new THREE.Float32BufferAttribute(yarn, 3));
   shape.setIndex(index);
   shape.computeVertexNormals();
-  return b.add(shape, colour, { id: cut.id, glow: cut.glow, kind: cut.kind ?? KIND.CLOTH, flat: true, axis: 1 });
+  return b.add(shape, colour, { id: cut.id, seed: cut.seed, glow: cut.glow, kind: cut.kind ?? KIND.CLOTH, flat: true, axis: 1 });
 }
 
-export function oval(b: Builder, colour: string, pos: Triple, scale: Triple, id?: number, rot?: Triple, sides = 8): number {
+export function oval(b: Builder, colour: string, pos: Triple, scale: Triple, id?: number, rot?: Triple, sides = 10): number {
   return b.sphere(1, colour, { pos, scale, id, rot, flat: true, kind: KIND.PLAIN }, sides);
 }
 
@@ -66,18 +78,45 @@ export function line(b: Builder, colour: string, points: Triple[], radius: numbe
   b.tube(points, radius, colour, { id, steps: Math.max(4, points.length * 2), kind: KIND.PLAIN, flat: true }, 5);
 }
 
-/** A cut strip on a coat or the two edges of a loose scarf. Give both edges in the same order. */
-function panel(b: Builder, colour: string | ((row: number) => string), edges: [Triple, Triple][], id: number): void {
-  b.grid(edges.map(row => row.map(p => new THREE.Vector3(...p))), typeof colour === 'string' ? () => colour : colour, () => id, { kind: KIND.CLOTH });
-}
-
 /** A belt or placket that stays the same width on a sloping surface. */
-export function ribbon(b: Builder, colour: string | ((row: number) => string), path: Triple[], width: number, id: number): void {
+export function ribbon(b: Builder, colour: string | readonly string[], path: Triple[], width: number, id: number): void {
+  const woven = typeof colour !== 'string';
   const edges = path.map(([x, y, z], i): [Triple, Triple] => {
     const a = path[Math.max(0, i - 1)], c = path[Math.min(path.length - 1, i + 1)];
     const dx = c[0] - a[0], dy = c[1] - a[1];
     const k = 0.5 * width / Math.hypot(dx, dy);
     return [[x + dy * k, y - dx * k, z], [x - dy * k, y + dx * k, z]];
   });
-  panel(b, colour, edges, id);
+  // Measure warp along a bending scarf from the fringe to the shoulder.
+  const along = new Array<number>(path.length).fill(0);
+  if (woven) for (let i = path.length - 2; i >= 0; i--) {
+    const [x, y, z] = path[i], next = path[i + 1];
+    along[i] = along[i + 1] + Math.hypot(x - next[0], y - next[1], z - next[2]);
+  }
+  // Roll a pair of folds into each hanging tail, easing out before
+  // the fringe so the cut edge stays attached to the tassels.
+  const strips = woven ? 3 : 1;
+  const points = edges.map(([a, c], row) => {
+    const left = new THREE.Vector3(...a), right = new THREE.Vector3(...c);
+    if (!woven) return [left, right];
+    const ridge = left.clone().lerp(right, .36), hollow = left.clone().lerp(right, .67);
+    const gather = Math.min(1, along[row] / .083);
+    ridge.z -= .01 * gather;
+    hollow.z += .003 * gather;
+    return [left, ridge, hollow, right];
+  });
+  const start = b.c.length;
+  b.grid(points, row => woven ? colour[row] : colour, () => id, {
+    kind: woven ? KIND.SASH : KIND.CLOTH,
+    tex: woven ? (row, side) => [(side / strips - .5) * width, along[row], width, 0] : undefined,
+  });
+  // Dye each row of the scarf uniformly across the folds. The grid's
+  // usual per-cell variation would leave checks in the knitting.
+  if (woven) {
+    const dye = new THREE.Color();
+    for (let row = 0; row < colour.length; row++) {
+      dye.set(colour[row]);
+      for (let i = 0; i < 6 * strips; i++) dye.toArray(b.c, start + (row * 6 * strips + i) * 3);
+    }
+  }
 }

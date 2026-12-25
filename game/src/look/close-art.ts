@@ -5,10 +5,12 @@
  * batches draws only its occupants. Empty batches cost no draw calls.
  */
 import * as THREE from 'three';
-import { canopyMaterial, cutawayMaterial, inkMaterial } from './b2/palette.js';
+import { paintBoughs } from './art/boughs.ts';
+import { canopyMaterial, paintedCanopyMaterial, cutawayMaterial, inkMaterial } from './b2/palette.js';
 import { KIND } from './b2/detail.js';
-import { treeScale } from './art/nature.js';
-import { drawNode, drawFlora } from './art/field.js';
+import { Builder } from './b2/geo.js';
+import { distantTree, treeScale } from './art/nature.js';
+import { drawNode, drawFlora, groundScale } from './art/field.js';
 import type { FieldNode, FieldFlora } from './art/field.js';
 import { nearGroundAt } from './ground.ts';
 import type { FloraKind } from './scatter.ts';
@@ -28,12 +30,12 @@ function shared(id: string, make: () => THREE.BufferGeometry): THREE.BufferGeome
 }
 
 export const closeNode = (id: FieldNode, spent: boolean): THREE.BufferGeometry =>
-  shared(id + (spent ? '.spent' : '.ready'), () => drawNode(id, spent));
+  shared(id + (spent ? '.spent' : '.ready'), () => drawNode(id, spent, true));
 
 export const closeFlora = (kind: FieldFlora, variant = 0): THREE.BufferGeometry =>
-  shared((kind === 'spruce' || import.meta.env?.MODE === 'beta') && variant ? kind + '.' + variant : kind, () => {
-    const geo = drawFlora(kind, variant);
-    if (import.meta.env?.MODE !== 'beta' || !variant) return geo;
+  shared(variant ? kind + '.' + variant : kind, () => {
+    const geo = drawFlora(kind, variant, true);
+    if (import.meta.env?.MODE !== 'beta' || !variant || (kind !== 'spruce' && kind !== 'birch')) return geo;
     // Carry the plate's seasonal washes onto the real foliage. Retain the
     // ground fits, trunks, gatherable states and existing levels of detail.
     const colour = geo.getAttribute('aColor'), info = geo.getAttribute('aInfo');
@@ -41,10 +43,9 @@ export const closeFlora = (kind: FieldFlora, variant = 0): THREE.BufferGeometry 
       const material = info.getZ(i);
       if (material !== KIND.LEAF && material !== KIND.NEEDLE) continue;
       const r = colour.getX(i), g = colour.getY(i), b = colour.getZ(i);
-      if (kind === 'birch' || kind === 'scrub') {
+      if (kind === 'birch') {
         colour.setXYZ(i, g * (variant === 1 ? 1.26 : 1.62), g * (variant === 1 ? .92 : .61), b * .5);
       } else if (kind === 'spruce' && variant % 2) colour.setXYZ(i, r * .83, g * 1.06, b * 1.46);
-      else if (kind === 'sedge') colour.setXYZ(i, g * 1.16, g, b * .75);
     }
     return geo;
   });
@@ -52,6 +53,9 @@ export const closeFlora = (kind: FieldFlora, variant = 0): THREE.BufferGeometry 
 export function disposeCloseArt(): void {
   for (const geometry of library.values()) geometry.dispose();
   library.clear();
+  const atlas = paintedCanopyMaterial.uniforms.tBoughs;
+  atlas.value?.dispose();
+  atlas.value = null;
 }
 
 type Source = (spent: boolean) => THREE.BufferGeometry;
@@ -70,11 +74,13 @@ const boxRim = rim.map(({ x, z }) => ({ x: Math.round(x), z: Math.round(z) }));
 // Half spans of the parts that bear on the ground, in the drawing's frame.
 // The wreck rests on its keel. The listing hull and the outboard overhang it.
 const supports: Partial<Record<NodeTypeId, [number, number]>> = {
+  message_bottle: [.285, .18],
   stone_outcrop: [1.22, 1.1],
   clay_bank: [1.15, 1.08],
   driftwood_pile: [1.3, .65],
   boat_wreck: [.24, 1.35],
   garden_bed: [1.18, .75],
+  junk_heap: [.89, .63],
   machinery: [.68, .66],
   shed: [1.1, 1.32],
 };
@@ -113,9 +119,8 @@ function fitNode(matrix: THREE.Matrix4, id: NodeTypeId, w: number, d: number): b
   return true;
 }
 
-// The small stone's decorative caps and the fern both grow on a broad,
-// flat patch of moss. Fit that patch once, on the triangles seen up close.
-// On a cliff or in water keep the rounded rock or shrub at the same spot.
+// The small stone, fern and flowers have a moss bed. Seat it once on the
+// triangles seen up close. Keep the simple drawing on cliffs or in water.
 function fitMoss(matrix: THREE.Matrix4, size: number): boolean {
   const x = matrix.elements[12], z = matrix.elements[14], y = nearGroundAt(x, z);
   matrix.elements[13] = y;
@@ -178,6 +183,7 @@ export class CloseArt {
     geometry.boundingSphere = source.boundingSphere;
     const ink = new THREE.InstancedBufferAttribute(new Float32Array(this.places.length * 4), 4);
     geometry.setAttribute('aInst', ink);
+    if (this.material === paintedCanopyMaterial) this.material.uniforms.tBoughs.value ??= paintBoughs();
     const mesh = new THREE.InstancedMesh(geometry, this.material, this.places.length);
     mesh.name = source.name;
     mesh.matrixAutoUpdate = false;
@@ -263,7 +269,16 @@ export function nodeDetail(mesh: THREE.InstancedMesh, id: NodeTypeId): CloseArt 
   const tall = id === 'apple_tree' || id === 'birch' || id === 'spruce';
   const support = supports[id];
   return new CloseArt(mesh, tall ? 64 : id === 'message_bottle' ? 24 : 43, (spent) => closeNode(id, spent), 1,
-    tall ? canopyMaterial : inkMaterial, support && ((matrix) => fitNode(matrix, id, ...support)));
+    tall ? paintedCanopyMaterial : inkMaterial, support && ((matrix) => fitNode(matrix, id, ...support)));
+}
+
+/** One shared drawing for each species and variant out to the middle shore. */
+export function middleTree(key: 'spruce' | 'pine' | 'birch', variant: number): THREE.BufferGeometry {
+  return shared(key + '.mid.' + variant, () => {
+    const builder = new Builder(300 + variant);
+    distantTree(builder, key, variant, false, 'island');
+    return builder.geometry();
+  });
 }
 
 /** Match the authored sizes at the existing scatter sites. The smallest
@@ -272,14 +287,18 @@ export function floraDetail(mesh: THREE.InstancedMesh, kind: FloraKind, variant:
   if (kind === 'reed') return null;
   const key = kind === 'boulder' && variant ? 'stone' : kind;
   if (key === 'spruce' || key === 'pine' || key === 'birch') {
-    return new CloseArt(mesh, 42, () => closeFlora(key, variant), treeScale(key, variant)[0], canopyMaterial);
+    // Carry the painted silhouettes to the next level of detail. The
+    // same instance data then continues into the coarse distance batch.
+    const mid = middleTree(key, variant);
+    for (const [name, attr] of Object.entries(mid.attributes)) mesh.geometry.setAttribute(name, attr);
+    mesh.geometry.boundingSphere = mid.boundingSphere;
+    mesh.computeBoundingSphere();
+    mesh.material = paintedCanopyMaterial;
+    paintedCanopyMaterial.uniforms.tBoughs.value ??= paintBoughs();
+    return new CloseArt(mesh, 42, () => closeFlora(key, variant), treeScale(key, variant)[0], paintedCanopyMaterial);
   }
-  const size = {
-    scrub: 0.74 + 0.22 * variant,
-    boulder: 0.65,
-    sedge: 0.72 + 0.19 * variant,
-    stone: 0.53 + 0.22 * variant,
-  }[key];
-  return new CloseArt(mesh, key === 'stone' ? 28 : 15, () => closeFlora(key, import.meta.env?.MODE === 'beta' && key !== 'stone' ? variant : 0), size,
-    key === 'stone' ? cutawayMaterial : inkMaterial, key === 'boulder' || key === 'scrub' ? fitMoss : undefined);
+  const size = key === 'stone' ? .53 + .22 * variant : key === 'boulder' ? .65 : groundScale(key, variant);
+  const material = key === 'stone' ? cutawayMaterial : key === 'sedge' ? canopyMaterial : inkMaterial;
+  const fit = key === 'stone' ? undefined : fitMoss;
+  return new CloseArt(mesh, key === 'stone' ? 28 : 15, () => closeFlora(key, key === 'stone' ? 0 : variant), size, material, fit);
 }

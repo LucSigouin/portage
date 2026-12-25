@@ -113,7 +113,9 @@ export async function startServer(port = null, { quiet = false } = {}) {
 
 /** One headless browser and one page. `gpu`: draw on the real graphics card. */
 export async function openBrowser({ gpu = true, width = 1280, height = 720 } = {}) {
-  const browser = await chromium.launch({ headless: true, args: gpu ? ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] : [] });
+  const args = ['--mute-audio'];
+  if (gpu) args.push('--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist');
+  const browser = await chromium.launch({ headless: true, args });
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
   const problems = { console: [], page: [], driver: new Set() };
   page.on('console', (message) => {

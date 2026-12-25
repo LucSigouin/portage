@@ -1,7 +1,7 @@
 /**
  * The side lake portages and the carry at The Gate, worn into the ground so a player sees where the carry goes.
  *
- * Each trail is one mesh, built once at load: no draw call per stretch of trail, eight at most, and only a trail within
+ * Each trail is one mesh, built once at load: no draw call per stretch of trail, ten at most, and only a trail within
  * the near ground's range is drawn (`ground.ts` shows and hides them with the tiles). What a trail is:
  *
  * - **The path**: a ribbon of bare packed earth, about a metre and a quarter wide, darker down its middle where the
@@ -18,129 +18,30 @@
 import { MAIN_CARRIES } from '../data/falls.ts';
 import { bypasses } from '../data/river.ts';
 import * as THREE from 'three';
-import { GATE_CARRY } from '../data/gate.ts';
+import { dryRows, trailEnds, trailSeed, trailRows, TRAIL_STEP, type TrailRow } from '../sim/trail-rows.ts';
+import { soilContact } from './soil-contact.ts';
+import { restStops, restFrame, RAIL_OFFSET } from '../sim/rest-stops.ts';
+export { dryRows, trailSeed, trailRows, TRAIL_HALF, TRAIL_STEP, TRAIL_WANDER, type TrailRow } from '../sim/trail-rows.ts';
 import { COUNTRY } from '../data/country.ts';
 import { HOURGLASS, FISH_BLAZE } from '../data/hourglass.ts';
-import type { LakePortage } from '../data/lakes.ts';
+
 import { KIND } from './b2/detail.js';
 import { THIN, nextId, rng } from './b2/geo.js';
 import { Brush } from './art/brush.ts';
 import { cairn, wayside } from './art/places/trail.js';
 import type { Triple } from './b2/geo.js';
-import { PAL } from './b2/palette.js';
+import { PAL, trailMaterial } from './b2/palette.js';
 
-/** Metres between the ribbon's rows. A quarter of the near ground's cell, so the ribbon bends with every fold of it. */
-export const TRAIL_STEP = 0.9;
-/** Half the path's width, metres, before it swells and narrows. */
-export const TRAIL_HALF = 0.62;
-/** How far the path wanders from the rules' line, metres at the most. */
-export const TRAIL_WANDER = 1.25;
 /** Over the ground as drawn: the middle, and the trampled edges. */
 export const TRAIL_LIFT = 0.05;
 const EDGE_LIFT = 0.035;
-/** The ribbon stops where the ground goes under the water. */
-const DRY = 0.04;
 /** The ribbon's columns across, as shares of the half width: trampled edge, earth, the worn middle, earth, trampled edge. */
 const ACROSS = [-1.69, -1.379, -0.983, -0.642, -0.277, 0.339, 0.713, 1.015, 1.324, 1.604] as const;
-const SOIL = ['#798340', '#909039', '#b2904f', '#c59654', '#ac763f', '#c99551', '#ae8845', '#96903a', '#69783f'];
+const SOIL = '#9e8158';
 /** A root worn smooth and grey-brown by boots. */
 const ROOT = '#76604f';
 
 type Height = (x: number, z: number) => number;
-
-/** One row of the ribbon: its middle, the way across, how wide. */
-export interface TrailRow {
-  x: number;
-  z: number;
-  /** Unit vector across the path, to its left looking along it. */
-  acrossX: number;
-  acrossZ: number;
-  half: number;
-  /** Metres along the trail. */
-  along: number;
-}
-
-/** At a corner of the rules' path the trail turns on a curve starting this far back along each leg (at most), metres. */
-const CORNER_REACH = 9;
-
-/**
- * Through the rules' corners: straight legs, each corner turned on a curve (a quadratic one with the corner as its
- * pull), so the trail never strays from the walkable band the rules keep round the path as a curve through every
- * corner would (Catmull-Rom bowed 7 m out on c-p1's sharp turn).
- */
-function curveThrough(path: readonly { x: number; z: number }[], step: number): { x: number; z: number }[] {
-  const dense: { x: number; z: number }[] = [path[0]];
-  const fine = step / 3;
-  const line = (from: { x: number; z: number }, to: { x: number; z: number }): void => {
-    const count = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.z - from.z) / fine));
-    for (let k = 1; k <= count; k += 1) dense.push({ x: from.x + ((to.x - from.x) * k) / count, z: from.z + ((to.z - from.z) * k) / count });
-  };
-  let from = path[0];
-  for (let index = 1; index < path.length - 1; index += 1) {
-    const [before, corner, after] = [path[index - 1], path[index], path[index + 1]];
-    const inLength = Math.hypot(corner.x - before.x, corner.z - before.z);
-    const outLength = Math.hypot(after.x - corner.x, after.z - corner.z);
-    const reach = Math.min(CORNER_REACH, inLength * 0.45, outLength * 0.45);
-    const start = { x: corner.x + ((before.x - corner.x) * reach) / inLength, z: corner.z + ((before.z - corner.z) * reach) / inLength };
-    const end = { x: corner.x + ((after.x - corner.x) * reach) / outLength, z: corner.z + ((after.z - corner.z) * reach) / outLength };
-    line(from, start);
-    const count = Math.max(2, Math.ceil((reach * 2) / fine));
-    for (let k = 1; k <= count; k += 1) {
-      const t = k / count;
-      const [a, b, c] = [(1 - t) * (1 - t), 2 * t * (1 - t), t * t];
-      dense.push({ x: a * start.x + b * corner.x + c * end.x, z: a * start.z + b * corner.z + c * end.z });
-    }
-    from = end;
-  }
-  line(from, path[path.length - 1]);
-  // Even steps along the curve.
-  const even: { x: number; z: number }[] = [dense[0]];
-  let carried = 0;
-  for (let index = 1; index < dense.length; index += 1) {
-    const [from, to] = [dense[index - 1], dense[index]];
-    const length = Math.hypot(to.x - from.x, to.z - from.z);
-    let at = step - carried;
-    while (at <= length) {
-      even.push({ x: from.x + ((to.x - from.x) * at) / length, z: from.z + ((to.z - from.z) * at) / length });
-      at += step;
-    }
-    carried = length - (at - step);
-  }
-  return even;
-}
-
-const smooth = (edge0: number, edge1: number, value: number): number => {
-  const t = Math.min(1, Math.max(0, (value - edge0) / (edge1 - edge0)));
-  return t * t * (3 - 2 * t);
-};
-
-/** The rows of one trail's ribbon, the whole length of it, wet or dry. Seeded by the trail: the same every load. */
-export function trailRows(link: LakePortage, seed: number): TrailRow[] {
-  const random = rng(seed);
-  const phases = [random(), random(), random(), random()].map((value) => value * Math.PI * 2);
-  const centre = curveThrough(link.path, TRAIL_STEP);
-  const total = (centre.length - 1) * TRAIL_STEP;
-  return centre.map((point, index) => {
-    const [before, after] = [centre[Math.max(0, index - 1)], centre[Math.min(centre.length - 1, index + 1)]];
-    const length = Math.hypot(after.x - before.x, after.z - before.z) || 1;
-    // Left of the way along (the bearing's left hand): x = forward z, z = -forward x, with forward = (dx, dz).
-    const acrossX = (after.z - before.z) / length;
-    const acrossZ = -(after.x - before.x) / length;
-    const along = index * TRAIL_STEP;
-    const ends = smooth(0, 12, along) * smooth(0, 12, total - along);
-    const wander = ends * (bypasses.includes(link) ? .36 : TRAIL_WANDER) * (0.62 * Math.sin((along / 41) * Math.PI * 2 + phases[0]) + 0.38 * Math.sin((along / 14.5) * Math.PI * 2 + phases[1]));
-    const half = TRAIL_HALF * (1 + 0.16 * Math.sin((along / 19) * Math.PI * 2 + phases[2]) + 0.08 * Math.sin((along / 6.3) * Math.PI * 2 + phases[3]));
-    return { x: point.x + acrossX * wander, z: point.z + acrossZ * wander, acrossX, acrossZ, half, along };
-  });
-}
-
-/** The dry stretch of a trail's rows: from the first row on land to the last. */
-export function dryRows(rows: readonly TrailRow[], height: Height): TrailRow[] {
-  const dry = rows.map((row) => height(row.x, row.z) > DRY);
-  const first = dry.indexOf(true);
-  const last = dry.lastIndexOf(true);
-  return first < 0 ? [] : rows.slice(first, last + 1);
-}
 
 export interface Trail {
   id: string;
@@ -155,9 +56,9 @@ export function buildPortageTrails(height: Height): Trail[] {
   const trails: Trail[] = [];
   [...COUNTRY.links, ...MAIN_CARRIES, ...bypasses].forEach((link, linkIndex) => {
     if (link.kind !== 'portage') return;
-    // Keep The Gate's trail on its original ground when another carry is added.
-    const seed = 7300 + (link === GATE_CARRY ? 9 : linkIndex) * 97;
-    const rows = dryRows(trailRows(link, seed), height);
+    const seed = trailSeed(link, linkIndex);
+    const survey = trailRows(link, seed);
+    const rows = dryRows(survey, height);
     if (rows.length < 3) return;
     const random = rng(seed + 1);
     const builder = new Brush(seed);
@@ -171,11 +72,16 @@ export function buildPortageTrails(height: Height): Trail[] {
       const ease = Math.min(1, Math.min(rowIndex, rows.length - 1 - rowIndex) / 3);
       return new THREE.Vector3(x, height(x, z) + lift * (0.4 + 0.6 * ease), z);
     }));
-    const colourOf = (rowIndex: number, cell: number): string => {
-      if (cell === 4 && Math.min(rowIndex, rows.length - 2 - rowIndex) < 4) return SOIL[3];
-      return SOIL[cell];
-    };
-    builder.grid(points, colourOf, () => THIN, { kind: KIND.SOIL, seed });
+    // Keep the crumb grain in world metres. The other two channels
+    // carry signed width and distance from the nearest end of the carry.
+    builder.grid(points, () => SOIL, () => THIN, {
+      kind: KIND.SOIL,
+      tex: (i, j) => {
+        const point = points[i][j];
+        const end = Math.min(i, rows.length - 1 - i) * TRAIL_STEP;
+        return [point.x, ACROSS[j], point.z, Math.min(6, end)];
+      },
+    });
     // Roots across the path, now and then, the way the ground's trees send them.
     for (let index = 6; index < rows.length - 6; index += 1) {
       if (random() > 0.035) continue;
@@ -188,14 +94,33 @@ export function buildPortageTrails(height: Height): Trail[] {
       const from = random() < 0.5 ? -1 : 1;
       const id = nextId();
       const thick = 0.042 + random() * 0.02;
-      const point = (share: number): Triple => {
-        const x = row.x + acrossX * share * from * reach + row.acrossZ * -0.04 * Math.sin(share * 5);
-        const z = row.z + acrossZ * share * from * reach + row.acrossX * 0.04 * Math.sin(share * 5);
-        const hump = Math.max(0, 1 - ((share + 0.15) / 0.95) ** 2);
-        return [x, height(x, z) + TRAIL_LIFT - 0.012 + 0.045 * hump, z];
+      // Follow the slope. Both ends dive into the bank, with just
+      // the worn knuckles catching light. Leave the trail RNG alone.
+      const phase = index * 1.34 + seed;
+      const point = (share: number, fork = 0): Triple => {
+        const bend = .12 * Math.sin(share * 4.3 + phase) + .036 * Math.cos(share * 9.4) + fork;
+        const x = row.x + acrossX * share * from * reach - row.acrossZ * bend;
+        const z = row.z + acrossZ * share * from * reach + row.acrossX * bend;
+        const dip = .108 * share ** 4 + .017 * Math.sin(share * 11 + phase);
+        return [x, height(x, z) + TRAIL_LIFT - .007 - dip + .046 * Math.sin(Math.abs(fork) * 9.) - .68 * fork * fork, z];
       };
-      builder.tube([-1, -0.65, -0.3, 0].map(point), thick, ROOT, { steps: 8, id, kind: KIND.BARK }, 7);
-      builder.tube([0, 0.35, 0.7, 1].map(point), thick * 0.75, ROOT, { steps: 8, id, kind: KIND.BARK }, 6);
+      const knots = [-1, -.89, -.71, -.53, -.3, -.13, .04, .19, .38, .56, .74, .91, 1];
+      const radius = (t: number) => thick * (.79 - .34 * t);
+      for (let i = 1; i < knots.length; i++) {
+        const a = knots[i - 1], b = knots[i];
+        builder.beam(point(a - .012), point(b + .012), radius(a), ROOT, { id, r2: radius(b), kind: KIND.BARK }, 7);
+      }
+      // A pair of smaller roots parts from the old one and buries
+      // itself in a patch of earth beside the boot track.
+      const side = Math.sin(phase) > 0 ? 1 : -1;
+      for (const [socket, dir] of [[-.53, side], [-.13, -side]]) {
+        const h = radius(socket);
+        const a = point(socket), b = point(socket + .12, dir * .091);
+        const c = point(socket + .29, dir * .136), d = point(socket + .39, dir * .34);
+        builder.beam(a, b, h * .74, ROOT, { id, r2: h * .55, kind: KIND.BARK }, 6);
+        builder.beam(b, c, h * .59, ROOT, { id, r2: h * .4, kind: KIND.BARK }, 5);
+        builder.beam(c, d, h * .45, ROOT, { id, r2: h * .24, kind: KIND.BARK }, 5);
+      }
     }
     // Flat stones half sunk at its edges.
     for (let index = 3; index < rows.length - 3; index += 1) {
@@ -209,22 +134,26 @@ export function buildPortageTrails(height: Height): Trail[] {
       builder.sphere(size, random() < 0.5 ? PAL.granite : PAL.graniteDark, { pos: [x, height(x, z) + TRAIL_LIFT - size * 0.08, z], scale: [1, 0.32, 0.7 + random() * 0.3], rot: [0, random() * Math.PI, 0], kind: KIND.STONE }, 8);
     }
     // A cairn at each end, above the beach beside the path: the trail's head, seen from the water.
-    for (const end of [Math.min(rows.length - 1, 7), Math.max(0, rows.length - 8)]) {
-      const row = rows[end];
-      const side = end < rows.length / 2 ? 1 : -1;
-      const x = row.x + row.acrossX * side * (row.half * 1.5 + 0.7);
-      const z = row.z + row.acrossZ * side * (row.half * 1.5 + 0.7);
+    const shadowStarts: number[] = [], contacts: ReturnType<typeof soilContact>[] = [];
+    for (const { x, z, side } of trailEnds(rows)) {
+      shadowStarts.push(builder.p.length / 3);
       builder.root = new THREE.Matrix4().makeTranslation(x, height(x, z), z);
-      cairn(builder);
+      const base = height(x,z);
+      const contact = soilContact(x, z, 0, 1);
+      contacts.push(contact);
+      cairn(builder, (u,v) => height(x+u,z+v)-base, seed * 17 + side, contact.shade);
     }
+    shadowStarts.push(builder.p.length / 3);
     // Set the rest along the local tangent, with its posts on the verge.
     // The path itself stays on the same ribbon as the rest of the trail.
-    const mid = rows[Math.floor(rows.length / 2)];
-    const { x, z, acrossX, acrossZ } = mid;
+    // Stations follow the same surveyed row as their collision shapes.
+    const stop = restStops[link.id];
+    const { x, z, acrossX, acrossZ } = restFrame(survey, stop);
     const ground = (u: number, v: number) => height(x + u * acrossZ + v * acrossX, z - u * acrossX + v * acrossZ);
-    const foot = ground(0, -2.025);
+    const foot = ground(0, RAIL_OFFSET);
     builder.root = new THREE.Matrix4().makeRotationY(Math.atan2(acrossX, acrossZ)).setPosition(x, foot, z);
-    if (!bypasses.includes(link)) wayside(builder, (u, v) => ground(u, v) - foot);
+    const soil = stop && soilContact(x, z, acrossX, acrossZ);
+    if (stop && soil) wayside(builder, (u, v) => ground(u, v) - foot, stop, soil.shade);
     // A red cedar blaze with two white fish, facing the approaching carrier.
     // Part of the trail mesh, so it uses the existing materials and draw call.
     if (link === HOURGLASS) {
@@ -244,9 +173,15 @@ export function buildPortageTrails(height: Height): Trail[] {
       }
     }
     builder.root = null;
-    const mesh = builder.mesh();
+    const mesh = builder.mesh(trailMaterial);
     mesh.name = `trail:${link.id}`;
     mesh.matrixAutoUpdate = false;
+    mesh.userData.shadowStarts = shadowStarts;
+    if (soil) contacts.push(soil);
+    mesh.userData.contacts = contacts;
+    mesh.geometry.addEventListener('dispose', () => {
+      for (const contact of contacts) contact.map.dispose();
+    });
     const xs = rows.map((row) => row.x);
     const zs = rows.map((row) => row.z);
     trails.push({ id: link.id, mesh, rows, box: { westX: Math.min(...xs), eastX: Math.max(...xs), northZ: Math.min(...zs), southZ: Math.max(...zs) } });

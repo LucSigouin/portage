@@ -1,0 +1,1184 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Portage · Art workbench</title>
+  <style>
+    @font-face {
+      font-family: Fell;
+      src: url(data:font/woff2;base64,FONTDATA);
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f9f4e7;
+      color: #153c35;
+      font: 15px/1.4 system-ui;
+    }
+    main {
+      max-width: min(1240px, 134vh);
+      margin: auto;
+      padding: 0 22px 24px;
+    }
+    header,
+    .row,
+    .tools,
+    footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    header {
+      padding: 15px 0 12px;
+      border-bottom: 1px solid #b9af98;
+    }
+    header strong {
+      font: 29px Fell;
+      display: flex;
+      gap: 12px;
+      align-items: center;
+    }
+    header svg {
+      width: 52px;
+    }
+    small,
+    .tag {
+      font: bold 11px system-ui;
+      letter-spacing: 0.13em;
+      text-transform: uppercase;
+      color: #97452a;
+    }
+    h1 {
+      font: 40px/1.1 Fell;
+      margin: 4px 0 0;
+    }
+    .row {
+      margin: 16px 0 12px;
+    }
+    .tools {
+      gap: 5px;
+    }
+    #pick { min-width: 0; overflow: hidden; text-overflow: ellipsis }
+    select,
+    button {
+      color: inherit;
+      border: 1px solid #b3a98d;
+      background: #fffdf5;
+      border-radius: 4px;
+      min-height: 40px;
+      padding: 7px 12px;
+      font: 600 14px system-ui;
+      cursor: pointer;
+    }
+    button[aria-pressed='true'] {
+      background: #153c35;
+      color: #fffaf0;
+      border-color: #153c35;
+    }
+    button:hover {
+      box-shadow: 0 0 0 2px #a05630;
+    }
+    figure {
+      aspect-ratio: 16/9;
+      margin: 0;
+      position: relative;
+      background: #e1dbc5;
+      --x: 46%;
+      box-shadow: 0 2px 15px #55341b22;
+      isolation: isolate;
+    }
+    img,
+    figure input {
+      display: block;
+      width: 100%;
+      height: 100%;
+      position: absolute;
+      inset: 0;
+      margin: 0;
+    }
+    .frame { position: absolute; inset: 0; overflow: hidden }
+    figure img {
+      object-fit: contain;
+      transform-origin: var(--focus, center);
+      transform: scale(var(--zoom, 1));
+    }
+    .frame + .frame {
+      clip-path: inset(0 calc(100% - var(--x)) 0 0);
+    }
+    figure input {
+      opacity: 0;
+      cursor: ew-resize;
+      touch-action: pan-y;
+    }
+    figure:focus-within {
+      outline: 2px solid #a24328;
+    }
+    .tag {
+      position: absolute;
+      left: 3%;
+      top: 5%;
+      padding: 6px 9px;
+      background: #153c35eb;
+      color: white;
+      border-radius: 2px;
+    }
+    #a {
+      left: auto;
+      right: 3%;
+      background: #984729eb;
+    }
+    #line {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      left: var(--x);
+      background: ivory;
+      box-shadow: 0 0 6px #19353388;
+    }
+    #line:after {
+      content: '↔';
+      position: absolute;
+      left: 1px;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      font: 23px/37px system-ui;
+      text-align: center;
+      width: 37px;
+      background: ivory;
+      border-radius: 50%;
+      box-shadow: 0 2px 7px #2224;
+    }
+    #pick {
+      max-width: 44%;
+      flex: 1;
+    }
+    output {
+      font-variant-numeric: tabular-nums;
+      font-size: 14px;
+    }
+    footer {
+      margin: 12px 0;
+    }
+    section {
+      border-top: 1px solid #b9af98;
+      display: grid;
+      grid-template-columns: 110px 1fr 1fr;
+      gap: 9px 15px;
+      padding: 12px 0;
+      font-size: 14px;
+    }
+    section strong {
+      font: 32px Fell;
+    }
+    p {
+      margin: 4px 0;
+    }
+    summary {
+      cursor: pointer;
+    }
+    details {
+      font-size: 14px;
+      padding: 8px 0;
+      border-top: 1px solid #b9af98;
+    }
+    summary,
+    p b {
+      font-weight: 600;
+    }
+    @media (max-width: 720px) {
+      main {
+        padding: 0 12px 20px;
+      }
+      header strong {
+        font-size: 23px;
+      }
+      header svg {
+        width: 35px;
+      }
+      header {
+        padding: 10px 0;
+      }
+      h1 {
+        font-size: 30px;
+      }
+      .row {
+        display: block;
+        margin: 12px 0 9px;
+      }
+      button,
+      select {
+        font-size: 13px;
+        padding: 6px 9px;
+        min-height: 39px;
+      }
+      .row .tools {
+        margin-top: 10px;
+      }
+      .row button {
+        flex: 1;
+      }
+      .tag {
+        font-size: 9px;
+        padding: 4px 6px;
+      }
+      #line:after {
+        font: 18px/29px system-ui;
+        width: 29px;
+      }
+      #pick {
+        max-width: 55%;
+      }
+      small {
+        font-size: 10px;
+      }
+      .tools {
+        gap: 3px;
+      }
+      section {
+        grid-template-columns: 80px 1fr;
+      }
+      section div:last-child {
+        grid-column: 1/-1;
+      }
+      footer {
+        gap: 4px;
+      }
+      output {
+        font-size: 12px;
+      }
+    }
+    @media (orientation: landscape) and (max-height: 520px) {
+      main {
+        max-width: 100%;
+        width: 100%;
+        display: grid;
+        grid-template-columns: 1fr 165px;
+        gap: 5px 14px;
+      }
+      header {
+        grid-column: 2;
+        grid-row: 1;
+      }
+      header strong {
+        display: none;
+      }
+      figure {
+        grid-row: 1/5;
+        align-self: center;
+      }
+      .row {
+        display: block;
+        margin: 2px 0;
+      }
+      h1 {
+        font-size: 23px;
+      }
+      .row button {
+        font-size: 11px;
+        padding: 3px;
+      }
+      footer {
+        flex-wrap: wrap;
+        margin: 3px 0;
+      }
+      #pick {
+        max-width: 100%;
+        flex-basis: 100%;
+      }
+      footer { overflow: clip }
+      footer .tools {
+        width: 100%;
+      }
+      section,
+      details {
+        grid-column: 1/-1;
+      }
+    }
+
+    #strip {
+      display: flex;
+      gap: 6px;
+      overflow: auto;
+      padding: 5px 1px 10px;
+    }
+    #strip button {
+      flex: none;
+      padding: 3px;
+      min-width: 78px;
+      width: min(12vw, 135px);
+      text-align: left;
+      font-size: 12px;
+    }
+    #strip img {
+      position: static;
+      width: 100%;
+      height: auto;
+      border-radius: 2px;
+    }
+    #strip span {
+      display: block;
+      padding: 4px 1px 0;
+    }
+    #strip button[aria-pressed='true'] {
+      outline: 1px solid #153c35;
+    }
+    #base {
+      max-width: 46%;
+    }
+    #passes {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    #passes p {
+      font-size: 14px;
+      flex: 1;
+    }
+    #passes b {
+      color: #984729;
+    }
+    #strip button.pinned {
+      border: 2px solid #984729;
+    }
+    figure.portrait {
+      aspect-ratio: 1080/860;
+      max-width: 78vh;
+      margin: auto;
+    }
+    @media (max-width: 720px) {
+      #passes p {
+        font-size: 12px;
+      }
+      #strip button {
+        font-size: 11px;
+      }
+    }
+    @media (orientation: landscape) and (max-height: 520px) {
+      #passes,
+      #strip {
+        grid-column: 1/-1;
+      }
+      #passes {
+        margin-top: 0;
+      }
+      figure.portrait {
+        width: 100%;
+        max-width: 94vh;
+      }
+    }
+    #timeline {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 10px;
+      border-top: 1px solid #b9af98;
+      padding-top: 10px;
+    }
+    #timeline small {
+      letter-spacing: 0.08em;
+    }
+    #batch {
+      position: relative;
+      display: flex;
+      align-items: center;
+      min-width: 0;
+      min-height: 36px;
+      color: #934522;
+    }
+    #batch:has(select:not([hidden])) small::after {
+      content: ' ▾';
+    }
+    #batch:focus-within {
+      outline: 2px solid #a05630;
+    }
+    #batch select {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+    }
+    #timeline button {
+      min-height: 36px;
+    }
+    #strip.grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr));
+      overflow: visible;
+    }
+    #strip.grid button {
+      width: 100%;
+      max-width: 240px;
+    }
+    #strip span {
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      overflow: hidden;
+    }
+    #strip.grid span {
+      white-space: normal;
+    }
+    #strip button {
+      overflow: hidden;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    @media (max-width: 720px) {
+      #strip.grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      #timeline button {
+        font-size: 12px;
+      }
+      #timeline small {
+        font-size: 10px;
+      }
+    }
+    @media (max-width: 440px) {
+      #timeline .tools {
+        gap: 4px;
+      }
+      #timeline button {
+        padding: 5px 8px;
+      }
+      #timeline small {
+        max-width: 74px;
+      }
+    }
+    @media (min-width: 670px) {
+      #strip.grid.recent {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+      }
+    }
+    /* Keep all ten images in view beside the wipe in a landscape canvas. */
+    @media (min-width: 580px) and (min-height: 521px) {
+      main:has(#strip.grid.recent) {
+        max-width: min(1440px, 195vh);
+        display: grid;
+        padding: 0 16px 16px;
+        grid-template-columns: minmax(0, 1fr) clamp(244px, 50vh, 35%);
+        column-gap: 18px;
+        grid-template-rows: auto auto auto auto auto 1fr auto auto;
+      }
+      main:has(#strip.grid.recent) header {
+        grid-column: 1/-1;
+        padding: 6px 0;
+      }
+      main:has(#strip.grid.recent) header strong {
+        font-size: 24px;
+      }
+      main:has(#strip.grid.recent) .row {
+        margin: 7px 0;
+        min-width: 0;
+      }
+      main:has(#strip.grid.recent) .row > div:first-child { min-width: 0 }
+      main:has(#strip.grid.recent) :is(h1, #group) {
+        display: block;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      main:has(#strip.grid.recent) h1 {
+        font-size: clamp(23px, 3vw, 34px);
+      }
+      main:has(#strip.grid.recent) :is(button, select) {
+        font-size: 12px;
+        padding: 5px 8px;
+        min-height: 34px;
+      }
+      main:has(#strip.grid.recent) figure {
+        width: 100%;
+        max-width: calc((100vh - 208px) * 16 / 9);
+        margin: auto;
+      }
+      main:has(#strip.grid.recent) figure.portrait {
+        max-width: calc((100vh - 208px) * 108 / 86);
+      }
+      main:has(#strip.grid.recent) footer {
+        margin: 8px 0 0;
+      }
+      main:has(#strip.grid.recent) #passes {
+        margin: 6px 0;
+      }
+      main:has(#strip.grid.recent) #passes p {
+        font-size: 13px;
+      }
+      main:has(#strip.grid.recent) #pick {
+        max-width: 65%;
+      }
+      main:has(#strip.grid.recent) #timeline {
+        grid-column: 2;
+        grid-row: 2;
+        min-width: 0;
+        border: 0;
+        margin: 0;
+        padding: 0;
+      }
+      main:has(#strip.grid.recent) #timeline small {
+        font-size: 10px;
+        letter-spacing: 0;
+        max-width: 66px;
+      }
+      main:has(#strip.grid.recent) #timeline button {
+        padding: 4px 6px;
+      }
+      main:has(#strip.grid.recent) .tools {
+        gap: 4px;
+      }
+      main:has(#strip.grid.recent) :is(section, details) {
+        grid-column: 1/-1;
+      }
+      main:has(#strip.grid.recent) section {
+        grid-row: 7;
+      }
+      #strip.grid.recent {
+        grid-column: 2;
+        grid-row: 3/7;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 5px;
+        align-self: start;
+        padding-top: 0;
+      }
+      #strip.grid.recent button {
+        max-width: none;
+        padding: 2px;
+        font-size: 11px;
+        min-width: 0;
+      }
+      #strip.grid.recent img {
+        object-fit: contain;
+        background: #eee6d2;
+        height: clamp(40px, calc(20vh - 62px), 138px);
+      }
+      #strip.grid.recent span {
+        white-space: nowrap;
+        padding: 2px 3px;
+      }
+    }
+    @media (min-width: 580px) and (max-width: 759px) and (min-height: 521px) {
+      main:has(#strip.grid.recent) {
+        padding: 0 10px 10px;
+        column-gap: 12px;
+        grid-template-columns: minmax(0, 1fr) 232px;
+      }
+      main:has(#strip.grid.recent) .row {
+        display: block;
+      }
+      main:has(#strip.grid.recent) #modes {
+        margin-top: 6px;
+      }
+      main:has(#strip.grid.recent) figure.portrait {
+        max-width: calc((100vh - 274px) * 108 / 86);
+      }
+      main:has(#strip.grid.recent) #pick {
+        min-width: 0;
+        max-width: 54%;
+      }
+      #strip.grid.recent img {
+        height: clamp(39px, calc(20vh - 69px), 82px);
+      }
+    }
+    @media (max-width: 579px) and (orientation: portrait) {
+      #strip.grid.recent {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 4px;
+      }
+      #strip.grid.recent button {
+        padding: 2px;
+        min-width: 0;
+      }
+      #strip.grid.recent img {
+        height: 12vw;
+        object-fit: contain;
+        background: #eee6d2;
+      }
+      #strip.grid.recent span {
+        white-space: nowrap;
+        padding: 2px;
+      }
+    }
+    /* Short Caddie panes and phones rotated to landscape. Keep the
+       complete batch visible even with a portrait in the left pane. */
+    @media (orientation: landscape) and (max-height: 520px) {
+      main:has(#strip.grid.recent) {
+        --picture: clamp(156px, 59vh, 308px);
+        grid-template-columns: minmax(0, 1fr) clamp(221px, 35vw, 320px);
+        grid-template-rows: calc(var(--picture) - 80px) 36px 36px auto auto;
+        padding: 5px 8px 10px;
+        gap: 4px 8px;
+      }
+      main:has(#strip.grid.recent) header {
+        display: none;
+      }
+      main:has(#strip.grid.recent) figure {
+        grid-area: 1/1/4/2;
+        width: 100%;
+        max-width: calc(var(--picture) * 16 / 9);
+        margin: auto;
+      }
+      main:has(#strip.grid.recent) figure.portrait {
+        max-width: calc(var(--picture) * 108 / 86);
+      }
+      main:has(#strip.grid.recent) .row {
+        grid-area: 1/2;
+        align-self: end;
+        min-width: 0;
+        margin: 0;
+      }
+      main:has(#strip.grid.recent) :is(h1, #group) {
+        display: block;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      main:has(#strip.grid.recent) h1 { font-size: clamp(20px, 7vh, 28px) }
+      main:has(#strip.grid.recent) small { font-size: 10px; letter-spacing: .025em }
+      main:has(#strip.grid.recent) #modes { margin-top: 5px }
+      main:has(#strip.grid.recent) .tools { gap: 3px }
+      main:has(#strip.grid.recent) :is(button, select) {
+        min-height: 33px;
+        padding: 3px 6px;
+        font-size: 12px;
+      }
+      main:has(#strip.grid.recent) footer {
+        grid-area: 2/2;
+        margin: 0;
+        flex-wrap: nowrap;
+        gap: 4px;
+      }
+      main:has(#strip.grid.recent) footer .tools { width: auto }
+      main:has(#strip.grid.recent) output { display: none }
+      main:has(#strip.grid.recent) #pick { min-width: 0 }
+      main:has(#strip.grid.recent) #timeline {
+        grid-area: 3/2;
+        border: 0;
+        padding: 0;
+        margin: 0;
+      }
+      main:has(#strip.grid.recent) #timeline button { padding: 2px 5px }
+      main:has(#strip.grid.recent) #passes { grid-area: 5/1/6/-1; margin: 0 }
+      main:has(#strip.grid.recent) #passes p { margin: 0 }
+      #strip.grid.recent {
+        grid-area: 4/1/5/-1;
+        grid-template-columns: repeat(5, minmax(0,1fr));
+        gap: 4px;
+        padding: 0;
+      }
+      main #strip.grid.recent button {
+        padding: 2px;
+        min-width: 0;
+        font-size: 11px;
+      }
+      #strip.grid.recent img {
+        height: clamp(26px, calc(20vh - 32px), 75px);
+        object-fit: contain;
+        background: #eee6d2;
+      }
+      #strip.grid.recent span { white-space: nowrap; padding: 1px 3px }
+    }
+    /* Narrow split canvas on Caddie. Reserve room for both rows
+       of five even when the page is beside another browser. */
+    @media (orientation: landscape) and (max-width: 549px) and (max-height: 520px) {
+      main:has(#strip.grid.recent) {
+        --picture: clamp(159px, 54vh, 213px);
+        grid-template-columns: minmax(0, 1fr) 190px;
+        padding-inline: 5px;
+        column-gap: 5px;
+      }
+      main:has(#strip.grid.recent) :is(button, select) { font-size: 11px; padding: 3px }
+      main:has(#strip.grid.recent) #timeline button { padding: 2px 3px; font-size: 10px; white-space: nowrap }
+      main:has(#strip.grid.recent) #timeline :is(#back, #ahead) { min-width: 23px; padding: 0; font-size: 16px }
+      main:has(#strip.grid.recent) #batch small { font-size: 9px; line-height: 1.1 }
+      main:has(#strip.grid.recent) #batch small::after { content: '' }
+      main:has(#strip.grid.recent) #group { font-size: 9px }
+      main:has(#strip.grid.recent) #modes { margin-top: 3px }
+      main:has(#strip.grid.recent) .tag { max-width: 46%; white-space: nowrap; text-overflow: ellipsis; overflow: hidden }
+      main #strip.grid.recent img { height: clamp(26px, calc(21vh - 29px), 53px) }
+      main #strip.grid.recent button { font-size: 10px }
+    }
+    @media (orientation: landscape) and (max-height: 285px) {
+      main:has(#strip.grid.recent) {
+        --picture: clamp(114px, 53vh, 149px);
+        padding-top: 3px;
+        gap: 3px 6px;
+        grid-template-columns: minmax(0,1fr) clamp(192px,46vw,302px);
+        grid-template-rows: calc(var(--picture) - 62px) 28px 28px auto auto;
+      }
+      main:has(#strip.grid.recent) #group { display: none }
+      main:has(#strip.grid.recent) h1 { font-size: 17px; margin-bottom: 1px }
+      main:has(#strip.grid.recent) #modes { margin-top: 1px }
+      main:has(#strip.grid.recent) :is(button, select, #batch) { min-height: 27px; padding-block: 1px }
+      main #strip.grid.recent { gap: 3px }
+      main #strip.grid.recent button { padding: 1px; font-size: 9px }
+      main #strip.grid.recent img { height: calc(22vh - 21px) }
+      main #strip.grid.recent span { padding-block: 0 }
+    }
+    /* Caddie can split a 344 px card down to a 326 px viewport. */
+    @media (orientation: landscape) and (max-height: 218px) {
+      main:has(#strip.grid.recent) {
+        --picture: clamp(94px, 52vh, 112px);
+        grid-template-rows: calc(var(--picture) - 52px) 24px 24px auto auto;
+        gap: 2px 4px;
+      }
+      main:has(#strip.grid.recent) :is(button, select, #batch) { min-height: 23px }
+      main #strip.grid.recent img { height: clamp(17px, calc(22vh - 21px), 27px) }
+    }
+    @media (orientation: landscape) and (max-width: 348px) {
+      main:has(#strip.grid.recent) { padding-inline: 3px; grid-template-columns: minmax(0,1fr) 180px }
+      main:has(#strip.grid.recent) :is(button, select) { font-size: 10px }
+      main:has(#strip.grid.recent) #batch { gap: 2px }
+      main:has(#strip.grid.recent) #timeline button { padding-inline: 2px; font-size: 9px }
+    }
+    @media (orientation: landscape) and (max-height: 184px) {
+      main:has(#strip.grid.recent) {
+        --picture: clamp(77px, 54vh, 94px);
+        grid-template-rows: calc(var(--picture) - 44px) 21px 21px auto auto;
+        gap: 1px 4px;
+      }
+      main:has(#strip.grid.recent) :is(button, select, #batch) { min-height: 20px }
+      main #strip.grid.recent button { position: relative; padding: 0 }
+      main #strip.grid.recent img { height: clamp(17px, calc(23vh - 13px), 26px); margin: 0 }
+      main #strip.grid.recent span { display: none }
+      main #strip.grid.recent button::after {
+        content: attr(data-number);
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        padding: 0 3px;
+        line-height: 12px;
+        background: #17372fed;
+        color: ivory;
+        border-radius: 0 3px 0 0;
+      }
+      main #strip.grid.recent button[aria-pressed=true]::after { background: #943d20 }
+    }
+    #expand {
+      position: absolute;
+      right: 5px;
+      bottom: 5px;
+      min-width: 36px;
+      min-height: 36px;
+      padding: 4px;
+      background: #143b35e6;
+      color: ivory;
+      border: 1px solid #fff9;
+    }
+    #expand svg { display: block; margin: auto }
+    dialog {
+      background: #112c29;
+      color: ivory;
+      max-width: none;
+      max-height: none;
+      width: 100vw;
+      height: 100%;
+      border: none;
+      padding: 0;
+    }
+    dialog[open] {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      gap: 8px;
+    }
+    dialog figure { width: min(100vw, calc((100dvh - 72px) * 16 / 9)); max-width: none }
+    dialog figure.portrait { width: min(100vw, calc((100dvh - 72px) * 108 / 86)); max-width: none }
+    dialog #expand { display: none }
+    dialog .tools { width: min(100%, 820px); padding: 0 10px }
+    dialog button { min-width: 41px; min-height: 41px; color: #153c35 }
+    dialog #line:after { color: #153c35 }
+    dialog button[aria-pressed=true] { border-color: #edca86 }
+    dialog strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; font-size: 14px }
+    @media (orientation: landscape) and (max-height: 260px) {
+      dialog[open] { flex-direction: row; gap: 5px }
+      dialog figure { width: min(calc(100vw - 89px), 176dvh) }
+      dialog figure.portrait { width: min(calc(100vw - 89px), 124dvh) }
+      dialog .tools { width: 80px; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 4px }
+      dialog .tools strong { display: none }
+      dialog .tools button { min-width: 0; min-height: clamp(31px, 27vh, 43px); padding: 2px; font-size: 13px }
+      dialog :is(#detail, #close) { grid-column: 1/-1 }
+      dialog .tag { max-width: 42%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 3px 5px; font-size: 9px }
+    }
+    body:has(dialog[open]) { overflow: hidden }
+  </style>
+  <main>
+    <header>
+      <strong
+        ><svg viewBox="0 0 66 30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <path d="M3 10Q33 21 63 10Q57 25 33 23T3 10Z" fill="#b55432" />
+          <path d="M17 26h28m4 0h9M38 15L53 2m-12 9 2 2-9 7-2-2z" /></svg
+        >Portage</strong
+      ><small>Art workbench · Local</small>
+    </header>
+    <div class="row">
+      <div>
+        <small id="group"></small>
+        <h1></h1>
+      </div>
+      <div class="tools" id="modes">
+        <button data-x="100">Before</button><button data-x="46">Compare</button><button data-x="0">Selected</button>
+      </div>
+    </div>
+    <figure>
+      <div class="frame"><img id="after" alt="Current game render" /></div>
+      <div class="frame"><img id="before" alt="Starting game render" /></div>
+      <div class="tag" id="b">Before</div>
+      <div class="tag" id="a">Selected</div>
+      <div id="line"></div>
+      <input aria-label="Before share" type="range" min="0" max="100" value="46" />
+      <button id="expand" aria-label="Enlarge comparison" aria-haspopup="dialog">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6" />
+        </svg>
+      </button>
+    </figure>
+    <footer>
+      <select id="pick" aria-label="Scene"></select>
+      <div class="tools">
+        <button id="prev" aria-label="Previous scene">←</button><output></output><button id="next" aria-label="Next scene">→</button>
+      </div>
+    </footer>
+    <div id="passes">
+      <select id="base" aria-label="Compare from"></select>
+      <p></p>
+    </div>
+    <div id="timeline">
+      <label id="batch">
+        <small id="total"></small>
+        <select id="ranges" aria-label="Choose ten passes"></select>
+      </label>
+      <div class="tools">
+        <button id="ten" aria-pressed="false">Last 10</button><button id="all" aria-expanded="false">All passes</button
+        ><button id="back" aria-label="Previous pass">‹</button><button id="ahead" aria-label="Next pass">›</button>
+      </div>
+    </div>
+    <nav id="strip" aria-label="Pass history"></nav>
+    <section>
+      <div>
+        <small>Target</small>
+        <p><strong>9.5</strong> / 10</p>
+      </div>
+      <div>
+        <small>Review</small>
+        <p id="review">REVIEW</p>
+      </div>
+      <div>
+        <small>Collision &amp; fit</small>
+        <p>CHECKS</p>
+      </div>
+    </section>
+    <details>
+      <summary>Review log · LOGCOUNT captures</summary>
+      <p>
+        Each pass opens against the previous image of that scene. Choose a starting image to pin it. Use the scene menu for
+        saved studies. Tap the counter to jump to a group of ten. Use Last 10 for recent changes or Show all for every image. Identical frames are skipped. Tap a
+        thumbnail to change the right side. Drag the divider to inspect the difference.
+        Enlarge the comparison and tap Detail to zoom both pictures to the area of greatest change.
+      </p>
+      LOGDATA
+    </details>
+  </main>
+  <dialog aria-label="Enlarged comparison">
+    <div class="tools">
+      <button id="prior" aria-label="Previous enlarged pass">‹</button>
+      <button id="later" aria-label="Next enlarged pass">›</button>
+      <strong id="caption" aria-live="polite"></strong>
+      <button id="detail" aria-pressed="false">Detail</button>
+      <button id="close" autofocus>Done</button>
+    </div>
+  </dialog>
+  <script>
+    const shots = CAPTURES;
+    const $ = (x) => document.querySelector(x);
+    const overview = $('#review').textContent;
+    const allSteps = PASSLIST,
+      series = SERIESDATA;
+    let tour = allSteps;
+    let follow = true,
+      recent = false,
+      idx = 0,
+      g,
+      st,
+      from,
+      to,
+      step = -1;
+    // The wildlife table, flying birds and in-game scenes have
+    // different cameras. Keep both sides of the wipe in proportion.
+    $('#after').onload = function () {
+      const ratio = this.naturalWidth / this.naturalHeight;
+      const figure = $('figure');
+      figure.classList.toggle('portrait', ratio < 1.6);
+      figure.style.aspectRatio = String(ratio);
+    };
+    const touring = () => idx >= shots.length;
+    if (tour.length) $('#pick').append(new Option('Every map pass', shots.length));
+    if (series.length) {
+      const opt = document.createElement('optgroup');
+      opt.label = 'Passes by subject';
+      series.forEach(({ name, steps }, i) => opt.append(new Option(name + ' · ' + steps.length, shots.length + 1 + i)));
+      $('#pick').append(opt);
+    }
+    function selectStep(n) {
+      step = (n + tour.length) % tour.length;
+      const [i, k] = tour[step];
+      st = shots[i];
+      to = k;
+      from = k ? k - 1 : st.frames.length - 1;
+      $('h1').textContent = st.name;
+      $('#group').textContent = [...new Set([series[idx - shots.length - 1]?.name ?? 'Every map pass', st.group])].join(
+        ' · ',
+      );
+      $('#base').replaceChildren(...st.frames.map((f, j) => new Option('From ' + f.title, j)));
+      paint();
+    }
+    function choose(k) {
+      if (touring()) selectStep(k);
+      else {
+        to = k;
+        if (follow || from === to) from = to === 0 ? st.frames.length - 1 : to - 1;
+        paint();
+      }
+      if ($('input').value == 100) split(46);
+    }
+    function jump(k) {
+      const n = touring() ? tour.length : st.frames.length;
+      choose(((touring() ? step : to) + k + n) % n);
+    }
+    $('#back').onclick = () => jump(-1);
+    $('#ahead').onclick = () => jump(1);
+    // Count back from the newest pass. If the first group is short,
+    // overlap the next one so all ten thumbnails remain available.
+    let first = 0;
+    function pageOfTen(start, selected) {
+      first = start;
+      recent = true;
+      $('#strip').classList.add('grid');
+      $('#all').setAttribute('aria-expanded', 'true');
+      $('#all').textContent = 'Show all';
+      choose(selected);
+    }
+    $('#ranges').onchange = (e) => {
+      const start = Number(e.target.value);
+      pageOfTen(start, start);
+    };
+    $('#ten').onclick = () => {
+      const length = $('#strip').children.length;
+      pageOfTen(Math.max(0, length - 10), length - 1);
+    };
+    $('#all').onclick = () => {
+      if (recent) {
+        recent = false;
+        $('#all').textContent = 'Filmstrip';
+        paint();
+        return;
+      }
+      const open = $('#strip').classList.toggle('grid');
+      $('#all').setAttribute('aria-expanded', open);
+      $('#all').textContent = open ? 'Filmstrip' : 'All passes';
+      paint();
+    };
+    shots.forEach(({ name, group }, i) => {
+      if (g?.label !== group) {
+        g = document.createElement('optgroup');
+        g.label = group;
+        $('#pick').append(g);
+      }
+      g.append(new Option(name, i));
+    });
+    function show(i) {
+      const extra = series.length + (allSteps.length ? 1 : 0),
+        count = shots.length + extra;
+      idx = (i + count) % count;
+      const selected = series[idx - shots.length - 1];
+      tour = selected ? selected.steps.map((i) => allSteps[i]) : allSteps;
+      if (touring()) {
+        recent = tour.length > 10;
+        $('#strip').classList.add('grid');
+        $('#all').setAttribute('aria-expanded', 'true');
+        $('#all').textContent = recent ? 'Show all' : 'Filmstrip';
+      }
+      st = shots[idx] || shots[tour[0][0]];
+      $('#pick').value = idx;
+      $('#group').textContent = st.group;
+      $('h1').textContent = st.name;
+      $('output').textContent = 'Scene ' + (((idx + extra) % count) + 1);
+      $('#strip').replaceChildren();
+      $('#base').replaceChildren();
+      const items = touring()
+        ? tour.map(([j, k], i) => {
+            const f = shots[j].frames[k];
+            return MULTI ? { ...f, title: String(i + 1).padStart(2, '0') + ' · ' + f.title.split(' · ').at(-1) } : f;
+          })
+        : st.frames;
+      const ranges = $('#ranges');
+      ranges.replaceChildren();
+      ranges.hidden = items.length <= 10;
+      first = Math.max(0, items.length - 10);
+      for (let start = first; ; start = Math.max(0, start - 10)) {
+        ranges.append(new Option('Passes ' + (start + 1) + '–' + Math.min(start + 10, items.length), start));
+        if (!start) break;
+      }
+      items.forEach(({ title, src }, k) => {
+        const btn = document.createElement('button'),
+          img = new Image(),
+          span = document.createElement('span');
+        span.textContent = title;
+        btn.dataset.number = String(k + 1);
+        img.src = src;
+        img.alt = '';
+        btn.append(img, span);
+        btn.setAttribute('aria-label', title + ' · ' + (touring() ? shots[tour[k][0]].name : st.name));
+        btn.onclick = () => {
+          choose(k);
+          if ($('#strip').classList.contains('grid') && $('h1').getBoundingClientRect().top < 0)
+            $('h1').scrollIntoView({ block: 'start' });
+        };
+        $('#strip').append(btn);
+        $('#base').append(new Option('From ' + title, k));
+      });
+      follow = true;
+      if (touring()) selectStep(tour.length - 1);
+      else {
+        $('#base').append(new Option('Previous pass', 'auto'));
+        to = st.frames.length - 1;
+        from = to - 1;
+        paint();
+      }
+    }
+    function paint() {
+      const l = st.frames[from],
+        r = st.frames[to];
+      $('#base').value = follow && !touring() ? 'auto' : from;
+      $('#caption').textContent = st.name + ' · ' + r.title.split(' · ').at(-1);
+      $('#before').src = l.src;
+      $('#after').src = r.src;
+      updateDetail();
+      $('#before').alt = st.name + ' · ' + l.title;
+      $('#after').alt = st.name + ' · ' + r.title;
+      $('#b').textContent = touring() && MULTI && from ? 'Prior · ' + l.title.split(' · ').at(-1) : l.title;
+      $('#a').textContent = touring() ? $('#strip').children[step].lastChild.textContent : r.title;
+      $('#passes p').textContent = r.note;
+      $('#review').textContent = r.review || overview;
+      const strip = $('#strip');
+      const sel = touring() ? step : to;
+      const count = strip.children.length;
+      const last = Math.max(0, count - 10);
+      $('#total').textContent = sel + 1 + ' / ' + count;
+      if (!last) recent = false;
+      if (sel < first || sel >= first + 10) {
+        first = Math.max(0, last - 10 * Math.floor((count - 1 - sel) / 10));
+      }
+      $('#ranges').value = first;
+      strip.classList.toggle('recent', recent || count === 10);
+      $('#ten').hidden = !last;
+      $('#ten').setAttribute('aria-pressed', recent && first === last);
+      if (!recent && strip.classList.contains('grid')) $('#all').textContent = 'Filmstrip';
+      Array.from(strip.children).forEach((b, i) => {
+        b.hidden = recent && (i < first || i >= first + 10);
+        b.setAttribute('aria-pressed', i === sel);
+        b.classList.toggle('pinned', !touring() && i === from);
+      });
+      const btn = strip.children[sel];
+      if (!strip.classList.contains('grid'))
+        strip.scrollLeft = btn.offsetLeft - strip.offsetLeft - (strip.clientWidth - btn.offsetWidth) / 2;
+    }
+    $('#base').onchange = (e) => {
+      const selected = e.target.value;
+      if (touring()) {
+        const keep = to;
+        show(shots.indexOf(st));
+        to = keep;
+        from = to ? to - 1 : st.frames.length - 1;
+      }
+      follow = selected === 'auto';
+      if (follow) from = to ? to - 1 : st.frames.length - 1;
+      else {
+        const pinned = Number(selected);
+        if (pinned === to) to = from;
+        from = pinned;
+      }
+      paint();
+      split(46);
+    };
+    const viewer = $('dialog');
+    // Measure the change in a small copy of the pair. Both original images
+    // use the same transform, with the wipe on the unscaled outer frame.
+    let revision = 0;
+    async function updateDetail() {
+      const ticket = ++revision;
+      const figure = $('figure');
+      figure.style.removeProperty('--zoom');
+      if (!viewer.open || $('#detail').getAttribute('aria-pressed') !== 'true') return;
+      const pair = [$('#before'), $('#after')];
+      let x = .5, y = .5;
+      try {
+        await Promise.all(pair.map(img => img.decode()));
+        if (ticket !== revision) return;
+        const scratch = document.createElement('canvas');
+        const w = scratch.width = 144;
+        const h = scratch.height = Math.round(w * pair[1].naturalHeight / pair[1].naturalWidth);
+        const ctx = scratch.getContext('2d', { willReadFrequently: true });
+        const [a, b] = pair.map(img => {
+          ctx.drawImage(img, 0, 0, w, h);
+          return ctx.getImageData(0, 0, w, h).data;
+        });
+        let weight = 0, sx = 0, sy = 0;
+        for (let i = 0; i < a.length; i += 4) {
+          const diff = Math.max(0, Math.abs(a[i]-b[i]) + Math.abs(a[i+1]-b[i+1]) + Math.abs(a[i+2]-b[i+2]) - 24);
+          weight += diff * diff;
+          sx += diff * diff * ((i / 4) % w + .5);
+          sy += diff * diff * (Math.floor(i / (4 * w)) + .5);
+        }
+        if (weight) { x = sx / (weight * w); y = sy / (weight * h) }
+      } catch {
+        // A sandbox without pixel readback still supports a centred zoom.
+      }
+      if (ticket !== revision) return;
+      const origin = f => Math.max(0, Math.min(1, (f * 2.5 - .5) / 1.5)) * 100 + '%';
+      figure.style.setProperty('--focus', origin(x) + ' ' + origin(y));
+      figure.style.setProperty('--zoom', '2.5');
+    }
+    $('#detail').onclick = function () {
+      this.setAttribute('aria-pressed', this.getAttribute('aria-pressed') !== 'true');
+      updateDetail();
+    };
+    $('#expand').onclick = () => {
+      viewer.prepend($('figure'));
+      viewer.showModal();
+    };
+    $('#prior').onclick = () => jump(-1);
+    $('#later').onclick = () => jump(1);
+    $('#close').onclick = () => viewer.close();
+    viewer.onclose = () => {
+      $('#detail').setAttribute('aria-pressed', 'false');
+      updateDetail();
+      $('footer').before($('figure'));
+      $('#expand').focus({ preventScroll: true });
+    };
+    function split(x) {
+      $('figure').style.setProperty('--x', x + '%');
+      $('input').value = x;
+      $('#line').hidden = x == 0 || x == 100;
+      $('#b').hidden = x < 34;
+      $('#a').hidden = x > 66;
+      for (const el of $('#modes').children) el.setAttribute('aria-pressed', el.dataset.x == (x == 0 || x == 100 ? x : 46));
+    }
+    for (const el of $('#modes').children) el.onclick = () => split(el.dataset.x);
+    $('input').oninput = (e) => split(e.target.value);
+    $('#pick').onchange = (e) => show(Number(e.target.value));
+    $('#prev').onclick = () => show(idx - 1);
+    $('#next').onclick = () => show(idx + 1);
+    show(tour.length ? shots.length : 0);
+    split(46);
+    if (!$('#strip').classList.contains('grid')) {
+      if ($('#strip').children.length > 10) $('#ten').click();
+      else $('#all').click();
+    }
+  </script>
+</html>

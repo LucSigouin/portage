@@ -1,7 +1,7 @@
 import { Group, Matrix4, Vector3 } from 'three';
 import { mountSpace, hullOf, partBuilder, WATER } from '../look/canoe/kit.ts';
 import type { AttachmentBuilder } from '../look/canoe/kit.ts';
-import { FIREBOX_TOP } from '../look/canoe/hull-parts.ts';
+import { FIREBOX_TOP, RIBBED_HEARTH } from '../look/canoe/hull-parts.ts';
 import { Pen, K, iron } from './art/kit.ts';
 import { firebox, planter, rain } from './art/gear.ts';
 
@@ -16,9 +16,9 @@ export const hearth: AttachmentBuilder = context => {
   const pen = new Pen(1984);
   const [, y, z] = context.mount;
   const bottom = hullOf(context).floor;
-  const centre = z - .15;
+  const centre = context.hullTier === 2 ? z + RIBBED_HEARTH.offset : z - .15;
   // Keep the low grate below the forward paddler's hand and above the hull floor.
-  const top = y + FIREBOX_TOP;
+  const top = context.hullTier === 2 ? RIBBED_HEARTH.top : y + FIREBOX_TOP;
   pen.root = mountSpace(context).multiply(new Matrix4()
     .makeScale(.96, (top - bottom) / .15, .74).setPosition(0, bottom, centre));
   firebox(pen);

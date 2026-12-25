@@ -6,14 +6,16 @@
  * drawn (`eyeHook`), and when the eye has moved a metre the watchers run.
  *
  * A switch takes effect on the next pass, never mid-pass, and every range has
- * a gap between on and off: with a still camera nothing ever changes.
+ * a gap between on and off. A quality change also triggers an update.
  */
 import * as THREE from 'three';
+import { GU } from '../b2/palette.js';
 
 export type Watcher = (eye: THREE.Vector3) => void;
 
 const watchers = new Set<Watcher>();
 const last = new THREE.Vector3(Infinity, 0, 0);
+let lastFine = false;
 
 /** Run `watcher` whenever the eye has moved. The first run comes with the next frame drawn. */
 export function watchDistance(watcher: Watcher): void {
@@ -23,7 +25,9 @@ export function watchDistance(watcher: Watcher): void {
 
 /** Tell the watchers where the eye is. Cheap when it has not moved a metre. */
 export function noteEye(eye: THREE.Vector3): void {
-  if (eye.distanceToSquared(last) < 1) return;
+  const fine = GU.uFine.value > .5;
+  if (lastFine === fine && eye.distanceToSquared(last) < 1) return;
+  lastFine = fine;
   last.copy(eye);
   for (const watcher of watchers) watcher(eye);
 }

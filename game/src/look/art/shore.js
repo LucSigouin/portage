@@ -194,10 +194,111 @@ function rubble(b, x, z, r, turn) {
     shale(b, [x + u * r, a * 0.33, z + v * r], [a, a * 0.61, a * 0.98], turn + v * 3, s < 0.48 ? '#b0a496' : '#8a8079');
   }
 }
+// Rounding on the uphill side, an exposed fracture below the lip.
+// The skirt continues underground so the downhill face stays seated.
+function erratic(b, pos, w, h, d, turn, seed, tone) {
+  const rings = [
+    [-0.92, 0.57],
+    [-0.21, 0.86],
+    [0.04, 0.99],
+    [0.35, 1],
+    [0.56, 0.94],
+    [0.72, 0.83],
+    [0.81, 0.74],
+    [0.9, 0.55],
+    [0.96, 0.32],
+    [0.99, 0.14],
+  ];
+  const n = 28,
+    points = [],
+    triangles = [];
+  for (let j = 0; j < rings.length; j++) {
+    const [height, radius] = rings[j];
+    for (let i = 0; i < n; i++) {
+      const a = (Math.PI * 2 * i) / n;
+      const swell = Math.sin(3 * a + seed);
+      const cut = T.MathUtils.smoothstep(Math.cos(a + seed * 0.4 + 0.62 * height), 0.62, 0.96);
+      const chip = 0.045 * Math.sin(6 * a + seed + j * 0.57);
+      const r = radius * (0.953 + 0.068 * swell + chip - cut * (0.07 + 0.08 * Math.cos(j * 0.87)));
+      const u = r * Math.sin(a),
+        v = r * Math.cos(a);
+      const t = Math.max(0, height);
+      points.push(
+        new T.Vector3(
+          w * (u - 0.18 * t),
+          h * (height + t * (0.29 * u - 0.19 * v + 0.042 * swell - 0.068 * cut)),
+          d * (v + 0.09 * t),
+        ),
+      );
+      if (!j) continue;
+      const a0 = (j - 1) * n + i,
+        b0 = (j - 1) * n + ((i + 1) % n);
+      triangles.push(a0, b0, a0 + n, a0 + n, b0, b0 + n);
+      if (j === rings.length - 1) triangles.push(a0 + n, b0 + n, n * rings.length);
+    }
+  }
+  points.push(new T.Vector3(-0.18 * w, h, 0.09 * d));
+  // At the steepest scatter site the downhill foot is more than
+  // one stone-height above the slope. Tuck a skirt behind the lip.
+  const first = points.length;
+  for (let i = 0; i < n; i++) {
+    const q = points[i],
+      j = (i + 1) % n;
+    points.push(new T.Vector3(0.76 * q.x, -1.52, 0.76 * q.z));
+    triangles.push(first + i, first + j, i, i, first + j, j);
+  }
+  const stone = new T.BufferGeometry().setFromPoints(points);
+  stone.setIndex(triangles);
+  stone.computeVertexNormals();
+  const start = b.c.length;
+  const id = b.add(stone, tone, { pos, rot: [0, turn, 0], kind: K.STONE, seed });
+  const damp = new T.Color('#364337'),
+    warmth = new T.Color('#cdab87'),
+    color = new T.Color();
+  triangles.forEach((k, i) => {
+    const p = points[k],
+      y = p.y / h;
+    const at = start + 3 * i;
+    color.fromArray(b.c, at).lerp(warmth, 0.33 * T.MathUtils.smoothstep(y, 0.24, 0.91));
+    const soil = 1 - T.MathUtils.smoothstep(y + 0.094 * Math.sin(p.z * 19), -0.02, 0.45);
+    color.lerp(damp, soil * 0.87).multiplyScalar(0.96 - 0.4 * soil);
+    const phase = (Math.PI * 2 * (k % n)) / n;
+    const shelter = Math.cos(phase - seed + 2.45) + 0.41 * Math.sin(phase * 4 + seed);
+    const sod = T.MathUtils.smoothstep(shelter, 0.52, 1.02) * T.MathUtils.smoothstep(y, 0.48, 0.79);
+    color.lerp(damp, 0.8 * sod);
+    color.toArray(b.c, at);
+  });
+  // Grow squat, overlapping tufts in the lee. Root each clump on a
+  // real vertex under the top of the stone and tilt it to its surface.
+  const moss = new T.IcosahedronGeometry(1);
+  const align = new T.Quaternion();
+  const normal = new T.Vector3();
+  const patch = rng(Math.abs(Math.round(seed * 4921)));
+  const colours = ['#556334', '#78853a', '#959747', '#8b9441'];
+  moved(b, pos, [0, turn, 0], () => {
+    for (let i = 0; i < n; i++) {
+      const phase = (i * Math.PI * 2) / n;
+      const side = Math.cos(phase - seed + 2.45);
+      const height = 0.37 + side * 0.37 + 0.14 * Math.sin(phase * 4 + seed);
+      for (let j = 6; j < 10; j++) {
+        if (height + 0.45 * patch() < 0.74) continue;
+        const k = j * n + i;
+        normal.fromBufferAttribute(stone.attributes.normal, k);
+        if (normal.y < 0.29) continue;
+        align.setFromUnitVectors(new T.Vector3(0, 1, 0), normal);
+        const r = w * (0.067 + 0.093 * patch());
+        const q = points[k].clone().addScaledVector(normal, -0.125 * r);
+        const v = new T.Matrix4().compose(q, align, new T.Vector3(r, 0.34 * r, r * 0.81));
+        b.add(moss, colours[Math.floor(patch() * 4)], { id, matrix: v, kind: K.PLAIN });
+      }
+    }
+  });
+}
+
 export const boulder = () =>
   model(684, (b) => {
-    crag(b, [-0.116, 0, -0.03], 0.627, 0.605, 0.559, -0.261, '#737b77', -0.185, 7, true);
-    crag(b, [0.565, 0, 0.125], 0.309, 0.336, 0.416, 0.42, '#818580', -0.228, 4);
+    erratic(b, [-0.116, 0, -0.03], 0.627, 0.685, 0.559, -0.261, -11.52, '#a29b94');
+    erratic(b, [0.501, 0, 0.125], 0.349, 0.326, 0.406, 0.42, -14.3, '#938f83');
     fern(b, [0.319, 0.001, 0.483], 0.81, -0.132);
     rubble(b, 0.803, 0.443, 0.102, 0.14);
     rubble(b, -0.492, -0.512, 0.133, 0.37);

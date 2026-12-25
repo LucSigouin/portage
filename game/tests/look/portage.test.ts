@@ -24,6 +24,7 @@ import { CanoeView } from '../../src/look/canoe.ts';
 import { crewOf } from '../../src/look/crew.ts';
 import { createCrew, makeHullShape } from '../../src/look/b2/canoe.js';
 import { HEAD_HALF_WIDTH, HEAD_SPAN, PORTAGE_STATIONS, gripAhead, gripAt, gripsFor, headAbove, portageCrew, poseCarrier, shoulderHeight, stationsFor } from '../../src/look/portage.ts';
+import { trailFloor } from '../../src/look/trail-floor.ts';
 import { TRAIL_WANDER } from '../../src/look/portage-trails.ts';
 import { buildGround, nearGroundAt } from '../../src/look/ground.ts';
 import { FINE_GROUND } from '../../src/look/world/distance.ts';
@@ -338,6 +339,42 @@ describe('what is drawn on a carried hull', () => {
 describe('the portage trails', () => {
   const ground = buildGround();
   const trails = ground.trails();
+
+  it('supports the crew and the yoke on the drawn surface of every portage', () => {
+    const top = trailFloor(trails);
+    const state = createGame(7, { crew: 2 });
+    const view = new CanoeView();
+    view.trailFloor = top;
+    try {
+      let lifted = 0;
+      for (const link of PORTAGES) {
+        let onTrail = 0;
+        for (let i = 1; i <= 19; i++) {
+          const spot = alongTrail(link.path, i / 20);
+          if (nearGroundAt(spot.x, spot.z) < .4) continue;
+          carryAt(state, spot);
+          const original = { ...state.canoe.position };
+          view.sync(state, crewOf(state), FRAME, i, true, true);
+          expect(state.canoe.position).toEqual(original);
+          const plan = view.carryPlan()!;
+          expect(plan.carriers).toHaveLength(2);
+          for (const { x, y, z } of plan.carriers) {
+            const soil = nearGroundAt(x, z);
+            if (soil < .25) continue;
+            const floor = top(x, z, soil);
+            expect(y, link.id).toBeCloseTo(floor, 5);
+            if (floor > soil + .01) onTrail++;
+          }
+        }
+        expect(onTrail, link.id).toBeGreaterThan(0);
+        lifted += onTrail;
+      }
+      expect(lifted).toBeGreaterThan(100);
+      expect(top(0, 0, 19)).toBe(19);
+    } finally {
+      view.dispose();
+    }
+  });
 
   it('draws each of the ten trails as one mesh, and none of them far from the eye', () => {
     expect(PORTAGES).toHaveLength(10);

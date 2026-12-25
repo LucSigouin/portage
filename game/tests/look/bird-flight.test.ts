@@ -4,6 +4,9 @@ import { populate } from '../../src/look/animals/habits.ts';
 import type { World } from '../../src/look/animals/habits.ts';
 import { peopleOf } from '../../src/look/animals/index.ts';
 import { nearGroundAt } from '../../src/look/ground.ts';
+import { CLEARINGS } from '../../src/look/world/clearings.ts';
+import { GULL_LEDGES } from '../../src/look/world/landings.ts';
+import { bankPlot, plantPlot } from '../../src/look/world/understory.ts';
 import { createGame } from '../../src/sim/index.ts';
 
 describe('walking up to the birds', () => {
@@ -63,6 +66,49 @@ describe('walking up to the birds', () => {
       expect(jay.act.fly).toBe(0);
       expect(Math.hypot(jay.at.x - x, jay.at.z - z)).toBeLessThan(.32);
     }
+  });
+
+  it('roosts beside both sides of the Gull Rock approach without clipping the scrub', () => {
+    const path = CLEARINGS.find(p => p.id === 'silo_twins')!;
+    const world: World = { state: createGame(3), time: 630, hour: 10.5, people: [] };
+    const birds = populate().filter(a => a.id.startsWith('gull.silo_twins.') && a.update(world) && !a.act.fly);
+    expect(birds).toHaveLength(9);
+    const sides = new Set<number>();
+    const plants = [];
+    const col = Math.floor(path.from.x / 20), row = Math.floor(path.from.z / 20);
+    for (let i = col - 1; i <= col + 1; i++) for (let j = row - 1; j <= row + 1; j++) {
+      plants.push(...bankPlot(i, j).plants, ...plantPlot(i, j));
+    }
+    expect(GULL_LEDGES).toHaveLength(5);
+    for (const { x, z } of GULL_LEDGES) {
+      const across = (x - path.from.x) * path.dz - (z - path.from.z) * path.dx;
+      expect(Math.abs(across)).toBeGreaterThan(2.5);
+      sides.add(Math.sign(across));
+      const bird = birds.find(b => Math.hypot(b.at.x - x, b.at.z - z) < .001)!;
+      expect(bird.at.y).toBeCloseTo(nearGroundAt(x, z), 2);
+      const gap = Math.min(...plants.map(p => Math.hypot(p.x - x, p.z - z) - .5 * p.width));
+      expect(gap, bird.id).toBeGreaterThan(.65);
+    }
+    expect(sides.size).toBe(2);
+  });
+
+  it('has neighbours face one another and inspect the stone between calls', () => {
+    const world: World = { state: createGame(3), time: 630, hour: 10.5, people: [] };
+    const colony = populate().filter(a => a.id.startsWith('gull.silo_twins.') && a.update(world) && !a.act.fly);
+    const pair = GULL_LEDGES.slice(2, 4).map(p => colony.find(b => b.at.x === p.x && b.at.z === p.z)!);
+    let calls = 0, dips = 0;
+    for (let i = 0; i < 160; i++) {
+      world.time += .25;
+      for (const bird of pair) {
+        bird.update(world);
+        if (bird.act.lift > .85) calls++;
+        if (bird.act.feed > .85) dips++;
+        expect(bird.act.lift + bird.act.feed).toBeLessThanOrEqual(1);
+      }
+      expect(Math.cos(pair[0].at.heading - pair[1].at.heading)).toBeLessThan(-.8);
+    }
+    expect(dips).toBeGreaterThan(0);
+    expect(calls).toBeGreaterThan(0);
   });
 
   it('keeps each gull colony independent and interrupts a landing even after dark', () => {

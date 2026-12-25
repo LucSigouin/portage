@@ -11,14 +11,19 @@ import { Swimmer } from './animals/swimming.ts';
 import type { GameState, Vector3 } from '../sim/index.ts';
 import { Builder, rng, THIN } from './b2/geo.js';
 import { KIND } from './b2/detail.js';
-import { canopyMaterial, cutawayMaterial, GU } from './b2/palette.js';
+import { paintBoughs } from './art/boughs.ts';
+import { paintedCanopyMaterial, cutawayMaterial, GU } from './b2/palette.js';
 import { crag, tuft } from './art/shore.js';
-import { loon, loonChick } from './art/wildlife.js';
+import { loon } from './art/wildlife.js';
+import { poseLoon } from './animals/birds.ts';
+import { illustratedModel } from './animals/illustrated.ts';
+import { animalMaterial, boneTexture } from './animals/material.ts';
+import { act, placement, Pose, writePose } from './animals/rig.ts';
 import { Brush } from './art/brush.ts';
-import { closeFlora, closeNode } from './close-art.ts';
+import { closeFlora, closeNode, middleTree } from './close-art.ts';
 import { nearGroundAt as floor } from './ground.ts';
 import { treeScale } from './art/nature.js';
-import { finePropLibrary, instancedMesh } from './props.ts';
+import { instancedMesh } from './props.ts';
 import type { InstanceTransform } from './props.ts';
 import { CASTING_SUN_HEIGHT } from './shadows.ts';
 
@@ -55,6 +60,45 @@ function waterbird(species: typeof loon) {
     parts[name] = mesh;
   });
   return { bird, parts };
+}
+
+// The chick has a continuous skin from breast to crown. Give it the
+// lake flock's joint palette so both webs and the bill move in one draw.
+function putInChick() {
+  const model = illustratedModel('loonChick')!;
+  const pose = new Pose(model), stroke = act(), root = placement();
+  const joints = model.partNames.map(() => new THREE.Matrix4());
+  const bones = boneTexture(joints.length);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(model.position, 3));
+  geometry.setAttribute('normal', new THREE.BufferAttribute(model.normal, 3));
+  geometry.setAttribute('aColor', new THREE.BufferAttribute(model.color, 3));
+  geometry.setAttribute('aInfo', new THREE.BufferAttribute(model.info, 4));
+  geometry.setAttribute('aTex', new THREE.BufferAttribute(model.tex, 4));
+  geometry.setAttribute('aBone', new THREE.BufferAttribute(model.skin!, 3));
+  const mesh = new THREE.Mesh(geometry, animalMaterial(bones));
+  // Local forward of the rig is -Z. The put-in family faces +Z.
+  mesh.rotation.y = Math.PI;
+  mesh.position.y = -.023;
+  const bird = new THREE.Group();
+  bird.add(mesh);
+  stroke.gait = .8;
+  return {
+    bird,
+    swim(t: number, dive: number) {
+      stroke.t = t;
+      stroke.feed = dive;
+      stroke.look = .36 * Math.sin(t * 1.49 + 8.2) * (1 - dive);
+      poseLoon(pose, stroke);
+      writePose(pose, root, bones.image.data as Float32Array, 0, joints);
+      bones.needsUpdate = true;
+    },
+    dispose() {
+      mesh.material.dispose();
+      geometry.dispose();
+      bones.dispose();
+    },
+  };
 }
 
 // The grove reads across the bay, long before the reeds and shingle.
@@ -202,9 +246,12 @@ export function dressPutIn(initialDistance = 0, ring?: (x: number, z: number) =>
     const tree = isTree(kind);
     // Variant zero has the same seed and branches, but its usual island size.
     const size = distant && tree ? 1 / treeScale(kind, 0)[0] : 1;
-    const source = distant && tree ? finePropLibrary()[kind][0] : drawing(kind);
+    const source = distant && tree ? middleTree(kind, 0) : drawing(kind);
     const mesh = instancedMesh(source, places, 7117 + index);
-    if (tree) mesh.material = canopyMaterial;
+    if (tree) {
+      paintedCanopyMaterial.uniforms.tBoughs.value ??= paintBoughs();
+      mesh.material = paintedCanopyMaterial;
+    }
     if (kind === 'stone_outcrop') mesh.material = cutawayMaterial;
     mesh.name = kind;
     // These batches wrap around the player. Cull each plant once for all passes, including
@@ -226,7 +273,7 @@ export function dressPutIn(initialDistance = 0, ring?: (x: number, z: number) =>
     return { mesh, places, bounds, ink, original: ink.clone(), tree, distant, size, end: tree ? PUT_IN_REACH : reach[kind] };
   }
   const batches: ReturnType<typeof batch>[] = [];
-  const family: ReturnType<typeof waterbird>[] = [];
+  const family: ReturnType<typeof waterbird | typeof putInChick>[] = [];
   let beach: THREE.Mesh | undefined;
   function addBeach(): void {
     beach = beachDrawing(rand, put);
@@ -236,8 +283,7 @@ export function dressPutIn(initialDistance = 0, ring?: (x: number, z: number) =>
       if (!isTree(kind)) batches.push(batch(kind, places, index));
       index++;
     }
-    for (const species of [loon, loon, loonChick]) {
-      const member = waterbird(species);
+    for (const member of [waterbird(loon), waterbird(loon), putInChick()]) {
       group.add(member.bird);
       family.push(member);
     }
@@ -305,7 +351,8 @@ export function dressPutIn(initialDistance = 0, ring?: (x: number, z: number) =>
         if (count) mesh.instanceMatrix.needsUpdate = ink.needsUpdate = true;
       }
       const detail = 1 - THREE.MathUtils.smoothstep(distance, 43, 70);
-      family.forEach(({ bird, parts }, i) => {
+      family.forEach((member, i) => {
+        const { bird } = member;
         bird.visible = detail > 0;
         if (!detail) return;
         bird.scale.setScalar(detail);
@@ -322,12 +369,18 @@ export function dressPutIn(initialDistance = 0, ring?: (x: number, z: number) =>
         // The bill leads the body down; the tail goes under last.
         bird.rotation.set(.034 * Math.sin(t * 3 + i) + .72 * Math.sin(Math.PI * dive),
           Math.PI - swimmer.heading, .032 * Math.sin(t * 2.1 + i), 'YXZ');
+        if ('swim' in member) {
+          member.swim(t, dive);
+          return;
+        }
+        const { parts } = member;
         parts.neck.rotation.x = 0.129 * Math.sin(t * 1.22 + i * 3.7) + 0.028 * Math.cos(t * 4.11);
         if (parts.head) parts.head.rotation.y = 0.26 * Math.sin(t * 1.49 + i * 4.1);
       });
     },
     dispose(): void {
       for (const { mesh } of batches) mesh.dispose();
+      for (const member of family) if ('dispose' in member) member.dispose();
     },
   };
 }

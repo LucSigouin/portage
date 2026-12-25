@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { ANIMAL_BUDGET, FOREST_BUDGET, FRAME_BUDGET, ISLAND_BUDGET, SCENE_BEFORE } from '../../src/look/budget.ts';
 import { Pollinators } from '../../src/look/world/pollinators.ts';
 import { CampSites } from '../../src/look/camp-sites.ts';
+import { CROWN_ROWS } from '../../src/look/forest-crowns.ts';
 import { TREE_TRIANGLES, buildForest, forestTrees } from '../../src/look/forest.ts';
 import { GROUND_BOX, TILE_COLUMNS, TILE_ROWS, TILE_SIZE } from '../../src/look/ground.ts';
 
@@ -31,7 +32,8 @@ describe('the frame budget', () => {
       + `(budget ${FOREST_BUDGET.nearTrees}), ${dearest.triangles} triangles a pass (budget ${FOREST_BUDGET.triangles})`);
     expect(trees).toBeLessThanOrEqual(FOREST_BUDGET.trees);
     expect(dearest.near).toBeLessThanOrEqual(FOREST_BUDGET.nearTrees);
-    expect(dearest.triangles).toBeLessThanOrEqual(FOREST_BUDGET.triangles);
+    // The camera can fill the entire branch buffer on top of these base tiles.
+    expect(dearest.triangles + CROWN_ROWS * TREE_TRIANGLES.near).toBeLessThanOrEqual(FOREST_BUDGET.triangles);
     expect(dearest.triangles).toBe(dearest.near * TREE_TRIANGLES.near + (trees - dearest.near) * TREE_TRIANGLES.far);
     // Two meshes, whatever the count: one call each a pass.
     expect(forest.group.children).toHaveLength(FOREST_BUDGET.calls);
@@ -47,7 +49,7 @@ describe('the frame budget', () => {
     const plants = ISLAND_BUDGET.roots * 6;
     const fires = ISLAND_BUDGET.hearths * 16 * 96 + ISLAND_BUDGET.smokeSegments * 2;
     const triangles = SCENE_BEFORE.triangles + FOREST_BUDGET.triangles + ANIMAL_BUDGET.animals * ANIMAL_BUDGET.trianglesEach
-      + plants + fires + sites + insects;
+      + plants + fires + sites + insects + ISLAND_BUDGET.cragTriangles;
     const calls = SCENE_BEFORE.calls + FOREST_BUDGET.calls + ANIMAL_BUDGET.calls + ISLAND_BUDGET.calls;
     wings.dispose();
     chalk.mesh.geometry.dispose();

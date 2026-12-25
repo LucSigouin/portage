@@ -6,7 +6,7 @@
   ],
   "title": "Portage",
   "subtitle": "The workbench · How Portage took shape",
-  "updated": "Updated December 22, 2026",
+  "updated": "Updated December 25, 2026",
   "ask": "A flooded world and all you have is a canoe. Scavenge islands, craft, and build a crazy impressive canoe.",
   "now": [
     {
@@ -16,12 +16,12 @@
     },
     {
       "label": "Beta version",
-      "value": "1.0.934"
+      "value": "1.0.935"
     },
     {
       "label": "Latest entry",
-      "value": "Reading the river",
-      "href": "#step-48"
+      "value": "Closer to the wild",
+      "href": "#step-49"
     },
     {
       "label": "Artwork",
@@ -1292,6 +1292,23 @@
         "Run the rapids or follow the trails around them.",
         "Watch for wildlife, fallen trees and drifting logs.",
         "Find Odile above the bay and cross the ridge between lakes."
+      ],
+      "proof": [],
+      "snags": [],
+      "pictures": [],
+      "report": ""
+    },
+    {
+      "when": "Dec 25",
+      "title": "1.0.935 · Closer to the wild",
+      "state": "done",
+      "asked": "",
+      "built": [
+        "A heavier moose with new antlers, walk and bolt.",
+        "Herons, otters, beavers, ravens, jays, gulls and loons redrawn.",
+        "Pine, spruce and birch with thicker limbs and fuller crowns.",
+        "More underfoot: rock grit, trail edges, marsh and bank plants.",
+        "Canoe rests and yellow boards along each carry."
       ],
       "proof": [],
       "snags": [],

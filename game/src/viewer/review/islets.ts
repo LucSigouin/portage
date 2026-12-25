@@ -1,7 +1,7 @@
 // Art-directed miniatures for arrival previews. Placement and scale are illustrative.
 // Gameplay terrain, navigation, collisions and all positions in the world stay untouched.
 import { Group, Mesh, Box3, Vector3, type BufferGeometry, type Object3D } from 'three';
-import { landmarkGeometry } from '../../look/landmarks.ts';
+import { landmarkGeometry, landmarkInk } from '../../look/landmarks.ts';
 import type { LandmarkKind } from '../../data/index.ts';
 import { drawFlora, drawNode, type FieldNode } from '../../look/art/field.js';
 import { inkMaterial } from '../../look/b2/palette.js';
@@ -9,7 +9,7 @@ import { finish, animalEntries } from '../subjects.ts';
 import { frame, sheet, crop } from './collection.ts';
 import { Pen, type P, seq, tau, K, THIN, leaf, sin, cos, sides, polar, add, cream, hemp } from './kit.ts';
 import { bench, drying, fire, bedroll } from './camp.ts';
-import { leaning, blaze, struck, snags, orchard, reeds } from './woods.ts';
+import { woodInk, leaning, blaze, struck, snags, orchard, reeds } from './woods.ts';
 
 const custom:Record<string,(b:Pen)=>void>={bench,drying,fire,bedroll,leaning,blaze,struck,snags,orchard,reeds};
 const styles:Record<string,[number,string,number,number]>={
@@ -49,7 +49,8 @@ export function islet(key:string){
       for(let i=0;i<attr.count;i++)if(attr.getY(i)<-.05)attr.setY(i,-.05);
       owned.add(geometry);
     }else geometry=landmarkGeometry(kind as LandmarkKind);
-    at(new Mesh(geometry,inkMaterial),x,z,size,angle,y);
+    const material = Object.hasOwn(custom,kind) ? woodInk(custom[kind]) : landmarkInk(kind as LandmarkKind);
+    at(new Mesh(geometry,material),x,z,size,angle,y);
   };
   const animal=(name:string,x:number,z:number,size:number,angle:number,y=h)=>{
     const entry=animalEntries().find(e=>e.id==='animal/'+name)!;

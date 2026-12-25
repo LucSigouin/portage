@@ -28,6 +28,8 @@ export const deckInner = (halfBeam: number): number => Math.max(halfBeam + DECK.
 /** Where an outrigger's aft spar crosses the gunwale: between the aft kneeler's back and the stern paddler's reach. */
 function aftSpar(hullTier: number): number {
   const seat = (number: number): number => seatTransformForHull(hullTier, number).position[2];
+  // Tuck the lashing under the chart strip, clear of the aft kneeler's elbow.
+  if (hullTier === 2) return 0.925;
   return (seat(2) + 0.22 + seat(0) - 0.77) / 2;
 }
 

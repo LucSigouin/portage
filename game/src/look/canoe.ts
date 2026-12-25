@@ -250,6 +250,19 @@ export class CanoeView {
   private readonly pour = new THREE.Group();
   private shorePour?: ShorePour;
   private readonly impact = new THREE.Vector3();
+  /** Only the world view has the drawn portage meshes. */
+  trailFloor?: (x: number, z: number, ground: number) => number;
+  private readonly standingHeight = (x: number, z: number) => {
+    const y = nearGroundAt(x, z);
+    return this.trailFloor ? this.trailFloor(x, z, y) : y;
+  };
+  // Keep docks, bridge decks and quarry steps at their own heights.
+  // Use the same drawn floor for all stations so the hull, hands and
+  // yoke rise together when a carrier steps onto the packed trail.
+  private readonly carryHeight = (x: number, z: number) => {
+    const { floor, meshWeight } = footing({ x, y: groundHeight(x, z), z });
+    return meshWeight === 1 && this.trailFloor ? this.trailFloor(x, z, floor) : floor;
+  };
   private readonly soleNormal = new THREE.Vector3();
   private stow: THREE.Mesh | null = null;
   private stowKey = '';
@@ -610,7 +623,7 @@ export class CanoeView {
     // slide forward along the gunwales as the crew takes the weight.
     this.gripShift = !continuous || !holds.length ? 0 : !this.carried ? .06 : Math.max(0, this.gripShift - seconds * .14);
     this.carried = holds.length > 0
-      ? planCarry(canoe.position, canoe.heading, canoe.hullTier, shape, holds.map((player) => ({ id: player.id, character: characterOf(player) })), groundHeight)
+      ? planCarry(canoe.position, canoe.heading, canoe.hullTier, shape, holds.map((player) => ({ id: player.id, character: characterOf(player) })), this.trailFloor ? this.carryHeight : groundHeight)
       : null;
     const carried = this.carried;
     if (carried) {
@@ -804,7 +817,7 @@ export class CanoeView {
         const gunwale = Math.max(...along.map((z) => shape.sheerAt(z))) - shape.HULL.draft - root.position.y;
         // And where a paddle laid across the gunwales lies, a little ahead of the lap.
         const rail = shape.sheerAt(station + REST_AHEAD) - shape.HULL.draft - root.position.y;
-        const more: SeatedPose = { kneel, floor: seat.position[1] + SEAT_LIFT + shape.HULL.draft, bail: member.bailing, bailPhase: member.bailPhase, sleep: member.asleep, beam, gunwale, rail };
+        const more: SeatedPose = { seat: member.seat ?? 0, kneel, floor: seat.position[1] + SEAT_LIFT + shape.HULL.draft, bail: member.bailing, bailPhase: member.bailPhase, sleep: member.asleep, beam, gunwale, rail };
         more.steering = this.steering;
         // Alone in the starter hull there is room to put the paddle ahead
         // of the knees and bail over the starboard rail.
@@ -853,7 +866,9 @@ export class CanoeView {
         // Keep the dock and quarry steps at their own heights and the kneeling reach aligned with the hull.
         const { x, z } = player.position;
         const standing = (1 - member.asleep) * (1 - THREE.MathUtils.smoothstep(action?.kneel ?? 0, 0, PICKUP));
-        const { floor, meshWeight } = footing(player.position, player.mode === 'foot' ? standing : 0);
+        const supportFloor = footing(player.position, player.mode === 'foot' ? standing : 0);
+        const { meshWeight } = supportFloor;
+        const floor = meshWeight === 1 && this.trailFloor ? this.trailFloor(x, z, supportFloor.floor) : supportFloor.floor;
         // Apply the same lift above that floor throughout a jump. Neither the state nor the camera moves.
         member.lift = leapHeight(player.leap) * (1 - member.asleep);
         root.position.set(x, floor + LYING_LIFT * member.asleep + member.lift, z);
@@ -861,6 +876,8 @@ export class CanoeView {
         const towardFire = member.fireBearing - player.heading;
         const turn = member.sitting * Math.atan2(Math.sin(towardFire), Math.cos(towardFire));
         root.rotation.set((-Math.PI / 2) * member.asleep, Math.PI - player.heading - turn, 0);
+        const contact = (1 - member.asleep) * (1 - THREE.MathUtils.smoothstep(member.lift, 0, 0.14));
+        const support = contact > 0 ? this.groundAtFeet(root, contact, meshWeight) : undefined;
         // The walk is this player's own change in position. Stepping out of the canoe, or a new state, is no stride.
         const walked = member.afoot && !snap ? Math.hypot(player.position.x - member.lastX, player.position.z - member.lastZ) : 0;
         // Measure the player's own ground speed. A jump holds the launch
@@ -878,7 +895,7 @@ export class CanoeView {
             const running = THREE.MathUtils.smoothstep(speed, TUNING.foot.walkSpeed, TUNING.foot.runSpeed);
             member.moving = settle(member.moving, THREE.MathUtils.smoothstep(speed, 0, 1.2), beat, 14);
             member.run = settle(member.run, running, beat, 13);
-            member.stride += (walked / strideMetres(member.run)) * Math.PI * 2;
+            member.stride += (walked / strideMetres(member.run, support?.height ? support.normal : undefined)) * Math.PI * 2;
           }
         }
         if (reduceMotion) member.bank = 0;
@@ -887,11 +904,10 @@ export class CanoeView {
         const reaching = action && action.kneel > 0;
         const selected = member.asleep < 0.5 && !member.sitting ? player.selectedTool : null;
         const tool = reaching ? (action.kneel >= PICKUP || selected === 'bailing_can' ? 'bailing_can' : null) : selected;
-        const contact = (1 - member.asleep) * (1 - THREE.MathUtils.smoothstep(member.lift, 0, 0.14));
         const grip = !reaching && tool !== null ? 1 : 0;
         member.grip = reset ? grip : settle(member.grip, grip, beat, 15);
         figure.stand(time, member.stride, member.moving, member.asleep, member.grip, jumpPose(player.leap?.steps ?? 0),
-          contact > 0 ? this.groundNormal(root, contact, meshWeight) : undefined, action, member.run, member.bank, member.sitting);
+          support?.normal, action, member.run, member.bank, member.sitting, support?.height);
         const held = this.hold(member, tool, player.id);
         if (action && held && tool === 'bailing_can' && showPlayer) tinAboard = false;
         if (reaching) {
@@ -966,7 +982,9 @@ export class CanoeView {
       handLeft.copy(one.x >= other.x ? one : other);
       handRight.copy(one.x >= other.x ? other : one);
     };
-    poseCarrier(member.figure, time, member.stride, member.moving, railAt, gripAhead(place.along, plan.carriers.length === 1) - this.gripShift, place.along - 0.06);
+    const height = this.trailFloor && place.y > .2 ? this.groundAtFeet(root, 1, 1).height : undefined;
+    poseCarrier(member.figure, time, member.stride, member.moving, railAt,
+      gripAhead(place.along, plan.carriers.length === 1) - this.gripShift, place.along - 0.06, height);
     this.hold(member, null, place.id);
     member.seat = null;
     member.effort = 0;
@@ -1089,16 +1107,26 @@ export class CanoeView {
 
   /** Fit the soles to the same surface as the figure, in its own axes. Follow dry slopes
    * up to 60 degrees, keep the gentler limit at ledges and level the boots on take-off. */
-  private groundNormal(root: THREE.Object3D, contact: number, meshWeight: number): THREE.Vector3 {
-    const { x, z } = root.position;
-    const dx = 0.25 * Math.cos(root.rotation.y), dz = 0.25 * Math.sin(root.rotation.y);
-    const height = meshWeight === 1 ? nearGroundAt : meshWeight === 0 ? groundHeight :
+  private groundAtFeet(root: THREE.Object3D, contact: number, meshWeight: number) {
+    const { x, y, z } = root.position;
+    // A figure already placed on the drawn triangle needs no floor correction,
+    // but its boots still need that triangle's slope.
+    if (!meshWeight && y >= .2 && Math.abs(y - nearGroundAt(x, z)) < 1e-9) meshWeight = 1;
+    const cos = Math.cos(root.rotation.y), sin = Math.sin(root.rotation.y);
+    const dx = .25 * cos, dz = .25 * sin;
+    const height = meshWeight === 1 ? this.standingHeight : meshWeight === 0 ? groundHeight :
       (a: number, b: number) => THREE.MathUtils.lerp(groundHeight(a, b), nearGroundAt(a, b), meshWeight);
     const across = (height(x + dx, z - dz) - height(x - dx, z + dz)) * 2;
     const ahead = (height(x + dz, z + dx) - height(x - dz, z - dx)) * 2;
     const limit = THREE.MathUtils.lerp(0.38, Math.sqrt(3), meshWeight);
     const weight = contact * limit / Math.max(limit, Math.hypot(across, ahead));
-    return this.soleNormal.set(-across * weight, 1, -ahead * weight).normalize();
+    const normal = this.soleNormal.set(-across * weight, 1, -ahead * weight).normalize();
+    // A stride can span two faces of the ridge. Read the actual triangle
+    // under each sole in the figure's local axes, only on dry land.
+    const sample = meshWeight === 1 && contact === 1 && (normal.y < .99999 || y > nearGroundAt(x, z) + .001)
+      ? (u: number, v: number) => this.standingHeight(x + u * cos + v * sin, z - u * sin + v * cos) - y
+      : undefined;
+    return { normal, height: sample };
   }
 
   /** The posed boots of the local walker, in the same coordinates as the terrain. */
@@ -1121,6 +1149,7 @@ export class CanoeView {
   }
 
   dispose(): void {
+    this.trailFloor = undefined;
     if (this.shorePour) {
       this.shorePour.removeFromParent();
       this.shorePour.geometry.dispose();
